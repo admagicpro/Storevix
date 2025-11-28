@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { KPI_DATA, CHART_DATA, MOCK_ORDERS } from "@/lib/mockData";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { IndianRupee, ArrowUpRight, ArrowDownRight, Package, Truck } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 function KPICard({ title, value, icon: Icon, trend, trendValue, type = 'neutral' }: any) {
   return (
