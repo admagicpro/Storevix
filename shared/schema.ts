@@ -4,13 +4,15 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  id: serial("id").primaryKey(),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
 export const stores = pgTable("stores", {
   id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id).notNull(),
   name: text("name").notNull(),
   shopifyUrl: text("shopify_url"),
   shopifyAccessToken: text("shopify_access_token"),
@@ -93,6 +95,7 @@ export const insertUserSchema = createInsertSchema(users).pick({
 
 export const insertStoreSchema = createInsertSchema(stores).omit({
   id: true,
+  userId: true,
   createdAt: true,
 });
 
