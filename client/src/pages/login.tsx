@@ -102,7 +102,7 @@ export default function Login() {
               type="button"
               variant="outline"
               className="w-full gap-2"
-              onClick={() => window.location.href = "/api/auth/shopify"}
+              onClick={() => window.location.href = "/shopify-auth"}
               data-testid="button-shopify-login"
             >
               <Zap className="w-4 h-4" />

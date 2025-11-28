@@ -14,6 +14,7 @@ import ImportCSV from "@/pages/import-csv";
 import Integrations from "@/pages/integrations";
 import Login from "@/pages/login";
 import Signup from "@/pages/signup";
+import ShopifyAuth from "@/pages/shopify-auth";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -42,6 +43,7 @@ function AuthenticatedApp() {
       <Router>
         <Route path="/login" component={Login} />
         <Route path="/signup" component={Signup} />
+        <Route path="/shopify-auth" component={ShopifyAuth} />
         <Route component={Login} />
       </Router>
     );

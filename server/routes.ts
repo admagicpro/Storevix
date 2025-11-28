@@ -85,12 +85,19 @@ export async function registerRoutes(
 
   // Shopify OAuth
   app.get("/api/auth/shopify", (req, res) => {
+    const shop = req.query.shop as string;
+    
+    if (!shop) {
+      return res.status(400).json({ error: "Shop parameter required" });
+    }
+
     const redirectUri = `${process.env.APP_URL || "http://localhost:5000"}/api/auth/shopify/callback`;
     const scopes = "write_products,read_orders,write_orders";
     const nonce = Math.random().toString(36).substring(7);
     req.session.shopifyNonce = nonce;
+    req.session.shopifyShop = shop;
     
-    const shopifyUrl = `https://myshopify.com/admin/oauth/authorize?client_id=${process.env.SHOPIFY_API_KEY || ""}&scope=${scopes}&redirect_uri=${redirectUri}&state=${nonce}`;
+    const shopifyUrl = `https://${shop}/admin/oauth/authorize?client_id=${process.env.SHOPIFY_API_KEY || ""}&scope=${scopes}&redirect_uri=${redirectUri}&state=${nonce}`;
     res.redirect(shopifyUrl);
   });
 
