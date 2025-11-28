@@ -45,3 +45,8 @@ waitForPort = 5000
 
 [agent]
 mockupState = "FULLSTACK"
+
+[userenv]
+
+[userenv.shared]
+APP_URL = "https://a9c3f6dd-5ae7-4679-a2c0-1740cff06bce-00-2cm5e2wxgt6vy.spock.replit.dev"
