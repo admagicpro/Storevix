@@ -11,6 +11,9 @@ declare module "express-session" {
   interface SessionData {
     userId: number;
     username: string;
+    shopifyNonce?: string;
+    shopifyShop?: string;
+    googleState?: string;
   }
 }
 

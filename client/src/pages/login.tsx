@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, Zap } from "lucide-react";
+import { AlertCircle, Zap, Mail } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Login() {
@@ -98,16 +98,28 @@ export default function Login() {
               </div>
             </div>
 
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full gap-2"
-              onClick={() => window.location.href = "/shopify-auth"}
-              data-testid="button-shopify-login"
-            >
-              <Zap className="w-4 h-4" />
-              Sign in with Shopify
-            </Button>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-2"
+                onClick={() => window.location.href = "/shopify-auth"}
+                data-testid="button-shopify-login"
+              >
+                <Zap className="w-4 h-4" />
+                <span className="hidden sm:inline">Shopify</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-2"
+                onClick={() => window.location.href = "/api/auth/google"}
+                data-testid="button-google-login"
+              >
+                <Mail className="w-4 h-4" />
+                <span className="hidden sm:inline">Google</span>
+              </Button>
+            </div>
 
             <div className="text-center text-sm">
               Don't have an account?{" "}

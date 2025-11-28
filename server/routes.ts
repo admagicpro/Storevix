@@ -160,6 +160,72 @@ export async function registerRoutes(
     }
   });
 
+  // Google OAuth
+  app.get("/api/auth/google", (req, res) => {
+    const redirectUri = `${process.env.APP_URL || "http://localhost:5000"}/api/auth/google/callback`;
+    const scope = "openid profile email";
+    const state = Math.random().toString(36).substring(7);
+    req.session.googleState = state;
+    
+    const googleUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${process.env.GOOGLE_CLIENT_ID || ""}&redirect_uri=${redirectUri}&response_type=code&scope=${scope}&state=${state}`;
+    res.redirect(googleUrl);
+  });
+
+  app.get("/api/auth/google/callback", async (req, res) => {
+    const { code, state } = req.query;
+    
+    if (state !== req.session.googleState) {
+      return res.status(400).json({ error: "Invalid state" });
+    }
+
+    if (!code) {
+      return res.status(400).json({ error: "Missing authorization code" });
+    }
+
+    try {
+      const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: process.env.GOOGLE_CLIENT_ID,
+          client_secret: process.env.GOOGLE_CLIENT_SECRET,
+          code,
+          redirect_uri: `${process.env.APP_URL || "http://localhost:5000"}/api/auth/google/callback`,
+          grant_type: "authorization_code",
+        }),
+      });
+
+      const tokenData = await tokenResponse.json();
+      if (!tokenData.access_token) {
+        return res.status(400).json({ error: "Failed to get access token" });
+      }
+
+      const userResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      });
+
+      const userData = await userResponse.json();
+      if (!userData.email) {
+        return res.status(400).json({ error: "Could not retrieve email" });
+      }
+
+      let user = await storage.getUserByUsername(`google_${userData.email}`);
+      if (!user) {
+        user = await storage.createUser({
+          username: `google_${userData.email}`,
+          password: Math.random().toString(36).substring(2, 15),
+        });
+      }
+
+      req.session.userId = user.id;
+      req.session.username = user.username;
+      res.redirect("/");
+    } catch (error) {
+      console.error("Google auth error:", error);
+      res.status(500).json({ error: "Authentication failed" });
+    }
+  });
+
   // Stores
   app.get("/api/stores", async (req, res) => {
     const stores = await storage.getStores();
