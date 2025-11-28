@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Zap } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Login() {
@@ -87,6 +87,26 @@ export default function Login() {
               data-testid="button-login"
             >
               {loading ? "Signing in..." : "Sign In"}
+            </Button>
+
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-muted"></div>
+              </div>
+              <div className="relative flex justify-center text-xs uppercase">
+                <span className="bg-card px-2 text-muted-foreground">Or</span>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full gap-2"
+              onClick={() => window.location.href = "/api/auth/shopify"}
+              data-testid="button-shopify-login"
+            >
+              <Zap className="w-4 h-4" />
+              Sign in with Shopify
             </Button>
 
             <div className="text-center text-sm">

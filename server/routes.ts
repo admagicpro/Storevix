@@ -83,6 +83,76 @@ export async function registerRoutes(
     });
   });
 
+  // Shopify OAuth
+  app.get("/api/auth/shopify", (req, res) => {
+    const redirectUri = `${process.env.APP_URL || "http://localhost:5000"}/api/auth/shopify/callback`;
+    const scopes = "write_products,read_orders,write_orders";
+    const nonce = Math.random().toString(36).substring(7);
+    req.session.shopifyNonce = nonce;
+    
+    const shopifyUrl = `https://myshopify.com/admin/oauth/authorize?client_id=${process.env.SHOPIFY_API_KEY || ""}&scope=${scopes}&redirect_uri=${redirectUri}&state=${nonce}`;
+    res.redirect(shopifyUrl);
+  });
+
+  app.get("/api/auth/shopify/callback", async (req, res) => {
+    const { code, shop, state } = req.query;
+    
+    if (state !== req.session.shopifyNonce) {
+      return res.status(400).json({ error: "Invalid state" });
+    }
+
+    if (!code || !shop) {
+      return res.status(400).json({ error: "Missing authorization code or shop" });
+    }
+
+    try {
+      const response = await fetch(`https://${shop}/admin/oauth/access_tokens`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: process.env.SHOPIFY_API_KEY,
+          client_secret: process.env.SHOPIFY_API_SECRET,
+          code,
+        }),
+      });
+
+      const data = await response.json();
+      if (!data.access_token) {
+        return res.status(400).json({ error: "Failed to get access token" });
+      }
+
+      let user = await storage.getUserByUsername(`shopify_${shop}`);
+      if (!user) {
+        user = await storage.createUser({
+          username: `shopify_${shop}`,
+          password: Math.random().toString(36).substring(2, 15),
+        });
+      }
+
+      let store = await storage.getStore(user.id);
+      if (!store) {
+        store = await storage.createStore({
+          userId: user.id,
+          name: shop,
+          shopifyUrl: shop,
+          shopifyAccessToken: data.access_token,
+        });
+      } else {
+        await storage.updateStore(store.id, {
+          shopifyUrl: shop,
+          shopifyAccessToken: data.access_token,
+        });
+      }
+
+      req.session.userId = user.id;
+      req.session.username = user.username;
+      res.redirect("/");
+    } catch (error) {
+      console.error("Shopify auth error:", error);
+      res.status(500).json({ error: "Authentication failed" });
+    }
+  });
+
   // Stores
   app.get("/api/stores", async (req, res) => {
     const stores = await storage.getStores();
