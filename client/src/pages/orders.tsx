@@ -110,7 +110,6 @@ export default function Orders() {
                 <TableRow key={order.id}>
                   <TableCell className="font-medium">
                     {order.orderNumber}
-                    <div className="text-xs text-muted-foreground">{order.customer}</div>
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-3">
