@@ -2,20 +2,62 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { ScanLine, Check, PackageCheck } from "lucide-react";
+import { ScanLine, Check, PackageCheck, Camera, X } from "lucide-react";
 import { MOCK_ORDERS } from "@/lib/mockData";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { Html5QrcodeScanner } from "html5-qrcode";
 
 export default function PackingScanner() {
   const [orderId, setOrderId] = useState("");
   const [scannedOrder, setScannedOrder] = useState<typeof MOCK_ORDERS[0] | null>(null);
+  const [isScanning, setIsScanning] = useState(false);
 
-  const handleScan = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (isScanning) {
+      const scanner = new Html5QrcodeScanner(
+        "reader",
+        { 
+          fps: 10, 
+          qrbox: { width: 250, height: 250 },
+          aspectRatio: 1.0
+        },
+        false
+      );
+
+      scanner.render(
+        (decodedText) => {
+          // Check if the scanned text matches an order
+          const order = MOCK_ORDERS.find(o => o.orderNumber.includes(decodedText) || o.id.includes(decodedText));
+          
+          if (order) {
+            setOrderId(decodedText);
+            setScannedOrder(order);
+            setIsScanning(false);
+            scanner.clear();
+          } else {
+            // Just set the text if not found immediately, user can hit scan
+            setOrderId(decodedText);
+          }
+        },
+        (errorMessage) => {
+          // parse error, ignore it.
+        }
+      );
+
+      return () => {
+        scanner.clear().catch(error => console.error("Failed to clear html5-qrcode scanner. ", error));
+      };
+    }
+  }, [isScanning]);
+
+  const handleManualScan = (e: React.FormEvent) => {
     e.preventDefault();
-    // Mock scan logic
     const order = MOCK_ORDERS.find(o => o.orderNumber.includes(orderId) || o.id.includes(orderId));
     if (order) {
       setScannedOrder(order);
+    }
+    if (!order && orderId) {
+        // Optional: Show not found error
     }
     setOrderId("");
   };
@@ -29,22 +71,61 @@ export default function PackingScanner() {
 
       <Card className="overflow-hidden border-2 border-primary/20 shadow-lg">
         <CardContent className="p-8 space-y-8">
-          <form onSubmit={handleScan} className="flex gap-4">
-             <div className="relative flex-1">
-               <ScanLine className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
-               <Input 
-                 autoFocus
-                 placeholder="Scan Barcode / Order ID" 
-                 className="pl-10 h-12 text-lg"
-                 value={orderId}
-                 onChange={(e) => setOrderId(e.target.value)}
-               />
-             </div>
-             <Button type="submit" size="lg" className="h-12 px-8">Scan</Button>
-          </form>
+          {isScanning ? (
+            <div className="space-y-4">
+              <div id="reader" className="overflow-hidden rounded-lg border bg-black"></div>
+              <Button 
+                variant="outline" 
+                className="w-full" 
+                onClick={() => setIsScanning(false)}
+              >
+                <X className="w-4 h-4 mr-2" />
+                Stop Camera Scan
+              </Button>
+            </div>
+          ) : (
+            <form onSubmit={handleManualScan} className="flex flex-col gap-4">
+               <div className="flex gap-4">
+                 <div className="relative flex-1">
+                   <ScanLine className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
+                   <Input 
+                     autoFocus
+                     placeholder="Scan Barcode / Order ID" 
+                     className="pl-10 h-12 text-lg"
+                     value={orderId}
+                     onChange={(e) => setOrderId(e.target.value)}
+                   />
+                 </div>
+                 <Button type="submit" size="lg" className="h-12 px-8">Scan</Button>
+               </div>
+               
+               <div className="relative">
+                 <div className="absolute inset-0 flex items-center">
+                   <span className="w-full border-t" />
+                 </div>
+                 <div className="relative flex justify-center text-xs uppercase">
+                   <span className="bg-card px-2 text-muted-foreground">Or</span>
+                 </div>
+               </div>
 
-          {scannedOrder ? (
-            <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+               <Button 
+                 type="button" 
+                 variant="secondary" 
+                 size="lg" 
+                 className="h-12 w-full gap-2"
+                 onClick={() => {
+                    setScannedOrder(null);
+                    setIsScanning(true);
+                 }}
+               >
+                 <Camera className="w-5 h-5" />
+                 Scan with Camera
+               </Button>
+            </form>
+          )}
+
+          {scannedOrder && !isScanning && (
+            <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 pt-4 border-t">
               <div className="flex items-center justify-between pb-4 border-b">
                  <div>
                    <h3 className="text-2xl font-bold">{scannedOrder.orderNumber}</h3>
@@ -73,13 +154,22 @@ export default function PackingScanner() {
                 ))}
               </div>
 
-              <Button className="w-full h-14 text-lg bg-emerald-600 hover:bg-emerald-700 gap-2">
+              <Button 
+                className="w-full h-14 text-lg bg-emerald-600 hover:bg-emerald-700 gap-2"
+                onClick={() => {
+                    setScannedOrder(null);
+                    setOrderId("");
+                    // In a real app, this would trigger an API call
+                }}
+              >
                 <Check className="w-6 h-6" />
                 Mark as Packed
               </Button>
             </div>
-          ) : (
-            <div className="py-12 text-center text-muted-foreground">
+          )}
+
+          {!scannedOrder && !isScanning && (
+            <div className="py-8 text-center text-muted-foreground">
                <PackageCheck className="w-16 h-16 mx-auto mb-4 opacity-20" />
                <p>Ready to scan</p>
             </div>
