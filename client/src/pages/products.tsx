@@ -50,7 +50,7 @@ export default function Products() {
                     </div>
                   </TableCell>
                   <TableCell className="font-mono text-xs">{product.sku}</TableCell>
-                  <TableCell>${product.price}</TableCell>
+                  <TableCell>₹{product.price}</TableCell>
                   <TableCell>
                     <Input 
                       className="w-32 h-8" 

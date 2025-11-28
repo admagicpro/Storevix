@@ -75,14 +75,14 @@ export default function Orders() {
                       {order.status}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-right">${order.sellingPrice}</TableCell>
+                  <TableCell className="text-right">₹{order.sellingPrice}</TableCell>
                   <TableCell className="text-right text-muted-foreground text-xs">
-                    <div>COGS: ${order.cogs}</div>
-                    <div>Ship: ${order.shippingCost}</div>
-                    <div>Ad: ${order.adCost}</div>
+                    <div>COGS: ₹{order.cogs}</div>
+                    <div>Ship: ₹{order.shippingCost}</div>
+                    <div>Ad: ₹{order.adCost}</div>
                   </TableCell>
                   <TableCell className={cn("text-right font-bold", order.profit > 0 ? "text-emerald-600" : "text-rose-600")}>
-                    {order.profit > 0 ? '+' : ''}${order.profit}
+                    {order.profit > 0 ? '+' : ''}₹{order.profit}
                   </TableCell>
                 </TableRow>
               ))}

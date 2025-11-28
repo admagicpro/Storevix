@@ -1,8 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { KPI_DATA, CHART_DATA, MOCK_ORDERS } from "@/lib/mockData";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowUpRight, ArrowDownRight, Package, Truck, XCircle, DollarSign } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { IndianRupee, ArrowUpRight, ArrowDownRight, Package, Truck } from "lucide-react";
 
 function KPICard({ title, value, icon: Icon, trend, trendValue, type = 'neutral' }: any) {
   return (
@@ -33,15 +32,15 @@ export default function Dashboard() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <KPICard 
           title="Total Revenue" 
-          value={`$${KPI_DATA.revenue.toLocaleString()}`} 
-          icon={DollarSign} 
+          value={`₹${KPI_DATA.revenue.toLocaleString()}`} 
+          icon={IndianRupee} 
           trend="up" 
           trendValue="+12.5%" 
         />
         <KPICard 
           title="Total Profit" 
-          value={`$${KPI_DATA.profit.toLocaleString()}`} 
-          icon={DollarSign} 
+          value={`₹${KPI_DATA.profit.toLocaleString()}`} 
+          icon={IndianRupee} 
           trend="up" 
           trendValue="+8.2%" 
         />
@@ -89,7 +88,7 @@ export default function Dashboard() {
                     fontSize={12} 
                     tickLine={false} 
                     axisLine={false} 
-                    tickFormatter={(value) => `$${value}`} 
+                    tickFormatter={(value) => `₹${value}`} 
                   />
                   <Tooltip 
                     contentStyle={{ backgroundColor: 'hsl(var(--card))', borderColor: 'hsl(var(--border))', borderRadius: 'var(--radius)' }}
@@ -127,7 +126,7 @@ export default function Dashboard() {
                   </div>
                   <div className="text-right">
                     <p className={cn("text-sm font-medium", order.profit > 0 ? "text-emerald-600" : "text-rose-600")}>
-                      {order.profit > 0 ? '+' : ''}${order.profit}
+                      {order.profit > 0 ? '+' : ''}₹{order.profit}
                     </p>
                     <p className="text-xs text-muted-foreground capitalize">{order.status}</p>
                   </div>

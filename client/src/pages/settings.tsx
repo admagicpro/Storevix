@@ -19,7 +19,7 @@ export default function Settings() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-2 max-w-sm">
-            <Label>Fixed Shipping Cost per Order ($)</Label>
+            <Label>Fixed Shipping Cost per Order (₹)</Label>
             <Input type="number" defaultValue="100" />
             <p className="text-xs text-muted-foreground">This amount will be deducted from every Delivered/RTO order.</p>
           </div>
