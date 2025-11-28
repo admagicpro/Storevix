@@ -21,6 +21,44 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
   }
 }
 
+export async function fetchShopifyProducts(storeUrl: string, accessToken: string) {
+  const shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/products.json`;
+  
+  try {
+    const response = await fetch(shopifyApiUrl, {
+      headers: {
+        "X-Shopify-Access-Token": accessToken,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(`Shopify API error: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    return data.products || [];
+  } catch (error) {
+    console.error("Failed to fetch products from Shopify:", error);
+    throw error;
+  }
+}
+
+export function transformShopifyProduct(product: any, storeId: number) {
+  const firstVariant = product.variants?.[0];
+  const firstImage = product.images?.[0];
+
+  return {
+    storeId,
+    shopifyProductId: product.id.toString(),
+    title: product.title,
+    sku: firstVariant?.sku || "",
+    price: (firstVariant?.price || product.variants?.[0]?.price || "0").toString(),
+    cogs: "0",
+    imageUrl: firstImage?.src || "",
+  };
+}
+
 export function transformShopifyOrder(order: any, storeId: number) {
   const items = order.line_items.map((item: any) => ({
     productId: item.product_id.toString(),
