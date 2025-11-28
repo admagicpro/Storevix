@@ -1,20 +1,44 @@
 export async function fetchShopifyOrders(storeUrl: string, accessToken: string) {
-  const shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/orders.json`;
+  let allOrders: any[] = [];
+  let cursor: string | null = null;
   
   try {
-    const response = await fetch(shopifyApiUrl, {
-      headers: {
-        "X-Shopify-Access-Token": accessToken,
-        "Content-Type": "application/json",
-      },
-    });
+    while (true) {
+      const params = new URLSearchParams({ limit: "250" });
+      if (cursor) params.append("cursor", cursor);
+      
+      const shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/orders.json?${params.toString()}`;
+      
+      const response = await fetch(shopifyApiUrl, {
+        headers: {
+          "X-Shopify-Access-Token": accessToken,
+          "Content-Type": "application/json",
+        },
+      });
 
-    if (!response.ok) {
-      throw new Error(`Shopify API error: ${response.statusText}`);
+      if (!response.ok) {
+        throw new Error(`Shopify API error: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      const orders = data.orders || [];
+      allOrders = allOrders.concat(orders);
+
+      const linkHeader = response.headers.get("link");
+      if (!linkHeader || !linkHeader.includes('rel="next"')) {
+        break;
+      }
+
+      const nextMatch = linkHeader.match(/<([^>]+)>;\s*rel="next"/);
+      if (nextMatch) {
+        const nextUrl = new URL(nextMatch[1]);
+        cursor = nextUrl.searchParams.get("cursor");
+      } else {
+        break;
+      }
     }
 
-    const data = await response.json();
-    return data.orders || [];
+    return allOrders;
   } catch (error) {
     console.error("Failed to fetch from Shopify:", error);
     throw error;
@@ -22,22 +46,46 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
 }
 
 export async function fetchShopifyProducts(storeUrl: string, accessToken: string) {
-  const shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/products.json`;
+  let allProducts: any[] = [];
+  let cursor: string | null = null;
   
   try {
-    const response = await fetch(shopifyApiUrl, {
-      headers: {
-        "X-Shopify-Access-Token": accessToken,
-        "Content-Type": "application/json",
-      },
-    });
+    while (true) {
+      const params = new URLSearchParams({ limit: "250" });
+      if (cursor) params.append("cursor", cursor);
+      
+      const shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/products.json?${params.toString()}`;
+      
+      const response = await fetch(shopifyApiUrl, {
+        headers: {
+          "X-Shopify-Access-Token": accessToken,
+          "Content-Type": "application/json",
+        },
+      });
 
-    if (!response.ok) {
-      throw new Error(`Shopify API error: ${response.statusText}`);
+      if (!response.ok) {
+        throw new Error(`Shopify API error: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      const products = data.products || [];
+      allProducts = allProducts.concat(products);
+
+      const linkHeader = response.headers.get("link");
+      if (!linkHeader || !linkHeader.includes('rel="next"')) {
+        break;
+      }
+
+      const nextMatch = linkHeader.match(/<([^>]+)>;\s*rel="next"/);
+      if (nextMatch) {
+        const nextUrl = new URL(nextMatch[1]);
+        cursor = nextUrl.searchParams.get("cursor");
+      } else {
+        break;
+      }
     }
 
-    const data = await response.json();
-    return data.products || [];
+    return allProducts;
   } catch (error) {
     console.error("Failed to fetch products from Shopify:", error);
     throw error;
