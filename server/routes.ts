@@ -40,6 +40,46 @@ export async function registerRoutes(
     res.json(store);
   });
 
+  app.patch("/api/stores/:id", async (req, res) => {
+    const id = parseInt(req.params.id);
+    const store = await storage.updateStore(id, req.body);
+    if (!store) {
+      return res.status(404).json({ error: "Store not found" });
+    }
+    res.json(store);
+  });
+
+  // Shopify Integration
+  app.get("/api/shopify/auth", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    const store = await storage.getStore(storeId);
+    if (!store) {
+      return res.status(404).json({ error: "Store not found" });
+    }
+    res.json({
+      isConnected: !!store.shopifyAccessToken,
+      shopifyUrl: store.shopifyUrl,
+    });
+  });
+
+  app.post("/api/shopify/connect", async (req, res) => {
+    try {
+      const { storeId, shopifyUrl, accessToken, apiKey, apiSecret } = req.body;
+      const store = await storage.updateStore(storeId, {
+        shopifyUrl,
+        shopifyAccessToken: accessToken,
+        shopifyApiKey: apiKey,
+        shopifyApiSecret: apiSecret,
+      });
+      if (!store) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+      res.json({ success: true, message: "Shopify integration connected" });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to connect Shopify" });
+    }
+  });
+
   // Products
   app.get("/api/products", async (req, res) => {
     const storeId = parseInt(req.query.storeId as string);

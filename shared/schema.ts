@@ -14,6 +14,8 @@ export const stores = pgTable("stores", {
   name: text("name").notNull(),
   shopifyUrl: text("shopify_url"),
   shopifyAccessToken: text("shopify_access_token"),
+  shopifyApiKey: text("shopify_api_key"),
+  shopifyApiSecret: text("shopify_api_secret"),
   metaAdAccountId: text("meta_ad_account_id"),
   metaAccessToken: text("meta_access_token"),
   createdAt: timestamp("created_at").defaultNow().notNull(),

@@ -98,6 +98,11 @@ export class DatabaseStorage implements IStorage {
     return newStore;
   }
 
+  async updateStore(id: number, store: Partial<InsertStore>): Promise<Store | undefined> {
+    const [updated] = await db.update(schema.stores).set(store).where(eq(schema.stores.id, id)).returning();
+    return updated;
+  }
+
   async getDefaultStore(): Promise<Store | undefined> {
     const [store] = await db.select().from(schema.stores).limit(1);
     return store;
