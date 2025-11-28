@@ -8,7 +8,8 @@ import {
   updateOrderSchema,
   insertCostSettingsSchema,
   updateCostSettingsSchema,
-  insertPackingLogSchema
+  insertPackingLogSchema,
+  insertUserSchema
 } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
 import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct } from "./shopify";
@@ -18,6 +19,70 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   
+  // Auth
+  app.post("/api/auth/signup", async (req, res) => {
+    const result = insertUserSchema.safeParse(req.body);
+    if (!result.success) {
+      return res.status(400).json({ error: fromZodError(result.error).message });
+    }
+    
+    try {
+      const existing = await storage.getUserByUsername(result.data.username);
+      if (existing) {
+        return res.status(400).json({ error: "Username already taken" });
+      }
+
+      const user = await storage.createUser(result.data);
+      req.session.userId = user.id;
+      req.session.username = user.username;
+      res.json({ id: user.id, username: user.username });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to create user" });
+    }
+  });
+
+  app.post("/api/auth/login", async (req, res) => {
+    const { username, password } = req.body;
+    
+    if (!username || !password) {
+      return res.status(400).json({ error: "Username and password required" });
+    }
+
+    try {
+      const user = await storage.getUserByUsername(username);
+      if (!user) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+
+      const valid = await storage.verifyPassword(password, user.password);
+      if (!valid) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+
+      req.session.userId = user.id;
+      req.session.username = user.username;
+      res.json({ id: user.id, username: user.username });
+    } catch (error) {
+      res.status(500).json({ error: "Login failed" });
+    }
+  });
+
+  app.get("/api/auth/me", (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+    res.json({ id: req.session.userId, username: req.session.username });
+  });
+
+  app.post("/api/auth/logout", (req, res) => {
+    req.session.destroy((err) => {
+      if (err) {
+        return res.status(500).json({ error: "Logout failed" });
+      }
+      res.json({ success: true });
+    });
+  });
+
   // Stores
   app.get("/api/stores", async (req, res) => {
     const stores = await storage.getStores();

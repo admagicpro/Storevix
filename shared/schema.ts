@@ -12,7 +12,7 @@ export const users = pgTable("users", {
 
 export const stores = pgTable("stores", {
   id: serial("id").primaryKey(),
-  userId: integer("user_id").references(() => users.id).notNull(),
+  userId: integer("user_id").references(() => users.id),
   name: text("name").notNull(),
   shopifyUrl: text("shopify_url"),
   shopifyAccessToken: text("shopify_access_token"),
@@ -95,9 +95,8 @@ export const insertUserSchema = createInsertSchema(users).pick({
 
 export const insertStoreSchema = createInsertSchema(stores).omit({
   id: true,
-  userId: true,
   createdAt: true,
-});
+}).partial({ userId: true });
 
 export const insertProductSchema = createInsertSchema(products).omit({
   id: true,
