@@ -1,0 +1,142 @@
+Build a full-stack MERN web app called “Shopify Profit Dashboard” with the following full project requirements:
+
+━━━━━━━━━━━━━━
+📌 PURPOSE
+━━━━━━━━━━━━━━
+A dashboard that calculates real profit and loss per Shopify order using:
+- Shopify order data
+- Delivery status imported by CSV
+- Fixed shipping cost settings
+- Manual or Meta Ads integration for ad cost
+- COGS from Shopify or fallback COGS
+
+Profit Calculation Rules:
+• Delivered → Profit = Selling Price − (COGS + Shipping + Ad Cost)
+• RTO → Loss = Shipping + Ad Cost
+• Cancelled → Loss = Ad Cost
+• Shipping cost = 0 for canceled orders
+
+━━━━━━━━━━━━━━
+📂 FOLDER STRUCTURE
+━━━━━━━━━━━━━━
+Create the following folders and code:
+- /client → React (Vite) + Tailwind
+- /server → Node.js + Express API
+- MongoDB Atlas as database
+Use clean component structure & reusable UI elements.
+
+━━━━━━━━━━━━━━
+🔐 SHOPIFY + META INTEGRATION
+━━━━━━━━━━━━━━
+Add:
+• Input fields in UI for Shopify Store URL & Access Token
+• Fetch Shopify orders + product info + variant image
+• Meta Ads optional integration for daily spend sync
+• Fallback manual ad cost per order
+
+━━━━━━━━━━━━━━
+🧠 FALLBACK RULES
+━━━━━━━━━━━━━━
+1️⃣ If product COGS missing → allow manual update
+2️⃣ If still missing → use fallback average COGS from settings
+3️⃣ Always show product images next to names everywhere
+
+━━━━━━━━━━━━━━
+📥 CSV IMPORT
+━━━━━━━━━━━━━━
+Tab: “CSV Status Import”
+User can upload CSV/Excel from courier panel
+Mapping interface:
+- Order ID column
+- Status column
+
+Map courier status terms → Delivered / RTO / Cancelled
+After mapping → update DB + recalc profit instantly
+
+━━━━━━━━━━━━━━
+📦 PACKING SCANNER
+━━━━━━━━━━━━━━
+New tab: “Packing Scanner”
+Input field with barcode scan support
+Scan Order ID → Show:
+• Product image
+• Variant info (size, color)
+• Quantity
+• COD/Prepaid
+Button: Mark as Packed ✔ with timestamp
+
+━━━━━━━━━━━━━━
+📊 DASHBOARD UI
+━━━━━━━━━━━━━━
+Top KPIs:
+- Total Revenue
+- Total Delivered
+- Total RTO
+- Total Cancelled
+- Total Profit
+- Total Loss
+- ROAS
+- Net Profit %
+
+Graph: Profit over time
+Table: Orders list including images and profit
+
+━━━━━━━━━━━━━━
+📌 LEFT SIDEBAR MENU (Collapsible Sections)
+━━━━━━━━━━━━━━
+DASHBOARD
+ORDERS
+
+INTEGRATIONS
+  • Shopify Connection
+  • Meta Ads Connection
+
+DATA IMPORT
+  • CSV Status Import
+
+PRODUCTS
+  • Products Without COGS (editable table)
+
+COST SETTINGS
+
+PACKING SCANNER 📦
+
+━━━━━━━━━━━━━━
+🗄 DATABASE SCHEMA
+━━━━━━━━━━━━━━
+Collections:
+stores(shopify tokens, meta ad accounts)
+products(product_id, variant_id, title, sku, image url, cogs)
+orders(order_id, selling_price, status, shipping_cost, ad_cost, profit)
+cost_settings(store_id, shipping_cost_fixed, fallback_avg_cogs, manual_ad_cost)
+packing_logs(order_id, packed_by, packed_at)
+
+━━━━━━━━━━━━━━
+🧪 EXTRA REQUIREMENTS
+━━━━━━━━━━━━━━
+- Search + filters everywhere
+- Auto-save form updates
+- Remembers CSV column mapping for each courier
+- Mobile-friendly UI for packing scanner
+
+━━━━━━━━━━━━━━
+🎨 UI STYLE
+━━━━━━━━━━━━━━
+🟦 Modern dark/light toggle
+🟦 Rounded components
+🟦 Cards for KPIs
+🟦 Table with images
+🟦 Clean collapsible sidebar
+
+━━━━━━━━━━━━━━
+FINAL OUTPUT
+━━━━━━━━━━━━━━
+Complete working MERN app deployable on Replit with:
+✔ Backend API fully functioning
+✔ React frontend fully working with routing
+✔ Sidebar navigation implemented
+✔ Everything wired: Shopify, CSV import, settings, scanner
+✔ Seed instructions / sample CSV to test
+
+Build entire solution end-to-end. 
+Respond only with code and project structure, no explanation.
