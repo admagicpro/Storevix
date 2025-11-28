@@ -1,0 +1,67 @@
+const API_BASE = "/api";
+
+export async function fetchOrders(storeId: number) {
+  const res = await fetch(`${API_BASE}/orders?storeId=${storeId}`);
+  if (!res.ok) throw new Error("Failed to fetch orders");
+  return res.json();
+}
+
+export async function fetchOrderByOrderId(storeId: number, orderId: string) {
+  const res = await fetch(`${API_BASE}/orders/by-order-id/${orderId}?storeId=${storeId}`);
+  if (!res.ok) throw new Error("Order not found");
+  return res.json();
+}
+
+export async function fetchProducts(storeId: number) {
+  const res = await fetch(`${API_BASE}/products?storeId=${storeId}`);
+  if (!res.ok) throw new Error("Failed to fetch products");
+  return res.json();
+}
+
+export async function updateProductCogs(id: number, cogs: string) {
+  const res = await fetch(`${API_BASE}/products/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cogs }),
+  });
+  if (!res.ok) throw new Error("Failed to update product");
+  return res.json();
+}
+
+export async function fetchDefaultStore() {
+  const res = await fetch(`${API_BASE}/stores/default`);
+  if (!res.ok) throw new Error("No store found");
+  return res.json();
+}
+
+export async function fetchKPIs(storeId: number) {
+  const res = await fetch(`${API_BASE}/dashboard/kpis?storeId=${storeId}`);
+  if (!res.ok) throw new Error("Failed to fetch KPIs");
+  return res.json();
+}
+
+export async function fetchCostSettings(storeId: number) {
+  const res = await fetch(`${API_BASE}/cost-settings?storeId=${storeId}`);
+  if (!res.ok) throw new Error("Failed to fetch cost settings");
+  return res.json();
+}
+
+export async function updateCostSettings(storeId: number, settings: any) {
+  const res = await fetch(`${API_BASE}/cost-settings?storeId=${storeId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
+  if (!res.ok) throw new Error("Failed to update cost settings");
+  return res.json();
+}
+
+export async function createPackingLog(orderId: number, packedBy: string) {
+  const res = await fetch(`${API_BASE}/packing-logs`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ orderId, packedBy }),
+  });
+  if (!res.ok) throw new Error("Failed to create packing log");
+  return res.json();
+}

@@ -2,15 +2,35 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { ScanLine, Check, PackageCheck, Camera, X } from "lucide-react";
-import { MOCK_ORDERS } from "@/lib/mockData";
+import { ScanLine, Check, PackageCheck, Camera, X, AlertCircle } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Html5QrcodeScanner } from "html5-qrcode";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { fetchOrderByOrderId, createPackingLog } from "@/lib/api";
+import { useStoreId } from "@/lib/store";
+import { toast } from "sonner";
 
 export default function PackingScanner() {
+  const { storeId } = useStoreId();
+  const queryClient = useQueryClient();
   const [orderId, setOrderId] = useState("");
-  const [scannedOrder, setScannedOrder] = useState<typeof MOCK_ORDERS[0] | null>(null);
+  const [scannedOrderId, setScannedOrderId] = useState("");
   const [isScanning, setIsScanning] = useState(false);
+
+  const { data: scannedOrder, refetch } = useQuery({
+    queryKey: ["scannedOrder", storeId, scannedOrderId],
+    queryFn: () => fetchOrderByOrderId(storeId, scannedOrderId),
+    enabled: !!storeId && !!scannedOrderId,
+  });
+
+  const packMutation = useMutation({
+    mutationFn: (orderId: number) => createPackingLog(orderId, "Scanner"),
+    onSuccess: () => {
+      toast.success("Order marked as packed");
+      setScannedOrderId("");
+      setOrderId("");
+    },
+  });
 
   useEffect(() => {
     if (isScanning) {
@@ -26,18 +46,10 @@ export default function PackingScanner() {
 
       scanner.render(
         (decodedText) => {
-          // Check if the scanned text matches an order
-          const order = MOCK_ORDERS.find(o => o.orderNumber.includes(decodedText) || o.id.includes(decodedText));
-          
-          if (order) {
-            setOrderId(decodedText);
-            setScannedOrder(order);
-            setIsScanning(false);
-            scanner.clear();
-          } else {
-            // Just set the text if not found immediately, user can hit scan
-            setOrderId(decodedText);
-          }
+          setOrderId(decodedText);
+          setScannedOrderId(decodedText);
+          setIsScanning(false);
+          scanner.clear();
         },
         (errorMessage) => {
           // parse error, ignore it.
@@ -52,14 +64,7 @@ export default function PackingScanner() {
 
   const handleManualScan = (e: React.FormEvent) => {
     e.preventDefault();
-    const order = MOCK_ORDERS.find(o => o.orderNumber.includes(orderId) || o.id.includes(orderId));
-    if (order) {
-      setScannedOrder(order);
-    }
-    if (!order && orderId) {
-        // Optional: Show not found error
-    }
-    setOrderId("");
+    setScannedOrderId(orderId);
   };
 
   return (
@@ -90,7 +95,7 @@ export default function PackingScanner() {
                    <ScanLine className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
                    <Input 
                      autoFocus
-                     placeholder="Scan Barcode / Order ID" 
+                     placeholder="Scan Barcode / Order ID (e.g., ord_1000)" 
                      className="pl-10 h-12 text-lg"
                      value={orderId}
                      onChange={(e) => setOrderId(e.target.value)}
@@ -114,7 +119,7 @@ export default function PackingScanner() {
                  size="lg" 
                  className="h-12 w-full gap-2"
                  onClick={() => {
-                    setScannedOrder(null);
+                    setScannedOrderId("");
                     setIsScanning(true);
                  }}
                >
@@ -137,7 +142,7 @@ export default function PackingScanner() {
               </div>
 
               <div className="space-y-4">
-                {scannedOrder.items.map((item, idx) => (
+                {scannedOrder.items.map((item: any, idx: number) => (
                   <div key={idx} className="flex gap-4 p-4 rounded-lg bg-muted/30 border">
                     <div className="h-24 w-24 bg-white rounded-md border p-1">
                       <img src={item.image} alt="" className="h-full w-full object-contain" />
@@ -156,19 +161,24 @@ export default function PackingScanner() {
 
               <Button 
                 className="w-full h-14 text-lg bg-emerald-600 hover:bg-emerald-700 gap-2"
-                onClick={() => {
-                    setScannedOrder(null);
-                    setOrderId("");
-                    // In a real app, this would trigger an API call
-                }}
+                onClick={() => packMutation.mutate(scannedOrder.id)}
+                disabled={packMutation.isPending}
               >
                 <Check className="w-6 h-6" />
-                Mark as Packed
+                {packMutation.isPending ? "Marking..." : "Mark as Packed"}
               </Button>
             </div>
           )}
 
-          {!scannedOrder && !isScanning && (
+          {!scannedOrder && !isScanning && scannedOrderId && (
+            <div className="py-8 text-center text-muted-foreground">
+               <AlertCircle className="w-16 h-16 mx-auto mb-4 text-destructive" />
+               <p className="font-medium">Order not found</p>
+               <p className="text-sm">Please check the order ID and try again</p>
+            </div>
+          )}
+
+          {!scannedOrder && !isScanning && !scannedOrderId && (
             <div className="py-8 text-center text-muted-foreground">
                <PackageCheck className="w-16 h-16 mx-auto mb-4 opacity-20" />
                <p>Ready to scan</p>

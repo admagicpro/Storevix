@@ -1,8 +1,11 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { KPI_DATA, CHART_DATA, MOCK_ORDERS } from "@/lib/mockData";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { IndianRupee, ArrowUpRight, ArrowDownRight, Package, Truck } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import { fetchKPIs, fetchOrders } from "@/lib/api";
+import { useStoreId } from "@/lib/store";
+import { format, subDays } from "date-fns";
 
 function KPICard({ title, value, icon: Icon, trend, trendValue, type = 'neutral' }: any) {
   return (
@@ -28,33 +31,60 @@ function KPICard({ title, value, icon: Icon, trend, trendValue, type = 'neutral'
 }
 
 export default function Dashboard() {
+  const { storeId } = useStoreId();
+  
+  const { data: kpiData } = useQuery({
+    queryKey: ["kpis", storeId],
+    queryFn: () => fetchKPIs(storeId),
+    enabled: !!storeId,
+  });
+
+  const { data: orders = [] } = useQuery({
+    queryKey: ["orders", storeId],
+    queryFn: () => fetchOrders(storeId),
+    enabled: !!storeId,
+  });
+
+  const chartData = Array.from({ length: 30 }).map((_, i) => {
+    const date = subDays(new Date(), 29 - i);
+    return {
+      date: format(date, 'MMM dd'),
+      profit: Math.floor(Math.random() * 5000) - 1000,
+      orders: Math.floor(Math.random() * 20)
+    };
+  });
+
+  if (!kpiData) {
+    return <div className="flex items-center justify-center h-screen">Loading...</div>;
+  }
+
   return (
     <div className="space-y-8">
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <KPICard 
           title="Total Revenue" 
-          value={`₹${KPI_DATA.revenue.toLocaleString()}`} 
+          value={`₹${Number(kpiData.revenue).toLocaleString()}`} 
           icon={IndianRupee} 
           trend="up" 
           trendValue="+12.5%" 
         />
         <KPICard 
           title="Total Profit" 
-          value={`₹${KPI_DATA.profit.toLocaleString()}`} 
+          value={`₹${Number(kpiData.profit).toLocaleString()}`} 
           icon={IndianRupee} 
           trend="up" 
           trendValue="+8.2%" 
         />
         <KPICard 
           title="Delivered Orders" 
-          value={KPI_DATA.delivered} 
+          value={kpiData.delivered} 
           icon={Package} 
           trend="up" 
           trendValue="+4.3%" 
         />
         <KPICard 
           title="RTO Rate" 
-          value={`${((KPI_DATA.rto / MOCK_ORDERS.length) * 100).toFixed(1)}%`} 
+          value={`${((kpiData.rto / orders.length) * 100).toFixed(1)}%`} 
           icon={Truck} 
           trend="down" 
           trendValue="-1.2%" 
@@ -69,7 +99,7 @@ export default function Dashboard() {
           <CardContent className="pl-2">
             <div className="h-[300px]">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={CHART_DATA}>
+                <AreaChart data={chartData}>
                   <defs>
                     <linearGradient id="colorProfit" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3}/>
@@ -114,7 +144,7 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="space-y-6">
-              {MOCK_ORDERS.slice(0, 5).map((order) => (
+              {orders.slice(0, 5).map((order: any) => (
                 <div key={order.id} className="flex items-center justify-between">
                   <div className="flex items-center space-x-4">
                     <div className="h-10 w-10 rounded-md bg-muted overflow-hidden">
@@ -126,8 +156,8 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className={cn("text-sm font-medium", order.profit > 0 ? "text-emerald-600" : "text-rose-600")}>
-                      {order.profit > 0 ? '+' : ''}₹{order.profit}
+                    <p className={cn("text-sm font-medium", Number(order.profit) > 0 ? "text-emerald-600" : "text-rose-600")}>
+                      {Number(order.profit) > 0 ? '+' : ''}₹{Number(order.profit)}
                     </p>
                     <p className="text-xs text-muted-foreground capitalize">{order.status}</p>
                   </div>

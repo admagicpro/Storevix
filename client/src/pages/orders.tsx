@@ -1,13 +1,33 @@
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { MOCK_ORDERS } from "@/lib/mockData";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import { fetchOrders } from "@/lib/api";
+import { useStoreId } from "@/lib/store";
+import { useState } from "react";
 
 export default function Orders() {
+  const { storeId } = useStoreId();
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const { data: orders = [] } = useQuery({
+    queryKey: ["orders", storeId],
+    queryFn: () => fetchOrders(storeId),
+    enabled: !!storeId,
+  });
+
+  const filteredOrders = orders.filter((order: any) => {
+    const matchesStatus = statusFilter === "all" || order.status.toLowerCase() === statusFilter;
+    const matchesSearch = order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                         order.customer.toLowerCase().includes(searchQuery.toLowerCase());
+    return matchesStatus && matchesSearch;
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -15,9 +35,15 @@ export default function Orders() {
         <div className="flex items-center gap-2">
           <div className="relative w-64">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input type="search" placeholder="Search orders..." className="pl-8" />
+            <Input 
+              type="search" 
+              placeholder="Search orders..." 
+              className="pl-8"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
           </div>
-          <Select defaultValue="all">
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="w-[140px]">
               <SelectValue placeholder="Status" />
             </SelectTrigger>
@@ -46,7 +72,7 @@ export default function Orders() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {MOCK_ORDERS.map((order) => (
+              {filteredOrders.map((order: any) => (
                 <TableRow key={order.id}>
                   <TableCell className="font-medium">
                     {order.orderNumber}
@@ -63,7 +89,7 @@ export default function Orders() {
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell>{new Date(order.date).toLocaleDateString()}</TableCell>
+                  <TableCell>{new Date(order.orderDate).toLocaleDateString()}</TableCell>
                   <TableCell>
                     <Badge variant={
                       order.status === 'Delivered' ? 'secondary' : 
@@ -75,14 +101,14 @@ export default function Orders() {
                       {order.status}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-right">₹{order.sellingPrice}</TableCell>
+                  <TableCell className="text-right">₹{Number(order.sellingPrice)}</TableCell>
                   <TableCell className="text-right text-muted-foreground text-xs">
-                    <div>COGS: ₹{order.cogs}</div>
-                    <div>Ship: ₹{order.shippingCost}</div>
-                    <div>Ad: ₹{order.adCost}</div>
+                    <div>COGS: ₹{Number(order.cogs)}</div>
+                    <div>Ship: ₹{Number(order.shippingCost)}</div>
+                    <div>Ad: ₹{Number(order.adCost)}</div>
                   </TableCell>
-                  <TableCell className={cn("text-right font-bold", order.profit > 0 ? "text-emerald-600" : "text-rose-600")}>
-                    {order.profit > 0 ? '+' : ''}₹{order.profit}
+                  <TableCell className={cn("text-right font-bold", Number(order.profit) > 0 ? "text-emerald-600" : "text-rose-600")}>
+                    {Number(order.profit) > 0 ? '+' : ''}₹{Number(order.profit)}
                   </TableCell>
                 </TableRow>
               ))}

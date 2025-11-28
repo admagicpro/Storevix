@@ -1,16 +1,231 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { 
+  insertStoreSchema, 
+  insertProductSchema, 
+  insertOrderSchema, 
+  updateOrderSchema,
+  insertCostSettingsSchema,
+  updateCostSettingsSchema,
+  insertPackingLogSchema
+} from "@shared/schema";
+import { fromZodError } from "zod-validation-error";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  
+  // Stores
+  app.get("/api/stores", async (req, res) => {
+    const stores = await storage.getStores();
+    res.json(stores);
+  });
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  app.get("/api/stores/default", async (req, res) => {
+    const store = await storage.getDefaultStore();
+    if (!store) {
+      return res.status(404).json({ error: "No store found" });
+    }
+    res.json(store);
+  });
+
+  app.post("/api/stores", async (req, res) => {
+    const result = insertStoreSchema.safeParse(req.body);
+    if (!result.success) {
+      return res.status(400).json({ error: fromZodError(result.error).message });
+    }
+    const store = await storage.createStore(result.data);
+    res.json(store);
+  });
+
+  // Products
+  app.get("/api/products", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    const products = await storage.getProducts(storeId);
+    res.json(products);
+  });
+
+  app.get("/api/products/missing-cogs", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    const products = await storage.getProductsWithoutCogs(storeId);
+    res.json(products);
+  });
+
+  app.post("/api/products", async (req, res) => {
+    const result = insertProductSchema.safeParse(req.body);
+    if (!result.success) {
+      return res.status(400).json({ error: fromZodError(result.error).message });
+    }
+    const product = await storage.createProduct(result.data);
+    res.json(product);
+  });
+
+  app.patch("/api/products/:id", async (req, res) => {
+    const id = parseInt(req.params.id);
+    const product = await storage.updateProduct(id, req.body);
+    if (!product) {
+      return res.status(404).json({ error: "Product not found" });
+    }
+    res.json(product);
+  });
+
+  // Orders
+  app.get("/api/orders", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    const orders = await storage.getOrders(storeId);
+    res.json(orders);
+  });
+
+  app.get("/api/orders/:id", async (req, res) => {
+    const id = parseInt(req.params.id);
+    const order = await storage.getOrder(id);
+    if (!order) {
+      return res.status(404).json({ error: "Order not found" });
+    }
+    res.json(order);
+  });
+
+  app.get("/api/orders/by-order-id/:orderId", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    const orderId = req.params.orderId;
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    const order = await storage.getOrderByOrderId(storeId, orderId);
+    if (!order) {
+      return res.status(404).json({ error: "Order not found" });
+    }
+    res.json(order);
+  });
+
+  app.post("/api/orders", async (req, res) => {
+    const result = insertOrderSchema.safeParse(req.body);
+    if (!result.success) {
+      return res.status(400).json({ error: fromZodError(result.error).message });
+    }
+    const order = await storage.createOrder(result.data);
+    res.json(order);
+  });
+
+  app.patch("/api/orders/:id", async (req, res) => {
+    const id = parseInt(req.params.id);
+    const result = updateOrderSchema.safeParse(req.body);
+    if (!result.success) {
+      return res.status(400).json({ error: fromZodError(result.error).message });
+    }
+    const order = await storage.updateOrder(id, result.data);
+    if (!order) {
+      return res.status(404).json({ error: "Order not found" });
+    }
+    res.json(order);
+  });
+
+  app.post("/api/orders/bulk-update-status", async (req, res) => {
+    const { updates } = req.body;
+    if (!Array.isArray(updates)) {
+      return res.status(400).json({ error: "updates must be an array" });
+    }
+    await storage.bulkUpdateOrderStatus(updates);
+    res.json({ success: true });
+  });
+
+  // Cost Settings
+  app.get("/api/cost-settings", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    const settings = await storage.getCostSettings(storeId);
+    if (!settings) {
+      return res.status(404).json({ error: "Cost settings not found" });
+    }
+    res.json(settings);
+  });
+
+  app.post("/api/cost-settings", async (req, res) => {
+    const result = insertCostSettingsSchema.safeParse(req.body);
+    if (!result.success) {
+      return res.status(400).json({ error: fromZodError(result.error).message });
+    }
+    const settings = await storage.createCostSettings(result.data);
+    res.json(settings);
+  });
+
+  app.patch("/api/cost-settings", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    const result = updateCostSettingsSchema.safeParse(req.body);
+    if (!result.success) {
+      return res.status(400).json({ error: fromZodError(result.error).message });
+    }
+    const settings = await storage.updateCostSettings(storeId, result.data);
+    if (!settings) {
+      return res.status(404).json({ error: "Cost settings not found" });
+    }
+    res.json(settings);
+  });
+
+  // Packing Logs
+  app.get("/api/packing-logs/:orderId", async (req, res) => {
+    const orderId = parseInt(req.params.orderId);
+    const logs = await storage.getPackingLogs(orderId);
+    res.json(logs);
+  });
+
+  app.post("/api/packing-logs", async (req, res) => {
+    const result = insertPackingLogSchema.safeParse(req.body);
+    if (!result.success) {
+      return res.status(400).json({ error: fromZodError(result.error).message });
+    }
+    const log = await storage.createPackingLog(result.data);
+    res.json(log);
+  });
+
+  // KPI Dashboard
+  app.get("/api/dashboard/kpis", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    
+    const orders = await storage.getOrders(storeId);
+    
+    const revenue = orders
+      .filter(o => o.status === "Delivered")
+      .reduce((acc, o) => acc + Number(o.sellingPrice), 0);
+    
+    const delivered = orders.filter(o => o.status === "Delivered").length;
+    const rto = orders.filter(o => o.status === "RTO").length;
+    const cancelled = orders.filter(o => o.status === "Cancelled").length;
+    
+    const profit = orders.reduce((acc, o) => acc + Number(o.profit), 0);
+    const loss = Math.abs(
+      orders.filter(o => Number(o.profit) < 0)
+        .reduce((acc, o) => acc + Number(o.profit), 0)
+    );
+    
+    res.json({
+      revenue,
+      delivered,
+      rto,
+      cancelled,
+      profit,
+      loss,
+    });
+  });
 
   return httpServer;
 }

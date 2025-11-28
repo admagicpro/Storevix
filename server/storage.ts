@@ -1,38 +1,233 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { neon } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/neon-http";
+import { eq, desc, and } from "drizzle-orm";
+import * as schema from "@shared/schema";
+import type {
+  User,
+  InsertUser,
+  Store,
+  InsertStore,
+  Product,
+  InsertProduct,
+  Order,
+  InsertOrder,
+  UpdateOrder,
+  CostSettings,
+  InsertCostSettings,
+  UpdateCostSettings,
+  PackingLog,
+  InsertPackingLog,
+  CsvMapping,
+  InsertCsvMapping,
+} from "@shared/schema";
 
-// modify the interface with any CRUD methods
-// you might need
+const sql = neon(process.env.DATABASE_URL!);
+const db = drizzle(sql, { schema });
 
 export interface IStorage {
+  // Users
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+
+  // Stores
+  getStore(id: number): Promise<Store | undefined>;
+  getStores(): Promise<Store[]>;
+  createStore(store: InsertStore): Promise<Store>;
+  getDefaultStore(): Promise<Store | undefined>;
+
+  // Products
+  getProducts(storeId: number): Promise<Product[]>;
+  getProduct(id: number): Promise<Product | undefined>;
+  getProductsWithoutCogs(storeId: number): Promise<Product[]>;
+  createProduct(product: InsertProduct): Promise<Product>;
+  updateProduct(id: number, product: Partial<InsertProduct>): Promise<Product | undefined>;
+  bulkCreateProducts(products: InsertProduct[]): Promise<Product[]>;
+
+  // Orders
+  getOrders(storeId: number): Promise<Order[]>;
+  getOrder(id: number): Promise<Order | undefined>;
+  getOrderByOrderId(storeId: number, orderId: string): Promise<Order | undefined>;
+  createOrder(order: InsertOrder): Promise<Order>;
+  updateOrder(id: number, order: UpdateOrder): Promise<Order | undefined>;
+  bulkUpdateOrderStatus(updates: Array<{ orderId: string; status: string; storeId: number }>): Promise<void>;
+
+  // Cost Settings
+  getCostSettings(storeId: number): Promise<CostSettings | undefined>;
+  createCostSettings(settings: InsertCostSettings): Promise<CostSettings>;
+  updateCostSettings(storeId: number, settings: UpdateCostSettings): Promise<CostSettings | undefined>;
+
+  // Packing Logs
+  getPackingLogs(orderId: number): Promise<PackingLog[]>;
+  createPackingLog(log: InsertPackingLog): Promise<PackingLog>;
+
+  // CSV Mappings
+  getCsvMappings(storeId: number): Promise<CsvMapping[]>;
+  createCsvMapping(mapping: InsertCsvMapping): Promise<CsvMapping>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
-  }
-
+export class DatabaseStorage implements IStorage {
+  // Users
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(schema.users).where(eq(schema.users.id, id));
+    return user;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+    const [user] = await db.select().from(schema.users).where(eq(schema.users.username, username));
+    return user;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db.insert(schema.users).values(insertUser).returning();
     return user;
+  }
+
+  // Stores
+  async getStore(id: number): Promise<Store | undefined> {
+    const [store] = await db.select().from(schema.stores).where(eq(schema.stores.id, id));
+    return store;
+  }
+
+  async getStores(): Promise<Store[]> {
+    return db.select().from(schema.stores);
+  }
+
+  async createStore(store: InsertStore): Promise<Store> {
+    const [newStore] = await db.insert(schema.stores).values(store).returning();
+    return newStore;
+  }
+
+  async getDefaultStore(): Promise<Store | undefined> {
+    const [store] = await db.select().from(schema.stores).limit(1);
+    return store;
+  }
+
+  // Products
+  async getProducts(storeId: number): Promise<Product[]> {
+    return db.select().from(schema.products)
+      .where(eq(schema.products.storeId, storeId))
+      .orderBy(desc(schema.products.createdAt));
+  }
+
+  async getProduct(id: number): Promise<Product | undefined> {
+    const [product] = await db.select().from(schema.products).where(eq(schema.products.id, id));
+    return product;
+  }
+
+  async getProductsWithoutCogs(storeId: number): Promise<Product[]> {
+    return db.select().from(schema.products)
+      .where(and(
+        eq(schema.products.storeId, storeId),
+        eq(schema.products.cogs, null as any)
+      ));
+  }
+
+  async createProduct(product: InsertProduct): Promise<Product> {
+    const [newProduct] = await db.insert(schema.products).values(product).returning();
+    return newProduct;
+  }
+
+  async updateProduct(id: number, product: Partial<InsertProduct>): Promise<Product | undefined> {
+    const [updated] = await db.update(schema.products)
+      .set({ ...product, updatedAt: new Date() })
+      .where(eq(schema.products.id, id))
+      .returning();
+    return updated;
+  }
+
+  async bulkCreateProducts(products: InsertProduct[]): Promise<Product[]> {
+    if (products.length === 0) return [];
+    return db.insert(schema.products).values(products).returning();
+  }
+
+  // Orders
+  async getOrders(storeId: number): Promise<Order[]> {
+    return db.select().from(schema.orders)
+      .where(eq(schema.orders.storeId, storeId))
+      .orderBy(desc(schema.orders.orderDate));
+  }
+
+  async getOrder(id: number): Promise<Order | undefined> {
+    const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, id));
+    return order;
+  }
+
+  async getOrderByOrderId(storeId: number, orderId: string): Promise<Order | undefined> {
+    const [order] = await db.select().from(schema.orders)
+      .where(and(
+        eq(schema.orders.storeId, storeId),
+        eq(schema.orders.orderId, orderId)
+      ));
+    return order;
+  }
+
+  async createOrder(order: InsertOrder): Promise<Order> {
+    const [newOrder] = await db.insert(schema.orders).values(order).returning();
+    return newOrder;
+  }
+
+  async updateOrder(id: number, order: UpdateOrder): Promise<Order | undefined> {
+    const updateData: any = { ...order, updatedAt: new Date() };
+    const [updated] = await db.update(schema.orders)
+      .set(updateData)
+      .where(eq(schema.orders.id, id))
+      .returning();
+    return updated;
+  }
+
+  async bulkUpdateOrderStatus(updates: Array<{ orderId: string; status: string; storeId: number }>): Promise<void> {
+    for (const update of updates) {
+      const order = await this.getOrderByOrderId(update.storeId, update.orderId);
+      if (order) {
+        await this.updateOrder(order.id, { status: update.status });
+      }
+    }
+  }
+
+  // Cost Settings
+  async getCostSettings(storeId: number): Promise<CostSettings | undefined> {
+    const [settings] = await db.select().from(schema.costSettings)
+      .where(eq(schema.costSettings.storeId, storeId));
+    return settings;
+  }
+
+  async createCostSettings(settings: InsertCostSettings): Promise<CostSettings> {
+    const [newSettings] = await db.insert(schema.costSettings).values(settings).returning();
+    return newSettings;
+  }
+
+  async updateCostSettings(storeId: number, settings: UpdateCostSettings): Promise<CostSettings | undefined> {
+    const [updated] = await db.update(schema.costSettings)
+      .set({ ...settings, updatedAt: new Date() })
+      .where(eq(schema.costSettings.storeId, storeId))
+      .returning();
+    return updated;
+  }
+
+  // Packing Logs
+  async getPackingLogs(orderId: number): Promise<PackingLog[]> {
+    return db.select().from(schema.packingLogs)
+      .where(eq(schema.packingLogs.orderId, orderId))
+      .orderBy(desc(schema.packingLogs.packedAt));
+  }
+
+  async createPackingLog(log: InsertPackingLog): Promise<PackingLog> {
+    const [newLog] = await db.insert(schema.packingLogs).values(log).returning();
+    return newLog;
+  }
+
+  // CSV Mappings
+  async getCsvMappings(storeId: number): Promise<CsvMapping[]> {
+    return db.select().from(schema.csvMappings)
+      .where(eq(schema.csvMappings.storeId, storeId))
+      .orderBy(desc(schema.csvMappings.createdAt));
+  }
+
+  async createCsvMapping(mapping: InsertCsvMapping): Promise<CsvMapping> {
+    const [newMapping] = await db.insert(schema.csvMappings).values(mapping).returning();
+    return newMapping;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

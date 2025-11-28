@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, serial, integer, timestamp, json, numeric } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -9,10 +9,153 @@ export const users = pgTable("users", {
   password: text("password").notNull(),
 });
 
+export const stores = pgTable("stores", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  shopifyUrl: text("shopify_url"),
+  shopifyAccessToken: text("shopify_access_token"),
+  metaAdAccountId: text("meta_ad_account_id"),
+  metaAccessToken: text("meta_access_token"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const products = pgTable("products", {
+  id: serial("id").primaryKey(),
+  storeId: integer("store_id").references(() => stores.id).notNull(),
+  productId: text("product_id").notNull(),
+  variantId: text("variant_id"),
+  title: text("title").notNull(),
+  sku: text("sku"),
+  imageUrl: text("image_url"),
+  price: numeric("price", { precision: 10, scale: 2 }),
+  cogs: numeric("cogs", { precision: 10, scale: 2 }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const orders = pgTable("orders", {
+  id: serial("id").primaryKey(),
+  storeId: integer("store_id").references(() => stores.id).notNull(),
+  orderId: text("order_id").notNull(),
+  orderNumber: text("order_number").notNull(),
+  customer: text("customer").notNull(),
+  orderDate: timestamp("order_date").notNull(),
+  status: text("status").notNull(),
+  items: json("items").$type<Array<{
+    productId: string;
+    name: string;
+    variant: string;
+    quantity: number;
+    image: string;
+    sku: string;
+  }>>().notNull(),
+  sellingPrice: numeric("selling_price", { precision: 10, scale: 2 }).notNull(),
+  cogs: numeric("cogs", { precision: 10, scale: 2 }).notNull(),
+  shippingCost: numeric("shipping_cost", { precision: 10, scale: 2 }).notNull(),
+  adCost: numeric("ad_cost", { precision: 10, scale: 2 }).notNull(),
+  profit: numeric("profit", { precision: 10, scale: 2 }).notNull(),
+  paymentMethod: text("payment_method").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const costSettings = pgTable("cost_settings", {
+  id: serial("id").primaryKey(),
+  storeId: integer("store_id").references(() => stores.id).notNull(),
+  fixedShippingCost: numeric("fixed_shipping_cost", { precision: 10, scale: 2 }).default("100"),
+  fallbackCogs: numeric("fallback_cogs", { precision: 5, scale: 2 }).default("30"),
+  manualAdSpend: numeric("manual_ad_spend", { precision: 10, scale: 2 }).default("500"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const packingLogs = pgTable("packing_logs", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id").references(() => orders.id).notNull(),
+  packedBy: text("packed_by"),
+  packedAt: timestamp("packed_at").defaultNow().notNull(),
+});
+
+export const csvMappings = pgTable("csv_mappings", {
+  id: serial("id").primaryKey(),
+  storeId: integer("store_id").references(() => stores.id).notNull(),
+  courierName: text("courier_name").notNull(),
+  mappingRules: json("mapping_rules").$type<Record<string, string>>().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
+export const insertStoreSchema = createInsertSchema(stores).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertProductSchema = createInsertSchema(products).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertOrderSchema = createInsertSchema(orders).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const updateOrderSchema = createInsertSchema(orders).omit({
+  id: true,
+  storeId: true,
+  orderId: true,
+  createdAt: true,
+  updatedAt: true,
+}).partial();
+
+export const insertCostSettingsSchema = createInsertSchema(costSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const updateCostSettingsSchema = createInsertSchema(costSettings).omit({
+  id: true,
+  storeId: true,
+  createdAt: true,
+  updatedAt: true,
+}).partial();
+
+export const insertPackingLogSchema = createInsertSchema(packingLogs).omit({
+  id: true,
+  packedAt: true,
+});
+
+export const insertCsvMappingSchema = createInsertSchema(csvMappings).omit({
+  id: true,
+  createdAt: true,
+});
+
 export type User = typeof users.$inferSelect;
+export type InsertUser = z.infer<typeof insertUserSchema>;
+
+export type Store = typeof stores.$inferSelect;
+export type InsertStore = z.infer<typeof insertStoreSchema>;
+
+export type Product = typeof products.$inferSelect;
+export type InsertProduct = z.infer<typeof insertProductSchema>;
+
+export type Order = typeof orders.$inferSelect;
+export type InsertOrder = z.infer<typeof insertOrderSchema>;
+export type UpdateOrder = z.infer<typeof updateOrderSchema>;
+
+export type CostSettings = typeof costSettings.$inferSelect;
+export type InsertCostSettings = z.infer<typeof insertCostSettingsSchema>;
+export type UpdateCostSettings = z.infer<typeof updateCostSettingsSchema>;
+
+export type PackingLog = typeof packingLogs.$inferSelect;
+export type InsertPackingLog = z.infer<typeof insertPackingLogSchema>;
+
+export type CsvMapping = typeof csvMappings.$inferSelect;
+export type InsertCsvMapping = z.infer<typeof insertCsvMappingSchema>;
