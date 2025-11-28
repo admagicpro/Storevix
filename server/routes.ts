@@ -11,6 +11,7 @@ import {
   insertPackingLogSchema
 } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
+import { fetchShopifyOrders, transformShopifyOrder } from "./shopify";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -77,6 +78,34 @@ export async function registerRoutes(
       res.json({ success: true, message: "Shopify integration connected" });
     } catch (error) {
       res.status(500).json({ error: "Failed to connect Shopify" });
+    }
+  });
+
+  app.post("/api/shopify/sync-orders", async (req, res) => {
+    try {
+      const { storeId } = req.body;
+      const store = await storage.getStore(storeId);
+      
+      if (!store || !store.shopifyAccessToken || !store.shopifyUrl) {
+        return res.status(400).json({ error: "Shopify not connected" });
+      }
+
+      const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
+      
+      let syncedCount = 0;
+      for (const shopifyOrder of shopifyOrders) {
+        const existingOrder = await storage.getOrderByOrderId(storeId, shopifyOrder.id.toString());
+        if (!existingOrder) {
+          const transformedOrder = transformShopifyOrder(shopifyOrder, storeId);
+          await storage.createOrder(transformedOrder as any);
+          syncedCount++;
+        }
+      }
+
+      res.json({ success: true, message: `Synced ${syncedCount} new orders from Shopify` });
+    } catch (error) {
+      console.error("Shopify sync error:", error);
+      res.status(500).json({ error: `Failed to sync orders: ${error instanceof Error ? error.message : 'Unknown error'}` });
     }
   });
 

@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { ShoppingCart, AlertCircle, CheckCircle, Loader } from "lucide-react";
+import { ShoppingCart, AlertCircle, CheckCircle, Loader, RefreshCw } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
 import { useState } from "react";
@@ -54,6 +54,29 @@ export default function Integrations() {
     },
     onError: () => {
       toast.error("Failed to connect Shopify integration");
+    },
+  });
+
+  const syncMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/shopify/sync-orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to sync orders");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      toast.success(data.message);
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to sync orders");
     },
   });
 
@@ -152,27 +175,44 @@ export default function Integrations() {
             </div>
           </div>
         </CardContent>
-        <CardFooter className="bg-muted/50 px-6 py-4 flex justify-end gap-3">
-          <Button
-            variant="outline"
-            onClick={() => {
-              setShopifyUrl("");
-              setAccessToken("");
-              setApiKey("");
-              setApiSecret("");
-            }}
-            disabled={connectMutation.isPending}
-            data-testid="button-cancel"
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={() => connectMutation.mutate()}
-            disabled={!shopifyUrl || !accessToken || !apiKey || !apiSecret || connectMutation.isPending}
-            data-testid="button-connect"
-          >
-            {connectMutation.isPending ? "Connecting..." : isConnected ? "Update Connection" : "Connect Shopify"}
-          </Button>
+        <CardFooter className="bg-muted/50 px-6 py-4 flex justify-between">
+          <div>
+            {isConnected && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => syncMutation.mutate()}
+                disabled={syncMutation.isPending}
+                className="gap-2"
+                data-testid="button-sync"
+              >
+                <RefreshCw className={`w-4 h-4 ${syncMutation.isPending ? "animate-spin" : ""}`} />
+                {syncMutation.isPending ? "Syncing..." : "Sync Orders Now"}
+              </Button>
+            )}
+          </div>
+          <div className="flex gap-3">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShopifyUrl("");
+                setAccessToken("");
+                setApiKey("");
+                setApiSecret("");
+              }}
+              disabled={connectMutation.isPending}
+              data-testid="button-cancel"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => connectMutation.mutate()}
+              disabled={!shopifyUrl || !accessToken || !apiKey || !apiSecret || connectMutation.isPending}
+              data-testid="button-connect"
+            >
+              {connectMutation.isPending ? "Connecting..." : isConnected ? "Update Connection" : "Connect Shopify"}
+            </Button>
+          </div>
         </CardFooter>
       </Card>
     </div>
