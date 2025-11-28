@@ -50,14 +50,14 @@ export default function Login() {
         <CardContent>
           <form onSubmit={handleLogin} className="space-y-4">
             {error && (
-              <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-md text-red-700">
+              <div className="flex items-center gap-2 p-3 bg-red-900/50 border border-red-500/50 rounded-md text-red-300">
                 <AlertCircle className="w-4 h-4" />
                 <span className="text-sm">{error}</span>
               </div>
             )}
             
             <div className="space-y-2">
-              <label className="text-sm font-medium">Username</label>
+              <label className="text-sm font-medium text-slate-300">Username</label>
               <Input
                 type="text"
                 placeholder="Enter username"
@@ -65,11 +65,12 @@ export default function Login() {
                 onChange={(e) => setUsername(e.target.value)}
                 required
                 data-testid="input-username"
+                className="bg-slate-900/50 border-purple-500/30 text-slate-200 placeholder-slate-500"
               />
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">Password</label>
+              <label className="text-sm font-medium text-slate-300">Password</label>
               <Input
                 type="password"
                 placeholder="Enter password"
@@ -77,12 +78,13 @@ export default function Login() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 data-testid="input-password"
+                className="bg-slate-900/50 border-purple-500/30 text-slate-200 placeholder-slate-500"
               />
             </div>
 
             <Button
               type="submit"
-              className="w-full"
+              className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700"
               disabled={loading}
               data-testid="button-login"
             >
@@ -91,10 +93,10 @@ export default function Login() {
 
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-muted"></div>
+                <div className="w-full border-t border-purple-500/20"></div>
               </div>
               <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-card px-2 text-muted-foreground">Or</span>
+                <span className="bg-card px-2 text-slate-400">Or sign in with</span>
               </div>
             </div>
 
@@ -102,7 +104,7 @@ export default function Login() {
               <Button
                 type="button"
                 variant="outline"
-                className="gap-2"
+                className="gap-2 border-purple-500/30 hover:border-purple-500/50"
                 onClick={() => window.location.href = "/shopify-auth"}
                 data-testid="button-shopify-login"
               >
@@ -112,7 +114,7 @@ export default function Login() {
               <Button
                 type="button"
                 variant="outline"
-                className="gap-2"
+                className="gap-2 border-purple-500/30 hover:border-purple-500/50"
                 onClick={() => window.location.href = "/api/auth/google"}
                 data-testid="button-google-login"
               >
@@ -126,7 +128,7 @@ export default function Login() {
               <button
                 type="button"
                 onClick={() => setLocation("/signup")}
-                className="text-primary hover:underline font-medium"
+                className="text-purple-400 hover:text-purple-300 font-medium"
               >
                 Sign up
               </button>
