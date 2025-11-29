@@ -337,9 +337,19 @@ export async function registerRoutes(
       const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
       console.log(`Fetched ${shopifyOrders.length} orders from Shopify`);
       
-      // Get cost settings for COGS fallback
+      // Get cost settings for shipping, COGS fallback, and ad spend
       const costSettings = await storage.getCostSettings(storeId);
-      const fallbackCogs = costSettings?.fallbackCogs || "30";
+      const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+      const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+      const manualAdSpend = parseFloat(costSettings?.manualAdSpend || "0");
+      
+      // Calculate daily ad spend to distribute across orders
+      // Group orders by date to distribute ad spend
+      const ordersByDate = new Map<string, number>();
+      for (const order of shopifyOrders) {
+        const dateStr = new Date(order.created_at).toISOString().split('T')[0];
+        ordersByDate.set(dateStr, (ordersByDate.get(dateStr) || 0) + 1);
+      }
       
       let syncedCount = 0;
       let updatedCount = 0;
@@ -350,20 +360,38 @@ export async function registerRoutes(
         
         // Apply fallback COGS from cost settings
         const sellingPrice = parseFloat(transformedOrder.sellingPrice);
-        transformedOrder.cogs = (sellingPrice * (parseFloat(fallbackCogs) / 100)).toFixed(2);
+        transformedOrder.cogs = (sellingPrice * (fallbackCogs / 100)).toFixed(2);
+        
+        // Apply fixed shipping cost from settings
+        transformedOrder.shippingCost = fixedShippingCost.toFixed(2);
+        
+        // Distribute daily ad spend across orders for that day
+        const dateStr = new Date(shopifyOrder.created_at).toISOString().split('T')[0];
+        const ordersOnDay = ordersByDate.get(dateStr) || 1;
+        const adCostPerOrder = manualAdSpend / ordersOnDay;
+        transformedOrder.adCost = adCostPerOrder.toFixed(2);
+        
+        // Recalculate profit based on status
+        const status = transformedOrder.status.toLowerCase();
+        if (status === "delivered") {
+          transformedOrder.profit = (sellingPrice - fixedShippingCost - adCostPerOrder).toFixed(2);
+        } else {
+          transformedOrder.profit = "0";
+        }
         
         if (!existingOrder) {
           await storage.createOrder(transformedOrder as any);
           syncedCount++;
         } else {
-          // Update existing order with new images if they were missing
-          const needsUpdate = existingOrder.items.some((item: any) => !item.image || item.image === "");
-          if (needsUpdate) {
-            await storage.updateOrder(existingOrder.id, {
-              items: transformedOrder.items
-            });
-            updatedCount++;
-          }
+          // Update existing order with costs and images
+          await storage.updateOrder(existingOrder.id, {
+            items: transformedOrder.items,
+            shippingCost: transformedOrder.shippingCost,
+            adCost: transformedOrder.adCost,
+            cogs: transformedOrder.cogs,
+            profit: transformedOrder.profit,
+          });
+          updatedCount++;
         }
       }
 
@@ -745,8 +773,14 @@ export async function registerRoutes(
     const cancelled = cancelledOrders.length;
     const inTransit = inTransitOrders.length;
     
-    // Revenue from delivered orders ONLY
-    const revenue = deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
+    // Total Sales = all orders (full Shopify revenue)
+    const totalSales = orders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
+    
+    // Delivered Revenue = only delivered orders
+    const deliveredRevenue = deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
+    
+    // Keep revenue for backward compatibility (same as deliveredRevenue)
+    const revenue = deliveredRevenue;
     
     // Profit from delivered orders ONLY
     // profit = selling_price - shipping_cost - ad_cost
@@ -797,7 +831,9 @@ export async function registerRoutes(
     const totalShipping = countedOrders.reduce((acc, o) => acc + Number(o.shippingCost), 0);
     
     res.json({
-      revenue,
+      totalSales,
+      deliveredRevenue,
+      revenue, // backward compatibility
       delivered,
       rto,
       cancelled,

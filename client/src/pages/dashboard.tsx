@@ -224,19 +224,50 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
         <KPICard 
-          title="Total Revenue" 
-          value={`₹${Number(kpiData.revenue).toLocaleString('en-IN')}`}
-          subtitle={`${kpiData.delivered} delivered orders`}
+          title="Total Sales" 
+          value={`₹${Number(kpiData.totalSales || kpiData.revenue).toLocaleString('en-IN')}`}
+          subtitle={`${kpiData.totalOrders} total orders`}
           icon={IndianRupee} 
           color="primary"
         />
         <KPICard 
+          title="Delivered Revenue" 
+          value={`₹${Number(kpiData.deliveredRevenue || kpiData.revenue).toLocaleString('en-IN')}`}
+          subtitle={`${kpiData.delivered} delivered orders`}
+          icon={TrendingUp} 
+          color="emerald"
+        />
+        <KPICard 
           title="Total Profit" 
           value={`₹${Number(kpiData.profit).toLocaleString('en-IN')}`}
-          subtitle={kpiData.profit >= 0 ? 'Net profit' : 'Net loss'}
-          icon={TrendingUp} 
+          subtitle="From delivered orders"
+          icon={CircleDollarSign} 
+          color="blue"
+        />
+        <KPICard 
+          title="Total Loss" 
+          value={`₹${Number(kpiData.loss).toLocaleString('en-IN')}`}
+          subtitle={`${kpiData.rto} RTO orders`}
+          icon={TrendingDown} 
+          color="rose"
+        />
+        <KPICard 
+          title="Net Profit" 
+          value={`₹${Number(kpiData.netProfit || (kpiData.profit - kpiData.loss)).toLocaleString('en-IN')}`}
+          subtitle="Profit minus loss"
+          icon={Target} 
+          color={Number(kpiData.netProfit || (kpiData.profit - kpiData.loss)) >= 0 ? "emerald" : "rose"}
+        />
+      </div>
+
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
+        <KPICard 
+          title="Delivery Rate" 
+          value={`${Number(kpiData.deliveryRate).toFixed(1)}%`}
+          subtitle={`${kpiData.delivered} of ${kpiData.delivered + kpiData.rto} completed`}
+          icon={Package} 
           color="emerald"
         />
         <KPICard 
@@ -247,39 +278,22 @@ export default function Dashboard() {
           color="purple"
         />
         <KPICard 
+          title="Profit / Delivered" 
+          value={`₹${Number(kpiData.profitPerDelivered).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+          subtitle="Per delivered order"
+          icon={Percent} 
+          color="blue"
+        />
+        <KPICard 
           title="ROAS" 
           value={`${Number(kpiData.roas).toFixed(2)}x`}
           subtitle={`₹${Number(kpiData.totalAdSpend).toLocaleString('en-IN')} ad spend`}
           icon={Target} 
           color="cyan"
         />
-      </div>
-
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <KPICard 
-          title="Delivery Rate" 
-          value={`${Number(kpiData.deliveryRate).toFixed(1)}%`}
-          subtitle={`${kpiData.delivered} of ${kpiData.totalOrders - kpiData.inTransit} completed`}
-          icon={Package} 
-          color="emerald"
-        />
-        <KPICard 
-          title="Profit / Delivered" 
-          value={`₹${Number(kpiData.profitPerDelivered).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
-          subtitle="Per delivered order"
-          icon={CircleDollarSign} 
-          color="blue"
-        />
-        <KPICard 
-          title="Profit / Order" 
-          value={`₹${Number(kpiData.profitPerOrder).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
-          subtitle="Including RTO/cancellations"
-          icon={Percent} 
-          color="amber"
-        />
         <KPICard 
           title="RTO Rate" 
-          value={`${((kpiData.rto / (kpiData.totalOrders - kpiData.inTransit || 1)) * 100).toFixed(1)}%`}
+          value={`${kpiData.rto > 0 ? ((kpiData.rto / (kpiData.delivered + kpiData.rto)) * 100).toFixed(1) : '0.0'}%`}
           subtitle={`${kpiData.rto} RTO orders`}
           icon={Truck} 
           color="rose"

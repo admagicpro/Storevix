@@ -22,11 +22,16 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
   let allOrders: any[] = [];
   let pageInfo: string | null = null;
   
+  // Fetch orders from the last 2 years to get full history
+  const twoYearsAgo = new Date();
+  twoYearsAgo.setFullYear(twoYearsAgo.getFullYear() - 2);
+  const createdAtMin = twoYearsAgo.toISOString();
+  
   try {
     while (true) {
-      let shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/orders.json?limit=50&status=any`;
+      let shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/orders.json?limit=250&status=any&created_at_min=${createdAtMin}`;
       if (pageInfo) {
-        shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/orders.json?limit=50&page_info=${pageInfo}`;
+        shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/orders.json?limit=250&page_info=${pageInfo}`;
       }
       
       const response = await fetchWithRateLimit(shopifyApiUrl, {
