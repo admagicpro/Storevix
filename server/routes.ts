@@ -320,11 +320,40 @@ export async function registerRoutes(
 
       const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
       
+      // Get all products for image lookup
+      const products = await storage.getProducts(storeId);
+      const productImageMap = new Map<string, string>();
+      products.forEach(p => {
+        if (p.productId && p.imageUrl) {
+          productImageMap.set(p.productId, p.imageUrl);
+        }
+      });
+      
+      // Get cost settings for COGS fallback
+      const costSettings = await storage.getCostSettings(storeId);
+      const fallbackCogs = costSettings?.fallbackCogs || "30";
+      
       let syncedCount = 0;
       for (const shopifyOrder of shopifyOrders) {
         const existingOrder = await storage.getOrderByOrderId(storeId, shopifyOrder.id.toString());
         if (!existingOrder) {
           const transformedOrder = transformShopifyOrder(shopifyOrder, storeId);
+          
+          // Enrich items with product images from our products table
+          transformedOrder.items = transformedOrder.items.map((item: any) => {
+            if (!item.image && item.productId) {
+              const productImage = productImageMap.get(item.productId);
+              if (productImage) {
+                item.image = productImage;
+              }
+            }
+            return item;
+          });
+          
+          // Apply fallback COGS from cost settings
+          const sellingPrice = parseFloat(transformedOrder.sellingPrice);
+          transformedOrder.cogs = (sellingPrice * (parseFloat(fallbackCogs) / 100)).toFixed(2);
+          
           await storage.createOrder(transformedOrder as any);
           syncedCount++;
         }
@@ -519,33 +548,96 @@ export async function registerRoutes(
   // KPI Dashboard
   app.get("/api/dashboard/kpis", async (req, res) => {
     const storeId = parseInt(req.query.storeId as string);
+    const startDate = req.query.startDate as string;
+    const endDate = req.query.endDate as string;
+    
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
     }
     
-    const orders = await storage.getOrders(storeId);
+    let orders = await storage.getOrders(storeId);
     
-    const revenue = orders
-      .filter(o => o.status === "Delivered")
-      .reduce((acc, o) => acc + Number(o.sellingPrice), 0);
+    // Apply date filtering if provided
+    if (startDate && endDate) {
+      const start = new Date(startDate);
+      const end = new Date(endDate);
+      end.setHours(23, 59, 59, 999); // Include the entire end day
+      
+      orders = orders.filter(o => {
+        const orderDate = new Date(o.orderDate);
+        return orderDate >= start && orderDate <= end;
+      });
+    }
     
-    const delivered = orders.filter(o => o.status === "Delivered").length;
-    const rto = orders.filter(o => o.status === "RTO").length;
-    const cancelled = orders.filter(o => o.status === "Cancelled").length;
+    const totalOrders = orders.length;
+    const deliveredOrders = orders.filter(o => o.status === "Delivered");
+    const rtoOrders = orders.filter(o => o.status === "RTO");
+    const cancelledOrders = orders.filter(o => o.status === "Cancelled");
+    const inTransitOrders = orders.filter(o => o.status === "In Transit");
     
+    const delivered = deliveredOrders.length;
+    const rto = rtoOrders.length;
+    const cancelled = cancelledOrders.length;
+    const inTransit = inTransitOrders.length;
+    
+    // Revenue from delivered orders
+    const revenue = deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
+    
+    // Total profit (all orders with profit calculated)
     const profit = orders.reduce((acc, o) => acc + Number(o.profit), 0);
+    
+    // Total loss (absolute value of negative profits)
     const loss = Math.abs(
       orders.filter(o => Number(o.profit) < 0)
         .reduce((acc, o) => acc + Number(o.profit), 0)
     );
+    
+    // Profit from delivered orders only
+    const deliveredProfit = deliveredOrders.reduce((acc, o) => acc + Number(o.profit), 0);
+    
+    // Average Order Value (AOV) - based on delivered orders
+    const aov = delivered > 0 ? revenue / delivered : 0;
+    
+    // Total Ad Spend
+    const totalAdSpend = orders.reduce((acc, o) => acc + Number(o.adCost), 0);
+    
+    // ROAS (Return on Ad Spend) - Revenue / Ad Spend
+    const roas = totalAdSpend > 0 ? revenue / totalAdSpend : 0;
+    
+    // Delivery rate (delivered / total non-in-transit orders)
+    const completedOrders = totalOrders - inTransit;
+    const deliveryRate = completedOrders > 0 ? (delivered / completedOrders) * 100 : 0;
+    
+    // Profit per delivered order
+    const profitPerDelivered = delivered > 0 ? deliveredProfit / delivered : 0;
+    
+    // Profit per order (all orders including losses)
+    const profitPerOrder = totalOrders > 0 ? profit / totalOrders : 0;
+    
+    // Total COGS
+    const totalCogs = orders.reduce((acc, o) => acc + Number(o.cogs), 0);
+    
+    // Total Shipping Cost
+    const totalShipping = orders.reduce((acc, o) => acc + Number(o.shippingCost), 0);
     
     res.json({
       revenue,
       delivered,
       rto,
       cancelled,
+      inTransit,
+      totalOrders,
       profit,
       loss,
+      deliveredProfit,
+      aov,
+      totalAdSpend,
+      roas,
+      deliveryRate,
+      profitPerDelivered,
+      profitPerOrder,
+      totalCogs,
+      totalShipping,
     });
   });
 

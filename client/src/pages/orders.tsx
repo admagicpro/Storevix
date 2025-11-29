@@ -7,9 +7,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Search, RefreshCw, ShoppingCart, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { fetchOrders } from "@/lib/api";
+import { fetchOrders, fetchProducts } from "@/lib/api";
 import { useStoreId } from "@/lib/store";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { toast } from "sonner";
 
 export default function Orders() {
@@ -23,6 +23,40 @@ export default function Orders() {
     queryFn: () => fetchOrders(storeId),
     enabled: !!storeId,
   });
+
+  const { data: products = [] } = useQuery({
+    queryKey: ["products", storeId],
+    queryFn: () => fetchProducts(storeId),
+    enabled: !!storeId,
+  });
+
+  // Create a map of product images for enrichment
+  const productImageMap = useMemo(() => {
+    const map = new Map<string, string>();
+    products.forEach((p: any) => {
+      if (p.productId && p.imageUrl) {
+        map.set(p.productId, p.imageUrl);
+      }
+    });
+    return map;
+  }, [products]);
+
+  // Enrich orders with product images
+  const enrichedOrders = useMemo(() => {
+    return orders.map((order: any) => {
+      const enrichedItems = order.items.map((item: any) => {
+        // If item doesn't have image, try to get it from products
+        if (!item.image || item.image.includes('placehold')) {
+          const productImage = productImageMap.get(item.productId);
+          if (productImage) {
+            return { ...item, image: productImage };
+          }
+        }
+        return item;
+      });
+      return { ...order, items: enrichedItems };
+    });
+  }, [orders, productImageMap]);
 
   const syncMutation = useMutation({
     mutationFn: async () => {
@@ -47,7 +81,7 @@ export default function Orders() {
     },
   });
 
-  const filteredOrders = orders.filter((order: any) => {
+  const filteredOrders = enrichedOrders.filter((order: any) => {
     const matchesStatus = statusFilter === "all" || order.status.toLowerCase() === statusFilter;
     const matchesSearch = order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesStatus && matchesSearch;
@@ -99,6 +133,7 @@ export default function Orders() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Status</SelectItem>
+              <SelectItem value="in transit">In Transit</SelectItem>
               <SelectItem value="delivered">Delivered</SelectItem>
               <SelectItem value="rto">RTO</SelectItem>
               <SelectItem value="cancelled">Cancelled</SelectItem>

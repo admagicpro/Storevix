@@ -34,8 +34,12 @@ export async function fetchDefaultStore() {
   return res.json();
 }
 
-export async function fetchKPIs(storeId: number) {
-  const res = await fetch(`${API_BASE}/dashboard/kpis?storeId=${storeId}`);
+export async function fetchKPIs(storeId: number, startDate?: string, endDate?: string) {
+  let url = `${API_BASE}/dashboard/kpis?storeId=${storeId}`;
+  if (startDate && endDate) {
+    url += `&startDate=${startDate}&endDate=${endDate}`;
+  }
+  const res = await fetch(url);
   if (!res.ok) throw new Error("Failed to fetch KPIs");
   return res.json();
 }
