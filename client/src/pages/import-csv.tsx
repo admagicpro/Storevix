@@ -231,7 +231,7 @@ export default function UpdateStatus() {
                 <SelectTrigger data-testid="order-column-select">
                   <SelectValue placeholder="Select column..." />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="max-h-60 overflow-y-auto">
                   {columns.map(col => (
                     <SelectItem key={col} value={col}>{col}</SelectItem>
                   ))}
@@ -244,7 +244,7 @@ export default function UpdateStatus() {
                 <SelectTrigger data-testid="status-column-select">
                   <SelectValue placeholder="Select column..." />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="max-h-60 overflow-y-auto">
                   {columns.map(col => (
                     <SelectItem key={col} value={col}>{col}</SelectItem>
                   ))}
