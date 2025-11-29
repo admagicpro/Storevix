@@ -221,15 +221,17 @@ export class DatabaseStorage implements IStorage {
     for (const update of updates) {
       const order = await this.getOrderByOrderId(update.storeId, update.orderId);
       if (order) {
-        // Recalculate profit based on new status
+        // Recalculate profit based on new status (includes COGS deduction)
         const sellingPrice = Number(order.sellingPrice);
+        const cogs = Number(order.cogs || 0);
         const shippingCost = Number(order.shippingCost);
         const adCost = Number(order.adCost);
         const statusLower = update.status.toLowerCase();
         
         let profit = 0;
         if (statusLower === "delivered") {
-          profit = sellingPrice - shippingCost - adCost;
+          // Profit = Selling Price - COGS - Shipping - Ad Cost
+          profit = sellingPrice - cogs - shippingCost - adCost;
         }
         // RTO and other statuses have profit = 0
         

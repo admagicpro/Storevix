@@ -363,13 +363,16 @@ export async function registerRoutes(
         // Apply ad spend per order directly (not divided across daily orders)
         transformedOrder.adCost = adSpendPerOrder.toFixed(2);
         
+        // COGS value from fallback calculation
+        const cogsValue = parseFloat(transformedOrder.cogs || "0");
+        
         // Recalculate profit based on status using the correct formula
-        // Delivered: profit = selling_price - shipping_cost - ad_cost
+        // Delivered: profit = selling_price - cogs - shipping_cost - ad_cost
         // RTO: profit = 0 (loss = shipping + ad cost, tracked separately)
         // Other: profit = 0
         const status = transformedOrder.status.toLowerCase();
         if (status === "delivered") {
-          transformedOrder.profit = (sellingPrice - shippingCost - adSpendPerOrder).toFixed(2);
+          transformedOrder.profit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
         } else {
           transformedOrder.profit = "0";
         }
@@ -402,9 +405,9 @@ export async function registerRoutes(
               finalStatus = "delivered";
             }
             
-            // Calculate profit for delivered orders
+            // Calculate profit for delivered orders (includes COGS)
             const orderProfit = finalStatus === "delivered" 
-              ? (sellingPrice - shippingCost - adSpendPerOrder).toFixed(2)
+              ? (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2)
               : "0";
             
             await storage.updateOrder(existingOrder.id, {
@@ -808,12 +811,13 @@ export async function registerRoutes(
     const revenue = deliveredRevenue;
     
     // Profit from delivered orders ONLY
-    // profit = selling_price - shipping_cost - ad_cost
+    // profit = selling_price - cogs - shipping_cost - ad_cost
     const profit = deliveredOrders.reduce((acc, o) => {
       const sellingPrice = Number(o.sellingPrice);
+      const cogs = Number(o.cogs || 0);
       const shippingCost = Number(o.shippingCost);
       const adCost = Number(o.adCost);
-      return acc + calculateOrderProfit("delivered", sellingPrice, shippingCost, adCost);
+      return acc + calculateOrderProfit("delivered", sellingPrice, cogs, shippingCost, adCost);
     }, 0);
     
     // Loss from RTO orders ONLY

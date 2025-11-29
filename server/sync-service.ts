@@ -66,12 +66,15 @@ export async function syncAllStores() {
           
           // Apply ad spend per order directly (not divided across daily orders)
           transformedOrder.adCost = adSpendPerOrder.toFixed(2);
+          
+          // COGS value from fallback calculation
+          const cogsValue = parseFloat(transformedOrder.cogs || "0");
 
           if (!existingOrder) {
-            // Calculate profit for new orders
+            // Calculate profit for new orders (includes COGS deduction)
             const status = transformedOrder.status.toLowerCase();
             if (status === "delivered") {
-              transformedOrder.profit = (sellingPrice - shippingCost - adSpendPerOrder).toFixed(2);
+              transformedOrder.profit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
             } else {
               transformedOrder.profit = "0";
             }
@@ -102,9 +105,9 @@ export async function syncAllStores() {
                 finalStatus = "delivered";
               }
               
-              // Calculate profit for delivered orders
+              // Calculate profit for delivered orders (includes COGS)
               const orderProfit = finalStatus === "delivered" 
-                ? (sellingPrice - shippingCost - adSpendPerOrder).toFixed(2)
+                ? (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2)
                 : "0";
               
               await storage.updateOrder(existingOrder.id, {

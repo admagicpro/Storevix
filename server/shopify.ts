@@ -162,20 +162,21 @@ export function buildProductImageMap(products: any[]): Map<string, string> {
 
 /**
  * Calculate profit based on order status
- * - Delivered: profit = selling_price - shipping_cost - ad_cost
+ * - Delivered: profit = selling_price - cogs - shipping_cost - ad_cost
  * - RTO: profit = 0 (loss is tracked separately as shipping_cost + ad_cost)
  * - Other statuses: profit = 0 (excluded from all metrics)
  */
 export function calculateOrderProfit(
   status: string,
   sellingPrice: number,
+  cogs: number,
   shippingCost: number,
   adCost: number
 ): number {
   const statusLower = status.toLowerCase();
   
   if (statusLower === "delivered") {
-    return sellingPrice - shippingCost - adCost;
+    return sellingPrice - cogs - shippingCost - adCost;
   }
   
   // RTO, Cancelled, In Transit, and all other statuses have 0 profit
@@ -242,8 +243,9 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     status = "In Transit";
   }
   
-  // Calculate profit using the new logic
-  const profit = calculateOrderProfit(status, sellingPrice, shippingCost, adCost);
+  // Calculate profit using the new logic (includes COGS deduction)
+  const cogsValue = parseFloat(cogs);
+  const profit = calculateOrderProfit(status, sellingPrice, cogsValue, shippingCost, adCost);
 
   const paymentMethod = order.gateway || order.payment_gateway_names?.[0] || "Unknown";
   const isCOD = paymentMethod.toLowerCase().includes("cod") || 
@@ -253,7 +255,7 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
   return {
     storeId,
     orderId: order.id.toString(),
-    orderNumber: `#${order.order_number}`,
+    orderNumber: `Shopify#${order.order_number}`,
     customer: order.customer?.first_name ? `${order.customer.first_name} ${order.customer.last_name}` : "Guest",
     orderDate: new Date(order.created_at),
     status,

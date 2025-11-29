@@ -5,7 +5,7 @@
 Shopify Profit Dashboard is a full-stack web application that calculates real profit and loss for Shopify orders. The application integrates with Shopify to fetch orders and products, allows CSV imports for delivery status updates, and computes accurate profit metrics based on delivery status, COGS (Cost of Goods Sold), shipping costs, and advertising costs.
 
 The profit calculation follows these rules:
-- **Delivered**: Profit = Selling Price - Shipping Cost - Ad Cost (included in all metrics)
+- **Delivered**: Profit = Selling Price - COGS - Shipping Cost - Ad Cost (included in all metrics)
 - **RTO (Return to Origin)**: Loss = Shipping Cost + Ad Cost (included in all metrics)
 - **Cancelled/In Transit/Other**: Profit = 0, Loss = 0 (excluded from totals - informational only)
 
