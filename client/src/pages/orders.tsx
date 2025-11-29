@@ -205,7 +205,7 @@ export default function Orders() {
       </div>
 
       {/* Status Counts */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 w-full">
         <div className="bg-gradient-to-br from-slate-500/10 to-slate-500/5 border border-slate-200 dark:border-slate-800 rounded-lg p-3">
           <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Created</div>
           <div className="text-2xl font-bold text-slate-600 dark:text-slate-400 mt-1">{statusCounts.created}</div>
