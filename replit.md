@@ -1,0 +1,182 @@
+# Shopify Profit Dashboard
+
+## Overview
+
+Shopify Profit Dashboard is a full-stack web application that calculates real profit and loss for Shopify orders. The application integrates with Shopify to fetch orders and products, allows CSV imports for delivery status updates, and computes accurate profit metrics based on delivery status, COGS (Cost of Goods Sold), shipping costs, and advertising costs.
+
+The profit calculation follows these rules:
+- **Delivered**: Profit = Selling Price - (COGS + Shipping + Ad Cost)
+- **RTO (Return to Origin)**: Loss = Shipping + Ad Cost
+- **Cancelled**: Loss = Ad Cost (shipping cost is zero)
+
+The application provides a dashboard for analytics, order management, product COGS management, CSV status imports, packing scanner functionality, and integration settings.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend Architecture
+
+**Technology Stack**: React with Vite, TypeScript, and Tailwind CSS
+
+**Component Library**: shadcn/ui components built on Radix UI primitives provide a comprehensive design system with consistent styling and accessibility.
+
+**State Management**: 
+- TanStack Query (React Query) for server state management, data fetching, and caching
+- React hooks for local component state
+- Session-based authentication state managed server-side
+
+**Routing**: wouter for lightweight client-side routing
+
+**Styling**: 
+- Tailwind CSS with custom theme configuration supporting light/dark modes
+- Custom CSS variables for theming (defined in `index.css`)
+- Font stack: Inter for body text, Space Grotesk for display/headings
+
+**Key Pages**:
+- Dashboard: Analytics overview with KPI cards and charts
+- Orders: Order listing with status filters and sync functionality
+- Products: Product management with COGS editing
+- Integrations: Shopify and Meta Ads connection settings
+- CSV Import: Bulk status update interface
+- Packing Scanner: QR code scanning for warehouse operations
+- Settings: Cost settings configuration (shipping, fallback COGS, ad spend)
+
+**Design Pattern**: The application uses a sidebar layout with navigation, combining functional and presentational component patterns. Data fetching is abstracted through API utility functions consumed by React Query hooks.
+
+### Backend Architecture
+
+**Technology Stack**: Node.js with Express and TypeScript
+
+**Server Structure**:
+- Entry point (`server/index.ts`) sets up Express app with session middleware
+- Routes defined in `server/routes.ts` handle API endpoints
+- Storage layer (`server/storage.ts`) provides database abstraction
+- Shopify integration (`server/shopify.ts`) handles external API calls
+
+**API Design**: RESTful endpoints organized by resource:
+- `/api/auth/*` - Authentication (signup, login, session management)
+- `/api/orders/*` - Order CRUD and synchronization
+- `/api/products/*` - Product management and COGS updates
+- `/api/shopify/*` - Shopify integration and data sync
+- `/api/dashboard/*` - Analytics and KPI calculations
+- `/api/cost-settings/*` - Cost configuration management
+- `/api/packing-logs/*` - Warehouse packing operations
+
+**Session Management**: Express session with configurable storage, supporting secure cookies in production with proxy trust enabled for deployment environments.
+
+**Build System**: Custom build script using esbuild for server bundling and Vite for client bundling. Server dependencies are selectively bundled to optimize cold start times.
+
+### Data Storage
+
+**Database**: PostgreSQL accessed via Neon serverless driver
+
+**ORM**: Drizzle ORM provides type-safe database queries and schema management
+
+**Schema Design** (defined in `shared/schema.ts`):
+- **users**: Authentication with username/password (bcrypt hashing)
+- **stores**: Shopify store configuration and API credentials
+- **products**: Product catalog with COGS, pricing, and images
+- **orders**: Order records with items, status, and profit calculations
+- **cost_settings**: Per-store configuration for shipping costs, fallback COGS, and ad spend
+- **packing_logs**: Warehouse packing audit trail
+- **csv_mappings**: Saved CSV column mapping configurations
+
+**Migration Strategy**: Drizzle Kit manages schema migrations with `db:push` command
+
+**Data Validation**: Zod schemas (with drizzle-zod integration) validate all data at API boundaries
+
+### Authentication & Authorization
+
+**Authentication Method**: Username/password with bcrypt password hashing
+
+**Session Storage**: Express session middleware with configurable store (supports in-memory or PostgreSQL via connect-pg-simple)
+
+**Security Considerations**:
+- Passwords hashed with bcrypt before storage
+- Session cookies configured with secure flags in production
+- CSRF protection through same-site cookie policy
+- Trust proxy configuration for reverse proxy deployments
+
+**Future OAuth Support**: Infrastructure exists for Shopify OAuth flow (shopifyNonce and shopifyShop in session), though current implementation uses access tokens.
+
+### Business Logic
+
+**Profit Calculation Engine**: Server-side calculations based on order status:
+- Validates delivery status from CSV imports or manual updates
+- Applies shipping cost rules (zero for cancelled orders)
+- Uses product-specific COGS or fallback values
+- Distributes ad costs across orders
+
+**COGS Fallback Logic**:
+1. Use product-specific COGS if available
+2. Allow manual COGS entry per product
+3. Fall back to store-wide average COGS setting
+
+**Data Synchronization**: 
+- Shopify orders and products fetched via Admin API with pagination
+- Transformed to internal schema format
+- Bulk insertion with conflict resolution
+- Image URLs preserved for UI display
+
+## External Dependencies
+
+### Third-Party Services
+
+**Shopify Admin API**:
+- Used to fetch orders and products
+- Requires store URL and access token
+- Supports OAuth flow for future implementation
+- API version: 2024-10
+
+**Meta Ads (Planned)**:
+- Infrastructure for ad account integration exists
+- Manual ad spend entry currently used as fallback
+
+**Neon Database**:
+- Serverless PostgreSQL hosting
+- Connection via `@neondatabase/serverless` driver
+- DATABASE_URL environment variable required
+
+### Key NPM Packages
+
+**Backend**:
+- `express`: Web server framework
+- `drizzle-orm`: Type-safe ORM
+- `@neondatabase/serverless`: Neon database driver
+- `bcryptjs`: Password hashing
+- `express-session`: Session management
+- `zod`: Runtime type validation
+- `xlsx`: Excel/CSV file parsing
+
+**Frontend**:
+- `react` & `react-dom`: UI framework
+- `@tanstack/react-query`: Server state management
+- `wouter`: Routing
+- `recharts`: Chart visualization
+- `sonner`: Toast notifications
+- `next-themes`: Theme management
+- `date-fns`: Date manipulation
+- `html5-qrcode`: QR code scanning
+- All `@radix-ui/*` packages: Accessible UI primitives
+
+**Build Tools**:
+- `vite`: Frontend build tool and dev server
+- `esbuild`: Server bundling
+- `typescript`: Type checking
+- `tailwindcss`: CSS framework
+- `drizzle-kit`: Database migration tool
+
+### Development Environment
+
+**Replit Integration**:
+- Custom Vite plugins for Replit environment (`vite-plugin-meta-images`)
+- Conditional loading of Replit-specific plugins (cartographer, dev-banner)
+- Runtime error overlay for development
+
+**Environment Variables Required**:
+- `DATABASE_URL`: Neon PostgreSQL connection string
+- `SESSION_SECRET`: Session encryption key (defaults provided for development)
+- `NODE_ENV`: Environment mode (development/production)
