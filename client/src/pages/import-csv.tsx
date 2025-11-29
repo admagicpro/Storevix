@@ -78,11 +78,11 @@ export default function ImportCSV() {
                  </TableHeader>
                  <TableBody>
                    <TableRow>
-                     <TableCell className="font-mono text-xs">DELIVERED_SUCCESS</TableCell>
+                     <TableCell className="font-mono text-xs">DELIVERED / DELIVERED_SUCCESS</TableCell>
                      <TableCell><ArrowRight className="w-4 h-4 text-muted-foreground" /></TableCell>
                      <TableCell>
                         <Select defaultValue="delivered">
-                          <SelectTrigger className="h-8">
+                          <SelectTrigger className="h-8" data-testid="select-delivered-mapping">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
@@ -93,11 +93,26 @@ export default function ImportCSV() {
                      </TableCell>
                    </TableRow>
                    <TableRow>
-                     <TableCell className="font-mono text-xs">RTO_INITIATED</TableCell>
+                     <TableCell className="font-mono text-xs">RTO / RTO_INITIATED</TableCell>
                      <TableCell><ArrowRight className="w-4 h-4 text-muted-foreground" /></TableCell>
                      <TableCell>
                         <Select defaultValue="rto">
-                          <SelectTrigger className="h-8">
+                          <SelectTrigger className="h-8" data-testid="select-rto-mapping">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="delivered">Delivered</SelectItem>
+                            <SelectItem value="rto">RTO</SelectItem>
+                          </SelectContent>
+                        </Select>
+                     </TableCell>
+                   </TableRow>
+                   <TableRow>
+                     <TableCell className="font-mono text-xs">FAILED_DELIVERY / ATTEMPTED_DELIVERY</TableCell>
+                     <TableCell><ArrowRight className="w-4 h-4 text-muted-foreground" /></TableCell>
+                     <TableCell>
+                        <Select defaultValue="rto">
+                          <SelectTrigger className="h-8" data-testid="select-failed-mapping">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>

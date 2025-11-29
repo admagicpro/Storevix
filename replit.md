@@ -14,9 +14,16 @@ Delivery Rate = Delivered Orders / (Delivered + RTO) × 100
 Important: Only Delivered and RTO orders are included in profit/loss calculations, revenue totals, and delivery rate metrics. All other statuses are for informational tracking only.
 
 **Status Mapping from Shopify**:
-- Shopify "fulfilled" (tracking added) → In Transit (NOT Delivered)
+- Shopify "fulfilled" (tracking added) → In Transit
 - Shopify "cancelled" → Cancelled
-- Only CSV imports can mark orders as "Delivered" or "RTO"
+- Shopify "delivered" (shipment_status) → Delivered
+- Shopify "attempted_delivery" / "failed_delivery" → RTO (Return to Origin)
+- CSV imports can also mark orders as "Delivered" or "RTO"
+
+**RTO (Return to Origin) Status**:
+- Failed delivery = RTO
+- Attempted delivery = RTO
+- RTO orders have Profit = 0 and Loss = Shipping Cost + Ad Cost
 
 **Cost Settings**:
 - Fixed Shipping Cost: Applied to every order

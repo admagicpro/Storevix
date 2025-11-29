@@ -229,18 +229,49 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
   const cogs = (sellingPrice * 0.3).toFixed(2);
   
   // Map Shopify fulfillment status to our status
-  // "fulfilled" in Shopify means shipped/tracking added, NOT delivered
-  // Only CSV imports or manual updates can mark orders as "Delivered"
-  // Cancelled orders from Shopify are mapped to "Cancelled"
+  // Check fulfillments array for delivery status (failed delivery = RTO)
   let status = "In Transit";
+  
+  // Check for cancelled orders first
   if (order.cancelled_at) {
     status = "Cancelled";
-  } else if (order.fulfillment_status === "fulfilled") {
-    // Fulfilled means shipped with tracking - still In Transit until delivery confirmed
-    status = "In Transit";
-  } else if (!order.fulfillment_status || order.fulfillment_status === null) {
-    // Not yet fulfilled - could be pending processing
-    status = "In Transit";
+  } else {
+    // Check fulfillments for delivery status
+    const fulfillments = order.fulfillments || [];
+    let hasFailedDelivery = false;
+    let hasDelivered = false;
+    
+    for (const fulfillment of fulfillments) {
+      const shipmentStatus = (fulfillment.shipment_status || "").toLowerCase();
+      const displayStatus = (fulfillment.display_fulfillment_status || "").toLowerCase();
+      
+      // Failed delivery / Attempted delivery = RTO
+      if (shipmentStatus.includes("attempted") || 
+          shipmentStatus.includes("failed") ||
+          shipmentStatus.includes("failure") ||
+          shipmentStatus.includes("return") ||
+          displayStatus.includes("attempted") ||
+          displayStatus.includes("failed")) {
+        hasFailedDelivery = true;
+      }
+      
+      // Delivered status from Shopify
+      if (shipmentStatus === "delivered" || displayStatus.includes("delivered")) {
+        hasDelivered = true;
+      }
+    }
+    
+    if (hasFailedDelivery) {
+      status = "RTO";  // Failed delivery = Return to Origin
+    } else if (hasDelivered) {
+      status = "Delivered";
+    } else if (order.fulfillment_status === "fulfilled") {
+      // Fulfilled but no delivery status = In Transit
+      status = "In Transit";
+    } else {
+      // Not fulfilled yet
+      status = "In Transit";
+    }
   }
   
   // Calculate profit using the new logic (includes COGS deduction)
