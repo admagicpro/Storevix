@@ -204,9 +204,11 @@ export class DatabaseStorage implements IStorage {
       .onConflictDoUpdate({
         target: [schema.orders.storeId, schema.orders.orderId],
         set: {
+          orderNumber: order.orderNumber,
           items: order.items as any,
           status: order.status,
           profit: order.profit,
+          statusFromCsv: order.statusFromCsv,
           updatedAt: new Date(),
         }
       })
