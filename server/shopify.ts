@@ -258,7 +258,7 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
       const displayStatus = (fulfillment.display_fulfillment_status || "").toLowerCase().trim();
       const trackingStatus = (fulfillment.tracking_status || "").toLowerCase().trim();
       
-      // Check if any delivery status exists
+      // Check if any delivery status exists (non-blank)
       if (shipmentStatus || displayStatus || trackingStatus) {
         hasAnyDeliveryStatus = true;
       }
