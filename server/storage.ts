@@ -33,6 +33,7 @@ export interface IStorage {
 
   // Stores
   getStore(id: number): Promise<Store | undefined>;
+  getStoreByUserId(userId: string): Promise<Store | undefined>;
   getStores(): Promise<Store[]>;
   createStore(store: InsertStore): Promise<Store>;
   getDefaultStore(): Promise<Store | undefined>;
@@ -69,8 +70,8 @@ export interface IStorage {
 
 export class DatabaseStorage implements IStorage {
   // Users
-  async getUser(id: number | string): Promise<User | undefined> {
-    const [user] = await db.select().from(schema.users).where(eq(schema.users.id, Number(id)));
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(schema.users).where(eq(schema.users.id, id));
     return user;
   }
 
@@ -95,6 +96,11 @@ export class DatabaseStorage implements IStorage {
   // Stores
   async getStore(id: number): Promise<Store | undefined> {
     const [store] = await db.select().from(schema.stores).where(eq(schema.stores.id, id));
+    return store;
+  }
+
+  async getStoreByUserId(userId: string): Promise<Store | undefined> {
+    const [store] = await db.select().from(schema.stores).where(eq(schema.stores.userId, userId));
     return store;
   }
 

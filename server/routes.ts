@@ -148,7 +148,7 @@ export async function registerRoutes(
         });
       }
 
-      let store = await storage.getStore(user.id);
+      let store = await storage.getStoreByUserId(user.id);
       if (!store) {
         store = await storage.createStore({
           userId: user.id,

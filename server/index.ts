@@ -12,7 +12,7 @@ app.set("trust proxy", 1);
 
 declare module "express-session" {
   interface SessionData {
-    userId: number;
+    userId: string;
     username: string;
     shopifyNonce?: string;
     shopifyShop?: string;
