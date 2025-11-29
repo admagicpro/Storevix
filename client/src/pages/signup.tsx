@@ -43,8 +43,8 @@ export default function Signup() {
         return;
       }
 
-      toast.success("Account created! Redirecting to login...");
-      setTimeout(() => setLocation("/login"), 1000);
+      toast.success("Account created successfully!");
+      window.location.href = "/";
     } catch (err) {
       setError("An error occurred. Please try again.");
     } finally {

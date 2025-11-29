@@ -32,7 +32,7 @@ export default function Login() {
       }
 
       toast.success("Logged in successfully!");
-      setLocation("/");
+      window.location.href = "/";
     } catch (err) {
       setError("An error occurred. Please try again.");
     } finally {
