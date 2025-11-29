@@ -41,9 +41,18 @@ export async function syncAllStores() {
         const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
         console.log(`[sync] Fetched ${shopifyOrders.length} orders from Shopify`);
 
-        // Get cost settings for COGS
+        // Get cost settings for shipping, COGS fallback, and ad spend
         const costSettings = await storage.getCostSettings(store.id);
-        const fallbackCogs = costSettings?.fallbackCogs || "30";
+        const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+        const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+        const dailyAdSpend = parseFloat(costSettings?.manualAdSpend || "0");
+        
+        // Group orders by date to distribute daily ad spend evenly
+        const ordersByDate = new Map<string, number>();
+        for (const order of shopifyOrders) {
+          const dateStr = new Date(order.created_at).toISOString().split('T')[0];
+          ordersByDate.set(dateStr, (ordersByDate.get(dateStr) || 0) + 1);
+        }
 
         let syncedCount = 0;
         let updatedCount = 0;
@@ -52,26 +61,72 @@ export async function syncAllStores() {
           const existingOrder = await storage.getOrderByOrderId(store.id, shopifyOrder.id.toString());
           const transformedOrder = transformShopifyOrder(shopifyOrder, store.id, imageMap);
           
-          // Apply fallback COGS
+          // Apply fallback COGS from cost settings (percentage of selling price)
           const sellingPrice = parseFloat(transformedOrder.sellingPrice);
-          transformedOrder.cogs = (sellingPrice * (parseFloat(fallbackCogs) / 100)).toFixed(2);
+          transformedOrder.cogs = (sellingPrice * (fallbackCogs / 100)).toFixed(2);
+          
+          // Use fixed shipping cost from settings if configured, otherwise keep Shopify's shipping
+          const shippingCost = fixedShippingCost > 0 
+            ? fixedShippingCost 
+            : parseFloat(transformedOrder.shippingCost || "0");
+          transformedOrder.shippingCost = shippingCost.toFixed(2);
+          
+          // Distribute daily ad spend evenly across all orders for that day
+          const dateStr = new Date(shopifyOrder.created_at).toISOString().split('T')[0];
+          const ordersOnDay = ordersByDate.get(dateStr) || 1;
+          const adCostPerOrder = dailyAdSpend / ordersOnDay;
+          transformedOrder.adCost = adCostPerOrder.toFixed(2);
 
           if (!existingOrder) {
+            // Calculate profit for new orders
+            const status = transformedOrder.status.toLowerCase();
+            if (status === "delivered") {
+              transformedOrder.profit = (sellingPrice - shippingCost - adCostPerOrder).toFixed(2);
+            } else {
+              transformedOrder.profit = "0";
+            }
             await storage.createOrder(transformedOrder as any);
             syncedCount++;
           } else {
-            // Update if images are missing or status changed
-            const needsUpdate = 
-              existingOrder.items.some((item: any) => !item.image || item.image === "") ||
-              existingOrder.status !== transformedOrder.status;
+            // Smart status handling:
+            // - Preserve manual statuses (RTO, Cancelled) from CSV imports including their costs
+            // - Allow Shopify status upgrades (In Transit -> Delivered)
+            const existingStatus = existingOrder.status.toLowerCase();
+            const newStatus = transformedOrder.status;
             
-            if (needsUpdate) {
+            // Manual statuses that should be preserved (from CSV imports)
+            const manualStatuses = ["rto", "cancelled"];
+            const isManualStatus = manualStatuses.includes(existingStatus);
+            
+            if (isManualStatus) {
+              // For manual statuses, only update images - preserve all costs and status
               await storage.updateOrder(existingOrder.id, {
                 items: transformedOrder.items,
-                status: transformedOrder.status,
               });
-              updatedCount++;
+            } else {
+              // Determine final status for non-manual orders
+              let finalStatus = existingStatus;
+              if (existingStatus === "in transit" && newStatus.toLowerCase() === "delivered") {
+                finalStatus = "delivered";
+              } else if (newStatus.toLowerCase() === "delivered") {
+                finalStatus = "delivered";
+              }
+              
+              // Calculate profit for delivered orders
+              const orderProfit = finalStatus === "delivered" 
+                ? (sellingPrice - shippingCost - adCostPerOrder).toFixed(2)
+                : "0";
+              
+              await storage.updateOrder(existingOrder.id, {
+                items: transformedOrder.items,
+                shippingCost: transformedOrder.shippingCost,
+                adCost: transformedOrder.adCost,
+                cogs: transformedOrder.cogs,
+                status: finalStatus.charAt(0).toUpperCase() + finalStatus.slice(1),
+                profit: orderProfit,
+              });
             }
+            updatedCount++;
           }
         }
 
