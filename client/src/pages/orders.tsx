@@ -250,11 +250,16 @@ export default function Orders() {
                     <TableCell>
                       {order.statusFromCsv === "false" || !order.statusFromCsv ? (
                         <span className={cn("badge", "badge-secondary")}>
-                          Not Updated
+                          Created
                         </span>
                       ) : (
                         <span className={cn("badge", getStatusBadge(order.status))}>
-                          {order.status.toLowerCase() === 'rto' ? 'RTO' : order.status}
+                          {(() => {
+                            const statusLower = order.status.toLowerCase();
+                            if (statusLower === 'rto') return 'RTO';
+                            if (statusLower === 'ndr') return 'NDR';
+                            return order.status;
+                          })()}
                         </span>
                       )}
                     </TableCell>
