@@ -41,18 +41,11 @@ export async function syncAllStores() {
         const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
         console.log(`[sync] Fetched ${shopifyOrders.length} orders from Shopify`);
 
-        // Get cost settings for shipping, COGS fallback, and ad spend
+        // Get cost settings for shipping, COGS fallback, and ad spend per order
         const costSettings = await storage.getCostSettings(store.id);
         const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
         const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
-        const dailyAdSpend = parseFloat(costSettings?.manualAdSpend || "0");
-        
-        // Group orders by date to distribute daily ad spend evenly
-        const ordersByDate = new Map<string, number>();
-        for (const order of shopifyOrders) {
-          const dateStr = new Date(order.created_at).toISOString().split('T')[0];
-          ordersByDate.set(dateStr, (ordersByDate.get(dateStr) || 0) + 1);
-        }
+        const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
 
         let syncedCount = 0;
         let updatedCount = 0;
@@ -71,17 +64,14 @@ export async function syncAllStores() {
             : parseFloat(transformedOrder.shippingCost || "0");
           transformedOrder.shippingCost = shippingCost.toFixed(2);
           
-          // Distribute daily ad spend evenly across all orders for that day
-          const dateStr = new Date(shopifyOrder.created_at).toISOString().split('T')[0];
-          const ordersOnDay = ordersByDate.get(dateStr) || 1;
-          const adCostPerOrder = dailyAdSpend / ordersOnDay;
-          transformedOrder.adCost = adCostPerOrder.toFixed(2);
+          // Apply ad spend per order directly (not divided across daily orders)
+          transformedOrder.adCost = adSpendPerOrder.toFixed(2);
 
           if (!existingOrder) {
             // Calculate profit for new orders
             const status = transformedOrder.status.toLowerCase();
             if (status === "delivered") {
-              transformedOrder.profit = (sellingPrice - shippingCost - adCostPerOrder).toFixed(2);
+              transformedOrder.profit = (sellingPrice - shippingCost - adSpendPerOrder).toFixed(2);
             } else {
               transformedOrder.profit = "0";
             }
@@ -114,7 +104,7 @@ export async function syncAllStores() {
               
               // Calculate profit for delivered orders
               const orderProfit = finalStatus === "delivered" 
-                ? (sellingPrice - shippingCost - adCostPerOrder).toFixed(2)
+                ? (sellingPrice - shippingCost - adSpendPerOrder).toFixed(2)
                 : "0";
               
               await storage.updateOrder(existingOrder.id, {

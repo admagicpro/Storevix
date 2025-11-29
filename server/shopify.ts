@@ -228,7 +228,19 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
   const cogs = (sellingPrice * 0.3).toFixed(2);
   
   // Map Shopify fulfillment status to our status
-  const status = order.fulfillment_status === "fulfilled" ? "Delivered" : "In Transit";
+  // "fulfilled" in Shopify means shipped/tracking added, NOT delivered
+  // Only CSV imports or manual updates can mark orders as "Delivered"
+  // Cancelled orders from Shopify are mapped to "Cancelled"
+  let status = "In Transit";
+  if (order.cancelled_at) {
+    status = "Cancelled";
+  } else if (order.fulfillment_status === "fulfilled") {
+    // Fulfilled means shipped with tracking - still In Transit until delivery confirmed
+    status = "In Transit";
+  } else if (!order.fulfillment_status || order.fulfillment_status === null) {
+    // Not yet fulfilled - could be pending processing
+    status = "In Transit";
+  }
   
   // Calculate profit using the new logic
   const profit = calculateOrderProfit(status, sellingPrice, shippingCost, adCost);

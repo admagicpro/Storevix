@@ -90,13 +90,14 @@ export default function Settings() {
           <Separator className="my-4" />
           
           <div className="grid gap-2 max-w-sm">
-            <Label>Manual Ad Spend (Daily Fallback)</Label>
+            <Label>Ad Spend Per Order (₹)</Label>
             <Input 
               type="number" 
               value={manualAdSpend}
               onChange={(e) => setManualAdSpend(e.target.value)}
+              data-testid="input-ad-spend-per-order"
             />
-            <p className="text-xs text-muted-foreground">Used if Meta Ads integration is not connected.</p>
+            <p className="text-xs text-muted-foreground">This amount will be deducted as ad cost from every order. Used if Meta Ads integration is not connected.</p>
           </div>
         </CardContent>
         <CardFooter className="bg-muted/50 px-6 py-4 flex justify-end">
