@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, serial, integer, timestamp, json, numeric } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, serial, integer, timestamp, json, numeric, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -62,7 +62,9 @@ export const orders = pgTable("orders", {
   paymentMethod: text("payment_method").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+}, (table) => ({
+  storeOrderIdx: uniqueIndex("store_order_idx").on(table.storeId, table.orderId),
+}));
 
 export const costSettings = pgTable("cost_settings", {
   id: serial("id").primaryKey(),
