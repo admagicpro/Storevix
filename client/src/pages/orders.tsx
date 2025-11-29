@@ -376,7 +376,13 @@ export default function Orders() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => syncSingleMutation.mutate(order.orderId)}
+                        onClick={() => {
+                          if (order.orderId) {
+                            syncSingleMutation.mutate(order.orderId);
+                          } else {
+                            toast.error("Order ID not available");
+                          }
+                        }}
                         disabled={syncSingleMutation.isPending}
                         data-testid={`sync-order-${order.id}`}
                         className="h-8"
