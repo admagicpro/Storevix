@@ -248,20 +248,28 @@ export default function Orders() {
                       })}
                     </TableCell>
                     <TableCell>
-                      {order.statusFromCsv === "false" || !order.statusFromCsv ? (
-                        <span className={cn("badge", "badge-secondary")}>
-                          Created
-                        </span>
-                      ) : (
-                        <span className={cn("badge", getStatusBadge(order.status))}>
-                          {(() => {
-                            const statusLower = order.status.toLowerCase();
-                            if (statusLower === 'rto') return 'RTO';
-                            if (statusLower === 'ndr') return 'NDR';
-                            return order.status;
-                          })()}
-                        </span>
-                      )}
+                      {(() => {
+                        const hasUpdate = order.statusFromCsv === true || order.statusFromCsv === "true";
+                        
+                        if (!hasUpdate) {
+                          return (
+                            <span className={cn("badge", "badge-secondary")}>
+                              Created
+                            </span>
+                          );
+                        }
+                        
+                        const statusLower = order.status.toLowerCase();
+                        let displayStatus = order.status;
+                        if (statusLower === 'rto') displayStatus = 'RTO';
+                        if (statusLower === 'ndr') displayStatus = 'NDR';
+                        
+                        return (
+                          <span className={cn("badge", getStatusBadge(order.status))}>
+                            {displayStatus}
+                          </span>
+                        );
+                      })()}
                     </TableCell>
                     <TableCell className="text-right font-medium">
                       ₹{Number(order.sellingPrice).toLocaleString('en-IN')}
