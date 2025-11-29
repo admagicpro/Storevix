@@ -177,7 +177,7 @@ export default function Orders() {
                 filteredOrders.map((order: any) => (
                   <TableRow key={order.id} data-testid={`order-row-${order.id}`}>
                     <TableCell className="font-medium">
-                      #{order.orderNumber}
+                      {order.orderNumber}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-3">

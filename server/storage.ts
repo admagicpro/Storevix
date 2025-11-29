@@ -193,7 +193,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createOrder(order: InsertOrder): Promise<Order> {
-    const [newOrder] = await db.insert(schema.orders).values(order).returning();
+    const [newOrder] = await db.insert(schema.orders)
+      .values(order as any)
+      .onConflictDoUpdate({
+        target: [schema.orders.storeId, schema.orders.orderId],
+        set: {
+          items: order.items as any,
+          status: order.status,
+          profit: order.profit,
+          updatedAt: new Date(),
+        }
+      })
+      .returning();
     return newOrder;
   }
 
