@@ -820,13 +820,20 @@ export async function registerRoutes(
       return acc + calculateOrderProfit("delivered", sellingPrice, cogs, shippingCost, adCost);
     }, 0);
     
-    // Loss from RTO orders ONLY
-    // loss = shipping_cost + ad_cost
-    const loss = rtoOrders.reduce((acc, o) => {
+    // Loss from RTO orders (shipping + ad cost) and Cancelled orders (ad cost only)
+    const rtoLoss = rtoOrders.reduce((acc, o) => {
       const shippingCost = Number(o.shippingCost);
       const adCost = Number(o.adCost);
       return acc + calculateOrderLoss("rto", shippingCost, adCost);
     }, 0);
+    
+    const cancelledLoss = cancelledOrders.reduce((acc, o) => {
+      const shippingCost = Number(o.shippingCost);
+      const adCost = Number(o.adCost);
+      return acc + calculateOrderLoss("cancelled", shippingCost, adCost);
+    }, 0);
+    
+    const loss = rtoLoss + cancelledLoss;
     
     // Average Order Value (AOV) - based on delivered orders only
     const aov = delivered > 0 ? revenue / delivered : 0;

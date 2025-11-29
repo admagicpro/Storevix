@@ -7,7 +7,8 @@ Shopify Profit Dashboard is a full-stack web application that calculates real pr
 The profit calculation follows these rules:
 - **Delivered**: Profit = Selling Price - COGS - Shipping Cost - Ad Cost
 - **RTO (Return to Origin)**: Loss = Shipping Cost + Ad Cost (product returns, no COGS loss)
-- **In Transit/Cancelled/Other**: No Profit, No Loss booked (₹0 for both)
+- **Cancelled**: Loss = Ad Cost (ads spent but order cancelled before shipping)
+- **In Transit/Other**: No Profit, No Loss booked (₹0 for both)
 
 **Dashboard Display**:
 - **Net Profit = Total Profit - Total Loss**

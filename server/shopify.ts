@@ -185,7 +185,8 @@ export function calculateOrderProfit(
 
 /**
  * Calculate loss based on order status
- * - RTO: loss = shipping_cost + ad_cost
+ * - RTO: loss = shipping_cost + ad_cost (product returned)
+ * - Cancelled: loss = ad_cost (ads spent but order cancelled before shipping)
  * - Other statuses: loss = 0
  */
 export function calculateOrderLoss(
@@ -197,6 +198,10 @@ export function calculateOrderLoss(
   
   if (statusLower === "rto") {
     return shippingCost + adCost;
+  }
+  
+  if (statusLower === "cancelled") {
+    return adCost;
   }
   
   return 0;
