@@ -99,9 +99,14 @@ export async function syncAllStores() {
             } else {
               // Determine final status for non-manual orders
               let finalStatus = existingStatus;
-              if (existingStatus === "in transit" && newStatus.toLowerCase() === "delivered") {
-                finalStatus = "delivered";
-              } else if (newStatus.toLowerCase() === "delivered") {
+              const shopifyStatus = newStatus.toLowerCase();
+              
+              // RTO from Shopify always overrides (even if currently Delivered)
+              if (shopifyStatus === "rto") {
+                finalStatus = "rto";
+              } else if (shopifyStatus === "cancelled") {
+                finalStatus = "cancelled";
+              } else if (shopifyStatus === "delivered") {
                 finalStatus = "delivered";
               }
               

@@ -24,6 +24,11 @@ Important: Only Delivered and RTO orders affect profit/loss calculations. In Tra
 - Shopify "failed_delivery" → RTO (Return to Origin)
 - CSV imports can also mark orders as "Delivered" or "RTO"
 
+**IMPORTANT: Third-Party Shipping Apps**:
+- Shopify's basic Orders API does NOT include delivery status from third-party shipping apps (Pickify, Shiprocket, etc.)
+- The "Failed delivery" or "Delivered" status shown in Shopify's UI comes from these apps, not from Shopify's native API
+- **Solution**: Use CSV Import to update delivery statuses from your shipping provider's export
+
 **RTO (Return to Origin) Status**:
 - Failed delivery = RTO
 - Attempted delivery = NDR (stays In Transit, not RTO)
