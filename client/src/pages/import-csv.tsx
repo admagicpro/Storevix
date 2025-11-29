@@ -3,8 +3,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Upload, FileSpreadsheet, CheckCircle, AlertCircle, Loader2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Upload, FileSpreadsheet, CheckCircle, AlertCircle, Loader2, Truck, RefreshCw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchOrders } from "@/lib/api";
+import { useStoreId } from "@/lib/store";
 
 interface CSVRow {
   [key: string]: string;
@@ -13,10 +17,15 @@ interface CSVRow {
 interface UpdateResult {
   success: number;
   failed: number;
+  skipped: number;
   errors: string[];
 }
 
+const VALID_STATUSES = ['Delivered', 'RTO', 'Cancelled', 'In Transit'];
+
 export default function UpdateStatus() {
+  const { storeId } = useStoreId();
+  const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [csvData, setCsvData] = useState<CSVRow[]>([]);
   const [columns, setColumns] = useState<string[]>([]);
@@ -26,6 +35,16 @@ export default function UpdateStatus() {
   const [result, setResult] = useState<UpdateResult | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+
+  const { data: orders = [], isLoading: ordersLoading } = useQuery({
+    queryKey: ["orders", storeId],
+    queryFn: () => fetchOrders(storeId),
+    enabled: !!storeId,
+  });
+
+  const pendingOrders = orders.filter((o: any) => 
+    o.status.toLowerCase() === 'in transit'
+  );
 
   const parseCSV = (text: string): { data: CSVRow[]; columns: string[] } => {
     const lines = text.trim().split('\n');
@@ -60,7 +79,6 @@ export default function UpdateStatus() {
       setCsvData(data);
       setColumns(cols);
       
-      // Auto-detect columns
       const orderCol = cols.find(c => 
         c.toLowerCase().includes('order') || 
         c.toLowerCase().includes('id') ||
@@ -78,32 +96,28 @@ export default function UpdateStatus() {
     reader.readAsText(selectedFile);
   };
 
-  const normalizeStatus = (status: string): string => {
+  const normalizeStatus = (status: string): string | null => {
     const s = status.toLowerCase().trim();
     
-    // Delivered mappings
     if (s.includes('delivered') || s === 'dlvd' || s === 'del') {
       return 'Delivered';
     }
     
-    // RTO mappings
     if (s.includes('rto') || s.includes('return') || s.includes('failed') || 
         s === 'rto_initiated' || s === 'rto_delivered' || s === 'returned') {
       return 'RTO';
     }
     
-    // Cancelled mappings
     if (s.includes('cancel') || s === 'cancelled' || s === 'canceled') {
       return 'Cancelled';
     }
     
-    // NDR mappings (stays as In Transit)
-    if (s.includes('ndr') || s.includes('attempted') || s === 'undelivered') {
+    if (s.includes('ndr') || s.includes('attempted') || s === 'undelivered' ||
+        s.includes('in transit') || s.includes('transit') || s.includes('pending')) {
       return 'In Transit';
     }
     
-    // Default - keep as is but capitalize
-    return status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
+    return null;
   };
 
   const handleUpload = async () => {
@@ -120,24 +134,43 @@ export default function UpdateStatus() {
     setResult(null);
     
     try {
-      const updates = csvData.map(row => ({
-        orderNumber: row[orderIdColumn]?.toString().trim(),
-        status: normalizeStatus(row[statusColumn] || '')
-      })).filter(u => u.orderNumber && u.status);
+      const validUpdates: Array<{orderNumber: string; status: string}> = [];
+      const skippedRows: string[] = [];
+      
+      csvData.forEach(row => {
+        const orderNumber = row[orderIdColumn]?.toString().trim();
+        const rawStatus = row[statusColumn] || '';
+        const normalizedStatus = normalizeStatus(rawStatus);
+        
+        if (!orderNumber) return;
+        
+        if (!normalizedStatus) {
+          skippedRows.push(`${orderNumber}: Unknown status "${rawStatus}"`);
+          return;
+        }
+        
+        validUpdates.push({ orderNumber, status: normalizedStatus });
+      });
       
       const response = await fetch('/api/orders/bulk-update-status', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ updates })
+        body: JSON.stringify({ updates: validUpdates })
       });
       
       const data = await response.json();
       
       if (response.ok) {
-        setResult(data);
+        setResult({
+          ...data,
+          skipped: skippedRows.length,
+          errors: [...(data.errors || []), ...skippedRows]
+        });
+        queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+        queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
         toast({
           title: "Status Updated",
-          description: `Successfully updated ${data.success} orders`,
+          description: `Updated ${data.success} orders${skippedRows.length > 0 ? `, skipped ${skippedRows.length}` : ''}`,
         });
       } else {
         toast({
@@ -158,7 +191,7 @@ export default function UpdateStatus() {
   };
 
   const downloadTemplate = () => {
-    const template = "Order ID,Status\n#1001,Delivered\n#1002,RTO\n#1003,Cancelled\n#1004,NDR";
+    const template = "Order ID,Status\n#1001,Delivered\n#1002,RTO\n#1003,Cancelled";
     const blob = new Blob([template], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -173,7 +206,7 @@ export default function UpdateStatus() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-3xl font-bold tracking-tight font-display" data-testid="page-title">Update Status</h2>
-          <p className="text-muted-foreground mt-2">Update order delivery statuses from your courier's CSV export.</p>
+          <p className="text-muted-foreground mt-2">Update delivery statuses from your courier's CSV export.</p>
         </div>
         <Button variant="outline" className="gap-2" onClick={downloadTemplate} data-testid="download-template">
           <FileSpreadsheet className="w-4 h-4" />
@@ -181,11 +214,78 @@ export default function UpdateStatus() {
         </Button>
       </div>
 
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Truck className="w-5 h-5 text-blue-600" />
+              <CardTitle>Orders Pending Delivery Status</CardTitle>
+            </div>
+            <Badge variant="secondary" className="text-lg px-3 py-1">
+              {pendingOrders.length}
+            </Badge>
+          </div>
+          <CardDescription>
+            These orders are "In Transit" and need delivery status updates from your courier.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {ordersLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : pendingOrders.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <CheckCircle className="h-12 w-12 mx-auto mb-3 text-green-500" />
+              <p className="font-medium">All orders have delivery status!</p>
+              <p className="text-sm">No pending orders need status updates.</p>
+            </div>
+          ) : (
+            <div className="max-h-64 overflow-y-auto border rounded-lg">
+              <Table>
+                <TableHeader className="sticky top-0 bg-background">
+                  <TableRow>
+                    <TableHead>Order #</TableHead>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {pendingOrders.slice(0, 50).map((order: any) => (
+                    <TableRow key={order.id}>
+                      <TableCell className="font-mono font-medium">{order.orderNumber}</TableCell>
+                      <TableCell className="max-w-[200px] truncate">
+                        {order.items[0]?.name || 'Unknown'}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {new Date(order.orderDate).toLocaleDateString('en-IN', {
+                          day: 'numeric',
+                          month: 'short'
+                        })}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        ₹{Number(order.sellingPrice).toLocaleString('en-IN')}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              {pendingOrders.length > 50 && (
+                <div className="text-center py-2 text-sm text-muted-foreground border-t">
+                  Showing 50 of {pendingOrders.length} orders
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       <div className="grid gap-6 md:grid-cols-2">
         <Card className="h-fit">
           <CardHeader>
             <CardTitle>1. Upload CSV File</CardTitle>
-            <CardDescription>Upload CSV file exported from your courier (Pickify, Shiprocket, etc.)</CardDescription>
+            <CardDescription>Upload CSV from your courier (Pickify, Shiprocket, etc.)</CardDescription>
           </CardHeader>
           <CardContent>
             <input 
@@ -222,7 +322,7 @@ export default function UpdateStatus() {
         <Card className="h-fit">
           <CardHeader>
             <CardTitle>2. Map Columns</CardTitle>
-            <CardDescription>Select which columns contain Order ID and Status.</CardDescription>
+            <CardDescription>Select Order ID and Status columns.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-2">
@@ -253,33 +353,15 @@ export default function UpdateStatus() {
             </div>
 
             <div className="pt-4 border-t">
-              <label className="text-sm font-medium mb-2 block">Status Mapping (Automatic)</label>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>CSV Value</TableHead>
-                    <TableHead>Maps To</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <TableRow>
-                    <TableCell className="font-mono text-xs">DELIVERED, DLVD, DEL</TableCell>
-                    <TableCell><span className="text-green-600 font-medium">Delivered</span></TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell className="font-mono text-xs">RTO, RETURNED, FAILED</TableCell>
-                    <TableCell><span className="text-red-600 font-medium">RTO</span></TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell className="font-mono text-xs">CANCELLED, CANCELED</TableCell>
-                    <TableCell><span className="text-orange-600 font-medium">Cancelled</span></TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell className="font-mono text-xs">NDR, ATTEMPTED, UNDELIVERED</TableCell>
-                    <TableCell><span className="text-blue-600 font-medium">In Transit (NDR)</span></TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
+              <label className="text-sm font-medium mb-2 block">Valid Status Values</label>
+              <div className="flex flex-wrap gap-2">
+                <Badge className="bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300">Delivered</Badge>
+                <Badge className="bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300">RTO</Badge>
+                <Badge className="bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300">Cancelled</Badge>
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">
+                Other values like "DLVD", "RETURNED", "FAILED" will be auto-mapped.
+              </p>
             </div>
             
             <Button 
@@ -305,7 +387,7 @@ export default function UpdateStatus() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              {result.failed === 0 ? (
+              {result.failed === 0 && result.skipped === 0 ? (
                 <CheckCircle className="w-5 h-5 text-green-600" />
               ) : (
                 <AlertCircle className="w-5 h-5 text-orange-600" />
@@ -314,25 +396,29 @@ export default function UpdateStatus() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-3 gap-4">
               <div className="p-4 bg-green-50 dark:bg-green-950 rounded-lg">
                 <p className="text-2xl font-bold text-green-600">{result.success}</p>
-                <p className="text-sm text-muted-foreground">Orders Updated</p>
+                <p className="text-sm text-muted-foreground">Updated</p>
               </div>
               <div className="p-4 bg-red-50 dark:bg-red-950 rounded-lg">
                 <p className="text-2xl font-bold text-red-600">{result.failed}</p>
-                <p className="text-sm text-muted-foreground">Failed</p>
+                <p className="text-sm text-muted-foreground">Not Found</p>
+              </div>
+              <div className="p-4 bg-orange-50 dark:bg-orange-950 rounded-lg">
+                <p className="text-2xl font-bold text-orange-600">{result.skipped || 0}</p>
+                <p className="text-sm text-muted-foreground">Skipped</p>
               </div>
             </div>
             {result.errors.length > 0 && (
-              <div className="mt-4 p-3 bg-muted rounded-lg">
-                <p className="text-sm font-medium mb-2">Errors:</p>
+              <div className="mt-4 p-3 bg-muted rounded-lg max-h-40 overflow-y-auto">
+                <p className="text-sm font-medium mb-2">Details:</p>
                 <ul className="text-sm text-muted-foreground space-y-1">
-                  {result.errors.slice(0, 5).map((err, i) => (
+                  {result.errors.slice(0, 10).map((err, i) => (
                     <li key={i}>{err}</li>
                   ))}
-                  {result.errors.length > 5 && (
-                    <li>...and {result.errors.length - 5} more</li>
+                  {result.errors.length > 10 && (
+                    <li className="font-medium">...and {result.errors.length - 10} more</li>
                   )}
                 </ul>
               </div>
@@ -353,16 +439,30 @@ export default function UpdateStatus() {
                   <TableHead>Order ID</TableHead>
                   <TableHead>CSV Status</TableHead>
                   <TableHead>Will Map To</TableHead>
+                  <TableHead>Valid</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {csvData.slice(0, 10).map((row, i) => (
-                  <TableRow key={i}>
-                    <TableCell className="font-mono">{row[orderIdColumn]}</TableCell>
-                    <TableCell>{row[statusColumn]}</TableCell>
-                    <TableCell className="font-medium">{normalizeStatus(row[statusColumn] || '')}</TableCell>
-                  </TableRow>
-                ))}
+                {csvData.slice(0, 10).map((row, i) => {
+                  const rawStatus = row[statusColumn] || '';
+                  const mapped = normalizeStatus(rawStatus);
+                  return (
+                    <TableRow key={i}>
+                      <TableCell className="font-mono">{row[orderIdColumn]}</TableCell>
+                      <TableCell>{rawStatus}</TableCell>
+                      <TableCell className="font-medium">
+                        {mapped || <span className="text-muted-foreground">-</span>}
+                      </TableCell>
+                      <TableCell>
+                        {mapped ? (
+                          <CheckCircle className="w-4 h-4 text-green-600" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 text-orange-600" />
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </CardContent>
