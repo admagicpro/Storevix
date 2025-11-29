@@ -116,11 +116,31 @@ export default function Integrations() {
               <div className="text-sm text-blue-800 dark:text-blue-200">
                 <p className="font-medium mb-1">How to get your credentials:</p>
                 <ol className="list-decimal list-inside space-y-1 text-xs ml-2">
-                  <li>Go to Shopify Admin → Settings → Apps and integrations</li>
-                  <li>Click "Develop apps" and create a new app</li>
-                  <li>Go to Configuration and enable required scopes (products, orders, etc.)</li>
-                  <li>Generate API credentials and copy them below</li>
+                  <li>Go to Shopify Admin → Settings → Apps and sales channels → Develop apps</li>
+                  <li>Click "Create an app" and name it (e.g., "Profit Dashboard")</li>
+                  <li>Go to "Configure Admin API scopes" and enable these scopes:</li>
                 </ol>
+                <div className="mt-2 ml-4 p-2 bg-blue-100 dark:bg-blue-900/40 rounded text-xs font-mono">
+                  <p>• read_orders</p>
+                  <p>• read_products</p>
+                  <p>• read_fulfillments</p>
+                  <p>• read_shipping</p>
+                </div>
+                <ol className="list-decimal list-inside space-y-1 text-xs ml-2 mt-2" start={4}>
+                  <li>Click "Install app" and then "Reveal token once" to get the Admin API access token</li>
+                  <li>Copy the Store URL, Access Token, API Key and API Secret Key</li>
+                </ol>
+              </div>
+            </div>
+          )}
+          
+          {isConnected && (
+            <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900 rounded-lg p-4 flex gap-3">
+              <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+              <div className="text-sm text-green-800 dark:text-green-200">
+                <p className="font-medium mb-1">Auto-sync enabled</p>
+                <p className="text-xs">Orders automatically sync every 5 minutes. You can also manually sync below.</p>
+                <p className="text-xs mt-1">Connected to: <span className="font-mono">{shopifyAuth?.shopifyUrl}</span></p>
               </div>
             </div>
           )}

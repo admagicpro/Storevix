@@ -3,6 +3,7 @@ import session from "express-session";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
+import { startSyncService } from "./sync-service";
 
 const app = express();
 const httpServer = createServer(app);
@@ -121,6 +122,8 @@ app.use((req, res, next) => {
     },
     () => {
       log(`serving on port ${port}`);
+      // Start automatic Shopify order sync service
+      startSyncService();
     },
   );
 })();

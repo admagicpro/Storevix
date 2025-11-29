@@ -4,12 +4,12 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, RefreshCw, ShoppingCart, Loader2, Trash2 } from "lucide-react";
+import { Search, RefreshCw, ShoppingCart, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { fetchOrders, fetchProducts, deleteDemoOrders, deleteDemoProducts } from "@/lib/api";
+import { fetchOrders, fetchProducts } from "@/lib/api";
 import { useStoreId } from "@/lib/store";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 
 export default function Orders() {
@@ -81,22 +81,6 @@ export default function Orders() {
     },
   });
 
-  const cleanDemoMutation = useMutation({
-    mutationFn: async () => {
-      await deleteDemoOrders(storeId);
-      await deleteDemoProducts(storeId);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
-      toast.success("Demo data cleaned successfully");
-    },
-    onError: (error: any) => {
-      toast.error(error.message || "Failed to clean demo data");
-    },
-  });
-
   const filteredOrders = enrichedOrders.filter((order: any) => {
     const matchesStatus = statusFilter === "all" || order.status.toLowerCase() === statusFilter;
     const matchesSearch = order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase());
@@ -164,16 +148,6 @@ export default function Orders() {
           >
             <RefreshCw className={cn("h-4 w-4", syncMutation.isPending && "animate-spin")} />
             {syncMutation.isPending ? "Syncing..." : "Sync Orders"}
-          </Button>
-          <Button
-            onClick={() => cleanDemoMutation.mutate()}
-            disabled={cleanDemoMutation.isPending}
-            variant="destructive"
-            className="gap-2"
-            data-testid="button-clean-demo"
-          >
-            <Trash2 className="h-4 w-4" />
-            {cleanDemoMutation.isPending ? "Cleaning..." : "Clean Demo Data"}
           </Button>
         </div>
       </div>
