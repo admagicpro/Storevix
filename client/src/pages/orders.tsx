@@ -124,6 +124,7 @@ export default function Orders() {
     if (statusLower === 'delivered') return 'badge-success';
     if (statusLower === 'rto') return 'badge-danger';
     if (statusLower === 'cancelled') return 'badge-warning';
+    if (statusLower === 'created') return 'badge-secondary';
     return 'badge-info';
   };
 
@@ -135,6 +136,7 @@ export default function Orders() {
   // Calculate status counts
   const statusCounts = useMemo(() => {
     return {
+      created: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'created').length,
       delivered: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'delivered').length,
       rto: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'rto').length,
       ndr: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'ndr').length,
@@ -181,6 +183,7 @@ export default function Orders() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Status</SelectItem>
+              <SelectItem value="created">Created</SelectItem>
               <SelectItem value="in transit">In Transit</SelectItem>
               <SelectItem value="delivered">Delivered</SelectItem>
               <SelectItem value="rto">RTO</SelectItem>
@@ -202,7 +205,11 @@ export default function Orders() {
       </div>
 
       {/* Status Counts */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
+        <div className="bg-gradient-to-br from-slate-500/10 to-slate-500/5 border border-slate-200 dark:border-slate-800 rounded-lg p-3">
+          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Created</div>
+          <div className="text-2xl font-bold text-slate-600 dark:text-slate-400 mt-1">{statusCounts.created}</div>
+        </div>
         <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border border-emerald-200 dark:border-emerald-800 rounded-lg p-3">
           <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Delivered</div>
           <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{statusCounts.delivered}</div>

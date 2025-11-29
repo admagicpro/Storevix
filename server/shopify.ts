@@ -238,7 +238,8 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
   // - delivered → Delivered
   // - failed_delivery → RTO
   // - attempted_delivery → NDR (Not Delivered Ready - still has chance to deliver)
-  // - tracking not added/fulfilled → In Transit
+  // - blank/no delivery status → Created (new order, no tracking added yet)
+  // - tracking added → In Transit
   let status = "In Transit";
   
   // Check for cancelled orders first
@@ -250,13 +251,17 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     let hasFailedDelivery = false;
     let hasAttemptedDelivery = false;
     let hasDelivered = false;
+    let hasAnyDeliveryStatus = false;
     
     for (const fulfillment of fulfillments) {
       const shipmentStatus = (fulfillment.shipment_status || "").toLowerCase().trim();
       const displayStatus = (fulfillment.display_fulfillment_status || "").toLowerCase().trim();
       const trackingStatus = (fulfillment.tracking_status || "").toLowerCase().trim();
       
-      console.log(`[Shopify Sync] Order ${order.name} fulfillment - shipmentStatus: "${shipmentStatus}", displayStatus: "${displayStatus}", trackingStatus: "${trackingStatus}"`);
+      // Check if any delivery status exists
+      if (shipmentStatus || displayStatus || trackingStatus) {
+        hasAnyDeliveryStatus = true;
+      }
       
       // Failed delivery = RTO
       if (shipmentStatus === "failure" ||
@@ -287,12 +292,15 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
       status = "Delivered";
     } else if (hasAttemptedDelivery) {
       status = "NDR";  // Attempted delivery = NDR (Not Delivered Ready)
+    } else if (order.fulfillment_status === "fulfilled" && !hasAnyDeliveryStatus) {
+      // Fulfilled but no delivery status = Created (new order, no tracking yet)
+      status = "Created";
     } else if (order.fulfillment_status === "fulfilled") {
-      // Fulfilled but no special delivery status = In Transit
+      // Fulfilled with tracking = In Transit
       status = "In Transit";
     } else {
-      // Not fulfilled yet = In Transit
-      status = "In Transit";
+      // Not fulfilled yet = Created (new order)
+      status = "Created";
     }
   }
   

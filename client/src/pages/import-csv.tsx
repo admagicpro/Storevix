@@ -113,8 +113,15 @@ export default function UpdateStatus() {
       return 'Cancelled';
     }
     
-    if (s.includes('ndr') || s.includes('attempted') || s === 'undelivered' ||
-        s.includes('in transit') || s.includes('transit') || s.includes('pending')) {
+    if (s.includes('ndr') || s === 'ndr' || s.includes('attempted') || s === 'attempted') {
+      return 'NDR';
+    }
+    
+    if (s.includes('created') || s === 'created') {
+      return 'Created';
+    }
+    
+    if (s.includes('in transit') || s.includes('transit') || s.includes('pending') || s === 'undelivered') {
       return 'In Transit';
     }
     

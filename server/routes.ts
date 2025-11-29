@@ -730,6 +730,11 @@ export async function registerRoutes(
           return 'NDR';
         }
         
+        // Created mappings (new orders, no tracking)
+        if (s.includes('created') || s === 'created') {
+          return 'Created';
+        }
+        
         // In Transit mappings
         if (s.includes('in transit') || s.includes('transit') || s.includes('pending') || s === 'undelivered') {
           return 'In Transit';
