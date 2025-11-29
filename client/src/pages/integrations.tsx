@@ -4,11 +4,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { ShoppingCart, AlertCircle, CheckCircle, Loader, RefreshCw } from "lucide-react";
+import { ShoppingCart, AlertCircle, CheckCircle, Loader, RefreshCw, Megaphone } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export default function Integrations() {
   const { storeId } = useStoreId();
@@ -17,6 +18,10 @@ export default function Integrations() {
   const [accessToken, setAccessToken] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [apiSecret, setApiSecret] = useState("");
+  
+  // Meta Ads state
+  const [metaAccessToken, setMetaAccessToken] = useState("");
+  const [selectedAdAccount, setSelectedAdAccount] = useState("");
 
   const { data: shopifyAuth, isLoading } = useQuery({
     queryKey: ["shopifyAuth", storeId],
@@ -26,6 +31,27 @@ export default function Integrations() {
       return res.json();
     },
     enabled: !!storeId,
+  });
+
+  // Meta Ads queries
+  const { data: metaAuth, isLoading: metaLoading } = useQuery({
+    queryKey: ["metaAuth", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/meta/auth?storeId=${storeId}`);
+      if (!res.ok) throw new Error("Failed to fetch Meta auth status");
+      return res.json();
+    },
+    enabled: !!storeId,
+  });
+
+  const { data: adAccounts = [] } = useQuery({
+    queryKey: ["metaAdAccounts", metaAccessToken],
+    queryFn: async () => {
+      const res = await fetch(`/api/meta/ad-accounts?accessToken=${encodeURIComponent(metaAccessToken)}`);
+      if (!res.ok) throw new Error("Failed to fetch ad accounts");
+      return res.json();
+    },
+    enabled: !!metaAccessToken && metaAccessToken.length > 20,
   });
 
   const connectMutation = useMutation({
@@ -80,7 +106,60 @@ export default function Integrations() {
     },
   });
 
+  // Meta Ads mutations
+  const metaConnectMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/meta/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          storeId,
+          accessToken: metaAccessToken,
+          adAccountId: selectedAdAccount,
+        }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to connect Meta Ads");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["metaAuth", storeId] });
+      toast.success("Meta Ads integration connected successfully!");
+      setMetaAccessToken("");
+      setSelectedAdAccount("");
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to connect Meta Ads integration");
+    },
+  });
+
+  const metaSyncMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/meta/sync-spend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to sync ad spend");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["adSpend", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      toast.success(data.message);
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to sync ad spend");
+    },
+  });
+
   const isConnected = shopifyAuth?.isConnected;
+  const isMetaConnected = metaAuth?.isConnected;
 
   return (
     <div className="max-w-3xl space-y-8">
@@ -232,6 +311,142 @@ export default function Integrations() {
             >
               {connectMutation.isPending ? "Connecting..." : isConnected ? "Update Connection" : "Connect Shopify"}
             </Button>
+          </div>
+        </CardFooter>
+      </Card>
+
+      {/* Meta Ads Integration */}
+      <Card data-testid="card-meta-integration">
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className="rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 p-2.5">
+                <Megaphone className="w-6 h-6 text-white" />
+              </div>
+              <div>
+                <CardTitle className="text-xl font-bold">Meta Ads</CardTitle>
+                <CardDescription>
+                  Connect your Meta (Facebook/Instagram) Ads to track advertising costs
+                </CardDescription>
+              </div>
+            </div>
+            {metaLoading ? (
+              <Loader className="w-5 h-5 animate-spin text-muted-foreground" />
+            ) : isMetaConnected ? (
+              <Badge className="bg-green-500/10 text-green-500 border-green-500/20 gap-1">
+                <CheckCircle className="w-3 h-3" />
+                Connected
+              </Badge>
+            ) : (
+              <Badge variant="secondary" className="gap-1">
+                <AlertCircle className="w-3 h-3" />
+                Not Connected
+              </Badge>
+            )}
+          </div>
+        </CardHeader>
+
+        <CardContent className="space-y-6">
+          <Separator />
+
+          {isMetaConnected ? (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <CheckCircle className="w-4 h-4 text-green-500" />
+                Connected to Ad Account: {metaAuth?.adAccountId}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Ad spend data is automatically synced and included in your profit calculations.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="rounded-lg bg-amber-500/10 border border-amber-500/20 p-4">
+                <h4 className="text-sm font-semibold text-amber-600 dark:text-amber-400 mb-2">
+                  Setup Instructions
+                </h4>
+                <ol className="text-sm text-muted-foreground space-y-2 list-decimal list-inside">
+                  <li>Go to Meta Business Suite → Settings → Business Settings</li>
+                  <li>Navigate to Users → System Users → Add a new system user</li>
+                  <li>Generate an access token with "ads_read" permission</li>
+                  <li>Copy the access token and paste it below</li>
+                </ol>
+              </div>
+
+              <div className="grid gap-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="meta-token">Access Token</Label>
+                  <Input
+                    id="meta-token"
+                    type="password"
+                    placeholder="EAABsbCS..."
+                    value={metaAccessToken}
+                    onChange={(e) => setMetaAccessToken(e.target.value)}
+                    data-testid="input-meta-token"
+                  />
+                </div>
+
+                {adAccounts.length > 0 && (
+                  <div className="grid gap-2">
+                    <Label htmlFor="ad-account">Select Ad Account</Label>
+                    <Select value={selectedAdAccount} onValueChange={setSelectedAdAccount}>
+                      <SelectTrigger data-testid="select-ad-account">
+                        <SelectValue placeholder="Select an ad account" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {adAccounts.map((account: any) => (
+                          <SelectItem key={account.id} value={account.id}>
+                            {account.name} ({account.id})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </CardContent>
+
+        <CardFooter className="bg-muted/50 px-6 py-4 flex justify-between">
+          <div>
+            {isMetaConnected && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => metaSyncMutation.mutate()}
+                disabled={metaSyncMutation.isPending}
+                className="gap-2"
+                data-testid="button-sync-meta"
+              >
+                <RefreshCw className={`w-4 h-4 ${metaSyncMutation.isPending ? "animate-spin" : ""}`} />
+                {metaSyncMutation.isPending ? "Syncing..." : "Sync Ad Spend"}
+              </Button>
+            )}
+          </div>
+          <div className="flex gap-3">
+            {!isMetaConnected && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setMetaAccessToken("");
+                    setSelectedAdAccount("");
+                  }}
+                  disabled={metaConnectMutation.isPending}
+                  data-testid="button-cancel-meta"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={() => metaConnectMutation.mutate()}
+                  disabled={!metaAccessToken || !selectedAdAccount || metaConnectMutation.isPending}
+                  data-testid="button-connect-meta"
+                >
+                  {metaConnectMutation.isPending ? "Connecting..." : "Connect Meta Ads"}
+                </Button>
+              </>
+            )}
           </div>
         </CardFooter>
       </Card>

@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
-import { eq, desc, and, like, or } from "drizzle-orm";
+import { eq, desc, and, like, or, gte, lte, sql as drizzleSql } from "drizzle-orm";
 import * as schema from "@shared/schema";
 import * as bcrypt from "bcryptjs";
 import type {
@@ -20,6 +20,8 @@ import type {
   InsertPackingLog,
   CsvMapping,
   InsertCsvMapping,
+  AdSpend,
+  InsertAdSpend,
 } from "@shared/schema";
 
 const sql = neon(process.env.DATABASE_URL!);
@@ -68,6 +70,12 @@ export interface IStorage {
   // CSV Mappings
   getCsvMappings(storeId: number): Promise<CsvMapping[]>;
   createCsvMapping(mapping: InsertCsvMapping): Promise<CsvMapping>;
+
+  // Ad Spend
+  getAdSpend(storeId: number, startDate: Date, endDate: Date): Promise<AdSpend[]>;
+  getTotalAdSpend(storeId: number, startDate: Date, endDate: Date): Promise<number>;
+  createAdSpend(adSpend: InsertAdSpend): Promise<AdSpend>;
+  deleteAdSpendByDateRange(storeId: number, startDate: Date, endDate: Date): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -290,6 +298,43 @@ export class DatabaseStorage implements IStorage {
   async createCsvMapping(mapping: InsertCsvMapping): Promise<CsvMapping> {
     const [newMapping] = await db.insert(schema.csvMappings).values(mapping).returning();
     return newMapping;
+  }
+
+  // Ad Spend
+  async getAdSpend(storeId: number, startDate: Date, endDate: Date): Promise<AdSpend[]> {
+    return db.select().from(schema.adSpend)
+      .where(and(
+        eq(schema.adSpend.storeId, storeId),
+        gte(schema.adSpend.date, startDate),
+        lte(schema.adSpend.date, endDate)
+      ))
+      .orderBy(desc(schema.adSpend.date));
+  }
+
+  async getTotalAdSpend(storeId: number, startDate: Date, endDate: Date): Promise<number> {
+    const result = await db.select({
+      total: drizzleSql<string>`COALESCE(SUM(${schema.adSpend.spend}), 0)`
+    }).from(schema.adSpend)
+      .where(and(
+        eq(schema.adSpend.storeId, storeId),
+        gte(schema.adSpend.date, startDate),
+        lte(schema.adSpend.date, endDate)
+      ));
+    return parseFloat(result[0]?.total || "0");
+  }
+
+  async createAdSpend(adSpend: InsertAdSpend): Promise<AdSpend> {
+    const [newAdSpend] = await db.insert(schema.adSpend).values(adSpend).returning();
+    return newAdSpend;
+  }
+
+  async deleteAdSpendByDateRange(storeId: number, startDate: Date, endDate: Date): Promise<void> {
+    await db.delete(schema.adSpend)
+      .where(and(
+        eq(schema.adSpend.storeId, storeId),
+        gte(schema.adSpend.date, startDate),
+        lte(schema.adSpend.date, endDate)
+      ));
   }
 }
 

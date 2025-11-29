@@ -88,6 +88,22 @@ export const csvMappings = pgTable("csv_mappings", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const adSpend = pgTable("ad_spend", {
+  id: serial("id").primaryKey(),
+  storeId: integer("store_id").references(() => stores.id).notNull(),
+  date: timestamp("date").notNull(),
+  campaignId: text("campaign_id"),
+  campaignName: text("campaign_name"),
+  adsetId: text("adset_id"),
+  adsetName: text("adset_name"),
+  spend: numeric("spend", { precision: 10, scale: 2 }).notNull(),
+  impressions: integer("impressions").default(0),
+  clicks: integer("clicks").default(0),
+  currency: text("currency").default("INR"),
+  source: text("source").default("meta"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
@@ -141,6 +157,11 @@ export const insertCsvMappingSchema = createInsertSchema(csvMappings).omit({
   createdAt: true,
 });
 
+export const insertAdSpendSchema = createInsertSchema(adSpend).omit({
+  id: true,
+  createdAt: true,
+});
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 
@@ -163,3 +184,6 @@ export type InsertPackingLog = z.infer<typeof insertPackingLogSchema>;
 
 export type CsvMapping = typeof csvMappings.$inferSelect;
 export type InsertCsvMapping = z.infer<typeof insertCsvMappingSchema>;
+
+export type AdSpend = typeof adSpend.$inferSelect;
+export type InsertAdSpend = z.infer<typeof insertAdSpendSchema>;

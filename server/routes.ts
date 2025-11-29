@@ -13,6 +13,7 @@ import {
 } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
 import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap } from "./shopify";
+import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken } from "./meta-ads";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -398,6 +399,127 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Shopify sync error:", error);
       res.status(500).json({ error: `Failed to sync products: ${error instanceof Error ? error.message : 'Unknown error'}` });
+    }
+  });
+
+  // Meta Ads Integration
+  app.get("/api/meta/auth", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    const store = await storage.getStore(storeId);
+    if (!store) {
+      return res.status(404).json({ error: "Store not found" });
+    }
+    res.json({
+      isConnected: !!store.metaAccessToken && !!store.metaAdAccountId,
+      adAccountId: store.metaAdAccountId,
+    });
+  });
+
+  app.post("/api/meta/connect", async (req, res) => {
+    try {
+      const { storeId, accessToken, adAccountId } = req.body;
+      
+      // Validate the token
+      const validation = await validateMetaToken(accessToken);
+      if (!validation.valid) {
+        return res.status(400).json({ error: validation.error || "Invalid Meta access token" });
+      }
+
+      const store = await storage.updateStore(storeId, {
+        metaAccessToken: accessToken,
+        metaAdAccountId: adAccountId,
+      });
+      
+      if (!store) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+      
+      res.json({ success: true, message: "Meta Ads integration connected" });
+    } catch (error) {
+      console.error("Meta connect error:", error);
+      res.status(500).json({ error: "Failed to connect Meta Ads" });
+    }
+  });
+
+  app.get("/api/meta/ad-accounts", async (req, res) => {
+    try {
+      const accessToken = req.query.accessToken as string;
+      if (!accessToken) {
+        return res.status(400).json({ error: "Access token required" });
+      }
+
+      const accounts = await getMetaAdAccounts(accessToken);
+      res.json(accounts);
+    } catch (error) {
+      console.error("Meta ad accounts error:", error);
+      res.status(500).json({ error: `Failed to fetch ad accounts: ${error instanceof Error ? error.message : 'Unknown error'}` });
+    }
+  });
+
+  app.post("/api/meta/sync-spend", async (req, res) => {
+    try {
+      const { storeId } = req.body;
+      const store = await storage.getStore(storeId);
+      
+      if (!store || !store.metaAccessToken || !store.metaAdAccountId) {
+        return res.status(400).json({ error: "Meta Ads not connected" });
+      }
+
+      // Sync last 30 days of ad spend
+      const endDate = new Date();
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - 30);
+      
+      const startDateStr = startDate.toISOString().split('T')[0];
+      const endDateStr = endDate.toISOString().split('T')[0];
+
+      const dailySpend = await getDailyAdSpend(
+        store.metaAccessToken,
+        store.metaAdAccountId,
+        startDateStr,
+        endDateStr
+      );
+
+      // Delete existing data for this range and insert new
+      await storage.deleteAdSpendByDateRange(storeId, startDate, endDate);
+      
+      let syncedCount = 0;
+      for (const day of dailySpend) {
+        await storage.createAdSpend({
+          storeId,
+          date: new Date(day.date),
+          spend: day.spend.toString(),
+          impressions: day.impressions,
+          clicks: day.clicks,
+          source: "meta",
+        });
+        syncedCount++;
+      }
+
+      res.json({ success: true, message: `Synced ${syncedCount} days of ad spend data` });
+    } catch (error) {
+      console.error("Meta sync error:", error);
+      res.status(500).json({ error: `Failed to sync ad spend: ${error instanceof Error ? error.message : 'Unknown error'}` });
+    }
+  });
+
+  app.get("/api/meta/spend", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      const startDate = req.query.startDate ? new Date(req.query.startDate as string) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const endDate = req.query.endDate ? new Date(req.query.endDate as string) : new Date();
+      
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      const totalSpend = await storage.getTotalAdSpend(storeId, startDate, endDate);
+      const dailySpend = await storage.getAdSpend(storeId, startDate, endDate);
+      
+      res.json({ totalSpend, dailySpend });
+    } catch (error) {
+      console.error("Meta spend error:", error);
+      res.status(500).json({ error: "Failed to fetch ad spend" });
     }
   });
 

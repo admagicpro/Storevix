@@ -1,0 +1,179 @@
+const META_GRAPH_API_VERSION = "v18.0";
+const META_GRAPH_API_URL = `https://graph.facebook.com/${META_GRAPH_API_VERSION}`;
+
+export interface MetaAdInsight {
+  date_start: string;
+  date_stop: string;
+  campaign_id?: string;
+  campaign_name?: string;
+  adset_id?: string;
+  adset_name?: string;
+  spend: string;
+  impressions: string;
+  clicks: string;
+}
+
+export interface MetaAdAccount {
+  id: string;
+  name: string;
+  currency: string;
+  account_status: number;
+}
+
+export async function getMetaAdAccounts(accessToken: string): Promise<MetaAdAccount[]> {
+  try {
+    const response = await fetch(
+      `${META_GRAPH_API_URL}/me/adaccounts?fields=id,name,currency,account_status&access_token=${accessToken}`
+    );
+    
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error?.message || "Failed to fetch ad accounts");
+    }
+    
+    const data = await response.json();
+    return data.data || [];
+  } catch (error) {
+    console.error("Error fetching Meta ad accounts:", error);
+    throw error;
+  }
+}
+
+export async function getMetaAdInsights(
+  accessToken: string, 
+  adAccountId: string,
+  startDate: string,
+  endDate: string
+): Promise<MetaAdInsight[]> {
+  try {
+    const accountId = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
+    
+    const params = new URLSearchParams({
+      access_token: accessToken,
+      time_range: JSON.stringify({ since: startDate, until: endDate }),
+      level: "campaign",
+      fields: "campaign_id,campaign_name,adset_id,adset_name,spend,impressions,clicks,date_start,date_stop",
+      time_increment: "1",
+    });
+    
+    const response = await fetch(
+      `${META_GRAPH_API_URL}/${accountId}/insights?${params.toString()}`
+    );
+    
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error?.message || "Failed to fetch ad insights");
+    }
+    
+    const data = await response.json();
+    return data.data || [];
+  } catch (error) {
+    console.error("Error fetching Meta ad insights:", error);
+    throw error;
+  }
+}
+
+export async function getDailyAdSpend(
+  accessToken: string,
+  adAccountId: string,
+  startDate: string,
+  endDate: string
+): Promise<{ date: string; spend: number; impressions: number; clicks: number }[]> {
+  try {
+    const accountId = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
+    
+    const params = new URLSearchParams({
+      access_token: accessToken,
+      time_range: JSON.stringify({ since: startDate, until: endDate }),
+      level: "account",
+      fields: "spend,impressions,clicks,date_start",
+      time_increment: "1",
+    });
+    
+    const response = await fetch(
+      `${META_GRAPH_API_URL}/${accountId}/insights?${params.toString()}`
+    );
+    
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error?.message || "Failed to fetch daily ad spend");
+    }
+    
+    const data = await response.json();
+    return (data.data || []).map((day: any) => ({
+      date: day.date_start,
+      spend: parseFloat(day.spend || "0"),
+      impressions: parseInt(day.impressions || "0"),
+      clicks: parseInt(day.clicks || "0"),
+    }));
+  } catch (error) {
+    console.error("Error fetching daily ad spend:", error);
+    throw error;
+  }
+}
+
+export async function validateMetaToken(accessToken: string): Promise<{ valid: boolean; userId?: string; error?: string }> {
+  try {
+    const response = await fetch(
+      `${META_GRAPH_API_URL}/me?access_token=${accessToken}`
+    );
+    
+    if (!response.ok) {
+      const error = await response.json();
+      return { valid: false, error: error.error?.message || "Invalid token" };
+    }
+    
+    const data = await response.json();
+    return { valid: true, userId: data.id };
+  } catch (error) {
+    return { valid: false, error: "Failed to validate token" };
+  }
+}
+
+export function getMetaOAuthUrl(appId: string, redirectUri: string, state: string): string {
+  const scopes = ["ads_read", "ads_management", "business_management"].join(",");
+  return `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${scopes}&state=${state}&response_type=code`;
+}
+
+export async function exchangeCodeForToken(
+  code: string,
+  appId: string,
+  appSecret: string,
+  redirectUri: string
+): Promise<{ accessToken: string; expiresIn: number }> {
+  const response = await fetch(
+    `${META_GRAPH_API_URL}/oauth/access_token?client_id=${appId}&client_secret=${appSecret}&code=${code}&redirect_uri=${encodeURIComponent(redirectUri)}`
+  );
+  
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error?.message || "Failed to exchange code for token");
+  }
+  
+  const data = await response.json();
+  return {
+    accessToken: data.access_token,
+    expiresIn: data.expires_in || 5184000, // Default to 60 days
+  };
+}
+
+export async function getLongLivedToken(
+  shortLivedToken: string,
+  appId: string,
+  appSecret: string
+): Promise<{ accessToken: string; expiresIn: number }> {
+  const response = await fetch(
+    `${META_GRAPH_API_URL}/oauth/access_token?grant_type=fb_exchange_token&client_id=${appId}&client_secret=${appSecret}&fb_exchange_token=${shortLivedToken}`
+  );
+  
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error?.message || "Failed to get long-lived token");
+  }
+  
+  const data = await response.json();
+  return {
+    accessToken: data.access_token,
+    expiresIn: data.expires_in || 5184000,
+  };
+}
