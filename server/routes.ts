@@ -37,7 +37,8 @@ export async function registerRoutes(
       req.session.username = user.username;
       res.json({ id: user.id, username: user.username });
     } catch (error) {
-      res.status(500).json({ error: "Failed to create user" });
+      console.error("Signup error:", error);
+      res.status(500).json({ error: "Failed to create user: " + String(error) });
     }
   });
 
@@ -63,7 +64,8 @@ export async function registerRoutes(
       req.session.username = user.username;
       res.json({ id: user.id, username: user.username });
     } catch (error) {
-      res.status(500).json({ error: "Login failed" });
+      console.error("Login error:", error);
+      res.status(500).json({ error: "Login failed: " + String(error) });
     }
   });
 
