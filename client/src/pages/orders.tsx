@@ -212,7 +212,7 @@ export default function Orders() {
                     </TableCell>
                     <TableCell>
                       <span className={cn("badge", getStatusBadge(order.status))}>
-                        {order.status}
+                        {order.status.toLowerCase() === 'rto' ? 'RTO' : order.status}
                       </span>
                     </TableCell>
                     <TableCell className="text-right font-medium">
@@ -227,11 +227,37 @@ export default function Orders() {
                     </TableCell>
                     <TableCell className={cn(
                       "text-right font-bold",
-                      Number(order.profit) >= 0 
-                        ? "text-emerald-600 dark:text-emerald-400" 
-                        : "text-rose-600 dark:text-rose-400"
+                      (() => {
+                        const status = order.status.toLowerCase();
+                        if (status === 'delivered') {
+                          return Number(order.profit) >= 0 
+                            ? "text-emerald-600 dark:text-emerald-400" 
+                            : "text-rose-600 dark:text-rose-400";
+                        }
+                        if (status === 'rto' || status === 'cancelled') {
+                          return "text-rose-600 dark:text-rose-400";
+                        }
+                        return "text-muted-foreground";
+                      })()
                     )}>
-                      {Number(order.profit) >= 0 ? '+' : ''}₹{Number(order.profit).toLocaleString('en-IN')}
+                      {(() => {
+                        const status = order.status.toLowerCase();
+                        const shippingCost = Number(order.shippingCost);
+                        const adCost = Number(order.adCost);
+                        
+                        if (status === 'delivered') {
+                          const profit = Number(order.profit);
+                          return `${profit >= 0 ? '+' : ''}₹${profit.toLocaleString('en-IN')}`;
+                        }
+                        if (status === 'rto') {
+                          const loss = shippingCost + adCost;
+                          return `-₹${loss.toLocaleString('en-IN')}`;
+                        }
+                        if (status === 'cancelled') {
+                          return `-₹${adCost.toLocaleString('en-IN')}`;
+                        }
+                        return '₹0';
+                      })()}
                     </TableCell>
                   </TableRow>
                 ))
