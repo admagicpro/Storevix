@@ -785,7 +785,8 @@ export async function registerRoutes(
             
             await storage.updateOrder(order.id, {
               status: normalizedStatus,
-              profit: profit
+              profit: profit,
+              statusFromCsv: "true"
             });
           }
           success++;
