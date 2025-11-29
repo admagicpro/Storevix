@@ -83,6 +83,29 @@ export default function Orders() {
     },
   });
 
+  const syncSingleMutation = useMutation({
+    mutationFn: async (shopifyOrderId: string) => {
+      const res = await fetch("/api/shopify/sync-order-single", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId, shopifyOrderId }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to sync order");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      toast.success(data.message);
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to sync order");
+    },
+  });
+
   const filteredOrders = enrichedOrders.filter((order: any) => {
     const matchesStatus = statusFilter === "all" || order.status.toLowerCase() === statusFilter;
     const matchesSearch = order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase());
@@ -244,6 +267,7 @@ export default function Orders() {
                 <TableHead className="text-right font-semibold">Revenue</TableHead>
                 <TableHead className="text-right font-semibold">Costs</TableHead>
                 <TableHead className="text-right font-semibold">Profit</TableHead>
+                <TableHead className="font-semibold">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -347,6 +371,28 @@ export default function Orders() {
                         }
                         return '₹0';
                       })()}
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => syncSingleMutation.mutate(order.orderId)}
+                        disabled={syncSingleMutation.isPending}
+                        data-testid={`sync-order-${order.id}`}
+                        className="h-8"
+                      >
+                        {syncSingleMutation.isPending ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                            Syncing
+                          </>
+                        ) : (
+                          <>
+                            <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
+                            Sync
+                          </>
+                        )}
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))

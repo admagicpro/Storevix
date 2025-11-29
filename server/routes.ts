@@ -433,6 +433,113 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/shopify/sync-order-single", async (req, res) => {
+    try {
+      const { storeId, shopifyOrderId } = req.body;
+      const store = await storage.getStore(storeId);
+      
+      if (!store || !store.shopifyAccessToken || !store.shopifyUrl) {
+        return res.status(400).json({ error: "Shopify not connected" });
+      }
+
+      // Fetch single order from Shopify API
+      const response = await fetch(`https://${store.shopifyUrl}/admin/api/2024-10/orders/${shopifyOrderId}.json`, {
+        headers: {
+          "X-Shopify-Access-Token": store.shopifyAccessToken,
+          "Content-Type": "application/json",
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error(`Shopify API error: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      const shopifyOrder = data.order;
+
+      // Build product image map
+      const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
+      const shopifyImageMap = buildProductImageMap(shopifyProducts);
+      
+      const storedProducts = await storage.getProducts(storeId);
+      storedProducts.forEach(p => {
+        if (p.productId && p.imageUrl && !shopifyImageMap.has(p.productId)) {
+          shopifyImageMap.set(p.productId, p.imageUrl);
+        }
+      });
+
+      // Get cost settings
+      const costSettings = await storage.getCostSettings(storeId);
+      const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+      const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+      const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
+
+      const existingOrder = await storage.getOrderByOrderId(storeId, shopifyOrderId.toString());
+      const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, shopifyImageMap);
+
+      // Apply fallback COGS
+      const sellingPrice = parseFloat(transformedOrder.sellingPrice);
+      transformedOrder.cogs = (sellingPrice * (fallbackCogs / 100)).toFixed(2);
+
+      // Use fixed shipping cost if configured
+      const shippingCost = fixedShippingCost > 0 
+        ? fixedShippingCost 
+        : parseFloat(transformedOrder.shippingCost || "0");
+      transformedOrder.shippingCost = shippingCost.toFixed(2);
+
+      // Apply ad spend
+      transformedOrder.adCost = adSpendPerOrder.toFixed(2);
+
+      const cogsValue = parseFloat(transformedOrder.cogs || "0");
+      const status = transformedOrder.status.toLowerCase();
+      if (status === "delivered") {
+        transformedOrder.profit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
+      } else {
+        transformedOrder.profit = "0";
+      }
+
+      if (!existingOrder) {
+        await storage.createOrder(transformedOrder as any);
+        res.json({ success: true, message: `Synced order ${shopifyOrder.name}` });
+      } else {
+        const existingStatus = existingOrder.status.toLowerCase();
+        const newStatus = transformedOrder.status;
+        const manualStatuses = ["rto", "cancelled"];
+        const isManualStatus = manualStatuses.includes(existingStatus);
+
+        if (isManualStatus) {
+          await storage.updateOrder(existingOrder.id, {
+            items: transformedOrder.items,
+          });
+        } else {
+          let finalStatus = existingStatus;
+          if (existingStatus === "in transit" && newStatus.toLowerCase() === "delivered") {
+            finalStatus = "delivered";
+          } else if (newStatus.toLowerCase() === "delivered") {
+            finalStatus = "delivered";
+          }
+
+          const orderProfit = finalStatus === "delivered" 
+            ? (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2)
+            : "0";
+
+          await storage.updateOrder(existingOrder.id, {
+            items: transformedOrder.items,
+            shippingCost: transformedOrder.shippingCost,
+            adCost: transformedOrder.adCost,
+            cogs: transformedOrder.cogs,
+            status: finalStatus.charAt(0).toUpperCase() + finalStatus.slice(1),
+            profit: orderProfit,
+          });
+        }
+        res.json({ success: true, message: `Updated order ${shopifyOrder.name}` });
+      }
+    } catch (error) {
+      console.error("Single order sync error:", error);
+      res.status(500).json({ error: `Failed to sync order: ${error instanceof Error ? error.message : 'Unknown error'}` });
+    }
+  });
+
   app.post("/api/shopify/sync-products", async (req, res) => {
     try {
       const { storeId } = req.body;
