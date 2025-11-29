@@ -290,7 +290,7 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
   return {
     storeId,
     orderId: order.id.toString(),
-    orderNumber: `Shopify#${order.order_number}`,
+    orderNumber: order.name,
     customer: order.customer?.first_name ? `${order.customer.first_name} ${order.customer.last_name}` : "Guest",
     orderDate: new Date(order.created_at),
     status,
@@ -301,5 +301,6 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     adCost: adCost.toString(),
     profit: profit.toFixed(2),
     paymentMethod: isCOD ? "Cash on Delivery (COD)" : paymentMethod,
+    statusFromCsv: "false",
   };
 }
