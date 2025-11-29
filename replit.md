@@ -20,12 +20,13 @@ Important: Only Delivered and RTO orders affect profit/loss calculations. In Tra
 - Shopify "fulfilled" (tracking added) → In Transit
 - Shopify "cancelled" → Cancelled
 - Shopify "delivered" (shipment_status) → Delivered
-- Shopify "attempted_delivery" / "failed_delivery" → RTO (Return to Origin)
+- Shopify "attempted_delivery" → In Transit (NDR - still has chance to deliver)
+- Shopify "failed_delivery" → RTO (Return to Origin)
 - CSV imports can also mark orders as "Delivered" or "RTO"
 
 **RTO (Return to Origin) Status**:
 - Failed delivery = RTO
-- Attempted delivery = RTO
+- Attempted delivery = NDR (stays In Transit, not RTO)
 - RTO orders have Profit = 0 and Loss = Shipping Cost + Ad Cost
 
 **Cost Settings**:

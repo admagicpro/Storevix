@@ -108,7 +108,7 @@ export default function ImportCSV() {
                      </TableCell>
                    </TableRow>
                    <TableRow>
-                     <TableCell className="font-mono text-xs">FAILED_DELIVERY / ATTEMPTED_DELIVERY</TableCell>
+                     <TableCell className="font-mono text-xs">FAILED_DELIVERY</TableCell>
                      <TableCell><ArrowRight className="w-4 h-4 text-muted-foreground" /></TableCell>
                      <TableCell>
                         <Select defaultValue="rto">
@@ -118,6 +118,23 @@ export default function ImportCSV() {
                           <SelectContent>
                             <SelectItem value="delivered">Delivered</SelectItem>
                             <SelectItem value="rto">RTO</SelectItem>
+                            <SelectItem value="in_transit">In Transit</SelectItem>
+                          </SelectContent>
+                        </Select>
+                     </TableCell>
+                   </TableRow>
+                   <TableRow>
+                     <TableCell className="font-mono text-xs">NDR / ATTEMPTED_DELIVERY</TableCell>
+                     <TableCell><ArrowRight className="w-4 h-4 text-muted-foreground" /></TableCell>
+                     <TableCell>
+                        <Select defaultValue="in_transit">
+                          <SelectTrigger className="h-8" data-testid="select-ndr-mapping">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="delivered">Delivered</SelectItem>
+                            <SelectItem value="rto">RTO</SelectItem>
+                            <SelectItem value="in_transit">In Transit</SelectItem>
                           </SelectContent>
                         </Select>
                      </TableCell>

@@ -250,13 +250,12 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
       const shipmentStatus = (fulfillment.shipment_status || "").toLowerCase();
       const displayStatus = (fulfillment.display_fulfillment_status || "").toLowerCase();
       
-      // Failed delivery / Attempted delivery = RTO
-      if (shipmentStatus.includes("attempted") || 
-          shipmentStatus.includes("failed") ||
+      // Only FAILED delivery = RTO (not attempted - that's NDR, still has chance to deliver)
+      if (shipmentStatus.includes("failed") ||
           shipmentStatus.includes("failure") ||
           shipmentStatus.includes("return") ||
-          displayStatus.includes("attempted") ||
-          displayStatus.includes("failed")) {
+          displayStatus.includes("failed") ||
+          displayStatus.includes("failure")) {
         hasFailedDelivery = true;
       }
       
@@ -271,7 +270,7 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     } else if (hasDelivered) {
       status = "Delivered";
     } else if (order.fulfillment_status === "fulfilled") {
-      // Fulfilled but no delivery status = In Transit
+      // Fulfilled but no delivery status = In Transit (includes NDR/attempted delivery)
       status = "In Transit";
     } else {
       // Not fulfilled yet
