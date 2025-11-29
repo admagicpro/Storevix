@@ -252,28 +252,31 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     let hasDelivered = false;
     
     for (const fulfillment of fulfillments) {
-      const shipmentStatus = (fulfillment.shipment_status || "").toLowerCase();
-      const displayStatus = (fulfillment.display_fulfillment_status || "").toLowerCase();
+      const shipmentStatus = (fulfillment.shipment_status || "").toLowerCase().trim();
+      const displayStatus = (fulfillment.display_fulfillment_status || "").toLowerCase().trim();
+      const trackingStatus = (fulfillment.tracking_status || "").toLowerCase().trim();
+      
+      console.log(`[Shopify Sync] Order ${order.name} fulfillment - shipmentStatus: "${shipmentStatus}", displayStatus: "${displayStatus}", trackingStatus: "${trackingStatus}"`);
       
       // Failed delivery = RTO
-      if (shipmentStatus.includes("failed") ||
-          shipmentStatus.includes("failure") ||
-          shipmentStatus.includes("return") ||
-          displayStatus.includes("failed") ||
-          displayStatus.includes("failure")) {
+      if (shipmentStatus === "failure" ||
+          shipmentStatus === "failed_delivery" ||
+          shipmentStatus.includes("failed") ||
+          displayStatus.includes("failed")) {
         hasFailedDelivery = true;
       }
       
       // Attempted delivery = NDR (Not Delivered Ready - still in transit, may be redelivered)
-      if (shipmentStatus.includes("attempted") ||
-          shipmentStatus.includes("attempt") ||
-          displayStatus.includes("attempted") ||
-          displayStatus.includes("attempt")) {
+      if (shipmentStatus === "attempted_delivery" ||
+          shipmentStatus.includes("attempted") ||
+          trackingStatus === "attempted_delivery" ||
+          trackingStatus.includes("attempted") ||
+          displayStatus.includes("attempted")) {
         hasAttemptedDelivery = true;
       }
       
       // Delivered status from Shopify
-      if (shipmentStatus === "delivered" || displayStatus.includes("delivered")) {
+      if (shipmentStatus === "delivered" || displayStatus === "delivered") {
         hasDelivered = true;
       }
     }
