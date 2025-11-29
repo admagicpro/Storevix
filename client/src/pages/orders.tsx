@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, RefreshCw, ShoppingCart, Loader2 } from "lucide-react";
+import { Search, RefreshCw, ShoppingCart, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchOrders, fetchProducts } from "@/lib/api";
@@ -17,6 +17,8 @@ export default function Orders() {
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
 
   const { data: orders = [], isLoading } = useQuery({
     queryKey: ["orders", storeId],
@@ -87,6 +89,36 @@ export default function Orders() {
     return matchesStatus && matchesSearch;
   });
 
+  // Pagination
+  const totalPages = Math.ceil(filteredOrders.length / itemsPerPage);
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const endIndex = startIndex + itemsPerPage;
+  const paginatedOrders = filteredOrders.slice(startIndex, endIndex);
+
+  // Calculate totals for displayed page
+  const pageStats = useMemo(() => {
+    let totalSales = 0;
+    let totalProfit = 0;
+    let totalLoss = 0;
+
+    paginatedOrders.forEach((order: any) => {
+      totalSales += Number(order.sellingPrice);
+      const status = order.status.toLowerCase();
+      const shippingCost = Number(order.shippingCost);
+      const adCost = Number(order.adCost);
+
+      if (status === 'delivered') {
+        totalProfit += Number(order.profit);
+      } else if (status === 'rto') {
+        totalLoss += shippingCost + adCost;
+      } else if (status === 'cancelled') {
+        totalLoss += adCost;
+      }
+    });
+
+    return { totalSales, totalProfit, totalLoss };
+  }, [paginatedOrders]);
+
   const getStatusBadge = (status: string) => {
     const statusLower = status.toLowerCase();
     if (statusLower === 'delivered') return 'badge-success';
@@ -94,6 +126,11 @@ export default function Orders() {
     if (statusLower === 'cancelled') return 'badge-warning';
     return 'badge-info';
   };
+
+  // Reset to page 1 when filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [statusFilter, searchQuery]);
 
   if (isLoading) {
     return (
