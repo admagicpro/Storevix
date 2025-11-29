@@ -234,7 +234,11 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
   const cogs = (sellingPrice * 0.3).toFixed(2);
   
   // Map Shopify fulfillment status to our status
-  // Check fulfillments array for delivery status (failed delivery = RTO)
+  // Shopify tracking mapping:
+  // - delivered → Delivered
+  // - failed_delivery → RTO
+  // - attempted_delivery → NDR (Not Delivered Ready - still has chance to deliver)
+  // - tracking not added/fulfilled → In Transit
   let status = "In Transit";
   
   // Check for cancelled orders first
@@ -244,19 +248,28 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     // Check fulfillments for delivery status
     const fulfillments = order.fulfillments || [];
     let hasFailedDelivery = false;
+    let hasAttemptedDelivery = false;
     let hasDelivered = false;
     
     for (const fulfillment of fulfillments) {
       const shipmentStatus = (fulfillment.shipment_status || "").toLowerCase();
       const displayStatus = (fulfillment.display_fulfillment_status || "").toLowerCase();
       
-      // Only FAILED delivery = RTO (not attempted - that's NDR, still has chance to deliver)
+      // Failed delivery = RTO
       if (shipmentStatus.includes("failed") ||
           shipmentStatus.includes("failure") ||
           shipmentStatus.includes("return") ||
           displayStatus.includes("failed") ||
           displayStatus.includes("failure")) {
         hasFailedDelivery = true;
+      }
+      
+      // Attempted delivery = NDR (Not Delivered Ready - still in transit, may be redelivered)
+      if (shipmentStatus.includes("attempted") ||
+          shipmentStatus.includes("attempt") ||
+          displayStatus.includes("attempted") ||
+          displayStatus.includes("attempt")) {
+        hasAttemptedDelivery = true;
       }
       
       // Delivered status from Shopify
@@ -269,11 +282,13 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
       status = "RTO";  // Failed delivery = Return to Origin
     } else if (hasDelivered) {
       status = "Delivered";
+    } else if (hasAttemptedDelivery) {
+      status = "NDR";  // Attempted delivery = NDR (Not Delivered Ready)
     } else if (order.fulfillment_status === "fulfilled") {
-      // Fulfilled but no delivery status = In Transit (includes NDR/attempted delivery)
+      // Fulfilled but no special delivery status = In Transit
       status = "In Transit";
     } else {
-      // Not fulfilled yet
+      // Not fulfilled yet = In Transit
       status = "In Transit";
     }
   }

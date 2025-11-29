@@ -725,9 +725,13 @@ export async function registerRoutes(
           return 'Cancelled';
         }
         
-        // In Transit / NDR mappings
-        if (s.includes('ndr') || s.includes('attempted') || s === 'undelivered' ||
-            s.includes('in transit') || s.includes('transit') || s.includes('pending')) {
+        // NDR (Not Delivered Ready / Attempted Delivery) mappings
+        if (s.includes('ndr') || s === 'ndr' || s.includes('attempted') || s === 'attempted') {
+          return 'NDR';
+        }
+        
+        // In Transit mappings
+        if (s.includes('in transit') || s.includes('transit') || s.includes('pending') || s === 'undelivered') {
           return 'In Transit';
         }
         
