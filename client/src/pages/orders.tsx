@@ -273,7 +273,7 @@ export default function Orders() {
             <TableBody>
               {filteredOrders.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
                     {searchQuery || statusFilter !== 'all' ? 'No orders match your filters' : 'No orders yet'}
                   </TableCell>
                 </TableRow>
