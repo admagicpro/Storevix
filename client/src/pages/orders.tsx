@@ -132,6 +132,17 @@ export default function Orders() {
     setCurrentPage(1);
   }, [statusFilter, searchQuery]);
 
+  // Calculate status counts
+  const statusCounts = useMemo(() => {
+    return {
+      delivered: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'delivered').length,
+      rto: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'rto').length,
+      ndr: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'ndr').length,
+      cancelled: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'cancelled').length,
+      inTransit: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'in transit').length,
+    };
+  }, [enrichedOrders]);
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-[60vh]">
@@ -173,6 +184,7 @@ export default function Orders() {
               <SelectItem value="in transit">In Transit</SelectItem>
               <SelectItem value="delivered">Delivered</SelectItem>
               <SelectItem value="rto">RTO</SelectItem>
+              <SelectItem value="ndr">NDR</SelectItem>
               <SelectItem value="cancelled">Cancelled</SelectItem>
             </SelectContent>
           </Select>
@@ -186,6 +198,30 @@ export default function Orders() {
             <RefreshCw className={cn("h-4 w-4", syncMutation.isPending && "animate-spin")} />
             {syncMutation.isPending ? "Syncing..." : "Sync Orders"}
           </Button>
+        </div>
+      </div>
+
+      {/* Status Counts */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+        <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border border-emerald-200 dark:border-emerald-800 rounded-lg p-3">
+          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Delivered</div>
+          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{statusCounts.delivered}</div>
+        </div>
+        <div className="bg-gradient-to-br from-rose-500/10 to-rose-500/5 border border-rose-200 dark:border-rose-800 rounded-lg p-3">
+          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">RTO</div>
+          <div className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1">{statusCounts.rto}</div>
+        </div>
+        <div className="bg-gradient-to-br from-orange-500/10 to-orange-500/5 border border-orange-200 dark:border-orange-800 rounded-lg p-3">
+          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">NDR</div>
+          <div className="text-2xl font-bold text-orange-600 dark:text-orange-400 mt-1">{statusCounts.ndr}</div>
+        </div>
+        <div className="bg-gradient-to-br from-yellow-500/10 to-yellow-500/5 border border-yellow-200 dark:border-yellow-800 rounded-lg p-3">
+          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Cancelled</div>
+          <div className="text-2xl font-bold text-yellow-600 dark:text-yellow-400 mt-1">{statusCounts.cancelled}</div>
+        </div>
+        <div className="bg-gradient-to-br from-blue-500/10 to-blue-500/5 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
+          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">In Transit</div>
+          <div className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1">{statusCounts.inTransit}</div>
         </div>
       </div>
 
