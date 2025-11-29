@@ -116,16 +116,29 @@ export default function Dashboard() {
         return orderDate === dateStr;
       });
       
-      const dayProfit = dayOrders.reduce((acc: number, o: any) => acc + Number(o.profit || 0), 0);
-      const dayRevenue = dayOrders
-        .filter((o: any) => o.status === 'Delivered')
-        .reduce((acc: number, o: any) => acc + Number(o.sellingPrice || 0), 0);
+      // Only count delivered orders for profit metrics
+      const deliveredOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'delivered');
+      const rtoOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'rto');
+      
+      // Profit from delivered orders ONLY: selling_price - shipping_cost - ad_cost
+      const dayProfit = deliveredOrders.reduce((acc: number, o: any) => {
+        return acc + (Number(o.sellingPrice || 0) - Number(o.shippingCost || 0) - Number(o.adCost || 0));
+      }, 0);
+      
+      // Loss from RTO orders ONLY: shipping_cost + ad_cost (shown separately)
+      const dayLoss = rtoOrders.reduce((acc: number, o: any) => {
+        return acc + Number(o.shippingCost || 0) + Number(o.adCost || 0);
+      }, 0);
+      
+      // Revenue only from delivered orders
+      const dayRevenue = deliveredOrders.reduce((acc: number, o: any) => acc + Number(o.sellingPrice || 0), 0);
       
       return {
         date: format(date, 'dd MMM'),
         profit: dayProfit,
+        loss: dayLoss,
         revenue: dayRevenue,
-        orders: dayOrders.length
+        orders: deliveredOrders.length
       };
     });
   }, [orders, dateRange]);

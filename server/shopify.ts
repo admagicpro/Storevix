@@ -155,6 +155,47 @@ export function buildProductImageMap(products: any[]): Map<string, string> {
   return imageMap;
 }
 
+/**
+ * Calculate profit based on order status
+ * - Delivered: profit = selling_price - shipping_cost - ad_cost
+ * - RTO: profit = 0 (loss is tracked separately as shipping_cost + ad_cost)
+ * - Other statuses: profit = 0 (excluded from all metrics)
+ */
+export function calculateOrderProfit(
+  status: string,
+  sellingPrice: number,
+  shippingCost: number,
+  adCost: number
+): number {
+  const statusLower = status.toLowerCase();
+  
+  if (statusLower === "delivered") {
+    return sellingPrice - shippingCost - adCost;
+  }
+  
+  // RTO, Cancelled, In Transit, and all other statuses have 0 profit
+  return 0;
+}
+
+/**
+ * Calculate loss based on order status
+ * - RTO: loss = shipping_cost + ad_cost
+ * - Other statuses: loss = 0
+ */
+export function calculateOrderLoss(
+  status: string,
+  shippingCost: number,
+  adCost: number
+): number {
+  const statusLower = status.toLowerCase();
+  
+  if (statusLower === "rto") {
+    return shippingCost + adCost;
+  }
+  
+  return 0;
+}
+
 export function transformShopifyOrder(order: any, storeId: number, productImageMap?: Map<string, string>) {
   const items = order.line_items.map((item: any) => {
     const productId = item.product_id?.toString() || "";
@@ -178,14 +219,14 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
 
   const sellingPrice = parseFloat(order.total_price);
   const shippingCost = parseFloat(order.shipping_lines?.[0]?.price || "0");
-  const adCost = "0";
+  const adCost = 0;
   const cogs = (sellingPrice * 0.3).toFixed(2);
   
-  let profit = 0;
+  // Map Shopify fulfillment status to our status
   const status = order.fulfillment_status === "fulfilled" ? "Delivered" : "In Transit";
-  if (status === "Delivered") {
-    profit = sellingPrice - (parseFloat(cogs) + shippingCost + parseFloat(adCost));
-  }
+  
+  // Calculate profit using the new logic
+  const profit = calculateOrderProfit(status, sellingPrice, shippingCost, adCost);
 
   const paymentMethod = order.gateway || order.payment_gateway_names?.[0] || "Unknown";
   const isCOD = paymentMethod.toLowerCase().includes("cod") || 
@@ -203,7 +244,7 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     sellingPrice: sellingPrice.toString(),
     cogs,
     shippingCost: shippingCost.toString(),
-    adCost,
+    adCost: adCost.toString(),
     profit: profit.toFixed(2),
     paymentMethod: isCOD ? "Cash on Delivery (COD)" : paymentMethod,
   };

@@ -12,7 +12,7 @@ import {
   insertUserSchema
 } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
-import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap } from "./shopify";
+import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss } from "./shopify";
 import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken } from "./meta-ads";
 
 export async function registerRoutes(
@@ -706,6 +706,11 @@ export async function registerRoutes(
   });
 
   // KPI Dashboard
+  // Profit calculation rules:
+  // - Delivered: profit = selling_price - shipping_cost - ad_cost, loss = 0
+  // - RTO: profit = 0, loss = shipping_cost + ad_cost
+  // - Other (Cancelled, In Transit, etc.): profit = 0, loss = 0 (excluded from totals)
+  // Delivery Rate = delivered / (delivered + rto) * 100
   app.get("/api/dashboard/kpis", async (req, res) => {
     const storeId = parseInt(req.query.storeId as string);
     const startDate = req.query.startDate as string;
@@ -730,55 +735,66 @@ export async function registerRoutes(
     }
     
     const totalOrders = orders.length;
-    const deliveredOrders = orders.filter(o => o.status === "Delivered");
-    const rtoOrders = orders.filter(o => o.status === "RTO");
-    const cancelledOrders = orders.filter(o => o.status === "Cancelled");
-    const inTransitOrders = orders.filter(o => o.status === "In Transit");
+    const deliveredOrders = orders.filter(o => o.status.toLowerCase() === "delivered");
+    const rtoOrders = orders.filter(o => o.status.toLowerCase() === "rto");
+    const cancelledOrders = orders.filter(o => o.status.toLowerCase() === "cancelled");
+    const inTransitOrders = orders.filter(o => o.status.toLowerCase() === "in transit");
     
     const delivered = deliveredOrders.length;
     const rto = rtoOrders.length;
     const cancelled = cancelledOrders.length;
     const inTransit = inTransitOrders.length;
     
-    // Revenue from delivered orders
+    // Revenue from delivered orders ONLY
     const revenue = deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
     
-    // Total profit (all orders with profit calculated)
-    const profit = orders.reduce((acc, o) => acc + Number(o.profit), 0);
+    // Profit from delivered orders ONLY
+    // profit = selling_price - shipping_cost - ad_cost
+    const profit = deliveredOrders.reduce((acc, o) => {
+      const sellingPrice = Number(o.sellingPrice);
+      const shippingCost = Number(o.shippingCost);
+      const adCost = Number(o.adCost);
+      return acc + calculateOrderProfit("delivered", sellingPrice, shippingCost, adCost);
+    }, 0);
     
-    // Total loss (absolute value of negative profits)
-    const loss = Math.abs(
-      orders.filter(o => Number(o.profit) < 0)
-        .reduce((acc, o) => acc + Number(o.profit), 0)
-    );
+    // Loss from RTO orders ONLY
+    // loss = shipping_cost + ad_cost
+    const loss = rtoOrders.reduce((acc, o) => {
+      const shippingCost = Number(o.shippingCost);
+      const adCost = Number(o.adCost);
+      return acc + calculateOrderLoss("rto", shippingCost, adCost);
+    }, 0);
     
-    // Profit from delivered orders only
-    const deliveredProfit = deliveredOrders.reduce((acc, o) => acc + Number(o.profit), 0);
-    
-    // Average Order Value (AOV) - based on delivered orders
+    // Average Order Value (AOV) - based on delivered orders only
     const aov = delivered > 0 ? revenue / delivered : 0;
     
-    // Total Ad Spend
-    const totalAdSpend = orders.reduce((acc, o) => acc + Number(o.adCost), 0);
+    // Total Ad Spend from delivered orders only (for accurate ROAS)
+    const totalAdSpend = deliveredOrders.reduce((acc, o) => acc + Number(o.adCost), 0);
     
-    // ROAS (Return on Ad Spend) - Revenue / Ad Spend
+    // ROAS (Return on Ad Spend) - Revenue / Ad Spend (from delivered orders only)
     const roas = totalAdSpend > 0 ? revenue / totalAdSpend : 0;
     
-    // Delivery rate (delivered / total non-in-transit orders)
-    const completedOrders = totalOrders - inTransit;
-    const deliveryRate = completedOrders > 0 ? (delivered / completedOrders) * 100 : 0;
+    // Total ad spend including RTO (for loss calculations)
+    const countedOrders = [...deliveredOrders, ...rtoOrders];
     
-    // Profit per delivered order
-    const profitPerDelivered = delivered > 0 ? deliveredProfit / delivered : 0;
+    // Delivery rate = delivered / (delivered + rto) * 100
+    const deliveryDenominator = delivered + rto;
+    const deliveryRate = deliveryDenominator > 0 ? (delivered / deliveryDenominator) * 100 : 0;
     
-    // Profit per order (all orders including losses)
-    const profitPerOrder = totalOrders > 0 ? profit / totalOrders : 0;
+    // Average profit per delivered order
+    const profitPerDelivered = delivered > 0 ? profit / delivered : 0;
     
-    // Total COGS
-    const totalCogs = orders.reduce((acc, o) => acc + Number(o.cogs), 0);
+    // Net profit (profit - loss)
+    const netProfit = profit - loss;
     
-    // Total Shipping Cost
-    const totalShipping = orders.reduce((acc, o) => acc + Number(o.shippingCost), 0);
+    // Average net profit per counted order (delivered + RTO)
+    const profitPerOrder = deliveryDenominator > 0 ? netProfit / deliveryDenominator : 0;
+    
+    // Total COGS from delivered orders only
+    const totalCogs = deliveredOrders.reduce((acc, o) => acc + Number(o.cogs), 0);
+    
+    // Total Shipping Cost from delivered + RTO orders
+    const totalShipping = countedOrders.reduce((acc, o) => acc + Number(o.shippingCost), 0);
     
     res.json({
       revenue,
@@ -789,7 +805,7 @@ export async function registerRoutes(
       totalOrders,
       profit,
       loss,
-      deliveredProfit,
+      netProfit,
       aov,
       totalAdSpend,
       roas,

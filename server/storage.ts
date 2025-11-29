@@ -210,7 +210,22 @@ export class DatabaseStorage implements IStorage {
     for (const update of updates) {
       const order = await this.getOrderByOrderId(update.storeId, update.orderId);
       if (order) {
-        await this.updateOrder(order.id, { status: update.status });
+        // Recalculate profit based on new status
+        const sellingPrice = Number(order.sellingPrice);
+        const shippingCost = Number(order.shippingCost);
+        const adCost = Number(order.adCost);
+        const statusLower = update.status.toLowerCase();
+        
+        let profit = 0;
+        if (statusLower === "delivered") {
+          profit = sellingPrice - shippingCost - adCost;
+        }
+        // RTO and other statuses have profit = 0
+        
+        await this.updateOrder(order.id, { 
+          status: update.status,
+          profit: profit.toFixed(2)
+        });
       }
     }
   }
