@@ -100,11 +100,21 @@ export async function registerRoutes(
     req.session.shopifyShop = shop;
     
     const shopifyUrl = `https://${shop}/admin/oauth/authorize?client_id=${process.env.SHOPIFY_API_KEY || ""}&scope=${scopes}&redirect_uri=${redirectUri}&state=${nonce}`;
-    res.redirect(shopifyUrl);
+    
+    // Save session before redirect
+    req.session.save((err) => {
+      if (err) {
+        console.error("Session save error:", err);
+        return res.status(500).json({ error: "Failed to save session" });
+      }
+      res.redirect(shopifyUrl);
+    });
   });
 
   app.get("/api/auth/shopify/callback", async (req, res) => {
-    const { code, shop, state } = req.query;
+    const code = req.query.code as string;
+    const shop = req.query.shop as string;
+    const state = req.query.state as string;
     
     if (state !== req.session.shopifyNonce) {
       return res.status(400).json({ error: "Invalid state" });
@@ -170,7 +180,15 @@ export async function registerRoutes(
     req.session.googleState = state;
     
     const googleUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${process.env.GOOGLE_CLIENT_ID || ""}&redirect_uri=${redirectUri}&response_type=code&scope=${scope}&state=${state}`;
-    res.redirect(googleUrl);
+    
+    // Save session before redirect
+    req.session.save((err) => {
+      if (err) {
+        console.error("Session save error:", err);
+        return res.status(500).json({ error: "Failed to save session" });
+      }
+      res.redirect(googleUrl);
+    });
   });
 
   app.get("/api/auth/google/callback", async (req, res) => {

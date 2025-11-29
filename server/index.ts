@@ -7,6 +7,9 @@ import { createServer } from "http";
 const app = express();
 const httpServer = createServer(app);
 
+// Trust proxy for Replit (needed for secure cookies behind reverse proxy)
+app.set("trust proxy", 1);
+
 declare module "express-session" {
   interface SessionData {
     userId: number;
@@ -36,9 +39,14 @@ app.use(express.urlencoded({ extended: false }));
 app.use(
   session({
     secret: process.env.SESSION_SECRET || "your-secret-key",
-    resave: false,
-    saveUninitialized: false,
-    cookie: { secure: false, maxAge: 1000 * 60 * 60 * 24 * 7 },
+    resave: true,
+    saveUninitialized: true,
+    cookie: { 
+      secure: process.env.NODE_ENV === "production",
+      httpOnly: true,
+      sameSite: "lax",
+      maxAge: 1000 * 60 * 60 * 24 * 7 
+    },
   }),
 );
 
