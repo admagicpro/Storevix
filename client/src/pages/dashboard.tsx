@@ -12,6 +12,7 @@ import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMonth, subWeeks, startOfWeek, endOfWeek } from "date-fns";
 import { useState, useMemo } from "react";
 import { DateRange } from "react-day-picker";
+import { Link } from "wouter";
 
 type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'thisMonth' | 'lastMonth' | 'custom';
 
