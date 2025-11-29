@@ -15,7 +15,7 @@ const NAV_ITEMS = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/" },
   { icon: ShoppingBag, label: "Orders", href: "/orders" },
   { icon: Link2, label: "Integrations", href: "/integrations" },
-  { icon: FileInput, label: "CSV Import", href: "/import-csv" },
+  { icon: FileInput, label: "Update Status", href: "/import-csv" },
   { icon: PackageCheck, label: "Packing Scanner", href: "/packing-scanner" },
   { icon: Tag, label: "Products", href: "/products" },
   { icon: Settings, label: "Cost Settings", href: "/settings" },

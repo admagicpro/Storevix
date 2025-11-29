@@ -699,12 +699,72 @@ export async function registerRoutes(
   });
 
   app.post("/api/orders/bulk-update-status", async (req, res) => {
-    const { updates } = req.body;
-    if (!Array.isArray(updates)) {
-      return res.status(400).json({ error: "updates must be an array" });
+    try {
+      const { updates } = req.body;
+      if (!Array.isArray(updates)) {
+        return res.status(400).json({ error: "updates must be an array" });
+      }
+      
+      let success = 0;
+      let failed = 0;
+      const errors: string[] = [];
+      
+      for (const update of updates) {
+        try {
+          const { orderNumber, status } = update;
+          if (!orderNumber || !status) {
+            failed++;
+            errors.push(`Invalid update: missing orderNumber or status`);
+            continue;
+          }
+          
+          // Clean up order number - remove #, Shopify# prefix
+          const cleanOrderNumber = orderNumber
+            .replace(/^#/, '')
+            .replace(/^Shopify#/, '')
+            .trim();
+          
+          // Find order by order number pattern
+          const orders = await storage.getOrdersByPattern(cleanOrderNumber);
+          
+          if (orders.length === 0) {
+            failed++;
+            errors.push(`Order ${orderNumber} not found`);
+            continue;
+          }
+          
+          // Update each matching order
+          for (const order of orders) {
+            const normalizedStatus = status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
+            
+            // Calculate profit/loss based on new status
+            const sellingPrice = parseFloat(order.sellingPrice);
+            const cogs = parseFloat(order.cogs || "0");
+            const shippingCost = parseFloat(order.shippingCost);
+            const adCost = parseFloat(order.adCost);
+            
+            let profit = "0";
+            if (normalizedStatus.toLowerCase() === "delivered") {
+              profit = (sellingPrice - cogs - shippingCost - adCost).toFixed(2);
+            }
+            
+            await storage.updateOrder(order.id, {
+              status: normalizedStatus,
+              profit: profit
+            });
+          }
+          success++;
+        } catch (err) {
+          failed++;
+          errors.push(`Error updating ${update.orderNumber}: ${err instanceof Error ? err.message : 'Unknown error'}`);
+        }
+      }
+      
+      res.json({ success, failed, errors });
+    } catch (error) {
+      console.error("Bulk update error:", error);
+      res.status(500).json({ error: "Failed to update orders" });
     }
-    await storage.bulkUpdateOrderStatus(updates);
-    res.json({ success: true });
   });
 
   // Cost Settings

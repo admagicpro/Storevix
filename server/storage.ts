@@ -52,6 +52,7 @@ export interface IStorage {
   getOrders(storeId: number): Promise<Order[]>;
   getOrder(id: number): Promise<Order | undefined>;
   getOrderByOrderId(storeId: number, orderId: string): Promise<Order | undefined>;
+  getOrdersByPattern(orderNumberPattern: string): Promise<Order[]>;
   createOrder(order: InsertOrder): Promise<Order>;
   updateOrder(id: number, order: UpdateOrder): Promise<Order | undefined>;
   bulkUpdateOrderStatus(updates: Array<{ orderId: string; status: string; storeId: number }>): Promise<void>;
@@ -190,6 +191,11 @@ export class DatabaseStorage implements IStorage {
         eq(schema.orders.orderId, orderId)
       ));
     return order;
+  }
+
+  async getOrdersByPattern(orderNumberPattern: string): Promise<Order[]> {
+    return db.select().from(schema.orders)
+      .where(like(schema.orders.orderId, `%${orderNumberPattern}%`));
   }
 
   async createOrder(order: InsertOrder): Promise<Order> {
