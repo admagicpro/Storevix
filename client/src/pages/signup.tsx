@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, Zap, Mail } from "lucide-react";
+import { AlertCircle, Zap, Mail, BarChart3 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Signup() {
@@ -53,113 +53,118 @@ export default function Signup() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800 p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="space-y-2">
-          <CardTitle className="text-2xl font-bold font-display">Create Account</CardTitle>
-          <CardDescription>Sign up with your preferred method</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <form onSubmit={handleSignup} className="space-y-4">
-            {error && (
-              <div className="flex items-center gap-2 p-3 bg-red-900/50 border border-red-500/50 rounded-md text-red-300">
-                <AlertCircle className="w-4 h-4" />
-                <span className="text-sm">{error}</span>
+    <div className="min-h-screen flex items-center justify-center bg-background p-4">
+      <div className="w-full max-w-md">
+        <div className="flex items-center justify-center gap-2 mb-8">
+          <BarChart3 className="h-8 w-8 text-primary" />
+          <span className="text-2xl font-bold font-display text-primary">Profit Dashboard</span>
+        </div>
+        
+        <Card className="glass-card">
+          <CardHeader className="space-y-1 pb-4">
+            <CardTitle className="text-xl font-bold">Create an account</CardTitle>
+            <CardDescription>Enter your details to get started</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSignup} className="space-y-4">
+              {error && (
+                <div className="flex items-center gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+              
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Username</label>
+                <Input
+                  type="text"
+                  placeholder="Choose a username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  required
+                  data-testid="input-signup-username"
+                />
               </div>
-            )}
-            
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-300">Username</label>
-              <Input
-                type="text"
-                placeholder="Choose a username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-                data-testid="input-signup-username"
-                className="bg-slate-900/50 border-purple-500/30 text-slate-200 placeholder-slate-500"
-              />
-            </div>
 
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-300">Password</label>
-              <Input
-                type="password"
-                placeholder="At least 6 characters"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                data-testid="input-signup-password"
-                className="bg-slate-900/50 border-purple-500/30 text-slate-200 placeholder-slate-500"
-              />
-            </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Password</label>
+                <Input
+                  type="password"
+                  placeholder="Create a password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  data-testid="input-signup-password"
+                />
+              </div>
 
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-300">Confirm Password</label>
-              <Input
-                type="password"
-                placeholder="Confirm your password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                required
-                data-testid="input-signup-confirm-password"
-                className="bg-slate-900/50 border-purple-500/30 text-slate-200 placeholder-slate-500"
-              />
-            </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Confirm Password</label>
+                <Input
+                  type="password"
+                  placeholder="Confirm your password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  data-testid="input-signup-confirm-password"
+                />
+              </div>
 
-            <Button
-              type="submit"
-              className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700"
-              disabled={loading}
-              data-testid="button-signup-submit"
-            >
-              {loading ? "Creating account..." : "Create Account"}
-            </Button>
-          </form>
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={loading}
+                data-testid="button-signup"
+              >
+                {loading ? "Creating account..." : "Create Account"}
+              </Button>
 
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-purple-500/20"></div>
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-card px-2 text-slate-400">Or sign up with</span>
-            </div>
-          </div>
+              <div className="relative my-4">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-border"></div>
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-card px-2 text-muted-foreground">Or sign up with</span>
+                </div>
+              </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full gap-2 border-purple-500/30 hover:border-purple-500/50"
-            onClick={() => window.location.href = "/shopify-auth"}
-            data-testid="button-signup-shopify"
-          >
-            <Zap className="w-4 h-4" />
-            Shopify
-          </Button>
+              <div className="grid grid-cols-2 gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="gap-2"
+                  onClick={() => window.location.href = "/shopify-auth"}
+                  data-testid="button-shopify-signup"
+                >
+                  <Zap className="w-4 h-4" />
+                  Shopify
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="gap-2"
+                  onClick={() => window.location.href = "/api/auth/google"}
+                  data-testid="button-google-signup"
+                >
+                  <Mail className="w-4 h-4" />
+                  Google
+                </Button>
+              </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full gap-2 border-purple-500/30 hover:border-purple-500/50"
-            onClick={() => window.location.href = "/api/auth/google"}
-            data-testid="button-signup-google"
-          >
-            <Mail className="w-4 h-4" />
-            Google
-          </Button>
-
-          <div className="text-center text-sm">
-            Already have an account?{" "}
-            <button
-              type="button"
-              onClick={() => setLocation("/login")}
-              className="text-purple-400 hover:text-purple-300 font-medium"
-            >
-              Sign in
-            </button>
-          </div>
-        </CardContent>
-      </Card>
+              <div className="text-center text-sm pt-2">
+                Already have an account?{" "}
+                <button
+                  type="button"
+                  onClick={() => setLocation("/login")}
+                  className="text-primary hover:underline font-medium"
+                >
+                  Sign in
+                </button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

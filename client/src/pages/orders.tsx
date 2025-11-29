@@ -1,9 +1,10 @@
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, RefreshCw, Zap } from "lucide-react";
+import { Search, RefreshCw, ShoppingCart, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchOrders } from "@/lib/api";
@@ -17,7 +18,7 @@ export default function Orders() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
 
-  const { data: orders = [] } = useQuery({
+  const { data: orders = [], isLoading } = useQuery({
     queryKey: ["orders", storeId],
     queryFn: () => fetchOrders(storeId),
     enabled: !!storeId,
@@ -52,26 +53,48 @@ export default function Orders() {
     return matchesStatus && matchesSearch;
   });
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
-        <div className="flex items-center gap-3">
-          <Zap className="h-8 w-8 text-purple-400" />
-          <h2 className="text-3xl font-bold font-display text-purple-300">Orders</h2>
+  const getStatusBadge = (status: string) => {
+    const statusLower = status.toLowerCase();
+    if (statusLower === 'delivered') return 'badge-success';
+    if (statusLower === 'rto') return 'badge-danger';
+    if (statusLower === 'cancelled') return 'badge-warning';
+    return 'badge-info';
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 text-primary animate-spin mx-auto mb-3" />
+          <p className="text-muted-foreground text-sm">Loading orders...</p>
         </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6" data-testid="orders-container">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
         <div className="flex items-center gap-2">
-          <div className="relative w-64">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-purple-400/50" />
+          <ShoppingCart className="h-6 w-6 text-primary" />
+          <h1 className="text-2xl font-bold font-display">Orders</h1>
+          <Badge variant="secondary" className="ml-2">{orders.length}</Badge>
+        </div>
+        
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto">
+          <div className="relative flex-1 lg:w-64">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input 
               type="search" 
               placeholder="Search orders..." 
-              className="pl-8 bg-slate-900/50 border-purple-500/30 text-slate-200 placeholder-slate-500"
+              className="pl-9"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              data-testid="input-search-orders"
             />
           </div>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[140px] bg-slate-900/50 border-purple-500/30">
+            <SelectTrigger className="w-full sm:w-[140px]" data-testid="select-status-filter">
               <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>
@@ -81,74 +104,107 @@ export default function Orders() {
               <SelectItem value="cancelled">Cancelled</SelectItem>
             </SelectContent>
           </Select>
-          <button
+          <Button
             onClick={() => syncMutation.mutate()}
             disabled={syncMutation.isPending}
-            className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-purple-500/50 bg-gradient-to-r from-purple-600/30 to-pink-600/30 hover:border-purple-500 hover:from-purple-600/50 hover:to-pink-600/50 h-10 px-4 py-2 gap-2"
+            variant="outline"
+            className="gap-2"
             data-testid="button-sync-orders"
           >
-            <RefreshCw className={`w-4 h-4 ${syncMutation.isPending ? "animate-spin" : ""}`} />
-            {syncMutation.isPending ? "Syncing..." : "Sync"}
-          </button>
+            <RefreshCw className={cn("h-4 w-4", syncMutation.isPending && "animate-spin")} />
+            {syncMutation.isPending ? "Syncing..." : "Sync Orders"}
+          </Button>
         </div>
       </div>
 
-      <div className="glow-card p-0 overflow-hidden">
+      <Card className="glass-card overflow-hidden">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
-              <TableRow className="border-purple-500/20 hover:bg-slate-900/50">
-                <TableHead className="text-purple-300">Order</TableHead>
-                <TableHead className="text-purple-300">Product</TableHead>
-                <TableHead className="text-purple-300">Date</TableHead>
-                <TableHead className="text-purple-300">Status</TableHead>
-                <TableHead className="text-right text-purple-300">Revenue</TableHead>
-                <TableHead className="text-right text-purple-300">Costs</TableHead>
-                <TableHead className="text-right text-purple-300">Profit</TableHead>
+              <TableRow>
+                <TableHead className="font-semibold">Order</TableHead>
+                <TableHead className="font-semibold">Product</TableHead>
+                <TableHead className="font-semibold">Date</TableHead>
+                <TableHead className="font-semibold">Status</TableHead>
+                <TableHead className="text-right font-semibold">Revenue</TableHead>
+                <TableHead className="text-right font-semibold">Costs</TableHead>
+                <TableHead className="text-right font-semibold">Profit</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredOrders.map((order: any) => (
-                <TableRow key={order.id} className="border-purple-500/10 hover:bg-slate-900/70 transition-colors">
-                  <TableCell className="font-medium text-purple-200">
-                    {order.orderNumber}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-3">
-                      <img src={order.items[0]?.image} alt="" className="h-10 w-10 rounded-md object-cover bg-slate-700 border border-purple-500/30" />
-                      <div className="flex flex-col">
-                        <span className="text-sm font-medium line-clamp-1 w-32">{order.items[0]?.name}</span>
-                        <span className="text-xs text-slate-400">
-                          {order.items[0]?.variant} x{order.items[0]?.quantity}
-                        </span>
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-slate-300">{new Date(order.orderDate).toLocaleDateString()}</TableCell>
-                  <TableCell>
-                    <Badge className={cn(
-                      order.status === 'Delivered' && "bg-emerald-900/50 text-emerald-300 border border-emerald-500/50 hover:bg-emerald-900/70",
-                      order.status === 'RTO' && "bg-rose-900/50 text-rose-300 border border-rose-500/50 hover:bg-rose-900/70",
-                      order.status === 'Cancelled' && "bg-slate-700 text-slate-300 border border-slate-600 hover:bg-slate-600"
-                    )}>
-                      {order.status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right text-purple-300 font-semibold">₹{Number(order.sellingPrice).toLocaleString()}</TableCell>
-                  <TableCell className="text-right text-xs space-y-1">
-                    <div className="text-cyan-300">COGS: ₹{Number(order.cogs).toLocaleString()}</div>
-                    <div className="text-blue-300">Ship: ₹{Number(order.shippingCost).toLocaleString()}</div>
-                    <div className="text-slate-400">Ad: ₹{Number(order.adCost).toLocaleString()}</div>
-                  </TableCell>
-                  <TableCell className={cn("text-right font-bold", Number(order.profit) > 0 ? "text-emerald-400" : "text-rose-400")}>
-                    {Number(order.profit) > 0 ? '+' : ''}₹{Number(order.profit).toLocaleString()}
+              {filteredOrders.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
+                    {searchQuery || statusFilter !== 'all' ? 'No orders match your filters' : 'No orders yet'}
                   </TableCell>
                 </TableRow>
-              ))}
+              ) : (
+                filteredOrders.map((order: any) => (
+                  <TableRow key={order.id} data-testid={`order-row-${order.id}`}>
+                    <TableCell className="font-medium">
+                      #{order.orderNumber}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        {order.items[0]?.image ? (
+                          <img 
+                            src={order.items[0]?.image} 
+                            alt="" 
+                            className="h-10 w-10 rounded-md object-cover bg-muted border border-border" 
+                          />
+                        ) : (
+                          <div className="h-10 w-10 rounded-md bg-muted border border-border flex items-center justify-center">
+                            <ShoppingCart className="h-4 w-4 text-muted-foreground" />
+                          </div>
+                        )}
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-sm font-medium truncate max-w-[150px]">
+                            {order.items[0]?.name || 'Unknown Product'}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {order.items[0]?.variant && `${order.items[0].variant} · `}
+                            Qty: {order.items[0]?.quantity || 1}
+                          </span>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {new Date(order.orderDate).toLocaleDateString('en-IN', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric'
+                      })}
+                    </TableCell>
+                    <TableCell>
+                      <span className={cn("badge", getStatusBadge(order.status))}>
+                        {order.status}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-right font-medium">
+                      ₹{Number(order.sellingPrice).toLocaleString('en-IN')}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="text-xs space-y-0.5 text-muted-foreground">
+                        <div>COGS: ₹{Number(order.cogs).toLocaleString('en-IN')}</div>
+                        <div>Ship: ₹{Number(order.shippingCost).toLocaleString('en-IN')}</div>
+                        <div>Ad: ₹{Number(order.adCost).toLocaleString('en-IN')}</div>
+                      </div>
+                    </TableCell>
+                    <TableCell className={cn(
+                      "text-right font-bold",
+                      Number(order.profit) >= 0 
+                        ? "text-emerald-600 dark:text-emerald-400" 
+                        : "text-rose-600 dark:text-rose-400"
+                    )}>
+                      {Number(order.profit) >= 0 ? '+' : ''}₹{Number(order.profit).toLocaleString('en-IN')}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
             </TableBody>
           </Table>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

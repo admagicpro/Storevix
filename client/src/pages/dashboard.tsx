@@ -1,32 +1,41 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { IndianRupee, ArrowUpRight, ArrowDownRight, Package, Truck, Zap, TrendingUp } from "lucide-react";
+import { IndianRupee, TrendingUp, TrendingDown, Package, Truck, BarChart3, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { fetchKPIs, fetchOrders } from "@/lib/api";
 import { useStoreId } from "@/lib/store";
 import { format, subDays } from "date-fns";
 
-function KPICard({ title, value, icon: Icon, trend, trendValue }: any) {
+function KPICard({ title, value, icon: Icon, trend, trendValue, color }: any) {
+  const isPositive = trend === 'up';
+  
   return (
-    <div className="stat-card group">
-      <div className="flex items-start justify-between mb-4">
+    <div className="stat-card group" data-testid={`kpi-card-${title.toLowerCase().replace(/\s/g, '-')}`}>
+      <div className="flex items-start justify-between">
         <div className="flex-1">
-          <p className="text-sm text-cyan-300/70 font-medium mb-2">{title}</p>
-          <h3 className="text-3xl font-bold bg-gradient-to-r from-purple-300 via-pink-300 to-cyan-300 bg-clip-text text-transparent">
+          <p className="text-sm text-muted-foreground font-medium mb-1">{title}</p>
+          <h3 className="text-2xl font-bold font-display tracking-tight">
             {value}
           </h3>
         </div>
-        <div className="p-3 rounded-lg bg-gradient-to-br from-purple-600/30 to-pink-600/30 border border-purple-500/30 group-hover:border-purple-500/60 transition-all">
-          <Icon className="h-6 w-6 text-purple-400" />
+        <div className={cn(
+          "p-2.5 rounded-lg transition-colors",
+          color === 'purple' && "bg-purple-500/10 text-purple-500 dark:text-purple-400",
+          color === 'cyan' && "bg-cyan-500/10 text-cyan-500 dark:text-cyan-400",
+          color === 'emerald' && "bg-emerald-500/10 text-emerald-500 dark:text-emerald-400",
+          color === 'rose' && "bg-rose-500/10 text-rose-500 dark:text-rose-400",
+        )}>
+          <Icon className="h-5 w-5" />
         </div>
       </div>
-      <div className={cn("flex items-center text-xs font-semibold", 
-        trend === 'up' ? "text-emerald-400" : "text-rose-400"
+      <div className={cn(
+        "flex items-center text-xs font-medium mt-3",
+        isPositive ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
       )}>
-        {trend === 'up' ? <ArrowUpRight className="h-3 w-3 mr-1" /> : <ArrowDownRight className="h-3 w-3 mr-1" />}
+        {isPositive ? <TrendingUp className="h-3.5 w-3.5 mr-1" /> : <TrendingDown className="h-3.5 w-3.5 mr-1" />}
         <span>{trendValue}</span>
-        <span className="text-slate-500 ml-1">vs last month</span>
+        <span className="text-muted-foreground ml-1.5">vs last month</span>
       </div>
     </div>
   );
@@ -35,7 +44,7 @@ function KPICard({ title, value, icon: Icon, trend, trendValue }: any) {
 export default function Dashboard() {
   const { storeId } = useStoreId();
   
-  const { data: kpiData } = useQuery({
+  const { data: kpiData, isLoading: kpiLoading } = useQuery({
     queryKey: ["kpis", storeId],
     queryFn: () => fetchKPIs(storeId),
     enabled: !!storeId,
@@ -56,121 +65,170 @@ export default function Dashboard() {
     };
   });
 
-  if (!kpiData) {
-    return <div className="flex items-center justify-center h-screen">
-      <div className="text-center">
-        <Zap className="h-12 w-12 text-purple-400 animate-pulse mx-auto mb-4" />
-        <p className="text-purple-300">Loading dashboard...</p>
+  if (kpiLoading || !kpiData) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 text-primary animate-spin mx-auto mb-3" />
+          <p className="text-muted-foreground text-sm">Loading dashboard...</p>
+        </div>
       </div>
-    </div>;
+    );
   }
 
+  const rtoRate = orders.length > 0 ? ((kpiData.rto / orders.length) * 100).toFixed(1) : '0';
+
   return (
-    <div className="space-y-8">
-      <div className="flex items-center gap-3 mb-8">
-        <Zap className="h-8 w-8 text-purple-400" />
-        <h1 className="text-4xl font-bold font-display neon-text">Profit Dashboard</h1>
+    <div className="space-y-6" data-testid="dashboard-container">
+      <div className="flex items-center gap-2">
+        <BarChart3 className="h-6 w-6 text-primary" />
+        <h1 className="text-2xl font-bold font-display gradient-text">Profit Dashboard</h1>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         <KPICard 
           title="Total Revenue" 
-          value={`₹${Number(kpiData.revenue).toLocaleString()}`} 
+          value={`₹${Number(kpiData.revenue).toLocaleString('en-IN')}`} 
           icon={IndianRupee} 
           trend="up" 
-          trendValue="+12.5%" 
+          trendValue="+12.5%"
+          color="purple"
         />
         <KPICard 
           title="Total Profit" 
-          value={`₹${Number(kpiData.profit).toLocaleString()}`} 
+          value={`₹${Number(kpiData.profit).toLocaleString('en-IN')}`} 
           icon={TrendingUp} 
           trend="up" 
-          trendValue="+8.2%" 
+          trendValue="+8.2%"
+          color="cyan"
         />
         <KPICard 
           title="Delivered Orders" 
-          value={kpiData.delivered} 
+          value={kpiData.delivered.toString()} 
           icon={Package} 
           trend="up" 
-          trendValue="+4.3%" 
+          trendValue="+4.3%"
+          color="emerald"
         />
         <KPICard 
           title="RTO Rate" 
-          value={`${((kpiData.rto / orders.length) * 100).toFixed(1)}%`} 
+          value={`${rtoRate}%`} 
           icon={Truck} 
           trend="down" 
-          trendValue="-1.2%" 
+          trendValue="-1.2%"
+          color="rose"
         />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-7">
-        <div className="col-span-4 glow-card p-6">
-          <h2 className="text-xl font-bold mb-6 text-purple-300">Profit Overview</h2>
-          <div className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartData}>
-                <defs>
-                  <linearGradient id="colorProfit" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#a855f7" stopOpacity={0.4}/>
-                    <stop offset="95%" stopColor="#a855f7" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(168, 85, 247, 0.2)" vertical={false} />
-                <XAxis dataKey="date" stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} />
-                <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `₹${value}`} />
-                <Tooltip 
-                  contentStyle={{ 
-                    backgroundColor: 'rgba(30, 20, 50, 0.9)', 
-                    borderColor: 'rgba(168, 85, 247, 0.5)', 
-                    borderRadius: '8px',
-                    boxShadow: '0 0 20px rgba(168, 85, 247, 0.3)'
-                  }}
-                  labelStyle={{ color: '#a78bfa' }}
-                />
-                <Area 
-                  type="monotone" 
-                  dataKey="profit" 
-                  stroke="#a855f7" 
-                  strokeWidth={3}
-                  fillOpacity={1} 
-                  fill="url(#colorProfit)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="col-span-3 space-y-4">
-          <div className="glow-card p-6">
-            <h3 className="text-sm font-semibold text-cyan-300 mb-4">Order Status</h3>
-            <div className="space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-sm text-slate-400">Delivered</span>
-                <span className="text-lg font-bold text-emerald-400">{kpiData.delivered}</span>
-              </div>
-              <div className="w-full h-1 bg-slate-700 rounded-full overflow-hidden">
-                <div className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400" style={{width: `${Math.min(100, (kpiData.delivered / (orders.length || 1)) * 100)}%`}}></div>
-              </div>
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-7">
+        <Card className="lg:col-span-4 glass-card">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-semibold">Profit Overview</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="h-[280px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData}>
+                  <defs>
+                    <linearGradient id="colorProfit" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3}/>
+                      <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                  <XAxis 
+                    dataKey="date" 
+                    stroke="hsl(var(--muted-foreground))" 
+                    fontSize={11} 
+                    tickLine={false} 
+                    axisLine={false}
+                    tick={{ fill: 'hsl(var(--muted-foreground))' }}
+                  />
+                  <YAxis 
+                    stroke="hsl(var(--muted-foreground))" 
+                    fontSize={11} 
+                    tickLine={false} 
+                    axisLine={false} 
+                    tickFormatter={(value) => `₹${value}`}
+                    tick={{ fill: 'hsl(var(--muted-foreground))' }}
+                  />
+                  <Tooltip 
+                    contentStyle={{ 
+                      backgroundColor: 'hsl(var(--card))', 
+                      borderColor: 'hsl(var(--border))', 
+                      borderRadius: '8px',
+                      boxShadow: '0 4px 20px rgba(0,0,0,0.15)'
+                    }}
+                    labelStyle={{ color: 'hsl(var(--foreground))' }}
+                  />
+                  <Area 
+                    type="monotone" 
+                    dataKey="profit" 
+                    stroke="hsl(var(--primary))" 
+                    strokeWidth={2}
+                    fillOpacity={1} 
+                    fill="url(#colorProfit)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
             </div>
-          </div>
+          </CardContent>
+        </Card>
 
-          <div className="glow-card p-6">
-            <h3 className="text-sm font-semibold text-cyan-300 mb-4">Metrics</h3>
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between text-slate-300">
-                <span>Total Orders</span>
-                <span className="font-bold text-purple-400">{orders.length}</span>
+        <div className="lg:col-span-3 space-y-4">
+          <Card className="glass-card">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-semibold">Order Status</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-muted-foreground">Delivered</span>
+                  <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{kpiData.delivered}</span>
+                </div>
+                <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
+                  <div 
+                    className="h-full bg-gradient-to-r from-emerald-500 to-cyan-500 rounded-full transition-all duration-500" 
+                    style={{width: `${Math.min(100, (kpiData.delivered / (orders.length || 1)) * 100)}%`}}
+                  />
+                </div>
               </div>
-              <div className="flex justify-between text-slate-300">
-                <span>RTO Orders</span>
-                <span className="font-bold text-rose-400">{kpiData.rto}</span>
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm text-muted-foreground">RTO</span>
+                  <span className="text-lg font-bold text-rose-600 dark:text-rose-400">{kpiData.rto}</span>
+                </div>
+                <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
+                  <div 
+                    className="h-full bg-gradient-to-r from-rose-500 to-orange-500 rounded-full transition-all duration-500" 
+                    style={{width: `${Math.min(100, (kpiData.rto / (orders.length || 1)) * 100)}%`}}
+                  />
+                </div>
               </div>
-              <div className="flex justify-between text-slate-300">
-                <span>Cancelled</span>
-                <span className="font-bold text-orange-400">{kpiData.cancelled}</span>
+            </CardContent>
+          </Card>
+
+          <Card className="glass-card">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-semibold">Quick Stats</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                <div className="flex justify-between items-center py-2 border-b border-border">
+                  <span className="text-sm text-muted-foreground">Total Orders</span>
+                  <span className="font-semibold">{orders.length}</span>
+                </div>
+                <div className="flex justify-between items-center py-2 border-b border-border">
+                  <span className="text-sm text-muted-foreground">RTO Orders</span>
+                  <span className="font-semibold text-rose-600 dark:text-rose-400">{kpiData.rto}</span>
+                </div>
+                <div className="flex justify-between items-center py-2">
+                  <span className="text-sm text-muted-foreground">Cancelled</span>
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">{kpiData.cancelled}</span>
+                </div>
               </div>
-            </div>
-          </div>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </div>

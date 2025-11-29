@@ -1,10 +1,10 @@
-import { Router, Route, Switch } from "wouter";
+import { Router, Route, Switch, useLocation, Link } from "wouter";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { Toaster } from "sonner";
-import { ThemeProvider } from "next-themes";
-import { SidebarProvider, Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
-import { LayoutDashboard, ShoppingCart, Package, Settings as SettingsIcon, QrCode, Upload, Zap, LogOut } from "lucide-react";
+import { ThemeProvider, useTheme } from "next-themes";
+import { LayoutDashboard, ShoppingCart, Package, Settings as SettingsIcon, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import Dashboard from "@/pages/dashboard";
 import Orders from "@/pages/orders";
 import Products from "@/pages/products";
@@ -16,12 +16,72 @@ import Login from "@/pages/login";
 import Signup from "@/pages/signup";
 import ShopifyAuth from "@/pages/shopify-auth";
 import NotFound from "@/pages/not-found";
+import { cn } from "@/lib/utils";
 
 const queryClient = new QueryClient();
+
+function ThemeToggle() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => setMounted(true), []);
+
+  if (!mounted) return null;
+
+  const isDark = resolvedTheme === 'dark';
+
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      onClick={() => setTheme(isDark ? 'light' : 'dark')}
+      className="h-9 w-9 rounded-lg"
+      data-testid="theme-toggle"
+      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+    >
+      {isDark ? (
+        <Sun className="h-4 w-4" />
+      ) : (
+        <Moon className="h-4 w-4" />
+      )}
+    </Button>
+  );
+}
+
+interface NavLinkProps {
+  href: string;
+  icon: any;
+  children: React.ReactNode;
+  onNavigate?: () => void;
+}
+
+function NavLink({ href, icon: Icon, children, onNavigate }: NavLinkProps) {
+  const [location] = useLocation();
+  const isActive = location === href || (href !== '/' && location.startsWith(href));
+
+  return (
+    <Link
+      href={href}
+      onClick={onNavigate}
+      className={cn(
+        "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
+        isActive
+          ? "bg-primary/10 text-primary"
+          : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+      )}
+      data-testid={`nav-${href.replace('/', '') || 'dashboard'}`}
+      aria-current={isActive ? 'page' : undefined}
+    >
+      <Icon className="h-4 w-4" aria-hidden="true" />
+      {children}
+    </Link>
+  );
+}
 
 function AuthenticatedApp() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -34,17 +94,28 @@ function AuthenticatedApp() {
       .finally(() => setLoading(false));
   }, []);
 
+  const closeSidebar = () => setSidebarOpen(false);
+
   if (loading) {
-    return <div className="flex items-center justify-center h-screen">Loading...</div>;
+    return (
+      <div className="flex items-center justify-center h-screen bg-background">
+        <div className="text-center">
+          <div className="h-8 w-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-3" aria-hidden="true" />
+          <p className="text-muted-foreground text-sm">Loading...</p>
+        </div>
+      </div>
+    );
   }
 
   if (!user) {
     return (
       <Router>
-        <Route path="/login" component={Login} />
-        <Route path="/signup" component={Signup} />
-        <Route path="/shopify-auth" component={ShopifyAuth} />
-        <Route component={Login} />
+        <Switch>
+          <Route path="/login" component={Login} />
+          <Route path="/signup" component={Signup} />
+          <Route path="/shopify-auth" component={ShopifyAuth} />
+          <Route component={Login} />
+        </Switch>
       </Router>
     );
   }
@@ -56,97 +127,101 @@ function AuthenticatedApp() {
 
   return (
     <Router>
-      <SidebarProvider>
-        <div className="flex h-screen bg-background">
-          <Sidebar className="border-r">
-            <SidebarHeader className="border-b p-4 space-y-4">
-              <h1 className="text-xl font-bold font-display text-primary">Profit Dashboard</h1>
-              <div className="text-xs text-muted-foreground truncate">{user.username}</div>
-            </SidebarHeader>
-            <SidebarContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild>
-                    <a href="/" className="flex items-center gap-2">
-                      <LayoutDashboard className="w-4 h-4" />
-                      Dashboard
-                    </a>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild>
-                    <a href="/orders" className="flex items-center gap-2">
-                      <ShoppingCart className="w-4 h-4" />
-                      Orders
-                    </a>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild>
-                    <a href="/products" className="flex items-center gap-2">
-                      <Package className="w-4 h-4" />
-                      Products
-                    </a>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild>
-                    <a href="/packing-scanner" className="flex items-center gap-2">
-                      <QrCode className="w-4 h-4" />
-                      Packing Scanner
-                    </a>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild>
-                    <a href="/import-csv" className="flex items-center gap-2">
-                      <Upload className="w-4 h-4" />
-                      Import CSV
-                    </a>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild>
-                    <a href="/integrations" className="flex items-center gap-2">
-                      <Zap className="w-4 h-4" />
-                      Integrations
-                    </a>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild>
-                    <a href="/settings" className="flex items-center gap-2">
-                      <SettingsIcon className="w-4 h-4" />
-                      Settings
-                    </a>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem className="mt-auto">
-                  <SidebarMenuButton onClick={handleLogout}>
-                    <LogOut className="w-4 h-4" />
-                    Logout
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarContent>
-          </Sidebar>
+      <div className="flex h-screen bg-background">
+        {/* Mobile Header */}
+        <header className="lg:hidden fixed top-0 left-0 right-0 z-50 h-14 bg-background/95 backdrop-blur-sm border-b border-border px-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Button 
+              variant="ghost" 
+              size="icon" 
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              aria-label={sidebarOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={sidebarOpen}
+            >
+              {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </Button>
+            <span className="font-display font-bold text-primary">Profit Dashboard</span>
+          </div>
+          <ThemeToggle />
+        </header>
 
-          <main className="flex-1 overflow-auto">
-            <div className="p-8 max-w-7xl">
-              <Switch>
-                <Route path="/" component={Dashboard} />
-                <Route path="/orders" component={Orders} />
-                <Route path="/products" component={Products} />
-                <Route path="/packing-scanner" component={PackingScanner} />
-                <Route path="/import-csv" component={ImportCSV} />
-                <Route path="/integrations" component={Integrations} />
-                <Route path="/settings" component={Settings} />
-                <Route component={NotFound} />
-              </Switch>
+        {/* Sidebar Overlay */}
+        {sidebarOpen && (
+          <div 
+            className="lg:hidden fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
+            onClick={closeSidebar}
+            aria-hidden="true"
+          />
+        )}
+
+        {/* Sidebar */}
+        <aside 
+          className={cn(
+            "fixed lg:static inset-y-0 left-0 z-50 w-64 bg-card border-r border-border flex flex-col transition-transform duration-200",
+            sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          )}
+          aria-label="Main navigation"
+        >
+          {/* Logo & User */}
+          <div className="p-4 border-b border-border">
+            <div className="flex items-center justify-between mb-3">
+              <h1 className="text-lg font-bold font-display text-primary">Profit Dashboard</h1>
+              <div className="hidden lg:block">
+                <ThemeToggle />
+              </div>
             </div>
-          </main>
-        </div>
-      </SidebarProvider>
+            <div className="flex items-center gap-2">
+              <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-sm" aria-hidden="true">
+                {user.username?.charAt(0).toUpperCase()}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium truncate">{user.username}</p>
+                <p className="text-xs text-muted-foreground">Store Owner</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Navigation */}
+          <nav className="flex-1 p-3 space-y-1 overflow-y-auto" role="navigation">
+            <NavLink href="/" icon={LayoutDashboard} onNavigate={closeSidebar}>Dashboard</NavLink>
+            <NavLink href="/orders" icon={ShoppingCart} onNavigate={closeSidebar}>Orders</NavLink>
+            <NavLink href="/products" icon={Package} onNavigate={closeSidebar}>Products</NavLink>
+            <NavLink href="/packing-scanner" icon={QrCode} onNavigate={closeSidebar}>Packing Scanner</NavLink>
+            <NavLink href="/import-csv" icon={Upload} onNavigate={closeSidebar}>Import CSV</NavLink>
+            <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>Integrations</NavLink>
+            <NavLink href="/settings" icon={SettingsIcon} onNavigate={closeSidebar}>Settings</NavLink>
+          </nav>
+
+          {/* Logout */}
+          <div className="p-3 border-t border-border">
+            <button
+              onClick={handleLogout}
+              className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+              data-testid="button-logout"
+              aria-label="Log out of your account"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              Logout
+            </button>
+          </div>
+        </aside>
+
+        {/* Main Content */}
+        <main className="flex-1 overflow-auto pt-14 lg:pt-0">
+          <div className="p-4 lg:p-6 max-w-7xl mx-auto">
+            <Switch>
+              <Route path="/" component={Dashboard} />
+              <Route path="/orders" component={Orders} />
+              <Route path="/products" component={Products} />
+              <Route path="/packing-scanner" component={PackingScanner} />
+              <Route path="/import-csv" component={ImportCSV} />
+              <Route path="/integrations" component={Integrations} />
+              <Route path="/settings" component={Settings} />
+              <Route component={NotFound} />
+            </Switch>
+          </div>
+        </main>
+      </div>
     </Router>
   );
 }
@@ -154,7 +229,7 @@ function AuthenticatedApp() {
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
+      <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
         <AuthenticatedApp />
         <Toaster position="top-right" />
       </ThemeProvider>
