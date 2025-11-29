@@ -248,9 +248,15 @@ export default function Orders() {
                       })}
                     </TableCell>
                     <TableCell>
-                      <span className={cn("badge", getStatusBadge(order.status))}>
-                        {order.status.toLowerCase() === 'rto' ? 'RTO' : order.status}
-                      </span>
+                      {order.statusFromCsv === "false" || !order.statusFromCsv ? (
+                        <span className={cn("badge", "badge-secondary")}>
+                          Not Updated
+                        </span>
+                      ) : (
+                        <span className={cn("badge", getStatusBadge(order.status))}>
+                          {order.status.toLowerCase() === 'rto' ? 'RTO' : order.status}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right font-medium">
                       ₹{Number(order.sellingPrice).toLocaleString('en-IN')}
