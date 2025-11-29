@@ -343,6 +343,14 @@ export async function registerRoutes(
       const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
       const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
       
+      // Build product COGS map for efficient lookup
+      const productCogsMap = new Map<string, number>();
+      storedProducts.forEach(p => {
+        if (p.productId && p.cogs) {
+          productCogsMap.set(p.productId, parseFloat(p.cogs));
+        }
+      });
+      
       let syncedCount = 0;
       let updatedCount = 0;
       
@@ -350,9 +358,26 @@ export async function registerRoutes(
         const existingOrder = await storage.getOrderByOrderId(storeId, shopifyOrder.id.toString());
         const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, shopifyImageMap);
         
-        // Apply fallback COGS from cost settings (percentage of selling price)
+        // Calculate COGS using actual product COGS from Products page
         const sellingPrice = parseFloat(transformedOrder.sellingPrice);
-        transformedOrder.cogs = (sellingPrice * (fallbackCogs / 100)).toFixed(2);
+        let totalCogs = 0;
+        if (transformedOrder.items && Array.isArray(transformedOrder.items)) {
+          for (const item of transformedOrder.items) {
+            const productCogs = productCogsMap.get(item.productId);
+            if (productCogs) {
+              // Use actual product COGS
+              totalCogs += productCogs * (item.quantity || 1);
+            } else {
+              // Use fallback COGS percentage for items without specific COGS
+              const itemPrice = (sellingPrice / (transformedOrder.items?.length || 1));
+              totalCogs += (itemPrice * (fallbackCogs / 100));
+            }
+          }
+        } else {
+          // Fallback if no items
+          totalCogs = sellingPrice * (fallbackCogs / 100);
+        }
+        transformedOrder.cogs = totalCogs.toFixed(2);
         
         // Use fixed shipping cost from settings if configured, otherwise keep Shopify's shipping
         const shippingCost = fixedShippingCost > 0 
@@ -477,9 +502,33 @@ export async function registerRoutes(
       const existingOrder = await storage.getOrderByOrderId(storeId, shopifyOrderId.toString());
       const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, shopifyImageMap);
 
-      // Apply fallback COGS
+      // Calculate COGS using actual product COGS from Products page
       const sellingPrice = parseFloat(transformedOrder.sellingPrice);
-      transformedOrder.cogs = (sellingPrice * (fallbackCogs / 100)).toFixed(2);
+      const productCogsMap = new Map<string, number>();
+      storedProducts.forEach(p => {
+        if (p.productId && p.cogs) {
+          productCogsMap.set(p.productId, parseFloat(p.cogs));
+        }
+      });
+
+      let totalCogs = 0;
+      if (transformedOrder.items && Array.isArray(transformedOrder.items)) {
+        for (const item of transformedOrder.items) {
+          const productCogs = productCogsMap.get(item.productId);
+          if (productCogs) {
+            // Use actual product COGS
+            totalCogs += productCogs * (item.quantity || 1);
+          } else {
+            // Use fallback COGS percentage for items without specific COGS
+            const itemPrice = (sellingPrice / (transformedOrder.items?.length || 1));
+            totalCogs += (itemPrice * (fallbackCogs / 100));
+          }
+        }
+      } else {
+        // Fallback if no items
+        totalCogs = sellingPrice * (fallbackCogs / 100);
+      }
+      transformedOrder.cogs = totalCogs.toFixed(2);
 
       // Use fixed shipping cost if configured
       const shippingCost = fixedShippingCost > 0 
