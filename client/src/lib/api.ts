@@ -69,3 +69,19 @@ export async function createPackingLog(orderId: number, packedBy: string) {
   if (!res.ok) throw new Error("Failed to create packing log");
   return res.json();
 }
+
+export async function deleteDemoOrders(storeId: number) {
+  const res = await fetch(`${API_BASE}/orders/demo-data?storeId=${storeId}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error("Failed to delete demo orders");
+  return res.json();
+}
+
+export async function deleteDemoProducts(storeId: number) {
+  const res = await fetch(`${API_BASE}/products/demo-data?storeId=${storeId}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error("Failed to delete demo products");
+  return res.json();
+}

@@ -1,15 +1,35 @@
+const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function fetchWithRateLimit(url: string, options: RequestInit, retries = 3): Promise<Response> {
+  for (let attempt = 0; attempt < retries; attempt++) {
+    const response = await fetch(url, options);
+    
+    if (response.status === 429) {
+      const retryAfter = response.headers.get('Retry-After');
+      const waitTime = retryAfter ? parseInt(retryAfter) * 1000 : 2000 * (attempt + 1);
+      console.log(`Rate limited, waiting ${waitTime}ms before retry ${attempt + 1}/${retries}`);
+      await delay(waitTime);
+      continue;
+    }
+    
+    return response;
+  }
+  
+  throw new Error('Max retries exceeded for Shopify API');
+}
+
 export async function fetchShopifyOrders(storeUrl: string, accessToken: string) {
   let allOrders: any[] = [];
-  let cursor: string | null = null;
+  let pageInfo: string | null = null;
   
   try {
     while (true) {
-      const params = new URLSearchParams({ limit: "250" });
-      if (cursor) params.append("cursor", cursor);
+      let shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/orders.json?limit=50&status=any`;
+      if (pageInfo) {
+        shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/orders.json?limit=50&page_info=${pageInfo}`;
+      }
       
-      const shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/orders.json?${params.toString()}`;
-      
-      const response = await fetch(shopifyApiUrl, {
+      const response = await fetchWithRateLimit(shopifyApiUrl, {
         headers: {
           "X-Shopify-Access-Token": accessToken,
           "Content-Type": "application/json",
@@ -29,10 +49,10 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
         break;
       }
 
-      const nextMatch = linkHeader.match(/<([^>]+)>;\s*rel="next"/);
+      const nextMatch = linkHeader.match(/<[^>]+page_info=([^&>]+)[^>]*>;\s*rel="next"/);
       if (nextMatch) {
-        const nextUrl = new URL(nextMatch[1]);
-        cursor = nextUrl.searchParams.get("cursor");
+        pageInfo = nextMatch[1];
+        await delay(500);
       } else {
         break;
       }
@@ -47,16 +67,16 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
 
 export async function fetchShopifyProducts(storeUrl: string, accessToken: string) {
   let allProducts: any[] = [];
-  let cursor: string | null = null;
+  let pageInfo: string | null = null;
   
   try {
     while (true) {
-      const params = new URLSearchParams({ limit: "250" });
-      if (cursor) params.append("cursor", cursor);
+      let shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/products.json?limit=50`;
+      if (pageInfo) {
+        shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/products.json?limit=50&page_info=${pageInfo}`;
+      }
       
-      const shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/products.json?${params.toString()}`;
-      
-      const response = await fetch(shopifyApiUrl, {
+      const response = await fetchWithRateLimit(shopifyApiUrl, {
         headers: {
           "X-Shopify-Access-Token": accessToken,
           "Content-Type": "application/json",
@@ -76,10 +96,10 @@ export async function fetchShopifyProducts(storeUrl: string, accessToken: string
         break;
       }
 
-      const nextMatch = linkHeader.match(/<([^>]+)>;\s*rel="next"/);
+      const nextMatch = linkHeader.match(/<[^>]+page_info=([^&>]+)[^>]*>;\s*rel="next"/);
       if (nextMatch) {
-        const nextUrl = new URL(nextMatch[1]);
-        cursor = nextUrl.searchParams.get("cursor");
+        pageInfo = nextMatch[1];
+        await delay(500);
       } else {
         break;
       }
@@ -98,24 +118,63 @@ export function transformShopifyProduct(product: any, storeId: number) {
 
   return {
     storeId,
-    shopifyProductId: product.id.toString(),
+    productId: product.id.toString(),
+    variantId: firstVariant?.id?.toString() || null,
     title: product.title,
     sku: firstVariant?.sku || "",
     price: (firstVariant?.price || product.variants?.[0]?.price || "0").toString(),
-    cogs: "0",
-    imageUrl: firstImage?.src || "",
+    cogs: null,
+    imageUrl: firstImage?.src || product.image?.src || "",
   };
 }
 
-export function transformShopifyOrder(order: any, storeId: number) {
-  const items = order.line_items.map((item: any) => ({
-    productId: item.product_id.toString(),
-    name: item.title,
-    variant: item.variant_title || "Default",
-    quantity: item.quantity,
-    image: item.image?.src || "",
-    sku: item.sku || "",
-  }));
+export function buildProductImageMap(products: any[]): Map<string, string> {
+  const imageMap = new Map<string, string>();
+  
+  for (const product of products) {
+    const productId = product.id.toString();
+    const imageUrl = product.images?.[0]?.src || product.image?.src || "";
+    
+    if (imageUrl) {
+      imageMap.set(productId, imageUrl);
+    }
+    
+    if (product.variants) {
+      for (const variant of product.variants) {
+        const variantImageId = variant.image_id;
+        if (variantImageId) {
+          const variantImage = product.images?.find((img: any) => img.id === variantImageId);
+          if (variantImage?.src) {
+            imageMap.set(variant.id.toString(), variantImage.src);
+          }
+        }
+      }
+    }
+  }
+  
+  return imageMap;
+}
+
+export function transformShopifyOrder(order: any, storeId: number, productImageMap?: Map<string, string>) {
+  const items = order.line_items.map((item: any) => {
+    const productId = item.product_id?.toString() || "";
+    let image = "";
+    
+    if (productImageMap) {
+      image = productImageMap.get(item.variant_id?.toString()) || 
+              productImageMap.get(productId) || 
+              "";
+    }
+    
+    return {
+      productId,
+      name: item.title,
+      variant: item.variant_title || "Default",
+      quantity: item.quantity,
+      image,
+      sku: item.sku || "",
+    };
+  });
 
   const sellingPrice = parseFloat(order.total_price);
   const shippingCost = parseFloat(order.shipping_lines?.[0]?.price || "0");
@@ -123,10 +182,15 @@ export function transformShopifyOrder(order: any, storeId: number) {
   const cogs = (sellingPrice * 0.3).toFixed(2);
   
   let profit = 0;
-  const status = order.financial_status === "paid" ? "Delivered" : "In Transit";
+  const status = order.fulfillment_status === "fulfilled" ? "Delivered" : "In Transit";
   if (status === "Delivered") {
     profit = sellingPrice - (parseFloat(cogs) + shippingCost + parseFloat(adCost));
   }
+
+  const paymentMethod = order.gateway || order.payment_gateway_names?.[0] || "Unknown";
+  const isCOD = paymentMethod.toLowerCase().includes("cod") || 
+                paymentMethod.toLowerCase().includes("cash") ||
+                order.financial_status === "pending";
 
   return {
     storeId,
@@ -141,6 +205,6 @@ export function transformShopifyOrder(order: any, storeId: number) {
     shippingCost: shippingCost.toString(),
     adCost,
     profit: profit.toFixed(2),
-    paymentMethod: order.payment_gateway_names?.[0] || "Unknown",
+    paymentMethod: isCOD ? "Cash on Delivery (COD)" : paymentMethod,
   };
 }

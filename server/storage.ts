@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, like, or } from "drizzle-orm";
 import * as schema from "@shared/schema";
 import * as bcrypt from "bcryptjs";
 import type {
@@ -53,6 +53,8 @@ export interface IStorage {
   createOrder(order: InsertOrder): Promise<Order>;
   updateOrder(id: number, order: UpdateOrder): Promise<Order | undefined>;
   bulkUpdateOrderStatus(updates: Array<{ orderId: string; status: string; storeId: number }>): Promise<void>;
+  deleteDemoOrders(storeId: number): Promise<number>;
+  deleteDemoProducts(storeId: number): Promise<number>;
 
   // Cost Settings
   getCostSettings(storeId: number): Promise<CostSettings | undefined>;
@@ -203,6 +205,47 @@ export class DatabaseStorage implements IStorage {
         await this.updateOrder(order.id, { status: update.status });
       }
     }
+  }
+
+  async deleteDemoOrders(storeId: number): Promise<number> {
+    const orders = await this.getOrders(storeId);
+    let deletedCount = 0;
+    
+    for (const order of orders) {
+      const isDemoOrder = 
+        order.orderId.startsWith("ord_") ||
+        order.items.some((item: any) => 
+          item.image?.includes("placehold") || 
+          item.productId?.startsWith("prod_") ||
+          item.name?.includes("Premium T-Shirt")
+        );
+      
+      if (isDemoOrder) {
+        await db.delete(schema.orders).where(eq(schema.orders.id, order.id));
+        deletedCount++;
+      }
+    }
+    
+    return deletedCount;
+  }
+
+  async deleteDemoProducts(storeId: number): Promise<number> {
+    const products = await this.getProducts(storeId);
+    let deletedCount = 0;
+    
+    for (const product of products) {
+      const isDemoProduct = 
+        product.productId?.startsWith("prod_") ||
+        product.imageUrl?.includes("placehold") ||
+        product.title?.includes("Premium T-Shirt");
+      
+      if (isDemoProduct) {
+        await db.delete(schema.products).where(eq(schema.products.id, product.id));
+        deletedCount++;
+      }
+    }
+    
+    return deletedCount;
   }
 
   // Cost Settings

@@ -12,7 +12,7 @@ import {
   insertUserSchema
 } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
-import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct } from "./shopify";
+import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap } from "./shopify";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -318,48 +318,58 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Shopify not connected" });
       }
 
-      const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
+      // First fetch products from Shopify to get images
+      console.log("Fetching products from Shopify for image mapping...");
+      const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
+      const shopifyImageMap = buildProductImageMap(shopifyProducts);
+      console.log(`Built image map with ${shopifyImageMap.size} product images`);
       
-      // Get all products for image lookup
-      const products = await storage.getProducts(storeId);
-      const productImageMap = new Map<string, string>();
-      products.forEach(p => {
-        if (p.productId && p.imageUrl) {
-          productImageMap.set(p.productId, p.imageUrl);
+      // Also get our stored products for fallback images
+      const storedProducts = await storage.getProducts(storeId);
+      storedProducts.forEach(p => {
+        if (p.productId && p.imageUrl && !shopifyImageMap.has(p.productId)) {
+          shopifyImageMap.set(p.productId, p.imageUrl);
         }
       });
+
+      console.log("Fetching orders from Shopify...");
+      const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
+      console.log(`Fetched ${shopifyOrders.length} orders from Shopify`);
       
       // Get cost settings for COGS fallback
       const costSettings = await storage.getCostSettings(storeId);
       const fallbackCogs = costSettings?.fallbackCogs || "30";
       
       let syncedCount = 0;
+      let updatedCount = 0;
+      
       for (const shopifyOrder of shopifyOrders) {
         const existingOrder = await storage.getOrderByOrderId(storeId, shopifyOrder.id.toString());
+        const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, shopifyImageMap);
+        
+        // Apply fallback COGS from cost settings
+        const sellingPrice = parseFloat(transformedOrder.sellingPrice);
+        transformedOrder.cogs = (sellingPrice * (parseFloat(fallbackCogs) / 100)).toFixed(2);
+        
         if (!existingOrder) {
-          const transformedOrder = transformShopifyOrder(shopifyOrder, storeId);
-          
-          // Enrich items with product images from our products table
-          transformedOrder.items = transformedOrder.items.map((item: any) => {
-            if (!item.image && item.productId) {
-              const productImage = productImageMap.get(item.productId);
-              if (productImage) {
-                item.image = productImage;
-              }
-            }
-            return item;
-          });
-          
-          // Apply fallback COGS from cost settings
-          const sellingPrice = parseFloat(transformedOrder.sellingPrice);
-          transformedOrder.cogs = (sellingPrice * (parseFloat(fallbackCogs) / 100)).toFixed(2);
-          
           await storage.createOrder(transformedOrder as any);
           syncedCount++;
+        } else {
+          // Update existing order with new images if they were missing
+          const needsUpdate = existingOrder.items.some((item: any) => !item.image || item.image === "");
+          if (needsUpdate) {
+            await storage.updateOrder(existingOrder.id, {
+              items: transformedOrder.items
+            });
+            updatedCount++;
+          }
         }
       }
 
-      res.json({ success: true, message: `Synced ${syncedCount} new orders from Shopify` });
+      res.json({ 
+        success: true, 
+        message: `Synced ${syncedCount} new orders, updated ${updatedCount} existing orders from Shopify` 
+      });
     } catch (error) {
       console.error("Shopify sync error:", error);
       res.status(500).json({ error: `Failed to sync orders: ${error instanceof Error ? error.message : 'Unknown error'}` });
@@ -480,6 +490,34 @@ export async function registerRoutes(
       return res.status(404).json({ error: "Order not found" });
     }
     res.json(order);
+  });
+
+  app.delete("/api/orders/demo-data", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+      const deletedCount = await storage.deleteDemoOrders(storeId);
+      res.json({ success: true, message: `Deleted ${deletedCount} demo orders` });
+    } catch (error) {
+      console.error("Error deleting demo data:", error);
+      res.status(500).json({ error: "Failed to delete demo data" });
+    }
+  });
+
+  app.delete("/api/products/demo-data", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+      const deletedCount = await storage.deleteDemoProducts(storeId);
+      res.json({ success: true, message: `Deleted ${deletedCount} demo products` });
+    } catch (error) {
+      console.error("Error deleting demo data:", error);
+      res.status(500).json({ error: "Failed to delete demo data" });
+    }
   });
 
   app.post("/api/orders/bulk-update-status", async (req, res) => {
