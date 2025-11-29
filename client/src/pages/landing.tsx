@@ -346,7 +346,7 @@ export default function Landing() {
             <div className="h-6 w-6 rounded bg-primary flex items-center justify-center">
               <IndianRupee className="h-4 w-4 text-primary-foreground" />
             </div>
-            <span className="font-display font-semibold">ProfitDash</span>
+            <span className="font-display font-semibold">storevix</span>
           </div>
           <p className="text-sm text-muted-foreground">
             Built for Indian D2C brands
