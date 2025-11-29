@@ -235,72 +235,85 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
   
   // Map Shopify fulfillment status to our status
   // Shopify tracking mapping:
-  // - delivered → Delivered
-  // - failed_delivery → RTO
-  // - attempted_delivery → NDR (Not Delivered Ready - still has chance to deliver)
-  // - blank/no delivery status → Created (new order, no tracking added yet)
-  // - tracking added → In Transit
+  // - Unfulfilled/No fulfillments → Created (new order, not picked yet)
+  // - Fulfilled with no shipment_status → In Transit (picked/packed but no tracking provider info)
+  // - shipment_status: delivered → Delivered
+  // - shipment_status: failed_delivery/failure → RTO
+  // - shipment_status: attempted_delivery → NDR (attempted delivery - may be redelivered)
+  // NOTE: NDR typically comes from CSV imports for third-party shipping apps
   let status = "In Transit";
   
-  // Check for cancelled orders first
   if (order.cancelled_at) {
     status = "Cancelled";
   } else {
-    // Check fulfillments for delivery status
     const fulfillments = order.fulfillments || [];
-    let hasFailedDelivery = false;
-    let hasAttemptedDelivery = false;
-    let hasDelivered = false;
-    let hasAnyDeliveryStatus = false;
     
-    for (const fulfillment of fulfillments) {
-      const shipmentStatus = (fulfillment.shipment_status || "").toLowerCase().trim();
-      const displayStatus = (fulfillment.display_fulfillment_status || "").toLowerCase().trim();
-      const trackingStatus = (fulfillment.tracking_status || "").toLowerCase().trim();
-      
-      // Check if any delivery status exists (non-blank)
-      if (shipmentStatus || displayStatus || trackingStatus) {
-        hasAnyDeliveryStatus = true;
-      }
-      
-      // Failed delivery = RTO
-      if (shipmentStatus === "failure" ||
-          shipmentStatus === "failed_delivery" ||
-          shipmentStatus.includes("failed") ||
-          displayStatus.includes("failed")) {
-        hasFailedDelivery = true;
-      }
-      
-      // Attempted delivery = NDR (Not Delivered Ready - still in transit, may be redelivered)
-      if (shipmentStatus === "attempted_delivery" ||
-          shipmentStatus.includes("attempted") ||
-          trackingStatus === "attempted_delivery" ||
-          trackingStatus.includes("attempted") ||
-          displayStatus.includes("attempted")) {
-        hasAttemptedDelivery = true;
-      }
-      
-      // Delivered status from Shopify
-      if (shipmentStatus === "delivered" || displayStatus === "delivered") {
-        hasDelivered = true;
-      }
-    }
-    
-    if (hasFailedDelivery) {
-      status = "RTO";  // Failed delivery = Return to Origin
-    } else if (hasDelivered) {
-      status = "Delivered";
-    } else if (hasAttemptedDelivery) {
-      status = "NDR";  // Attempted delivery = NDR (Not Delivered Ready)
-    } else if (order.fulfillment_status === "fulfilled" && !hasAnyDeliveryStatus) {
-      // Fulfilled but no delivery status = Created (new order, no tracking yet)
+    // If no fulfillments at all = new order
+    if (fulfillments.length === 0) {
       status = "Created";
-    } else if (order.fulfillment_status === "fulfilled") {
-      // Fulfilled with tracking = In Transit
-      status = "In Transit";
     } else {
-      // Not fulfilled yet = Created (new order)
-      status = "Created";
+      let hasDelivered = false;
+      let hasFailedDelivery = false;
+      let hasAttemptedDelivery = false;
+      let hasAnyShipmentStatus = false;
+      
+      for (const fulfillment of fulfillments) {
+        const shipmentStatus = (fulfillment.shipment_status || "").toLowerCase().trim();
+        const displayStatus = (fulfillment.display_fulfillment_status || "").toLowerCase().trim();
+        
+        // Only count if there's actual shipment status info
+        if (shipmentStatus) {
+          hasAnyShipmentStatus = true;
+          
+          // Delivered
+          if (shipmentStatus === "delivered") {
+            hasDelivered = true;
+          }
+          
+          // Failed/RTO
+          if (shipmentStatus === "failure" ||
+              shipmentStatus === "failed_delivery" ||
+              shipmentStatus.includes("failed")) {
+            hasFailedDelivery = true;
+          }
+          
+          // Attempted delivery = NDR
+          if (shipmentStatus === "attempted_delivery" ||
+              shipmentStatus.includes("attempted")) {
+            hasAttemptedDelivery = true;
+          }
+        }
+        
+        // Also check displayStatus for delivered
+        if (displayStatus === "delivered") {
+          hasDelivered = true;
+          hasAnyShipmentStatus = true;
+        }
+      }
+      
+      // Determine status based on what we found
+      if (hasDelivered) {
+        status = "Delivered";
+      } else if (hasFailedDelivery) {
+        status = "RTO";
+      } else if (hasAttemptedDelivery) {
+        status = "NDR";
+      } else if (order.fulfillment_status === "unconfirmed" || order.fulfillment_status === null) {
+        // Unconfirmed or no fulfillment status = Created (brand new order)
+        status = "Created";
+      } else if (order.fulfillment_status === "unfulfilled") {
+        // Unfulfilled = Created (not picked yet)
+        status = "Created";
+      } else if (order.fulfillment_status === "fulfilled" && hasAnyShipmentStatus) {
+        // Has fulfillment status but no meaningful shipment status = In Transit
+        status = "In Transit";
+      } else if (order.fulfillment_status === "fulfilled") {
+        // Fulfilled but no shipment details = In Transit (shipped, awaiting delivery info)
+        status = "In Transit";
+      } else {
+        // Default for partial fulfillment or other statuses
+        status = "In Transit";
+      }
     }
   }
   
