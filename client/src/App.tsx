@@ -1,4 +1,4 @@
-import { Router, Route } from "wouter";
+import { Router, Route, Switch } from "wouter";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { ThemeProvider } from "next-themes";
@@ -133,14 +133,16 @@ function AuthenticatedApp() {
 
           <main className="flex-1 overflow-auto">
             <div className="p-8 max-w-7xl">
-              <Route path="/" component={Dashboard} />
-              <Route path="/orders" component={Orders} />
-              <Route path="/products" component={Products} />
-              <Route path="/packing-scanner" component={PackingScanner} />
-              <Route path="/import-csv" component={ImportCSV} />
-              <Route path="/integrations" component={Integrations} />
-              <Route path="/settings" component={Settings} />
-              <Route component={NotFound} />
+              <Switch>
+                <Route path="/" component={Dashboard} />
+                <Route path="/orders" component={Orders} />
+                <Route path="/products" component={Products} />
+                <Route path="/packing-scanner" component={PackingScanner} />
+                <Route path="/import-csv" component={ImportCSV} />
+                <Route path="/integrations" component={Integrations} />
+                <Route path="/settings" component={Settings} />
+                <Route component={NotFound} />
+              </Switch>
             </div>
           </main>
         </div>
