@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useLocation } from "wouter";
+import { useLocation, Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, Zap, Mail, BarChart3 } from "lucide-react";
+import { AlertCircle, Zap, Mail, IndianRupee, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Signup() {
@@ -53,11 +53,18 @@ export default function Signup() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-background via-background to-muted/30 p-4">
       <div className="w-full max-w-md">
-        <div className="flex items-center justify-center gap-2 mb-8">
-          <BarChart3 className="h-8 w-8 text-primary" />
-          <span className="text-2xl font-bold font-display text-primary">Profit Dashboard</span>
+        <Link href="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-6">
+          <ArrowLeft className="h-4 w-4" />
+          Back to home
+        </Link>
+        
+        <div className="flex items-center gap-2 mb-8">
+          <div className="h-10 w-10 rounded-lg bg-primary flex items-center justify-center">
+            <IndianRupee className="h-6 w-6 text-primary-foreground" />
+          </div>
+          <span className="text-2xl font-bold font-display">ProfitDash</span>
         </div>
         
         <Card className="glass-card">

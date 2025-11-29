@@ -438,12 +438,29 @@ export default function UpdateStatus() {
         </Card>
       )}
 
-      {csvData.length > 0 && orderIdColumn && statusColumn && (
+      {csvData.length > 0 && orderIdColumn && statusColumn && (() => {
+        const validCount = csvData.filter(row => normalizeStatus(row[statusColumn] || '')).length;
+        const invalidCount = csvData.length - validCount;
+        
+        return (
         <Card>
           <CardHeader>
-            <CardTitle>Preview (First 10 rows)</CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle>CSV Preview</CardTitle>
+              <div className="flex items-center gap-4 text-sm">
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle className="w-4 h-4 text-green-600" />
+                  <span className="font-medium">{validCount}</span> valid
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 text-orange-600" />
+                  <span className="font-medium">{invalidCount}</span> will skip
+                </span>
+              </div>
+            </div>
           </CardHeader>
           <CardContent>
+            <div className="max-h-80 overflow-y-auto border rounded-lg">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -454,7 +471,7 @@ export default function UpdateStatus() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {csvData.slice(0, 10).map((row, i) => {
+                {csvData.map((row, i) => {
                   const rawStatus = row[statusColumn] || '';
                   const mapped = normalizeStatus(rawStatus);
                   return (
@@ -476,9 +493,11 @@ export default function UpdateStatus() {
                 })}
               </TableBody>
             </Table>
+            </div>
           </CardContent>
         </Card>
-      )}
+        );
+      })()}
     </div>
   );
 }

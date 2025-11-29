@@ -12,6 +12,7 @@ import Settings from "@/pages/settings";
 import PackingScanner from "@/pages/packing-scanner";
 import ImportCSV from "@/pages/import-csv";
 import Integrations from "@/pages/integrations";
+import Landing from "@/pages/landing";
 import Login from "@/pages/login";
 import Signup from "@/pages/signup";
 import ShopifyAuth from "@/pages/shopify-auth";
@@ -114,7 +115,8 @@ function AuthenticatedApp() {
           <Route path="/login" component={Login} />
           <Route path="/signup" component={Signup} />
           <Route path="/shopify-auth" component={ShopifyAuth} />
-          <Route component={Login} />
+          <Route path="/" component={Landing} />
+          <Route component={Landing} />
         </Switch>
       </Router>
     );
