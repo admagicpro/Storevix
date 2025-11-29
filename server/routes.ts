@@ -705,6 +705,35 @@ export async function registerRoutes(
         return res.status(400).json({ error: "updates must be an array" });
       }
       
+      // Helper to normalize status properly - matches frontend normalization
+      const normalizeStatus = (status: string): string | null => {
+        const s = status.toLowerCase().trim();
+        
+        // Delivered mappings
+        if (s.includes('delivered') || s === 'dlvd' || s === 'del') {
+          return 'Delivered';
+        }
+        
+        // RTO mappings
+        if (s.includes('rto') || s.includes('return') || s.includes('failed') || 
+            s === 'rto_initiated' || s === 'rto_delivered' || s === 'returned') {
+          return 'RTO';
+        }
+        
+        // Cancelled mappings
+        if (s.includes('cancel') || s === 'cancelled' || s === 'canceled') {
+          return 'Cancelled';
+        }
+        
+        // In Transit / NDR mappings
+        if (s.includes('ndr') || s.includes('attempted') || s === 'undelivered' ||
+            s.includes('in transit') || s.includes('transit') || s.includes('pending')) {
+          return 'In Transit';
+        }
+        
+        return null;
+      };
+      
       let success = 0;
       let failed = 0;
       const errors: string[] = [];
@@ -715,6 +744,14 @@ export async function registerRoutes(
           if (!orderNumber || !status) {
             failed++;
             errors.push(`Invalid update: missing orderNumber or status`);
+            continue;
+          }
+          
+          // Validate and normalize status
+          const normalizedStatus = normalizeStatus(status);
+          if (!normalizedStatus) {
+            failed++;
+            errors.push(`${orderNumber}: Invalid status "${status}"`);
             continue;
           }
           
@@ -735,8 +772,6 @@ export async function registerRoutes(
           
           // Update each matching order
           for (const order of orders) {
-            const normalizedStatus = status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
-            
             // Calculate profit/loss based on new status
             const sellingPrice = parseFloat(order.sellingPrice);
             const cogs = parseFloat(order.cogs || "0");

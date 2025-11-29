@@ -42,9 +42,10 @@ export default function UpdateStatus() {
     enabled: !!storeId,
   });
 
-  const pendingOrders = orders.filter((o: any) => 
-    o.status.toLowerCase() === 'in transit'
-  );
+  const pendingOrders = orders.filter((o: any) => {
+    const status = o.status.toLowerCase();
+    return status === 'in transit' || status === 'ndr' || status === 'pending';
+  });
 
   const parseCSV = (text: string): { data: CSVRow[]; columns: string[] } => {
     const lines = text.trim().split('\n');
@@ -353,15 +354,25 @@ export default function UpdateStatus() {
             </div>
 
             <div className="pt-4 border-t">
-              <label className="text-sm font-medium mb-2 block">Valid Status Values</label>
-              <div className="flex flex-wrap gap-2">
-                <Badge className="bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300">Delivered</Badge>
-                <Badge className="bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300">RTO</Badge>
-                <Badge className="bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300">Cancelled</Badge>
+              <label className="text-sm font-medium mb-2 block">Status Mapping</label>
+              <div className="space-y-2 text-sm">
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300">Delivered</Badge>
+                  <span className="text-muted-foreground">DELIVERED, DLVD, DEL</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300">RTO</Badge>
+                  <span className="text-muted-foreground">RTO, RETURNED, FAILED</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300">Cancelled</Badge>
+                  <span className="text-muted-foreground">CANCELLED, CANCELED</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300">In Transit</Badge>
+                  <span className="text-muted-foreground">NDR, PENDING, ATTEMPTED</span>
+                </div>
               </div>
-              <p className="text-xs text-muted-foreground mt-2">
-                Other values like "DLVD", "RETURNED", "FAILED" will be auto-mapped.
-              </p>
             </div>
             
             <Button 

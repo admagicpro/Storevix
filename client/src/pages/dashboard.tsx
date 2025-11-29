@@ -119,16 +119,24 @@ export default function Dashboard() {
       // Only count delivered orders for profit metrics
       const deliveredOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'delivered');
       const rtoOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'rto');
+      const cancelledOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'cancelled');
       
-      // Profit from delivered orders ONLY: selling_price - shipping_cost - ad_cost
+      // Profit from delivered orders: selling_price - COGS - shipping_cost - ad_cost
       const dayProfit = deliveredOrders.reduce((acc: number, o: any) => {
-        return acc + (Number(o.sellingPrice || 0) - Number(o.shippingCost || 0) - Number(o.adCost || 0));
+        return acc + (Number(o.sellingPrice || 0) - Number(o.cogs || 0) - Number(o.shippingCost || 0) - Number(o.adCost || 0));
       }, 0);
       
-      // Loss from RTO orders ONLY: shipping_cost + ad_cost (shown separately)
-      const dayLoss = rtoOrders.reduce((acc: number, o: any) => {
+      // Loss from RTO: shipping_cost + ad_cost
+      const rtoLoss = rtoOrders.reduce((acc: number, o: any) => {
         return acc + Number(o.shippingCost || 0) + Number(o.adCost || 0);
       }, 0);
+      
+      // Loss from Cancelled: ad_cost only (no shipping cost since order wasn't shipped)
+      const cancelledLoss = cancelledOrders.reduce((acc: number, o: any) => {
+        return acc + Number(o.adCost || 0);
+      }, 0);
+      
+      const dayLoss = rtoLoss + cancelledLoss;
       
       // Revenue only from delivered orders
       const dayRevenue = deliveredOrders.reduce((acc: number, o: any) => acc + Number(o.sellingPrice || 0), 0);
