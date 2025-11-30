@@ -332,6 +332,15 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
   const adCost = 0;
   const cogs = (sellingPrice * 0.3).toFixed(2);
   
+  // Extract customer info
+  const customerName = order.customer?.first_name && order.customer?.last_name 
+    ? `${order.customer.first_name} ${order.customer.last_name}` 
+    : order.customer?.email || "Unknown";
+  const customerPhone = order.customer?.phone || order.billing_address?.phone || "";
+  const shippingAddress = order.shipping_address || {};
+  const customerState = shippingAddress.province || shippingAddress.province_code || "";
+  const customerCity = shippingAddress.city || "";
+  
   // Map Shopify fulfillment status to our status
   // Shopify tracking mapping:
   // - Unfulfilled/No fulfillments → Created (new order, not picked yet)
@@ -434,7 +443,10 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     storeId,
     orderId: order.id.toString(),
     orderNumber: order.name,
-    customer: order.customer?.first_name ? `${order.customer.first_name} ${order.customer.last_name}` : "Guest",
+    customer: customerName,
+    customerPhone,
+    customerState,
+    customerCity,
     orderDate: new Date(order.created_at),
     status,
     items,

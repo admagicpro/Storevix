@@ -401,6 +401,7 @@ export default function Orders() {
             <TableHeader>
               <TableRow>
                 <TableHead className="font-semibold">Order</TableHead>
+                <TableHead className="font-semibold">Customer</TableHead>
                 <TableHead className="font-semibold">Product</TableHead>
                 <TableHead className="font-semibold">Date</TableHead>
                 <TableHead className="font-semibold">Status</TableHead>
@@ -418,35 +419,51 @@ export default function Orders() {
                   </TableCell>
                 </TableRow>
               ) : (
-                paginatedOrders.map((order: any) => (
-                  <TableRow key={order.id} data-testid={`order-row-${order.id}`}>
-                    <TableCell className="font-medium">
-                      {order.orderNumber}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        {order.items[0]?.image ? (
-                          <img 
-                            src={order.items[0]?.image} 
-                            alt="" 
-                            className="h-10 w-10 rounded-md object-cover bg-muted border border-border" 
-                          />
-                        ) : (
-                          <div className="h-10 w-10 rounded-md bg-muted border border-border flex items-center justify-center">
-                            <ShoppingCart className="h-4 w-4 text-muted-foreground" />
+                paginatedOrders.map((order: any) => {
+                  const colSpan = order.items.length > 1 ? 1 : 1;
+                  return (
+                    <TableRow key={order.id} data-testid={`order-row-${order.id}`}>
+                      <TableCell className="font-medium">
+                        {order.orderNumber}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col gap-1">
+                          <span className="text-sm font-medium">{order.customer}</span>
+                          <div className="flex flex-col text-xs text-muted-foreground gap-0.5">
+                            {order.customerPhone && <span>{order.customerPhone}</span>}
+                            {(order.customerCity || order.customerState) && (
+                              <span>{[order.customerCity, order.customerState].filter(Boolean).join(", ")}</span>
+                            )}
                           </div>
-                        )}
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-sm font-medium truncate max-w-[150px]">
-                            {order.items[0]?.name || 'Unknown Product'}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {order.items[0]?.variant && `${order.items[0].variant} · `}
-                            Qty: {order.items[0]?.quantity || 1}
-                          </span>
                         </div>
-                      </div>
-                    </TableCell>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          {order.items[0]?.image ? (
+                            <img 
+                              src={order.items[0]?.image} 
+                              alt="" 
+                              className="h-10 w-10 rounded-md object-cover bg-muted border border-border" 
+                            />
+                          ) : (
+                            <div className="h-10 w-10 rounded-md bg-muted border border-border flex items-center justify-center">
+                              <ShoppingCart className="h-4 w-4 text-muted-foreground" />
+                            </div>
+                          )}
+                          <div className="flex flex-col min-w-0">
+                            <span className="text-sm font-medium truncate max-w-[150px]">
+                              {order.items[0]?.name || 'Unknown Product'}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {order.items[0]?.variant && `${order.items[0].variant} · `}
+                              Qty: {order.items[0]?.quantity || 1}
+                            </span>
+                            {order.items.length > 1 && (
+                              <span className="text-xs text-primary font-medium mt-1">+{order.items.length - 1} more items</span>
+                            )}
+                          </div>
+                        </div>
+                      </TableCell>
                     <TableCell className="text-muted-foreground">
                       {new Date(order.orderDate).toLocaleDateString('en-IN', {
                         day: 'numeric',
