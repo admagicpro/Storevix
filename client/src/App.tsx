@@ -222,7 +222,7 @@ function AuthenticatedApp() {
             <NavLink href="/" icon={LayoutDashboard} onNavigate={closeSidebar}>Dashboard</NavLink>
             <NavLink href="/analytics" icon={BarChart3} onNavigate={closeSidebar}>Analytics</NavLink>
             <NavLink href="/orders" icon={ShoppingCart} onNavigate={closeSidebar}>Orders</NavLink>
-            <NavLink href="/products" icon={Package} onNavigate={closeSidebar}>Products</NavLink>
+            <NavLink href="/products" icon={Package} onNavigate={closeSidebar}>Product Cost</NavLink>
             <NavLink href="/packing-scanner" icon={QrCode} onNavigate={closeSidebar}>Packing Scanner</NavLink>
             <NavLink href="/import-csv" icon={Upload} onNavigate={closeSidebar}>Update Status</NavLink>
             <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>Integrations</NavLink>
