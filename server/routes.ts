@@ -1259,11 +1259,10 @@ export async function registerRoutes(
     const shippedIncompleteOrders = [...manifestedOrders, ...inTransitOrders, ...ndrOrders];
     const inventoryStuckInCycle = shippedIncompleteOrders.reduce((acc, o) => acc + Number(o.cogs || 0), 0);
     
-    // State-wise delivery analytics
-    const stateDeliveryMap = new Map<string, { delivered: number; rto: number; total: number }>();
+    // State-wise delivery analytics with profit
+    const stateDeliveryMap = new Map<string, { delivered: number; rto: number; total: number; profit: number; loss: number }>();
     const finalizedOrders = [...deliveredOrders, ...rtoOrders];
     finalizedOrders.forEach((o: any) => {
-      // Use customerState field if available, otherwise try to extract from customer address
       let state = o.customerState || '';
       if (!state) {
         const customer = o.customer || '';
@@ -1272,42 +1271,60 @@ export async function registerRoutes(
       }
       if (state.length < 2) state = 'Unknown';
       
-      const current = stateDeliveryMap.get(state) || { delivered: 0, rto: 0, total: 0 };
+      const current = stateDeliveryMap.get(state) || { delivered: 0, rto: 0, total: 0, profit: 0, loss: 0 };
       if (o.status.toLowerCase() === 'delivered') {
         current.delivered += 1;
+        const orderProfit = Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost);
+        current.profit += orderProfit;
       } else if (o.status.toLowerCase() === 'rto') {
         current.rto += 1;
+        const orderLoss = Number(o.shippingCost) + Number(o.adCost);
+        current.loss += orderLoss;
       }
       current.total += 1;
       stateDeliveryMap.set(state, current);
     });
     
-    const stateWiseDelivery = Array.from(stateDeliveryMap.entries())
+    const stateWiseDeliveryAll = Array.from(stateDeliveryMap.entries())
       .map(([state, data]) => ({
         state,
         delivered: data.delivered,
         rto: data.rto,
         total: data.total,
         deliveryRate: data.total > 0 ? (data.delivered / data.total) * 100 : 0,
-        rtoRate: data.total > 0 ? (data.rto / data.total) * 100 : 0
+        rtoRate: data.total > 0 ? (data.rto / data.total) * 100 : 0,
+        profit: data.profit,
+        loss: data.loss,
+        netProfit: data.profit - data.loss
       }))
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 8); // Top 8 states
+      .sort((a, b) => b.total - a.total);
     
-    // Product-wise delivery analytics
-    const productDeliveryMap = new Map<string, { name: string; image: string; delivered: number; rto: number; total: number }>();
+    const stateWiseDelivery = stateWiseDeliveryAll.slice(0, 8); // Top 8 for dashboard
+    
+    // Product-wise delivery analytics with profit
+    const productDeliveryMap = new Map<string, { name: string; image: string; delivered: number; rto: number; total: number; profit: number; loss: number }>();
     finalizedOrders.forEach((o: any) => {
       const items = o.items || [];
+      const itemCount = items.length || 1;
+      const orderProfit = o.status.toLowerCase() === 'delivered' 
+        ? (Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost)) / itemCount
+        : 0;
+      const orderLoss = o.status.toLowerCase() === 'rto'
+        ? (Number(o.shippingCost) + Number(o.adCost)) / itemCount
+        : 0;
+      
       items.forEach((item: any) => {
         const productId = item.productId || item.name || 'Unknown';
         const productName = item.name || 'Unknown Product';
         const productImage = item.image || '';
         
-        const current = productDeliveryMap.get(productId) || { name: productName, image: productImage, delivered: 0, rto: 0, total: 0 };
+        const current = productDeliveryMap.get(productId) || { name: productName, image: productImage, delivered: 0, rto: 0, total: 0, profit: 0, loss: 0 };
         if (o.status.toLowerCase() === 'delivered') {
           current.delivered += 1;
+          current.profit += orderProfit;
         } else if (o.status.toLowerCase() === 'rto') {
           current.rto += 1;
+          current.loss += orderLoss;
         }
         current.total += 1;
         if (!current.image && productImage) current.image = productImage;
@@ -1315,7 +1332,7 @@ export async function registerRoutes(
       });
     });
     
-    const productWiseDelivery = Array.from(productDeliveryMap.entries())
+    const productWiseDeliveryAll = Array.from(productDeliveryMap.entries())
       .map(([productId, data]) => ({
         productId,
         name: data.name,
@@ -1324,10 +1341,14 @@ export async function registerRoutes(
         rto: data.rto,
         total: data.total,
         deliveryRate: data.total > 0 ? (data.delivered / data.total) * 100 : 0,
-        rtoRate: data.total > 0 ? (data.rto / data.total) * 100 : 0
+        rtoRate: data.total > 0 ? (data.rto / data.total) * 100 : 0,
+        profit: data.profit,
+        loss: data.loss,
+        netProfit: data.profit - data.loss
       }))
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 6); // Top 6 products
+      .sort((a, b) => b.total - a.total);
+    
+    const productWiseDelivery = productWiseDeliveryAll.slice(0, 8); // Top 8 for dashboard
     
     res.json({
       totalSales,
@@ -1358,6 +1379,8 @@ export async function registerRoutes(
       inventoryStuckInCycle,
       stateWiseDelivery,
       productWiseDelivery,
+      stateWiseDeliveryAll,
+      productWiseDeliveryAll,
     });
   });
 
