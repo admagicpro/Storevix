@@ -1232,14 +1232,21 @@ export async function registerRoutes(
       return acc + shippingCost; // Created: only shipping cost
     }, 0);
     
-    const otherNonFinalizedOrders = [...cancelledOrders, ...inTransitOrders, ...ndrOrders, ...manifestedOrders];
+    // Cancelled orders: only ad cost (order never shipped)
+    const cancelledUnused = cancelledOrders.reduce((acc, o) => {
+      const adCost = Number(o.adCost);
+      return acc + adCost;
+    }, 0);
+    
+    // Other non-finalized orders (shipped but incomplete): shipping + ad costs
+    const otherNonFinalizedOrders = [...inTransitOrders, ...ndrOrders, ...manifestedOrders];
     const otherUnused = otherNonFinalizedOrders.reduce((acc, o) => {
       const shippingCost = Number(o.shippingCost);
       const adCost = Number(o.adCost);
-      return acc + shippingCost + adCost; // Others: shipping + ad costs
+      return acc + shippingCost + adCost;
     }, 0);
     
-    const unutilizedCosts = createdUnused + otherUnused;
+    const unutilizedCosts = createdUnused + cancelledUnused + otherUnused;
     
     // Average Order Value (AOV) - Net Revenue / Total Orders
     const aov = totalOrders > 0 ? netRevenue / totalOrders : 0;

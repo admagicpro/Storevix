@@ -561,7 +561,10 @@ export default function Orders() {
                           const loss = shippingCost + adCost;
                           return `-${formatIndianNumber(loss)}`;
                         }
-                        if (['cancelled', 'in transit', 'ndr', 'created', 'manifested'].includes(status)) {
+                        if (status === 'cancelled') {
+                          return adCost > 0 ? `-${formatIndianNumber(adCost)}` : '₹0';
+                        }
+                        if (['in transit', 'ndr', 'created', 'manifested'].includes(status)) {
                           const unutilized = shippingCost + adCost;
                           return unutilized > 0 ? `-${formatIndianNumber(unutilized)}` : '₹0';
                         }
