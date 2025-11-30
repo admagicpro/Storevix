@@ -283,10 +283,11 @@ export default function Dashboard() {
               <ChevronDown className="h-4 w-4 text-muted-foreground" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-auto p-0" align="end" sideOffset={8}>
-            <div className="flex">
+          <PopoverContent className="w-auto p-0 shadow-xl border-border/50" align="end" sideOffset={12}>
+            <div className="flex bg-background rounded-lg overflow-hidden">
               {/* Left side - Presets */}
-              <div className="w-[160px] border-r border-border p-2 space-y-0.5">
+              <div className="w-[180px] border-r border-border bg-muted/30 p-3 space-y-1">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide px-3 py-2">Quick Select</p>
                 {datePresets.map((preset) => (
                   <button
                     key={preset.value}
@@ -298,9 +299,9 @@ export default function Dashboard() {
                       }
                     }}
                     className={cn(
-                      "w-full text-left px-3 py-2 text-sm rounded-md transition-colors flex items-center justify-between",
+                      "w-full text-left px-4 py-2.5 text-sm rounded-lg transition-all flex items-center justify-between",
                       datePreset === preset.value
-                        ? "bg-primary/10 text-primary font-medium"
+                        ? "bg-primary text-primary-foreground font-medium shadow-sm"
                         : "hover:bg-muted text-foreground"
                     )}
                   >
@@ -311,26 +312,28 @@ export default function Dashboard() {
               </div>
               
               {/* Right side - Calendar */}
-              <div className="p-4">
+              <div className="p-6">
                 {/* Date inputs */}
-                <div className="flex items-center gap-2 mb-4">
+                <div className="flex items-center gap-4 mb-6">
                   <div className="flex-1">
+                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Start Date</label>
                     <Input
                       type="text"
                       value={customDateRange?.from ? format(customDateRange.from, 'MMMM d, yyyy') : (dateRange ? format(dateRange.from, 'MMMM d, yyyy') : '')}
                       readOnly
-                      className="text-sm h-9 bg-muted/50"
-                      placeholder="Start date"
+                      className="text-sm h-10 bg-muted/30 border-border/50"
+                      placeholder="Select start date"
                     />
                   </div>
-                  <ArrowRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                  <ArrowRight className="h-5 w-5 text-muted-foreground flex-shrink-0 mt-5" />
                   <div className="flex-1">
+                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">End Date</label>
                     <Input
                       type="text"
                       value={customDateRange?.to ? format(customDateRange.to, 'MMMM d, yyyy') : (dateRange ? format(dateRange.to, 'MMMM d, yyyy') : '')}
                       readOnly
-                      className="text-sm h-9 bg-muted/50"
-                      placeholder="End date"
+                      className="text-sm h-10 bg-muted/30 border-border/50"
+                      placeholder="Select end date"
                     />
                   </div>
                 </div>
@@ -347,14 +350,36 @@ export default function Dashboard() {
                   }}
                   numberOfMonths={2}
                   defaultMonth={subMonths(new Date(), 1)}
-                  className="rounded-md"
+                  className="rounded-lg border-0"
+                  classNames={{
+                    months: "flex flex-col sm:flex-row space-y-4 sm:space-x-6 sm:space-y-0",
+                    month: "space-y-4",
+                    caption: "flex justify-center pt-1 relative items-center",
+                    caption_label: "text-sm font-semibold",
+                    nav: "space-x-1 flex items-center",
+                    nav_button: "h-8 w-8 bg-transparent p-0 opacity-50 hover:opacity-100 hover:bg-muted rounded-md",
+                    nav_button_previous: "absolute left-1",
+                    nav_button_next: "absolute right-1",
+                    table: "w-full border-collapse space-y-1",
+                    head_row: "flex",
+                    head_cell: "text-muted-foreground rounded-md w-10 font-normal text-[0.8rem]",
+                    row: "flex w-full mt-2",
+                    cell: "h-10 w-10 text-center text-sm p-0 relative focus-within:relative focus-within:z-20",
+                    day: "h-10 w-10 p-0 font-normal aria-selected:opacity-100 hover:bg-muted rounded-md transition-colors",
+                    day_range_end: "day-range-end",
+                    day_selected: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
+                    day_today: "bg-accent text-accent-foreground font-semibold",
+                    day_outside: "day-outside text-muted-foreground opacity-50",
+                    day_disabled: "text-muted-foreground opacity-50",
+                    day_range_middle: "aria-selected:bg-primary/20 aria-selected:text-foreground",
+                    day_hidden: "invisible",
+                  }}
                 />
                 
                 {/* Footer with buttons */}
-                <div className="flex items-center justify-end gap-2 mt-4 pt-4 border-t border-border">
+                <div className="flex items-center justify-end gap-3 mt-6 pt-5 border-t border-border">
                   <Button
-                    variant="ghost"
-                    size="sm"
+                    variant="outline"
                     onClick={() => {
                       setCalendarOpen(false);
                     }}
@@ -362,7 +387,6 @@ export default function Dashboard() {
                     Cancel
                   </Button>
                   <Button
-                    size="sm"
                     onClick={() => {
                       if (customDateRange?.from && customDateRange?.to) {
                         setDatePreset('custom');
