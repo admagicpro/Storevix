@@ -4,6 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Switch } from "@/components/ui/switch";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Line, LineChart } from "recharts";
 import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield, ChevronDown, Check, ArrowRight, MapPin } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -731,49 +732,64 @@ export default function Dashboard() {
         {/* Product Delivery Performance Card */}
         <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
           <CardHeader className="pb-2 pt-3 px-4">
-            <CardTitle className="text-xs font-semibold flex items-center gap-1.5">
-              <Package className="h-3.5 w-3.5 text-indigo-500" />
-              Product Delivery Performance
+            <CardTitle className="text-xs font-semibold flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <Package className="h-3.5 w-3.5 text-indigo-500" />
+                Product Delivery Performance
+              </div>
+              {kpiData.productWiseDeliveryAll?.length > 0 && (
+                <span className="text-[9px] font-normal text-muted-foreground">
+                  {kpiData.productWiseDeliveryAll.length} products
+                </span>
+              )}
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-4">
-            {kpiData.productWiseDelivery && kpiData.productWiseDelivery.length > 0 ? (
-              <div className="space-y-2.5">
-                {kpiData.productWiseDelivery.map((product: any, idx: number) => (
-                  <div key={product.productId || idx} className="flex items-center gap-2">
-                    <div className="h-8 w-8 rounded bg-slate-100 dark:bg-slate-700 flex-shrink-0 overflow-hidden">
-                      {product.image ? (
-                        <img src={product.image} alt={product.name} className="h-full w-full object-cover" />
-                      ) : (
-                        <div className="h-full w-full flex items-center justify-center">
-                          <Package className="h-3.5 w-3.5 text-slate-400" />
+            {kpiData.productWiseDeliveryAll && kpiData.productWiseDeliveryAll.length > 0 ? (
+              <ScrollArea className="h-[200px] pr-2">
+                <div className="space-y-2">
+                  {kpiData.productWiseDeliveryAll.map((product: any, idx: number) => (
+                    <div key={product.productId || idx} className="flex items-center gap-2 pr-2">
+                      <div className="h-8 w-8 rounded bg-slate-100 dark:bg-slate-700 flex-shrink-0 overflow-hidden">
+                        {product.image ? (
+                          <img src={product.image} alt={product.name} className="h-full w-full object-cover" />
+                        ) : (
+                          <div className="h-full w-full flex items-center justify-center">
+                            <Package className="h-3.5 w-3.5 text-slate-400" />
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between mb-0.5">
+                          <p className="text-[10px] font-medium truncate pr-1" title={product.name}>
+                            {product.name?.length > 18 ? product.name.slice(0, 18) + '...' : product.name}
+                          </p>
+                          <div className="flex items-center gap-1 flex-shrink-0 text-[8px]">
+                            <span className="text-emerald-600 dark:text-emerald-400">{product.delivered}</span>
+                            <span className="text-slate-400">/</span>
+                            <span className="text-rose-500">{product.rto}</span>
+                            <span className="text-slate-400">/</span>
+                            <span className="text-slate-600 dark:text-slate-300">{product.total}</span>
+                          </div>
                         </div>
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between mb-0.5">
-                        <p className="text-[10px] font-medium truncate pr-2" title={product.name}>
-                          {product.name?.length > 20 ? product.name.slice(0, 20) + '...' : product.name}
-                        </p>
-                        <div className="flex items-center gap-1.5 flex-shrink-0">
-                          <span className="text-[9px] text-emerald-600 dark:text-emerald-400">{product.deliveryRate?.toFixed(0)}%</span>
-                          <span className="text-[9px] text-rose-500">{product.rtoRate?.toFixed(0)}% RTO</span>
+                        <div className="flex items-center gap-1.5">
+                          <div className="flex-1 h-1 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden flex">
+                            <div 
+                              className="h-full bg-emerald-500 transition-all" 
+                              style={{ width: `${Math.min(product.deliveryRate || 0, 100)}%` }}
+                            />
+                            <div 
+                              className="h-full bg-rose-500 transition-all" 
+                              style={{ width: `${Math.min(product.rtoRate || 0, 100)}%` }}
+                            />
+                          </div>
+                          <span className="text-[8px] font-medium text-emerald-600 dark:text-emerald-400 w-7">{product.deliveryRate?.toFixed(0)}%</span>
                         </div>
                       </div>
-                      <div className="h-1 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden flex">
-                        <div 
-                          className="h-full bg-emerald-500 transition-all" 
-                          style={{ width: `${Math.min(product.deliveryRate || 0, 100)}%` }}
-                        />
-                        <div 
-                          className="h-full bg-rose-500 transition-all" 
-                          style={{ width: `${Math.min(product.rtoRate || 0, 100)}%` }}
-                        />
-                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              </ScrollArea>
             ) : (
               <div className="text-center py-6">
                 <Package className="h-6 w-6 text-slate-300 mx-auto mb-2" />
@@ -786,41 +802,53 @@ export default function Dashboard() {
         {/* State-wise Performance Card */}
         <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
           <CardHeader className="pb-2 pt-3 px-4">
-            <CardTitle className="text-xs font-semibold flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5 text-blue-500" />
-              State-wise Performance
+            <CardTitle className="text-xs font-semibold flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5 text-blue-500" />
+                State-wise Performance
+              </div>
+              {kpiData.stateWiseDeliveryAll?.length > 0 && (
+                <span className="text-[9px] font-normal text-muted-foreground">
+                  {kpiData.stateWiseDeliveryAll.length} states
+                </span>
+              )}
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-4">
-            {kpiData.stateWiseDelivery && kpiData.stateWiseDelivery.length > 0 ? (
-              <div className="space-y-2">
-                {kpiData.stateWiseDelivery.map((state: any, idx: number) => (
-                  <div key={state.state || idx} className="flex items-center gap-2">
-                    <div className="w-16 flex-shrink-0">
-                      <p className="text-[10px] font-medium truncate" title={state.state}>
-                        {state.state?.length > 10 ? state.state.slice(0, 10) + '...' : state.state}
-                      </p>
-                    </div>
-                    <div className="flex-1">
-                      <div className="h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden flex">
-                        <div 
-                          className="h-full bg-gradient-to-r from-emerald-400 to-emerald-500 transition-all" 
-                          style={{ width: `${Math.min(state.deliveryRate || 0, 100)}%` }}
-                        />
-                        <div 
-                          className="h-full bg-gradient-to-r from-rose-400 to-rose-500 transition-all" 
-                          style={{ width: `${Math.min(state.rtoRate || 0, 100)}%` }}
-                        />
+            {kpiData.stateWiseDeliveryAll && kpiData.stateWiseDeliveryAll.length > 0 ? (
+              <ScrollArea className="h-[200px] pr-2">
+                <div className="space-y-2">
+                  {kpiData.stateWiseDeliveryAll.map((state: any, idx: number) => (
+                    <div key={state.state || idx} className="flex items-center gap-2 pr-2">
+                      <div className="w-14 flex-shrink-0">
+                        <p className="text-[10px] font-medium truncate" title={state.state}>
+                          {state.state?.length > 8 ? state.state.slice(0, 8) + '...' : state.state}
+                        </p>
                       </div>
+                      <div className="flex-1">
+                        <div className="h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden flex">
+                          <div 
+                            className="h-full bg-gradient-to-r from-emerald-400 to-emerald-500 transition-all" 
+                            style={{ width: `${Math.min(state.deliveryRate || 0, 100)}%` }}
+                          />
+                          <div 
+                            className="h-full bg-gradient-to-r from-rose-400 to-rose-500 transition-all" 
+                            style={{ width: `${Math.min(state.rtoRate || 0, 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 flex-shrink-0 text-[8px]">
+                        <span className="text-emerald-600 dark:text-emerald-400">{state.delivered}</span>
+                        <span className="text-slate-400">/</span>
+                        <span className="text-rose-500">{state.rto}</span>
+                        <span className="text-slate-400">/</span>
+                        <span className="text-slate-600 dark:text-slate-300">{state.total}</span>
+                      </div>
+                      <span className="text-[8px] font-medium text-emerald-600 dark:text-emerald-400 w-6">{state.deliveryRate?.toFixed(0)}%</span>
                     </div>
-                    <div className="flex items-center gap-1.5 flex-shrink-0 w-20 justify-end">
-                      <span className="text-[9px] font-semibold text-emerald-600 dark:text-emerald-400">{state.deliveryRate?.toFixed(0)}%</span>
-                      <span className="text-[8px] text-slate-400">|</span>
-                      <span className="text-[9px] font-semibold text-rose-500">{state.rtoRate?.toFixed(0)}%</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              </ScrollArea>
             ) : (
               <div className="text-center py-6">
                 <MapPin className="h-6 w-6 text-slate-300 mx-auto mb-2" />
