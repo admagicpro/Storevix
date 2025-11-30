@@ -194,7 +194,7 @@ function AuthenticatedApp() {
             <NavLink href="/packing-scanner" icon={QrCode} onNavigate={closeSidebar}>Packing Scanner</NavLink>
             <NavLink href="/import-csv" icon={Upload} onNavigate={closeSidebar}>Update Status</NavLink>
             <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>Integrations</NavLink>
-            <NavLink href="/settings" icon={SettingsIcon} onNavigate={closeSidebar}>Settings</NavLink>
+            <NavLink href="/settings" icon={SettingsIcon} onNavigate={closeSidebar}>Cost Settings</NavLink>
           </nav>
 
           {/* Logout */}
