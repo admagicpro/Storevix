@@ -292,7 +292,153 @@ export default function Landing() {
           </div>
         </div>
       </section>
-      {/* Pricing/Value Section */}
+      {/* Pricing Section */}
+      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-muted/30">
+        <div className="max-w-7xl mx-auto">
+          <div className="max-w-3xl mx-auto text-center mb-16">
+            <h2 className="text-3xl font-bold font-display mb-4">
+              Simple, Transparent Pricing
+            </h2>
+            <p className="text-muted-foreground text-lg">
+              Start free for 7 days. No credit card required. Upgrade anytime.
+            </p>
+          </div>
+
+          <div className="grid md:grid-cols-4 gap-6 max-w-6xl mx-auto">
+            {[
+              {
+                name: "Free",
+                price: "₹0",
+                period: "Forever",
+                description: "Perfect for trying us out",
+                features: [
+                  "Up to 500 orders",
+                  "Basic dashboard",
+                  "Manual cost entry",
+                  "Community support"
+                ],
+                cta: "Start Free",
+                href: "/signup",
+                highlight: false
+              },
+              {
+                name: "Starter",
+                price: "₹999",
+                period: "/month",
+                description: "For growing brands",
+                features: [
+                  "Up to 5,000 orders",
+                  "Advanced analytics",
+                  "CSV imports",
+                  "Email support",
+                  "State & product insights"
+                ],
+                cta: "Start 7-Day Trial",
+                href: "/signup?plan=starter",
+                highlight: true
+              },
+              {
+                name: "Pro",
+                price: "₹2,499",
+                period: "/month",
+                description: "For serious sellers",
+                features: [
+                  "Unlimited orders",
+                  "Real-time sync",
+                  "Webhook integration",
+                  "Priority support",
+                  "API access",
+                  "Custom reports"
+                ],
+                cta: "Start 7-Day Trial",
+                href: "/signup?plan=pro",
+                highlight: false
+              },
+              {
+                name: "Enterprise",
+                price: "Custom",
+                period: "pricing",
+                description: "For large operations",
+                features: [
+                  "Everything in Pro",
+                  "Dedicated support",
+                  "Custom integrations",
+                  "SLA guarantee",
+                  "Team management",
+                  "White-label options"
+                ],
+                cta: "Contact Sales",
+                href: "mailto:sales@storevix.com",
+                highlight: false
+              }
+            ].map((plan, i) => (
+              <Card 
+                key={i} 
+                className={`relative flex flex-col ${plan.highlight ? 'lg:scale-105 border-primary shadow-lg' : 'bg-card/50'}`}
+                data-testid={`pricing-plan-${plan.name.toLowerCase()}`}
+              >
+                {plan.highlight && (
+                  <div className="absolute -top-3 left-1/2 transform -translate-x-1/2">
+                    <div className="bg-primary text-primary-foreground text-xs font-bold px-3 py-1 rounded-full">
+                      POPULAR
+                    </div>
+                  </div>
+                )}
+                <CardContent className="pt-6 pb-6 flex flex-col h-full">
+                  <div className="mb-6">
+                    <h3 className="text-xl font-bold mb-2">{plan.name}</h3>
+                    <p className="text-sm text-muted-foreground mb-4">{plan.description}</p>
+                    <div className="mb-2">
+                      <span className="text-3xl font-bold">{plan.price}</span>
+                      <span className="text-muted-foreground ml-2 text-sm">{plan.period}</span>
+                    </div>
+                  </div>
+
+                  <div className="mb-6 flex-1">
+                    <div className="space-y-3">
+                      {plan.features.map((feature, j) => (
+                        <div key={j} className="flex items-start gap-3">
+                          <CheckCircle className="h-5 w-5 text-emerald-500 flex-shrink-0 mt-0.5" />
+                          <span className="text-sm">{feature}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <Link href={plan.href}>
+                    <Button 
+                      className={`w-full ${plan.highlight ? '' : 'variant-outline'}`}
+                      variant={plan.highlight ? 'default' : 'outline'}
+                      data-testid={`cta-${plan.name.toLowerCase()}`}
+                    >
+                      {plan.cta} <ArrowRight className="h-4 w-4 ml-2" />
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          <div className="text-center mt-12">
+            <p className="text-muted-foreground mb-4">All plans include 7-day free trial</p>
+            <div className="flex items-center justify-center gap-8 flex-wrap max-w-2xl mx-auto">
+              {[
+                "Real-time profit tracking",
+                "Shopify auto-sync",
+                "RTO analytics",
+                "Multi-user access"
+              ].map((feature, i) => (
+                <div key={i} className="flex items-center gap-2 text-sm">
+                  <CheckCircle className="h-4 w-4 text-emerald-500" />
+                  <span>{feature}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Value Section */}
       <section className="py-20 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
           <div className="max-w-3xl mx-auto text-center">
@@ -304,31 +450,15 @@ export default function Landing() {
               By then, it's too late to fix problems.
             </p>
             
-            <div className="bg-card rounded-xl border border-border/50 p-8 mb-8">
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-6 mb-6">
-                {[
-                  "Real-time profit tracking",
-                  "Unlimited orders",
-                  "RTO loss analytics",
-                  "CSV status import"
-                ].map((feature, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <CheckCircle className="h-5 w-5 text-emerald-500" />
-                    <span className="text-sm">{feature}</span>
-                  </div>
-                ))}
-              </div>
-              
-              <Link href="/signup">
-                <Button size="lg" className="gap-2 text-lg px-8" data-testid="bottom-cta">
-                  Get Started Free <ArrowRight className="h-5 w-5" />
-                </Button>
-              </Link>
-            </div>
+            <Link href="/signup">
+              <Button size="lg" className="gap-2 text-lg px-8" data-testid="bottom-cta">
+                Get Started Free <ArrowRight className="h-5 w-5" />
+              </Button>
+            </Link>
             
-            <p className="text-sm text-muted-foreground flex items-center justify-center gap-2">
+            <p className="text-sm text-muted-foreground flex items-center justify-center gap-2 mt-4">
               <Clock className="h-4 w-4" />
-              Takes less than 3 minutes to set up
+              7 days free trial • No credit card required
             </p>
           </div>
         </div>
