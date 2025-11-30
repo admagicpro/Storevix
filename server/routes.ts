@@ -438,6 +438,7 @@ export async function registerRoutes(
       // Get cost settings for shipping, COGS fallback, and ad spend per order
       const costSettings = await storage.getCostSettings(storeId);
       const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+      const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
       const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
       const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
       
@@ -466,14 +467,22 @@ export async function registerRoutes(
               // Use actual product COGS
               totalCogs += productCogs * (item.quantity || 1);
             } else {
-              // Use fallback COGS percentage for items without specific COGS
-              const itemPrice = (sellingPrice / (transformedOrder.items?.length || 1));
-              totalCogs += (itemPrice * (fallbackCogs / 100));
+              // Use fallback COGS - either percentage or fixed amount
+              if (fallbackCogsType === "fixed") {
+                totalCogs += fallbackCogs * (item.quantity || 1);
+              } else {
+                const itemPrice = (sellingPrice / (transformedOrder.items?.length || 1));
+                totalCogs += (itemPrice * (fallbackCogs / 100));
+              }
             }
           }
         } else {
           // Fallback if no items
-          totalCogs = sellingPrice * (fallbackCogs / 100);
+          if (fallbackCogsType === "fixed") {
+            totalCogs = fallbackCogs;
+          } else {
+            totalCogs = sellingPrice * (fallbackCogs / 100);
+          }
         }
         transformedOrder.cogs = totalCogs.toFixed(2);
         
@@ -582,6 +591,7 @@ export async function registerRoutes(
       // Get cost settings
       const costSettings = await storage.getCostSettings(storeId);
       const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+      const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
       const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
       const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
 
@@ -632,14 +642,22 @@ export async function registerRoutes(
             // Use actual product COGS
             totalCogs += productCogs * (item.quantity || 1);
           } else {
-            // Use fallback COGS percentage for items without specific COGS
-            const itemPrice = (sellingPrice / (transformedOrder.items?.length || 1));
-            totalCogs += (itemPrice * (fallbackCogs / 100));
+            // Use fallback COGS - either percentage or fixed amount
+            if (fallbackCogsType === "fixed") {
+              totalCogs += fallbackCogs * (item.quantity || 1);
+            } else {
+              const itemPrice = (sellingPrice / (transformedOrder.items?.length || 1));
+              totalCogs += (itemPrice * (fallbackCogs / 100));
+            }
           }
         }
       } else {
         // Fallback if no items
-        totalCogs = sellingPrice * (fallbackCogs / 100);
+        if (fallbackCogsType === "fixed") {
+          totalCogs = fallbackCogs;
+        } else {
+          totalCogs = sellingPrice * (fallbackCogs / 100);
+        }
       }
       transformedOrder.cogs = totalCogs.toFixed(2);
 
