@@ -382,11 +382,11 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
       } else if (order.fulfillment_status === "unfulfilled") {
         // Unfulfilled = Created (not picked yet)
         status = "Created";
+      } else if (order.fulfillment_status === "fulfilled" && !hasAnyShipmentStatus) {
+        // Fulfilled with tracking added but NO carrier events = Manifested (tracking added, awaiting carrier updates)
+        status = "Manifested";
       } else if (order.fulfillment_status === "fulfilled" && hasAnyShipmentStatus) {
-        // Has fulfillment status but no meaningful shipment status = In Transit
-        status = "In Transit";
-      } else if (order.fulfillment_status === "fulfilled") {
-        // Fulfilled but no shipment details = In Transit (shipped, awaiting delivery info)
+        // Has fulfillment status and some shipment status = In Transit
         status = "In Transit";
       } else {
         // Default for partial fulfillment or other statuses
