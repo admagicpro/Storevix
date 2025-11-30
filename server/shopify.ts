@@ -430,12 +430,50 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
                 paymentMethod.toLowerCase().includes("cash") ||
                 order.financial_status === "pending";
 
+  // Extract customer state from shipping address
+  // Shopify may redact customer data if access token lacks read_customers scope
+  const shippingAddress = order.shipping_address || order.billing_address || {};
+  let customerState = shippingAddress.province || shippingAddress.province_code || "";
+  
+  // Normalize state names for Indian states
+  if (customerState) {
+    customerState = customerState.trim();
+    // Handle common abbreviations
+    const stateMapping: Record<string, string> = {
+      "MH": "Maharashtra",
+      "DL": "Delhi",
+      "KA": "Karnataka",
+      "TN": "Tamil Nadu",
+      "UP": "Uttar Pradesh",
+      "GJ": "Gujarat",
+      "RJ": "Rajasthan",
+      "WB": "West Bengal",
+      "AP": "Andhra Pradesh",
+      "TS": "Telangana",
+      "KL": "Kerala",
+      "MP": "Madhya Pradesh",
+      "PB": "Punjab",
+      "HR": "Haryana",
+      "BR": "Bihar",
+      "OR": "Odisha",
+      "JH": "Jharkhand",
+      "AS": "Assam",
+      "CG": "Chhattisgarh",
+      "UK": "Uttarakhand",
+      "HP": "Himachal Pradesh",
+      "JK": "Jammu and Kashmir",
+      "GA": "Goa",
+    };
+    customerState = stateMapping[customerState.toUpperCase()] || customerState;
+  }
+
   return {
     storeId,
     orderId: order.id.toString(),
     orderNumber: order.name,
     orderDate: new Date(order.created_at),
     status,
+    customerState: customerState || null,
     items,
     sellingPrice: sellingPrice.toString(),
     cogs,

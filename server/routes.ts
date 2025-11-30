@@ -583,9 +583,10 @@ export async function registerRoutes(
           const csvOverride = existingOrder.statusFromCsv === "true";
           
           if (csvOverride) {
-            // CSV status is final - only update images, preserve status
+            // CSV status is final - only update images and customer state, preserve status
             await storage.updateOrder(existingOrder.id, {
               items: transformedOrder.items,
+              customerState: transformedOrder.customerState,
             });
           } else {
             // No CSV override - use Shopify status
@@ -603,6 +604,7 @@ export async function registerRoutes(
               cogs: transformedOrder.cogs,
               status: newStatus.charAt(0).toUpperCase() + newStatus.slice(1),
               profit: orderProfit,
+              customerState: transformedOrder.customerState,
             });
           }
           updatedCount++;
@@ -787,9 +789,10 @@ export async function registerRoutes(
         const csvOverride = existingOrderAfterFetch.statusFromCsv === "true";
         
         if (csvOverride) {
-          // CSV is final authority - only update images, preserve status
+          // CSV is final authority - only update images and customer state, preserve status
           await storage.updateOrder(existingOrderAfterFetch.id, {
             items: transformedOrder.items,
+            customerState: transformedOrder.customerState,
           });
           res.json({ success: true, message: `Updated order ${shopifyOrder.name} (kept CSV status: ${existingOrderAfterFetch.status})` });
         } else {
@@ -809,6 +812,7 @@ export async function registerRoutes(
             cogs: transformedOrder.cogs,
             status: newStatus.charAt(0).toUpperCase() + newStatus.slice(1),
             profit: orderProfit,
+            customerState: transformedOrder.customerState,
           });
           res.json({ success: true, message: `Updated order ${shopifyOrder.name} (${newStatus})` });
         }
@@ -995,11 +999,83 @@ export async function registerRoutes(
 
   app.patch("/api/products/:id", async (req, res) => {
     const id = parseInt(req.params.id);
+    const oldProduct = await storage.getProduct(id);
     const product = await storage.updateProduct(id, req.body);
     if (!product) {
       return res.status(404).json({ error: "Product not found" });
     }
-    res.json(product);
+    
+    // If COGS was updated, recalculate profits for all orders containing this product
+    if (req.body.cogs !== undefined && oldProduct && oldProduct.cogs !== req.body.cogs) {
+      try {
+        const orders = await storage.getOrders(product.storeId);
+        const costSettings = await storage.getCostSettings(product.storeId);
+        const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+        const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
+        
+        // Build product COGS map
+        const allProducts = await storage.getProducts(product.storeId);
+        const productCogsMap = new Map<string, number>();
+        allProducts.forEach(p => {
+          if (p.productId && p.cogs) {
+            productCogsMap.set(p.productId, parseFloat(p.cogs));
+          }
+        });
+        
+        let updatedCount = 0;
+        for (const order of orders) {
+          // Check if this order contains the updated product
+          const orderItems = order.items || [];
+          const hasProduct = orderItems.some((item: any) => item.productId === product.productId);
+          
+          if (hasProduct) {
+            // Recalculate COGS for this order
+            const sellingPrice = parseFloat(order.sellingPrice);
+            let totalCogs = 0;
+            
+            for (const item of orderItems as any[]) {
+              const productCogs = productCogsMap.get(item.productId);
+              if (productCogs) {
+                totalCogs += productCogs * (item.quantity || 1);
+              } else {
+                if (fallbackCogsType === "fixed") {
+                  totalCogs += fallbackCogs * (item.quantity || 1);
+                } else {
+                  const itemPrice = sellingPrice / orderItems.length;
+                  totalCogs += itemPrice * (fallbackCogs / 100);
+                }
+              }
+            }
+            
+            // Recalculate profit
+            const shippingCost = parseFloat(order.shippingCost);
+            const adCost = parseFloat(order.adCost);
+            const status = order.status.toLowerCase();
+            let profit = "0";
+            if (status === "delivered") {
+              profit = (sellingPrice - totalCogs - shippingCost - adCost).toFixed(2);
+            }
+            
+            await storage.updateOrder(order.id, {
+              cogs: totalCogs.toFixed(2),
+              profit,
+            });
+            updatedCount++;
+          }
+        }
+        
+        res.json({ 
+          ...product, 
+          ordersUpdated: updatedCount,
+          message: `COGS updated and ${updatedCount} orders recalculated`
+        });
+      } catch (error) {
+        console.error("Error recalculating orders:", error);
+        res.json({ ...product, ordersUpdated: 0, warning: "COGS updated but order recalculation failed" });
+      }
+    } else {
+      res.json(product);
+    }
   });
 
   // Orders
