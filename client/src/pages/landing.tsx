@@ -52,7 +52,7 @@ export default function Landing() {
               <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center">
                 <IndianRupee className="h-5 w-5 text-primary-foreground" />
               </div>
-              <span className="font-display font-bold text-xl">storevix</span>
+              <span className="font-display font-bold text-xl">Storevix</span>
             </div>
             <div className="flex items-center gap-3">
               <ThemeToggle />
@@ -66,7 +66,6 @@ export default function Landing() {
           </div>
         </div>
       </header>
-
       {/* Hero Section */}
       <section className="pt-32 pb-20 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
@@ -146,7 +145,6 @@ export default function Landing() {
           </div>
         </div>
       </section>
-
       {/* Problem Section */}
       <section className="py-20 px-4 sm:px-6 lg:px-8 bg-muted/30">
         <div className="max-w-7xl mx-auto">
@@ -198,7 +196,6 @@ export default function Landing() {
           </div>
         </div>
       </section>
-
       {/* Features Section */}
       <section className="py-20 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
@@ -257,7 +254,6 @@ export default function Landing() {
           </div>
         </div>
       </section>
-
       {/* How It Works */}
       <section className="py-20 px-4 sm:px-6 lg:px-8 bg-muted/30">
         <div className="max-w-7xl mx-auto">
@@ -296,7 +292,6 @@ export default function Landing() {
           </div>
         </div>
       </section>
-
       {/* Pricing/Value Section */}
       <section className="py-20 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
@@ -338,7 +333,6 @@ export default function Landing() {
           </div>
         </div>
       </section>
-
       {/* Footer */}
       <footer className="py-8 px-4 sm:px-6 lg:px-8 border-t border-border/50">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
