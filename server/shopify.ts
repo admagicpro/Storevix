@@ -339,7 +339,10 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
   const customer = order.customer || {};
   
   // Get customer name from best available source
+  // Note: Shopify API may return redacted data if access token is missing 'read_customers' scope
   let customerName = "Guest";
+  
+  // Priority 1: Full name from addresses
   if (shippingAddress.first_name && shippingAddress.last_name) {
     customerName = `${shippingAddress.first_name} ${shippingAddress.last_name}`;
   } else if (shippingAddress.name) {
@@ -350,8 +353,32 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     customerName = billingAddress.name;
   } else if (customer.first_name && customer.last_name) {
     customerName = `${customer.first_name} ${customer.last_name}`;
+  } 
+  // Priority 2: First name only
+  else if (shippingAddress.first_name) {
+    customerName = shippingAddress.first_name;
+  } else if (billingAddress.first_name) {
+    customerName = billingAddress.first_name;
+  } else if (customer.first_name) {
+    customerName = customer.first_name;
+  }
+  // Priority 3: Email-based name (order.email or customer.email)
+  else if (order.email) {
+    customerName = order.email.split('@')[0];
+  } else if (order.contact_email) {
+    customerName = order.contact_email.split('@')[0];
   } else if (customer.email) {
-    customerName = customer.email.split('@')[0]; // Use email prefix as name
+    customerName = customer.email.split('@')[0];
+  }
+  // Priority 4: Customer default_address name
+  else if (customer.default_address?.first_name && customer.default_address?.last_name) {
+    customerName = `${customer.default_address.first_name} ${customer.default_address.last_name}`;
+  } else if (customer.default_address?.first_name) {
+    customerName = customer.default_address.first_name;
+  }
+  // Priority 5: Phone number as last resort
+  else if (shippingAddress.phone || billingAddress.phone || customer.phone) {
+    customerName = shippingAddress.phone || billingAddress.phone || customer.phone;
   }
   
   // Get phone number from best available source
