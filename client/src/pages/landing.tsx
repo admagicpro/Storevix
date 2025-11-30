@@ -13,10 +13,15 @@ import {
   Shield,
   Clock,
   Sun,
-  Moon
+  Moon,
+  ChevronRight,
+  Star,
+  Sparkles,
+  Play
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
 
 function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
@@ -33,7 +38,7 @@ function ThemeToggle() {
       variant="ghost"
       size="icon"
       onClick={() => setTheme(isDark ? 'light' : 'dark')}
-      className="h-9 w-9 rounded-lg"
+      className="h-9 w-9 rounded-full"
       data-testid="theme-toggle"
     >
       {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -41,170 +46,288 @@ function ThemeToggle() {
   );
 }
 
-export default function Landing() {
+function AnimatedCounter({ value, prefix = "", suffix = "" }: { value: string; prefix?: string; suffix?: string }) {
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-background to-muted/30">
+    <span className="tabular-nums">
+      {prefix}{value}{suffix}
+    </span>
+  );
+}
+
+function FloatingCard({ children, delay = 0, className = "" }: { children: React.ReactNode; delay?: number; className?: string }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.6, delay }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+export default function Landing() {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => setMounted(true), []);
+
+  return (
+    <div className="min-h-screen bg-background overflow-hidden">
+      {/* Animated Background */}
+      <div className="fixed inset-0 -z-10">
+        <div className="absolute top-0 -left-40 w-96 h-96 bg-primary/20 rounded-full blur-3xl animate-pulse" />
+        <div className="absolute top-1/3 -right-40 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '1s' }} />
+        <div className="absolute bottom-0 left-1/3 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '2s' }} />
+      </div>
+
       {/* Header */}
-      <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-md border-b border-border/50">
+      <header className="fixed top-0 left-0 right-0 z-50 bg-background/60 backdrop-blur-xl border-b border-border/40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center">
-                <IndianRupee className="h-5 w-5 text-primary-foreground" />
-              </div>
-              <span className="font-display font-bold text-xl">Store Vix</span>
-            </div>
             <div className="flex items-center gap-3">
+              <div className="relative">
+                <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-primary via-purple-500 to-pink-500 flex items-center justify-center shadow-lg shadow-primary/25">
+                  <TrendingUp className="h-5 w-5 text-white" />
+                </div>
+                <div className="absolute -bottom-0.5 -right-0.5 h-3 w-3 bg-emerald-500 rounded-full border-2 border-background" />
+              </div>
+              <span className="font-display font-bold text-xl tracking-tight">Storevix</span>
+            </div>
+            <div className="flex items-center gap-2">
               <ThemeToggle />
               <Link href="/login">
-                <Button variant="ghost" data-testid="login-link">Login</Button>
+                <Button variant="ghost" className="hidden sm:flex" data-testid="login-link">Login</Button>
               </Link>
               <Link href="/signup">
-                <Button data-testid="signup-link">Get Started</Button>
+                <Button className="gap-2 bg-gradient-to-r from-primary to-purple-600 hover:from-primary/90 hover:to-purple-600/90 shadow-lg shadow-primary/25" data-testid="signup-link">
+                  Start Free <ArrowRight className="h-4 w-4" />
+                </Button>
               </Link>
             </div>
           </div>
         </div>
       </header>
+
       {/* Hero Section */}
-      <section className="pt-32 pb-20 px-4 sm:px-6 lg:px-8">
+      <section className="pt-28 sm:pt-36 pb-20 px-4 sm:px-6 lg:px-8 relative">
         <div className="max-w-7xl mx-auto">
-          <div className="text-center max-w-3xl mx-auto mb-16">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-sm font-medium mb-6">
-              <Zap className="h-4 w-4" />
-              Built for Indian D2C & Dropshipping Brands
-            </div>
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold font-display tracking-tight mb-6">
-              Know Your <span className="text-primary">Real Profit</span> on Every Order
-            </h1>
-            <p className="text-xl text-muted-foreground mb-8">
+          <div className="text-center max-w-4xl mx-auto mb-16">
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5 }}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-primary/10 via-purple-500/10 to-pink-500/10 border border-primary/20 text-sm font-medium mb-8"
+            >
+              <Sparkles className="h-4 w-4 text-primary" />
+              <span className="bg-gradient-to-r from-primary to-purple-600 bg-clip-text text-transparent">Built for Indian D2C & Dropshipping Brands</span>
+            </motion.div>
+            
+            <motion.h1 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.1 }}
+              className="text-4xl sm:text-5xl lg:text-7xl font-bold font-display tracking-tight mb-6 leading-tight"
+            >
+              Know Your{" "}
+              <span className="relative">
+                <span className="bg-gradient-to-r from-primary via-purple-500 to-pink-500 bg-clip-text text-transparent">Real Profit</span>
+                <svg className="absolute -bottom-2 left-0 w-full" viewBox="0 0 300 12" fill="none">
+                  <path d="M2 10C50 4 150 2 298 8" stroke="url(#gradient)" strokeWidth="3" strokeLinecap="round"/>
+                  <defs>
+                    <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor="#6366f1"/>
+                      <stop offset="50%" stopColor="#a855f7"/>
+                      <stop offset="100%" stopColor="#ec4899"/>
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </span>
+              <br />on Every Order
+            </motion.h1>
+            
+            <motion.p 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.2 }}
+              className="text-lg sm:text-xl text-muted-foreground mb-10 max-w-2xl mx-auto"
+            >
               Stop guessing. Track actual profit after COGS, shipping, ad spend, and RTOs. 
-              The only dashboard that shows you what you really earn from Shopify.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+              The only dashboard that shows you what you <span className="text-foreground font-medium">really</span> earn from Shopify.
+            </motion.p>
+            
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.3 }}
+              className="flex flex-col sm:flex-row items-center justify-center gap-4"
+            >
               <Link href="/signup">
-                <Button size="lg" className="gap-2 text-lg px-8" data-testid="hero-cta">
-                  Start Free <ArrowRight className="h-5 w-5" />
+                <Button size="lg" className="gap-2 text-lg px-8 h-14 bg-gradient-to-r from-primary to-purple-600 hover:from-primary/90 hover:to-purple-600/90 shadow-xl shadow-primary/25 rounded-xl" data-testid="hero-cta">
+                  Start Free Trial <ArrowRight className="h-5 w-5" />
                 </Button>
               </Link>
-              <p className="text-sm text-muted-foreground">No credit card required</p>
-            </div>
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <CheckCircle className="h-4 w-4 text-emerald-500" />
+                <span>No credit card required</span>
+              </div>
+            </motion.div>
+
+            {/* Trust badges */}
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.5, delay: 0.5 }}
+              className="flex items-center justify-center gap-6 mt-12 flex-wrap"
+            >
+              {["500+ Brands", "₹10Cr+ Tracked", "99.9% Uptime"].map((badge, i) => (
+                <div key={i} className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
+                  <span>{badge}</span>
+                </div>
+              ))}
+            </motion.div>
           </div>
 
           {/* Dashboard Preview */}
-          <div className="relative max-w-5xl mx-auto">
-            <div className="absolute inset-0 bg-gradient-to-r from-primary/20 via-purple-500/20 to-pink-500/20 blur-3xl opacity-30 -z-10" />
-            <div className="rounded-xl border border-border/50 bg-card/50 backdrop-blur-sm shadow-2xl overflow-hidden">
-              <div className="bg-muted/50 px-4 py-2 border-b border-border/50 flex items-center gap-2">
-                <div className="flex gap-1.5">
-                  <div className="h-3 w-3 rounded-full bg-red-500/80" />
-                  <div className="h-3 w-3 rounded-full bg-yellow-500/80" />
-                  <div className="h-3 w-3 rounded-full bg-green-500/80" />
+          <motion.div 
+            initial={{ opacity: 0, y: 40 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.8, delay: 0.4 }}
+            className="relative max-w-5xl mx-auto"
+          >
+            <div className="absolute inset-0 bg-gradient-to-r from-primary/30 via-purple-500/30 to-pink-500/30 blur-3xl opacity-40 -z-10 scale-110" />
+            <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-sm shadow-2xl overflow-hidden">
+              <div className="bg-muted/50 px-4 py-3 border-b border-border/50 flex items-center gap-3">
+                <div className="flex gap-2">
+                  <div className="h-3 w-3 rounded-full bg-rose-500" />
+                  <div className="h-3 w-3 rounded-full bg-amber-500" />
+                  <div className="h-3 w-3 rounded-full bg-emerald-500" />
                 </div>
-                <span className="text-xs text-muted-foreground ml-2">profitdash.app/dashboard</span>
+                <div className="flex-1 flex justify-center">
+                  <div className="px-4 py-1 rounded-md bg-background/50 text-xs text-muted-foreground">
+                    storevix.com/dashboard
+                  </div>
+                </div>
               </div>
-              <div className="p-6 bg-gradient-to-br from-card to-muted/30">
+              <div className="p-6 bg-gradient-to-br from-card via-card to-muted/20">
                 {/* Simulated Dashboard */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-                  <div className="p-4 rounded-lg bg-background/80 border border-border/50">
-                    <p className="text-xs text-muted-foreground mb-1">Total Sales</p>
-                    <p className="text-2xl font-bold">₹4,85,230</p>
-                    <p className="text-xs text-emerald-500">+12.5% vs last week</p>
-                  </div>
-                  <div className="p-4 rounded-lg bg-background/80 border border-border/50">
+                  <FloatingCard delay={0.5} className="p-4 rounded-xl bg-gradient-to-br from-background to-muted/30 border border-border/50 shadow-sm">
+                    <p className="text-xs text-muted-foreground mb-1">Total Revenue</p>
+                    <p className="text-2xl font-bold font-display">₹4,85,230</p>
+                    <div className="flex items-center gap-1 mt-1">
+                      <TrendingUp className="h-3 w-3 text-emerald-500" />
+                      <p className="text-xs text-emerald-500 font-medium">+12.5%</p>
+                    </div>
+                  </FloatingCard>
+                  <FloatingCard delay={0.6} className="p-4 rounded-xl bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border border-emerald-500/20 shadow-sm">
                     <p className="text-xs text-muted-foreground mb-1">Net Profit</p>
-                    <p className="text-2xl font-bold text-emerald-500">₹1,24,890</p>
-                    <p className="text-xs text-muted-foreground">25.7% margin</p>
-                  </div>
-                  <div className="p-4 rounded-lg bg-background/80 border border-border/50">
-                    <p className="text-xs text-muted-foreground mb-1">RTO Loss</p>
-                    <p className="text-2xl font-bold text-rose-500">₹18,450</p>
-                    <p className="text-xs text-muted-foreground">23 orders</p>
-                  </div>
-                  <div className="p-4 rounded-lg bg-background/80 border border-border/50">
-                    <p className="text-xs text-muted-foreground mb-1">Delivery Rate</p>
-                    <p className="text-2xl font-bold">87.3%</p>
-                    <p className="text-xs text-emerald-500">+2.1% improvement</p>
-                  </div>
+                    <p className="text-2xl font-bold font-display text-emerald-600 dark:text-emerald-400">₹1,24,890</p>
+                    <p className="text-xs text-muted-foreground mt-1">25.7% margin</p>
+                  </FloatingCard>
+                  <FloatingCard delay={0.7} className="p-4 rounded-xl bg-gradient-to-br from-background to-muted/30 border border-border/50 shadow-sm">
+                    <p className="text-xs text-muted-foreground mb-1">Orders</p>
+                    <p className="text-2xl font-bold font-display">847</p>
+                    <p className="text-xs text-muted-foreground mt-1">This month</p>
+                  </FloatingCard>
+                  <FloatingCard delay={0.8} className="p-4 rounded-xl bg-gradient-to-br from-background to-muted/30 border border-border/50 shadow-sm">
+                    <p className="text-xs text-muted-foreground mb-1">ROAS</p>
+                    <p className="text-2xl font-bold font-display">3.2x</p>
+                    <div className="flex items-center gap-1 mt-1">
+                      <TrendingUp className="h-3 w-3 text-emerald-500" />
+                      <p className="text-xs text-emerald-500 font-medium">+0.4x</p>
+                    </div>
+                  </FloatingCard>
                 </div>
                 
                 {/* Simulated Chart */}
-                <div className="h-48 bg-background/50 rounded-lg border border-border/50 flex items-end justify-between p-4 gap-2">
+                <div className="h-48 bg-gradient-to-br from-background/80 to-muted/20 rounded-xl border border-border/50 flex items-end justify-between p-4 gap-1.5">
                   {[65, 45, 80, 55, 70, 90, 60, 75, 85, 50, 95, 70].map((height, i) => (
-                    <div key={i} className="flex-1 flex flex-col items-center gap-1">
+                    <motion.div 
+                      key={i} 
+                      className="flex-1 flex flex-col items-center gap-1"
+                      initial={{ scaleY: 0 }}
+                      animate={{ scaleY: 1 }}
+                      transition={{ duration: 0.5, delay: 0.8 + (i * 0.05) }}
+                      style={{ transformOrigin: 'bottom' }}
+                    >
                       <div 
-                        className="w-full bg-primary/80 rounded-t"
+                        className="w-full bg-gradient-to-t from-primary to-purple-500 rounded-t-sm"
                         style={{ height: `${height}%` }}
                       />
-                      <span className="text-[10px] text-muted-foreground">{i + 1}</span>
-                    </div>
+                    </motion.div>
                   ))}
                 </div>
               </div>
             </div>
-          </div>
+          </motion.div>
         </div>
       </section>
+
       {/* Problem Section */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-muted/30">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center max-w-2xl mx-auto mb-12">
-            <h2 className="text-3xl font-bold font-display mb-4">
-              Shopify Analytics Don't Show Real Profit
+      <section className="py-24 px-4 sm:px-6 lg:px-8 bg-muted/30 relative">
+        <div className="absolute inset-0 bg-grid-pattern opacity-5" />
+        <div className="max-w-7xl mx-auto relative">
+          <div className="text-center max-w-2xl mx-auto mb-16">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 text-sm font-medium mb-6">
+              The Problem
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-bold font-display mb-4">
+              Shopify Shows Revenue,<br />Not Real Profit
             </h2>
             <p className="text-muted-foreground text-lg">
-              Revenue looks great, but after COGS, shipping, ads, and RTOs... what's left?
+              Your dashboard says ₹5 lakh revenue. But after all costs, what's actually left?
             </p>
           </div>
           
-          <div className="grid md:grid-cols-3 gap-6">
-            <Card className="bg-card/50 backdrop-blur-sm border-border/50">
-              <CardContent className="pt-6">
-                <div className="h-12 w-12 rounded-lg bg-rose-500/10 flex items-center justify-center mb-4">
-                  <Package className="h-6 w-6 text-rose-500" />
-                </div>
-                <h3 className="font-semibold text-lg mb-2">Hidden COGS</h3>
-                <p className="text-muted-foreground text-sm">
-                  Shopify shows revenue, not profit. You need to manually track product costs for each order.
-                </p>
-              </CardContent>
-            </Card>
-            
-            <Card className="bg-card/50 backdrop-blur-sm border-border/50">
-              <CardContent className="pt-6">
-                <div className="h-12 w-12 rounded-lg bg-orange-500/10 flex items-center justify-center mb-4">
-                  <Truck className="h-6 w-6 text-orange-500" />
-                </div>
-                <h3 className="font-semibold text-lg mb-2">RTO Losses</h3>
-                <p className="text-muted-foreground text-sm">
-                  Every RTO costs you shipping both ways plus wasted ad spend. Are you tracking this?
-                </p>
-              </CardContent>
-            </Card>
-            
-            <Card className="bg-card/50 backdrop-blur-sm border-border/50">
-              <CardContent className="pt-6">
-                <div className="h-12 w-12 rounded-lg bg-purple-500/10 flex items-center justify-center mb-4">
-                  <TrendingUp className="h-6 w-6 text-purple-500" />
-                </div>
-                <h3 className="font-semibold text-lg mb-2">Ad Spend Mystery</h3>
-                <p className="text-muted-foreground text-sm">
-                  Meta shows ROAS, but that's based on revenue. What's your real return after all costs?
-                </p>
-              </CardContent>
-            </Card>
+          <div className="grid md:grid-cols-3 gap-6 max-w-4xl mx-auto">
+            {[
+              {
+                icon: Package,
+                color: "rose",
+                title: "COGS Mystery",
+                description: "Shopify doesn't track product costs. You're flying blind on actual margins."
+              },
+              {
+                icon: Truck,
+                color: "orange",
+                title: "RTO Black Hole",
+                description: "Every RTO = double shipping + wasted ads. Are you even tracking this?"
+              },
+              {
+                icon: TrendingUp,
+                color: "purple",
+                title: "Fake ROAS",
+                description: "Meta shows 3x ROAS on revenue. Real ROAS on profit? Often below 1x."
+              }
+            ].map((item, i) => (
+              <Card key={i} className="bg-card/50 backdrop-blur-sm border-border/50 hover:shadow-lg transition-shadow">
+                <CardContent className="pt-6">
+                  <div className={`h-12 w-12 rounded-xl bg-${item.color}-500/10 flex items-center justify-center mb-4`}>
+                    <item.icon className={`h-6 w-6 text-${item.color}-500`} />
+                  </div>
+                  <h3 className="font-semibold text-lg mb-2">{item.title}</h3>
+                  <p className="text-muted-foreground text-sm">{item.description}</p>
+                </CardContent>
+              </Card>
+            ))}
           </div>
         </div>
       </section>
+
       {/* Features Section */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8">
+      <section className="py-24 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-16">
-            <h2 className="text-3xl font-bold font-display mb-4">
-              Everything You Need to Track Real Profit
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-sm font-medium mb-6">
+              The Solution
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-bold font-display mb-4">
+              Everything You Need for True Profit
             </h2>
             <p className="text-muted-foreground text-lg">
-              Built specifically for Indian D2C brands selling on Shopify
+              Built specifically for Indian D2C brands on Shopify
             </p>
           </div>
 
@@ -212,55 +335,63 @@ export default function Landing() {
             {[
               {
                 icon: BarChart3,
-                title: "True Profit Dashboard",
-                description: "See actual profit after COGS, shipping, ads, and RTOs. No more spreadsheet chaos."
+                title: "Real Profit Dashboard",
+                description: "See actual profit after COGS, shipping, ads, and RTOs. No more spreadsheet chaos.",
+                gradient: "from-primary to-purple-500"
               },
               {
                 icon: Zap,
-                title: "Shopify Auto-Sync",
-                description: "Orders and products sync automatically every 5 minutes. Always up to date."
+                title: "Auto Shopify Sync",
+                description: "Orders sync automatically. Always up to date without lifting a finger.",
+                gradient: "from-amber-500 to-orange-500"
               },
               {
                 icon: Truck,
-                title: "Delivery Status Import",
-                description: "Import delivery status from Shiprocket, Pickify, or any courier via CSV."
+                title: "7-Status Tracking",
+                description: "Created, Manifested, In Transit, NDR, Delivered, RTO, Cancelled - all tracked.",
+                gradient: "from-emerald-500 to-teal-500"
               },
               {
                 icon: IndianRupee,
                 title: "COGS Management",
-                description: "Set product costs once. Profit calculates automatically for every order."
+                description: "Set product costs once. Profit calculates automatically for every order.",
+                gradient: "from-rose-500 to-pink-500"
               },
               {
                 icon: Package,
-                title: "Packing Scanner",
-                description: "Scan order QR codes during packing. Track what's shipped and when."
+                title: "CSV Status Import",
+                description: "Import delivery status from Shiprocket, Pickify, or any courier via CSV.",
+                gradient: "from-blue-500 to-cyan-500"
               },
               {
                 icon: Shield,
-                title: "RTO Loss Tracking",
-                description: "See exactly how much RTOs cost you. Identify problem products and pincodes."
+                title: "RTO Loss Analytics",
+                description: "See exactly how much RTOs cost you. Identify problem products and states.",
+                gradient: "from-violet-500 to-purple-500"
               }
             ].map((feature, i) => (
-              <div key={i} className="flex gap-4">
-                <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                  <feature.icon className="h-5 w-5 text-primary" />
+              <div key={i} className="group relative p-6 rounded-2xl bg-gradient-to-br from-muted/50 to-muted/20 border border-border/50 hover:border-primary/30 transition-all hover:shadow-lg">
+                <div className={`h-12 w-12 rounded-xl bg-gradient-to-br ${feature.gradient} flex items-center justify-center mb-4 shadow-lg`}>
+                  <feature.icon className="h-6 w-6 text-white" />
                 </div>
-                <div>
-                  <h3 className="font-semibold mb-1">{feature.title}</h3>
-                  <p className="text-muted-foreground text-sm">{feature.description}</p>
-                </div>
+                <h3 className="font-semibold text-lg mb-2">{feature.title}</h3>
+                <p className="text-muted-foreground text-sm">{feature.description}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
+
       {/* How It Works */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-muted/30">
+      <section className="py-24 px-4 sm:px-6 lg:px-8 bg-muted/30">
         <div className="max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-16">
-            <h2 className="text-3xl font-bold font-display mb-4">
-              Get Started in 3 Minutes
+            <h2 className="text-3xl sm:text-4xl font-bold font-display mb-4">
+              Setup in Under 3 Minutes
             </h2>
+            <p className="text-muted-foreground text-lg">
+              No complex integrations. Just connect and start tracking.
+            </p>
           </div>
 
           <div className="grid md:grid-cols-3 gap-8 max-w-4xl mx-auto">
@@ -268,21 +399,24 @@ export default function Landing() {
               {
                 step: "1",
                 title: "Connect Shopify",
-                description: "Add your Shopify store URL and API key. We'll sync your orders and products."
+                description: "Add your store URL and API key. We'll sync everything automatically."
               },
               {
                 step: "2",
                 title: "Set Your Costs",
-                description: "Add COGS for products, shipping cost per order, and your ad spend."
+                description: "Add product COGS, fixed shipping cost, and ad spend per order."
               },
               {
                 step: "3",
                 title: "See Real Profit",
-                description: "Dashboard shows true profit/loss for every order. Updated automatically."
+                description: "Dashboard shows true profit/loss for every order. Updated in real-time."
               }
             ].map((item, i) => (
-              <div key={i} className="text-center">
-                <div className="h-12 w-12 rounded-full bg-primary text-primary-foreground font-bold text-xl flex items-center justify-center mx-auto mb-4">
+              <div key={i} className="text-center relative">
+                {i < 2 && (
+                  <div className="hidden md:block absolute top-6 left-[60%] w-[80%] border-t-2 border-dashed border-primary/30" />
+                )}
+                <div className="h-12 w-12 rounded-full bg-gradient-to-br from-primary to-purple-600 text-white font-bold text-xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-primary/25 relative z-10">
                   {item.step}
                 </div>
                 <h3 className="font-semibold text-lg mb-2">{item.title}</h3>
@@ -292,25 +426,26 @@ export default function Landing() {
           </div>
         </div>
       </section>
+
       {/* Pricing Section */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-muted/30">
+      <section className="py-24 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
           <div className="max-w-3xl mx-auto text-center mb-16">
-            <h2 className="text-3xl font-bold font-display mb-4">
+            <h2 className="text-3xl sm:text-4xl font-bold font-display mb-4">
               Simple, Transparent Pricing
             </h2>
             <p className="text-muted-foreground text-lg">
-              Start free for 7 days. No credit card required. Upgrade anytime.
+              Start free for 7 days. No credit card required.
             </p>
           </div>
 
-          <div className="grid md:grid-cols-4 gap-6 max-w-6xl mx-auto">
+          <div className="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto">
             {[
               {
                 name: "Free",
                 price: "₹0",
-                period: "Forever",
-                description: "Perfect for trying us out",
+                period: "forever",
+                description: "For trying out",
                 features: [
                   "Up to 500 orders",
                   "Basic dashboard",
@@ -322,75 +457,59 @@ export default function Landing() {
                 highlight: false
               },
               {
-                name: "Starter",
-                price: "₹999",
+                name: "Pro",
+                price: "₹1,999",
                 period: "/month",
                 description: "For growing brands",
                 features: [
-                  "Up to 5,000 orders",
-                  "Advanced analytics",
-                  "CSV imports",
-                  "Email support",
-                  "State & product insights"
-                ],
-                cta: "Start 7-Day Trial",
-                href: "/signup?plan=starter",
-                highlight: true
-              },
-              {
-                name: "Pro",
-                price: "₹2,499",
-                period: "/month",
-                description: "For serious sellers",
-                features: [
                   "Unlimited orders",
-                  "Real-time sync",
-                  "Webhook integration",
+                  "Auto Shopify sync",
+                  "CSV status import",
+                  "ROAS & analytics",
                   "Priority support",
-                  "API access",
-                  "Custom reports"
+                  "Webhook integration"
                 ],
                 cta: "Start 7-Day Trial",
                 href: "/signup?plan=pro",
-                highlight: false
+                highlight: true
               },
               {
                 name: "Enterprise",
                 price: "Custom",
-                period: "pricing",
+                period: "",
                 description: "For large operations",
                 features: [
                   "Everything in Pro",
                   "Dedicated support",
                   "Custom integrations",
-                  "SLA guarantee",
-                  "Team management",
-                  "White-label options"
+                  "Multi-store support",
+                  "Team access",
+                  "SLA guarantee"
                 ],
                 cta: "Contact Sales",
-                href: "mailto:sales@storevix.com",
+                href: "mailto:hello@storevix.com",
                 highlight: false
               }
             ].map((plan, i) => (
               <Card 
                 key={i} 
-                className={`relative flex flex-col ${plan.highlight ? 'lg:scale-105 border-primary shadow-lg' : 'bg-card/50'}`}
+                className={`relative flex flex-col rounded-2xl ${plan.highlight ? 'border-primary shadow-xl shadow-primary/10 scale-105' : 'bg-card/50 border-border/50'}`}
                 data-testid={`pricing-plan-${plan.name.toLowerCase()}`}
               >
                 {plan.highlight && (
-                  <div className="absolute -top-3 left-1/2 transform -translate-x-1/2">
-                    <div className="bg-primary text-primary-foreground text-xs font-bold px-3 py-1 rounded-full">
-                      POPULAR
+                  <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
+                    <div className="bg-gradient-to-r from-primary to-purple-600 text-white text-xs font-bold px-4 py-1.5 rounded-full shadow-lg">
+                      MOST POPULAR
                     </div>
                   </div>
                 )}
-                <CardContent className="pt-6 pb-6 flex flex-col h-full">
+                <CardContent className="pt-8 pb-6 flex flex-col h-full">
                   <div className="mb-6">
-                    <h3 className="text-xl font-bold mb-2">{plan.name}</h3>
+                    <h3 className="text-xl font-bold mb-1">{plan.name}</h3>
                     <p className="text-sm text-muted-foreground mb-4">{plan.description}</p>
                     <div className="mb-2">
-                      <span className="text-3xl font-bold">{plan.price}</span>
-                      <span className="text-muted-foreground ml-2 text-sm">{plan.period}</span>
+                      <span className="text-4xl font-bold font-display">{plan.price}</span>
+                      {plan.period && <span className="text-muted-foreground ml-1">{plan.period}</span>}
                     </div>
                   </div>
 
@@ -407,74 +526,70 @@ export default function Landing() {
 
                   <Link href={plan.href}>
                     <Button 
-                      className={`w-full ${plan.highlight ? '' : 'variant-outline'}`}
+                      className={`w-full rounded-xl h-12 ${plan.highlight ? 'bg-gradient-to-r from-primary to-purple-600 hover:from-primary/90 hover:to-purple-600/90 shadow-lg' : ''}`}
                       variant={plan.highlight ? 'default' : 'outline'}
                       data-testid={`cta-${plan.name.toLowerCase()}`}
                     >
-                      {plan.cta} <ArrowRight className="h-4 w-4 ml-2" />
+                      {plan.cta} <ChevronRight className="h-4 w-4 ml-1" />
                     </Button>
                   </Link>
                 </CardContent>
               </Card>
             ))}
           </div>
+        </div>
+      </section>
 
-          <div className="text-center mt-12">
-            <p className="text-muted-foreground mb-4">All plans include 7-day free trial</p>
-            <div className="flex items-center justify-center gap-8 flex-wrap max-w-2xl mx-auto">
-              {[
-                "Real-time profit tracking",
-                "Shopify auto-sync",
-                "RTO analytics",
-                "Multi-user access"
-              ].map((feature, i) => (
-                <div key={i} className="flex items-center gap-2 text-sm">
-                  <CheckCircle className="h-4 w-4 text-emerald-500" />
-                  <span>{feature}</span>
-                </div>
-              ))}
+      {/* Final CTA */}
+      <section className="py-24 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-4xl mx-auto">
+          <div className="relative rounded-3xl bg-gradient-to-br from-primary via-purple-600 to-pink-600 p-12 text-center overflow-hidden">
+            <div className="absolute inset-0 bg-grid-pattern opacity-10" />
+            <div className="relative z-10">
+              <h2 className="text-3xl sm:text-4xl font-bold font-display text-white mb-4">
+                Stop Losing Money Without Knowing
+              </h2>
+              <p className="text-white/80 text-lg mb-8 max-w-xl mx-auto">
+                Most Shopify sellers don't know their real profit until month-end. 
+                By then, it's too late to fix problems.
+              </p>
+              
+              <Link href="/signup">
+                <Button size="lg" className="gap-2 text-lg px-8 h-14 bg-white text-primary hover:bg-white/90 rounded-xl shadow-xl" data-testid="bottom-cta">
+                  Get Started Free <ArrowRight className="h-5 w-5" />
+                </Button>
+              </Link>
+              
+              <p className="text-sm text-white/60 flex items-center justify-center gap-2 mt-6">
+                <Clock className="h-4 w-4" />
+                7 days free trial • No credit card • Setup in 3 minutes
+              </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Value Section */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="max-w-3xl mx-auto text-center">
-            <h2 className="text-3xl font-bold font-display mb-4">
-              Stop Losing Money Without Knowing
-            </h2>
-            <p className="text-muted-foreground text-lg mb-8">
-              Most Shopify sellers don't know their real profit until month-end accounting. 
-              By then, it's too late to fix problems.
-            </p>
-            
-            <Link href="/signup">
-              <Button size="lg" className="gap-2 text-lg px-8" data-testid="bottom-cta">
-                Get Started Free <ArrowRight className="h-5 w-5" />
-              </Button>
-            </Link>
-            
-            <p className="text-sm text-muted-foreground flex items-center justify-center gap-2 mt-4">
-              <Clock className="h-4 w-4" />
-              7 days free trial • No credit card required
-            </p>
-          </div>
-        </div>
-      </section>
       {/* Footer */}
-      <footer className="py-8 px-4 sm:px-6 lg:px-8 border-t border-border/50">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <div className="h-6 w-6 rounded bg-primary flex items-center justify-center">
-              <IndianRupee className="h-4 w-4 text-primary-foreground" />
+      <footer className="py-12 px-4 sm:px-6 lg:px-8 border-t border-border/50">
+        <div className="max-w-7xl mx-auto">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
+            <div className="flex items-center gap-3">
+              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center">
+                <TrendingUp className="h-4 w-4 text-white" />
+              </div>
+              <span className="font-display font-bold text-lg">Storevix</span>
             </div>
-            <span className="font-display font-semibold">storevix</span>
+            <p className="text-sm text-muted-foreground text-center">
+              Built with love for Indian D2C brands
+            </p>
+            <div className="flex items-center gap-4 text-sm text-muted-foreground">
+              <a href="mailto:hello@storevix.com" className="hover:text-foreground transition-colors">Contact</a>
+              <span>•</span>
+              <a href="#" className="hover:text-foreground transition-colors">Privacy</a>
+              <span>•</span>
+              <a href="#" className="hover:text-foreground transition-colors">Terms</a>
+            </div>
           </div>
-          <p className="text-sm text-muted-foreground">
-            Built for Indian D2C brands
-          </p>
         </div>
       </footer>
     </div>
