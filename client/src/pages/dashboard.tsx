@@ -47,46 +47,30 @@ function KPICard({ title, value, subtitle, icon: Icon, color, trend, valueType }
   const getValueColor = () => {
     if (valueType === 'profit') return 'text-emerald-600 dark:text-emerald-400';
     if (valueType === 'loss') return 'text-rose-600 dark:text-rose-400';
-    if (valueType === 'neutral') return 'text-slate-600 dark:text-slate-300';
+    if (valueType === 'neutral') return 'text-slate-700 dark:text-slate-200';
     if (valueType === 'warning') return 'text-amber-600 dark:text-amber-400';
-    return 'text-foreground';
+    return 'text-slate-900 dark:text-slate-50';
   };
 
   return (
     <div className="stat-card group" data-testid={`kpi-card-${title.toLowerCase().replace(/\s/g, '-')}`}>
-      <div className="flex items-start justify-between">
-        <div className="flex-1 min-w-0">
-          <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-1">{title}</p>
-          <h3 className={cn("text-xl lg:text-2xl font-bold font-display tracking-tight truncate", getValueColor())}>
-            {value}
-          </h3>
-          {subtitle && (
-            <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
-          )}
-        </div>
-        <div className={cn(
-          "p-2 rounded-lg flex-shrink-0 ml-2",
-          color === 'primary' && "bg-primary/10 text-primary",
-          color === 'purple' && "bg-purple-500/10 text-purple-500 dark:text-purple-400",
-          color === 'cyan' && "bg-cyan-500/10 text-cyan-500 dark:text-cyan-400",
-          color === 'emerald' && "bg-emerald-500/10 text-emerald-500 dark:text-emerald-400",
-          color === 'rose' && "bg-rose-500/10 text-rose-500 dark:text-rose-400",
-          color === 'amber' && "bg-amber-500/10 text-amber-500 dark:text-amber-400",
-          color === 'blue' && "bg-blue-500/10 text-blue-500 dark:text-blue-400",
-          color === 'orange' && "bg-orange-500/10 text-orange-500 dark:text-orange-400",
-        )}>
-          <Icon className="h-4 w-4" />
-        </div>
+      <div className="flex flex-col">
+        <p className="text-xs text-muted-foreground font-normal mb-3">{title}</p>
+        <h3 className={cn("text-3xl font-bold font-display tracking-tight mb-2", getValueColor())}>
+          {value}
+        </h3>
+        {subtitle && (
+          <p className="text-xs text-muted-foreground">{subtitle}</p>
+        )}
+        {trend !== undefined && (
+          <div className={cn(
+            "flex items-center text-xs font-medium mt-2",
+            trend >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+          )}>
+            {trend >= 0 ? '+' : ''}{trend.toFixed(1)}% improvement
+          </div>
+        )}
       </div>
-      {trend !== undefined && (
-        <div className={cn(
-          "flex items-center text-xs font-medium mt-2",
-          trend >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
-        )}>
-          {trend >= 0 ? <TrendingUp className="h-3 w-3 mr-1" /> : <TrendingDown className="h-3 w-3 mr-1" />}
-          <span>{trend >= 0 ? '+' : ''}{trend.toFixed(1)}%</span>
-        </div>
-      )}
     </div>
   );
 }
@@ -438,48 +422,61 @@ export default function Dashboard() {
           valueType={Number(kpiData.roas) >= 2 ? "profit" : Number(kpiData.roas) >= 1 ? "neutral" : "loss"}
         />
         <div className="stat-card group" data-testid="kpi-card-delivery-rate">
-          <div className="flex flex-col items-start justify-between h-full">
-            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-3">Delivery Rate</p>
-            <div className="w-full flex-1 flex items-center justify-center">
-              <svg width="70" height="70" viewBox="0 0 70 70" className="drop-shadow-sm">
-                {/* Background circle */}
-                <circle cx="35" cy="35" r="28" fill="none" stroke="hsl(var(--muted))" strokeWidth="6" />
+          <div className="flex flex-col h-full">
+            <p className="text-xs text-muted-foreground font-normal mb-3">Delivery Rate</p>
+            <div className="flex-1 flex items-center justify-center mb-3">
+              <svg width="80" height="60" viewBox="0 0 100 80" className="drop-shadow-sm">
+                {/* Gauge background arc */}
+                <defs>
+                  <linearGradient id="needleGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#ef4444" />
+                    <stop offset="50%" stopColor="#fbbf24" />
+                    <stop offset="100%" stopColor="#10b981" />
+                  </linearGradient>
+                </defs>
                 
-                {/* Green segment for delivery rate */}
-                <circle 
-                  cx="35" 
-                  cy="35" 
-                  r="28" 
+                {/* Gauge arc background */}
+                <path d="M 20 60 A 40 40 0 0 1 80 60" fill="none" stroke="#e5e7eb" strokeWidth="8" strokeLinecap="round" />
+                
+                {/* Gauge arc fill */}
+                <path 
+                  d="M 20 60 A 40 40 0 0 1 80 60" 
                   fill="none" 
-                  stroke="#10b981" 
-                  strokeWidth="6"
-                  strokeDasharray={`${(Number(kpiData.deliveryRate) || 0) * 1.76} 176`}
-                  strokeDashoffset="0"
+                  stroke="url(#needleGradient)" 
+                  strokeWidth="8" 
                   strokeLinecap="round"
-                  style={{ transform: 'rotate(-90deg)', transformOrigin: '35px 35px', transition: 'stroke-dasharray 500ms ease' }}
+                  strokeDasharray={`${(Number(kpiData.deliveryRate) || 0) * 0.6} 60`}
                 />
                 
-                {/* Red segment for RTO rate */}
-                <circle 
-                  cx="35" 
-                  cy="35" 
-                  r="28" 
-                  fill="none" 
-                  stroke="#ef4444" 
-                  strokeWidth="6"
-                  strokeDasharray={`${rtoRate * 1.76} 176`}
-                  strokeDashoffset={`${-(Number(kpiData.deliveryRate) || 0) * 1.76}`}
+                {/* Needle */}
+                <line 
+                  x1="50" 
+                  y1="60" 
+                  x2="50" 
+                  y2="20" 
+                  stroke="#000" 
+                  strokeWidth="3" 
                   strokeLinecap="round"
-                  style={{ transform: 'rotate(-90deg)', transformOrigin: '35px 35px', transition: 'stroke-dashoffset 500ms ease' }}
+                  style={{
+                    transform: `rotate(${(Number(kpiData.deliveryRate) || 0) * 1.8 - 90}deg)`,
+                    transformOrigin: '50px 60px',
+                    transition: 'transform 500ms ease'
+                  }}
                 />
                 
-                {/* Center text */}
-                <text x="35" y="35" textAnchor="middle" dominantBaseline="middle" className="fill-current font-bold" fontSize="14">
-                  <tspan fill="#10b981">{(Number(kpiData.deliveryRate) || 0).toFixed(0)}%</tspan>
-                </text>
+                {/* Needle center dot */}
+                <circle cx="50" cy="60" r="4" fill="#000" />
+                
+                {/* Labels */}
+                <text x="20" y="75" fontSize="12" fill="hsl(var(--muted-foreground))" textAnchor="middle">0%</text>
+                <text x="50" y="78" fontSize="12" fill="hsl(var(--muted-foreground))" textAnchor="middle">50%</text>
+                <text x="80" y="75" fontSize="12" fill="hsl(var(--muted-foreground))" textAnchor="middle">100%</text>
               </svg>
             </div>
-            <p className="text-xs text-muted-foreground mt-2">{kpiData.delivered + kpiData.rto} finalized</p>
+            <div className="text-center">
+              <h3 className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{(Number(kpiData.deliveryRate) || 0).toFixed(1)}%</h3>
+              <p className="text-xs text-muted-foreground mt-1">{kpiData.delivered + kpiData.rto} finalized</p>
+            </div>
           </div>
         </div>
       </div>
