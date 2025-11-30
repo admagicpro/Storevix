@@ -290,7 +290,7 @@ export default function Dashboard() {
       </div>
 
       {/* Clickable KPI Cards - Shopify Style */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-6">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <ClickableKPICard
           metric="revenue"
           title="Total Revenue"
@@ -326,24 +326,6 @@ export default function Dashboard() {
           onClick={() => setSelectedMetric('aov')}
           color="#f59e0b"
           icon={TrendingUp}
-        />
-        <ClickableKPICard
-          metric="rtoLoss"
-          title="RTO Loss"
-          value={formatIndianNumber(Number(kpiData.loss))}
-          isSelected={selectedMetric === 'rtoLoss'}
-          onClick={() => setSelectedMetric('rtoLoss')}
-          color="#ef4444"
-          icon={TrendingDown}
-        />
-        <ClickableKPICard
-          metric="deliveryRate"
-          title="Delivery Rate"
-          value={`${(Number(kpiData.deliveryRate) || 0).toFixed(1)}%`}
-          isSelected={selectedMetric === 'deliveryRate'}
-          onClick={() => setSelectedMetric('deliveryRate')}
-          color="#06b6d4"
-          icon={Truck}
         />
       </div>
 
@@ -549,37 +531,37 @@ export default function Dashboard() {
 
       {/* Quick Action Cards */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <div className="p-4 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white">
+        <div className="p-4 rounded-xl bg-gradient-to-br from-violet-100 to-purple-200 dark:from-violet-950 dark:to-purple-900">
           <div className="flex items-center gap-2 mb-2">
-            <Clock className="h-4 w-4" />
-            <span className="text-sm font-medium opacity-90">Pipeline Costs</span>
+            <Clock className="h-4 w-4 text-violet-600 dark:text-violet-300" />
+            <span className="text-sm font-medium text-violet-700 dark:text-violet-200">Pipeline Costs</span>
           </div>
-          <p className="text-2xl font-bold">{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}</p>
-          <p className="text-xs opacity-75 mt-1">Ads+Shipping of incomplete orders</p>
+          <p className="text-2xl font-bold text-violet-900 dark:text-violet-100">{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}</p>
+          <p className="text-xs text-violet-600 dark:text-violet-300 mt-1">Ads+Shipping of incomplete orders</p>
         </div>
-        <div className="p-4 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-600 text-white">
+        <div className="p-4 rounded-xl bg-gradient-to-br from-blue-100 to-cyan-200 dark:from-blue-950 dark:to-cyan-900">
           <div className="flex items-center gap-2 mb-2">
-            <Package className="h-4 w-4" />
-            <span className="text-sm font-medium opacity-90">Inventory Stuck</span>
+            <Package className="h-4 w-4 text-blue-600 dark:text-blue-300" />
+            <span className="text-sm font-medium text-blue-700 dark:text-blue-200">Inventory Stuck</span>
           </div>
-          <p className="text-2xl font-bold">{formatIndianNumber(Number(kpiData.inventoryStuckInCycle || 0))}</p>
-          <p className="text-xs opacity-75 mt-1">COGS in transit orders</p>
+          <p className="text-2xl font-bold text-blue-900 dark:text-blue-100">{formatIndianNumber(Number(kpiData.inventoryStuckInCycle || 0))}</p>
+          <p className="text-xs text-blue-600 dark:text-blue-300 mt-1">COGS in transit orders</p>
         </div>
-        <div className="p-4 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white">
+        <div className="p-4 rounded-xl bg-gradient-to-br from-amber-100 to-orange-200 dark:from-amber-950 dark:to-orange-900">
           <div className="flex items-center gap-2 mb-2">
-            <TrendingUp className="h-4 w-4" />
-            <span className="text-sm font-medium opacity-90">ROAS</span>
+            <TrendingUp className="h-4 w-4 text-amber-600 dark:text-amber-300" />
+            <span className="text-sm font-medium text-amber-700 dark:text-amber-200">ROAS</span>
           </div>
-          <p className="text-2xl font-bold">{(Number(kpiData.roas) || 0).toFixed(2)}x</p>
-          <p className="text-xs opacity-75 mt-1">Return on ad spend</p>
+          <p className="text-2xl font-bold text-amber-900 dark:text-amber-100">{(Number(kpiData.roas) || 0).toFixed(2)}x</p>
+          <p className="text-xs text-amber-600 dark:text-amber-300 mt-1">Return on ad spend</p>
         </div>
-        <div className="p-4 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white">
+        <div className="p-4 rounded-xl bg-gradient-to-br from-emerald-100 to-teal-200 dark:from-emerald-950 dark:to-teal-900">
           <div className="flex items-center gap-2 mb-2">
-            <ShoppingCart className="h-4 w-4" />
-            <span className="text-sm font-medium opacity-90">Total Ad Spend</span>
+            <ShoppingCart className="h-4 w-4 text-emerald-600 dark:text-emerald-300" />
+            <span className="text-sm font-medium text-emerald-700 dark:text-emerald-200">Total Ad Spend</span>
           </div>
-          <p className="text-2xl font-bold">{formatIndianNumber(Number(kpiData.totalAdSpend))}</p>
-          <p className="text-xs opacity-75 mt-1">Marketing investment</p>
+          <p className="text-2xl font-bold text-emerald-900 dark:text-emerald-100">{formatIndianNumber(Number(kpiData.totalAdSpend))}</p>
+          <p className="text-xs text-emerald-600 dark:text-emerald-300 mt-1">Marketing investment</p>
         </div>
       </div>
     </div>
