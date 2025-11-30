@@ -43,13 +43,21 @@ function getDateRange(preset: DatePreset): { from: Date; to: Date } | null {
   }
 }
 
-function KPICard({ title, value, subtitle, icon: Icon, color, trend }: any) {
+function KPICard({ title, value, subtitle, icon: Icon, color, trend, valueType }: any) {
+  const getValueColor = () => {
+    if (valueType === 'profit') return 'text-emerald-600 dark:text-emerald-400';
+    if (valueType === 'loss') return 'text-rose-600 dark:text-rose-400';
+    if (valueType === 'neutral') return 'text-slate-600 dark:text-slate-300';
+    if (valueType === 'warning') return 'text-amber-600 dark:text-amber-400';
+    return 'text-foreground';
+  };
+
   return (
     <div className="stat-card group" data-testid={`kpi-card-${title.toLowerCase().replace(/\s/g, '-')}`}>
       <div className="flex items-start justify-between">
         <div className="flex-1 min-w-0">
           <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-1">{title}</p>
-          <h3 className="text-xl lg:text-2xl font-bold font-display tracking-tight truncate">
+          <h3 className={cn("text-xl lg:text-2xl font-bold font-display tracking-tight truncate", getValueColor())}>
             {value}
           </h3>
           {subtitle && (
@@ -358,14 +366,15 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Section 1: Financial Overview */}
+      {/* Section 1: Financial Overview - Top 4 KPIs */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <KPICard 
           title="Total Sales" 
           value={formatIndianNumber(Number(kpiData.totalSales || kpiData.revenue))}
-          subtitle={`${kpiData.totalOrders} total orders`}
+          subtitle={`${kpiData.totalOrders} orders`}
           icon={IndianRupee} 
           color="primary"
+          valueType="neutral"
         />
         <KPICard 
           title="Net Profit" 
@@ -373,25 +382,28 @@ export default function Dashboard() {
           subtitle="After all deductions"
           icon={Target} 
           color={Number(kpiData.netProfit) >= 0 ? "emerald" : "rose"}
+          valueType={Number(kpiData.netProfit) >= 0 ? "profit" : "loss"}
         />
         <KPICard 
           title="Unutilized Costs" 
           value={formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}
-          subtitle="Pending orders costs"
+          subtitle="Pending orders"
           icon={Clock} 
           color="amber"
+          valueType="warning"
         />
         <KPICard 
           title="Inventory Stuck" 
           value={formatIndianNumber(Number(kpiData.inventoryStuckInCycle || 0))}
-          subtitle="COGS in transit/NDR"
+          subtitle="COGS in transit"
           icon={Box} 
           color="orange"
+          valueType="warning"
         />
       </div>
 
-      {/* Section 2: Visual Metrics - ROAS Gauge & Rate Progress Bars */}
-      <div className="grid gap-3 grid-cols-1 md:grid-cols-2">
+      {/* Section 2: ROAS & Delivery Rate - Half Width Each */}
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
         <Card className="glass-card">
           <CardHeader className="pb-1">
             <CardTitle className="text-xs font-semibold text-center">Return on Ad Spend</CardTitle>
@@ -464,21 +476,15 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Section 3: Secondary KPIs */}
+      {/* Section 3: Profit Breakdown - Better Utilization */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <KPICard 
-          title="Delivered Revenue" 
-          value={formatIndianNumber(Number(kpiData.deliveredRevenue || kpiData.revenue))}
-          subtitle={`${kpiData.delivered} delivered`}
-          icon={TrendingUp} 
-          color="emerald"
-        />
         <KPICard 
           title="Total Profit" 
           value={formatIndianNumber(Number(kpiData.profit))}
-          subtitle="From delivered orders"
+          subtitle={`${kpiData.delivered} delivered`}
           icon={CircleDollarSign} 
-          color="blue"
+          color="emerald"
+          valueType="profit"
         />
         <KPICard 
           title="RTO Loss" 
@@ -486,19 +492,29 @@ export default function Dashboard() {
           subtitle={`${kpiData.rto} RTO orders`}
           icon={TrendingDown} 
           color="rose"
+          valueType="loss"
         />
         <KPICard 
           title="Avg Order Value" 
           value={formatIndianNumber(Number(kpiData.aov))}
-          subtitle="Per delivered order"
+          subtitle="Per delivered"
           icon={ShoppingCart} 
           color="purple"
+          valueType="neutral"
+        />
+        <KPICard 
+          title="ROAS Multiple" 
+          value={`${(Number(kpiData.roas) || 0).toFixed(2)}x`}
+          subtitle={`Ad Spend: ${formatIndianNumber(Number(kpiData.totalAdSpend))}`}
+          icon={Target} 
+          color="cyan"
+          valueType={Number(kpiData.roas) >= 2 ? "profit" : Number(kpiData.roas) >= 1 ? "neutral" : "loss"}
         />
       </div>
 
-      {/* Section 4: Charts & Breakdowns */}
-      <div className="grid gap-4 grid-cols-1 lg:grid-cols-7">
-        <Card className="lg:col-span-5 glass-card">
+      {/* Section 4: Charts & Status Overview */}
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-5">
+        <Card className="lg:col-span-3 glass-card">
           <CardHeader className="pb-2">
             <CardTitle className="text-base font-semibold">Profit & Revenue Overview</CardTitle>
           </CardHeader>
@@ -568,92 +584,92 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <div className="lg:col-span-2 space-y-4">
+        <div className="lg:col-span-2 space-y-3">
           <Card className="glass-card">
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-semibold">Order Status</CardTitle>
+              <CardTitle className="text-xs font-semibold">Order Status</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-2">
-              <div className="flex justify-between items-center py-1">
+            <CardContent className="space-y-1.5 text-xs">
+              <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-gray-500" />
-                  <span className="text-sm text-muted-foreground">Created</span>
+                  <div className="w-1.5 h-1.5 rounded-full bg-gray-500" />
+                  <span>Created</span>
                 </div>
                 <span className="font-bold text-gray-600 dark:text-gray-400">{kpiData.created || 0}</span>
               </div>
-              <div className="flex justify-between items-center py-1">
+              <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-cyan-500" />
-                  <span className="text-sm text-muted-foreground">Manifested</span>
+                  <div className="w-1.5 h-1.5 rounded-full bg-cyan-500" />
+                  <span>Manifested</span>
                 </div>
                 <span className="font-bold text-cyan-600 dark:text-cyan-400">{kpiData.manifested || 0}</span>
               </div>
-              <div className="flex justify-between items-center py-1">
+              <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-blue-500" />
-                  <span className="text-sm text-muted-foreground">In Transit</span>
+                  <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                  <span>In Transit</span>
                 </div>
                 <span className="font-bold text-blue-600 dark:text-blue-400">{kpiData.inTransit}</span>
               </div>
-              <div className="flex justify-between items-center py-1">
+              <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-orange-500" />
-                  <span className="text-sm text-muted-foreground">NDR</span>
+                  <div className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+                  <span>NDR</span>
                 </div>
                 <span className="font-bold text-orange-600 dark:text-orange-400">{kpiData.ndr || 0}</span>
               </div>
-              <div className="flex justify-between items-center py-1">
+              <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span className="text-sm text-muted-foreground">Delivered</span>
+                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span>Delivered</span>
                 </div>
                 <span className="font-bold text-emerald-600 dark:text-emerald-400">{kpiData.delivered}</span>
               </div>
-              <div className="flex justify-between items-center py-1">
+              <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-rose-500" />
-                  <span className="text-sm text-muted-foreground">RTO</span>
+                  <div className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  <span>RTO</span>
                 </div>
                 <span className="font-bold text-rose-600 dark:text-rose-400">{kpiData.rto}</span>
               </div>
-              <div className="flex justify-between items-center py-1">
+              <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-amber-500" />
-                  <span className="text-sm text-muted-foreground">Cancelled</span>
+                  <div className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                  <span>Cancelled</span>
                 </div>
                 <span className="font-bold text-amber-600 dark:text-amber-400">{kpiData.cancelled}</span>
               </div>
             </CardContent>
           </Card>
 
-          {/* Profit Breakdown - Emphasizing Profit */}
+          {/* Profit Breakdown */}
           <Card className="glass-card">
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-semibold">Profit Breakdown</CardTitle>
+              <CardTitle className="text-xs font-semibold">Profit Breakdown</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex justify-between items-center py-1.5 border-b border-border">
-                <span className="text-sm text-muted-foreground">Gross Profit</span>
+            <CardContent className="space-y-2 text-xs">
+              <div className="flex justify-between items-center border-b border-border pb-1.5">
+                <span className="text-muted-foreground">Gross Profit</span>
                 <span className="font-bold text-emerald-600 dark:text-emerald-400">
                   {formatIndianNumber(Number(kpiData.profit))}
                 </span>
               </div>
-              <div className="flex justify-between items-center py-1.5 border-b border-border">
-                <span className="text-sm text-muted-foreground">RTO Loss</span>
-                <span className="font-medium text-rose-600 dark:text-rose-400">
+              <div className="flex justify-between items-center border-b border-border pb-1.5">
+                <span className="text-muted-foreground">RTO Loss</span>
+                <span className="font-bold text-rose-600 dark:text-rose-400">
                   -{formatIndianNumber(Number(kpiData.loss))}
                 </span>
               </div>
-              <div className="flex justify-between items-center py-1.5 border-b border-border">
-                <span className="text-sm text-muted-foreground">Unutilized</span>
-                <span className="font-medium text-amber-600 dark:text-amber-400">
+              <div className="flex justify-between items-center border-b border-border pb-1.5">
+                <span className="text-muted-foreground">Unutilized</span>
+                <span className="font-bold text-amber-600 dark:text-amber-400">
                   -{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}
                 </span>
               </div>
-              <div className="flex justify-between items-center py-1.5 pt-2">
-                <span className="text-sm font-semibold">Net Profit</span>
+              <div className="flex justify-between items-center pt-1.5">
+                <span className="font-semibold">Net Profit</span>
                 <span className={cn(
-                  "font-bold text-lg",
+                  "font-bold",
                   Number(kpiData.netProfit) >= 0 
                     ? "text-emerald-600 dark:text-emerald-400" 
                     : "text-rose-600 dark:text-rose-400"
