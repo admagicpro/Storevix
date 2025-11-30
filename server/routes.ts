@@ -1193,6 +1193,12 @@ export async function registerRoutes(
     // Total Sales = all orders (full Shopify revenue)
     const totalSales = orders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
     
+    // Cancelled Revenue = only cancelled orders
+    const cancelledRevenue = cancelledOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
+    
+    // Net Revenue = Total Sales - Cancelled Revenue
+    const netRevenue = totalSales - cancelledRevenue;
+    
     // Delivered Revenue = only delivered orders
     const deliveredRevenue = deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
     
@@ -1235,8 +1241,8 @@ export async function registerRoutes(
     
     const unutilizedCosts = createdUnused + otherUnused;
     
-    // Average Order Value (AOV) - Total Revenue / Total Orders
-    const aov = totalOrders > 0 ? totalSales / totalOrders : 0;
+    // Average Order Value (AOV) - Net Revenue / Total Orders
+    const aov = totalOrders > 0 ? netRevenue / totalOrders : 0;
     
     // Total Ad Spend from delivered orders only (for accurate ROAS)
     const totalAdSpend = deliveredOrders.reduce((acc, o) => acc + Number(o.adCost), 0);
@@ -1337,6 +1343,8 @@ export async function registerRoutes(
     
     res.json({
       totalSales,
+      cancelledRevenue,
+      netRevenue,
       deliveredRevenue,
       revenue, // backward compatibility
       delivered,

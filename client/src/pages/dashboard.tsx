@@ -187,8 +187,11 @@ export default function Dashboard() {
       
       const deliveredOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'delivered');
       const rtoOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'rto');
+      const cancelledOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'cancelled');
       
       const dayRevenue = dayOrders.reduce((acc: number, o: any) => acc + Number(o.sellingPrice || 0), 0);
+      const dayCancelledRevenue = cancelledOrders.reduce((acc: number, o: any) => acc + Number(o.sellingPrice || 0), 0);
+      const dayNetRevenue = dayRevenue - dayCancelledRevenue;
       const dayProfit = deliveredOrders.reduce((acc: number, o: any) => {
         return acc + (Number(o.sellingPrice || 0) - Number(o.cogs || 0) - Number(o.shippingCost || 0) - Number(o.adCost || 0));
       }, 0);
@@ -196,7 +199,7 @@ export default function Dashboard() {
         return acc + Number(o.shippingCost || 0) + Number(o.adCost || 0);
       }, 0);
       const dayAOV = dayOrders.length > 0 
-        ? dayRevenue / dayOrders.length 
+        ? dayNetRevenue / dayOrders.length 
         : 0;
       const dayDeliveryRate = (deliveredOrders.length + rtoOrders.length) > 0
         ? (deliveredOrders.length / (deliveredOrders.length + rtoOrders.length)) * 100
