@@ -402,25 +402,8 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* Section 2: ROAS & Delivery Rate - Half Width Each */}
-      <div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
-        <Card className="glass-card">
-          <CardContent className="pt-6 text-center">
-            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-3">Return on Ad Spend</p>
-            <div className={cn(
-              "text-3xl font-bold font-display mb-1",
-              Number(kpiData.roas) >= 2 ? "text-emerald-600 dark:text-emerald-400" : 
-              Number(kpiData.roas) >= 1 ? "text-slate-600 dark:text-slate-300" : 
-              "text-rose-600 dark:text-rose-400"
-            )}>
-              {(Number(kpiData.roas) || 0).toFixed(2)}x
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Ad Spend: {formatIndianNumber(Number(kpiData.totalAdSpend))}
-            </p>
-          </CardContent>
-        </Card>
-
+      {/* Section 2: Delivery vs RTO */}
+      <div className="grid gap-4 grid-cols-1">
         <Card className="glass-card">
           <CardHeader className="pb-1">
             <CardTitle className="text-xs font-semibold">Delivery vs RTO</CardTitle>
