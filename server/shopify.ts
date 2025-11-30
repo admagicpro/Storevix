@@ -115,10 +115,12 @@ export async function fetchFulfillmentEvents(
  * - "picked_up" → In Transit
  * - "ready_for_pickup" → In Transit
  * - "confirmed" → In Transit
+ * If no events but fulfilled: → Manifested (tracking added, no carrier events yet)
  */
 export function getStatusFromFulfillmentEvents(events: any[]): string | null {
   if (!events || events.length === 0) {
-    return null;
+    // No events means tracking was added but no carrier events yet = Manifested
+    return "Manifested";
   }
 
   // Sort events by happened_at descending (most recent first)

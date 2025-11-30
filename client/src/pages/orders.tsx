@@ -207,6 +207,7 @@ export default function Orders() {
             <SelectContent>
               <SelectItem value="all">All Status</SelectItem>
               <SelectItem value="created">Created</SelectItem>
+              <SelectItem value="manifested">Manifested</SelectItem>
               <SelectItem value="in transit">In Transit</SelectItem>
               <SelectItem value="delivered">Delivered</SelectItem>
               <SelectItem value="rto">RTO</SelectItem>
