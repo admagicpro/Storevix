@@ -48,6 +48,7 @@ export const orders = pgTable("orders", {
   orderDate: timestamp("order_date").notNull(),
   status: text("status").notNull(),
   statusFromCsv: text("status_from_csv").default("false").notNull(),
+  customerState: text("customer_state"),
   items: json("items").$type<Array<{
     productId: string;
     name: string;

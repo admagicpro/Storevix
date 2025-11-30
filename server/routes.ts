@@ -1263,13 +1263,14 @@ export async function registerRoutes(
     const stateDeliveryMap = new Map<string, { delivered: number; rto: number; total: number }>();
     const finalizedOrders = [...deliveredOrders, ...rtoOrders];
     finalizedOrders.forEach((o: any) => {
-      // Extract state from customer field or shipping address (assuming format includes state)
-      const customer = o.customer || '';
-      // Try to extract Indian state names from the address
-      const stateMatch = customer.match(/(?:,\s*)([A-Za-z\s]+)(?:\s*-?\s*\d{6})?$/);
-      let state = stateMatch ? stateMatch[1].trim() : 'Unknown';
-      // Clean up common state abbreviations
-      if (state.length < 3) state = 'Unknown';
+      // Use customerState field if available, otherwise try to extract from customer address
+      let state = o.customerState || '';
+      if (!state) {
+        const customer = o.customer || '';
+        const stateMatch = customer.match(/(?:,\s*)([A-Za-z\s]+)(?:\s*-?\s*\d{6})?$/);
+        state = stateMatch ? stateMatch[1].trim() : 'Unknown';
+      }
+      if (state.length < 2) state = 'Unknown';
       
       const current = stateDeliveryMap.get(state) || { delivered: 0, rto: 0, total: 0 };
       if (o.status.toLowerCase() === 'delivered') {
@@ -1287,26 +1288,29 @@ export async function registerRoutes(
         delivered: data.delivered,
         rto: data.rto,
         total: data.total,
-        deliveryRate: data.total > 0 ? (data.delivered / data.total) * 100 : 0
+        deliveryRate: data.total > 0 ? (data.delivered / data.total) * 100 : 0,
+        rtoRate: data.total > 0 ? (data.rto / data.total) * 100 : 0
       }))
       .sort((a, b) => b.total - a.total)
-      .slice(0, 10); // Top 10 states
+      .slice(0, 8); // Top 8 states
     
     // Product-wise delivery analytics
-    const productDeliveryMap = new Map<string, { name: string; delivered: number; rto: number; total: number }>();
+    const productDeliveryMap = new Map<string, { name: string; image: string; delivered: number; rto: number; total: number }>();
     finalizedOrders.forEach((o: any) => {
       const items = o.items || [];
       items.forEach((item: any) => {
         const productId = item.productId || item.name || 'Unknown';
         const productName = item.name || 'Unknown Product';
+        const productImage = item.image || '';
         
-        const current = productDeliveryMap.get(productId) || { name: productName, delivered: 0, rto: 0, total: 0 };
+        const current = productDeliveryMap.get(productId) || { name: productName, image: productImage, delivered: 0, rto: 0, total: 0 };
         if (o.status.toLowerCase() === 'delivered') {
           current.delivered += 1;
         } else if (o.status.toLowerCase() === 'rto') {
           current.rto += 1;
         }
         current.total += 1;
+        if (!current.image && productImage) current.image = productImage;
         productDeliveryMap.set(productId, current);
       });
     });
@@ -1315,13 +1319,15 @@ export async function registerRoutes(
       .map(([productId, data]) => ({
         productId,
         name: data.name,
+        image: data.image,
         delivered: data.delivered,
         rto: data.rto,
         total: data.total,
-        deliveryRate: data.total > 0 ? (data.delivered / data.total) * 100 : 0
+        deliveryRate: data.total > 0 ? (data.delivered / data.total) * 100 : 0,
+        rtoRate: data.total > 0 ? (data.rto / data.total) * 100 : 0
       }))
       .sort((a, b) => b.total - a.total)
-      .slice(0, 10); // Top 10 products
+      .slice(0, 6); // Top 6 products
     
     res.json({
       totalSales,

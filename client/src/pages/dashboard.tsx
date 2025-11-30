@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { Switch } from "@/components/ui/switch";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Line, LineChart } from "recharts";
-import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield, ChevronDown, Check, ArrowRight } from "lucide-react";
+import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield, ChevronDown, Check, ArrowRight, MapPin } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -724,6 +724,112 @@ export default function Dashboard() {
           <p className="text-base font-bold text-emerald-900 dark:text-emerald-100">{formatIndianNumber(Number(kpiData.totalAdSpend))}</p>
           <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5">Marketing investment</p>
         </div>
+      </div>
+
+      {/* Product & State Performance Cards */}
+      <div className="grid gap-3 grid-cols-1 lg:grid-cols-2">
+        {/* Product Delivery Performance Card */}
+        <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
+          <CardHeader className="pb-2 pt-3 px-4">
+            <CardTitle className="text-xs font-semibold flex items-center gap-1.5">
+              <Package className="h-3.5 w-3.5 text-indigo-500" />
+              Product Delivery Performance
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-4 pb-4">
+            {kpiData.productWiseDelivery && kpiData.productWiseDelivery.length > 0 ? (
+              <div className="space-y-2.5">
+                {kpiData.productWiseDelivery.map((product: any, idx: number) => (
+                  <div key={product.productId || idx} className="flex items-center gap-2">
+                    <div className="h-8 w-8 rounded bg-slate-100 dark:bg-slate-700 flex-shrink-0 overflow-hidden">
+                      {product.image ? (
+                        <img src={product.image} alt={product.name} className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="h-full w-full flex items-center justify-center">
+                          <Package className="h-3.5 w-3.5 text-slate-400" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between mb-0.5">
+                        <p className="text-[10px] font-medium truncate pr-2" title={product.name}>
+                          {product.name?.length > 20 ? product.name.slice(0, 20) + '...' : product.name}
+                        </p>
+                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                          <span className="text-[9px] text-emerald-600 dark:text-emerald-400">{product.deliveryRate?.toFixed(0)}%</span>
+                          <span className="text-[9px] text-rose-500">{product.rtoRate?.toFixed(0)}% RTO</span>
+                        </div>
+                      </div>
+                      <div className="h-1 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden flex">
+                        <div 
+                          className="h-full bg-emerald-500 transition-all" 
+                          style={{ width: `${Math.min(product.deliveryRate || 0, 100)}%` }}
+                        />
+                        <div 
+                          className="h-full bg-rose-500 transition-all" 
+                          style={{ width: `${Math.min(product.rtoRate || 0, 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-6">
+                <Package className="h-6 w-6 text-slate-300 mx-auto mb-2" />
+                <p className="text-xs text-muted-foreground">No product data yet</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* State-wise Performance Card */}
+        <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
+          <CardHeader className="pb-2 pt-3 px-4">
+            <CardTitle className="text-xs font-semibold flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5 text-blue-500" />
+              State-wise Performance
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-4 pb-4">
+            {kpiData.stateWiseDelivery && kpiData.stateWiseDelivery.length > 0 ? (
+              <div className="space-y-2">
+                {kpiData.stateWiseDelivery.map((state: any, idx: number) => (
+                  <div key={state.state || idx} className="flex items-center gap-2">
+                    <div className="w-16 flex-shrink-0">
+                      <p className="text-[10px] font-medium truncate" title={state.state}>
+                        {state.state?.length > 10 ? state.state.slice(0, 10) + '...' : state.state}
+                      </p>
+                    </div>
+                    <div className="flex-1">
+                      <div className="h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden flex">
+                        <div 
+                          className="h-full bg-gradient-to-r from-emerald-400 to-emerald-500 transition-all" 
+                          style={{ width: `${Math.min(state.deliveryRate || 0, 100)}%` }}
+                        />
+                        <div 
+                          className="h-full bg-gradient-to-r from-rose-400 to-rose-500 transition-all" 
+                          style={{ width: `${Math.min(state.rtoRate || 0, 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-shrink-0 w-20 justify-end">
+                      <span className="text-[9px] font-semibold text-emerald-600 dark:text-emerald-400">{state.deliveryRate?.toFixed(0)}%</span>
+                      <span className="text-[8px] text-slate-400">|</span>
+                      <span className="text-[9px] font-semibold text-rose-500">{state.rtoRate?.toFixed(0)}%</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-6">
+                <MapPin className="h-6 w-6 text-slate-300 mx-auto mb-2" />
+                <p className="text-xs text-muted-foreground">No state data yet</p>
+                <p className="text-[10px] text-muted-foreground mt-1">Import via CSV with state column</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
