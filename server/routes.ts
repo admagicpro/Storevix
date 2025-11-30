@@ -957,15 +957,15 @@ export async function registerRoutes(
       const normalizeStatus = (status: string): string | null => {
         const s = status.toLowerCase().trim();
         
-        // Delivered mappings
-        if (s.includes('delivered') || s === 'dlvd' || s === 'del') {
-          return 'Delivered';
-        }
-        
-        // RTO mappings
+        // RTO mappings - CHECK FIRST so "RTO Delivered" is caught as RTO
         if (s.includes('rto') || s.includes('return') || s.includes('failed') || 
             s === 'rto_initiated' || s === 'rto_delivered' || s === 'returned') {
           return 'RTO';
+        }
+        
+        // Delivered mappings
+        if (s.includes('delivered') || s === 'dlvd' || s === 'del') {
+          return 'Delivered';
         }
         
         // Cancelled mappings

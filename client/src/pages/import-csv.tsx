@@ -100,13 +100,14 @@ export default function UpdateStatus() {
   const normalizeStatus = (status: string): string | null => {
     const s = status.toLowerCase().trim();
     
-    if (s.includes('delivered') || s === 'dlvd' || s === 'del') {
-      return 'Delivered';
-    }
-    
+    // Check RTO FIRST before Delivered, so "RTO Delivered" is caught as RTO
     if (s.includes('rto') || s.includes('return') || s.includes('failed') || 
         s === 'rto_initiated' || s === 'rto_delivered' || s === 'returned') {
       return 'RTO';
+    }
+    
+    if (s.includes('delivered') || s === 'dlvd' || s === 'del') {
+      return 'Delivered';
     }
     
     if (s.includes('cancel') || s === 'cancelled' || s === 'canceled') {
