@@ -438,32 +438,36 @@ export default function Dashboard() {
           valueType={Number(kpiData.roas) >= 2 ? "profit" : Number(kpiData.roas) >= 1 ? "neutral" : "loss"}
         />
         <div className="stat-card group" data-testid="kpi-card-delivery-rate">
-          <div className="flex flex-col items-center justify-center h-full text-center">
-            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-2">Delivery Rate</p>
-            <div className="relative w-16 h-16 flex items-center justify-center mb-1">
-              <ResponsiveContainer width="100%" height="100%">
-                <RadialBarChart 
-                  cx="50%" 
-                  cy="100%" 
-                  innerRadius="70%" 
-                  outerRadius="100%" 
-                  startAngle={180} 
-                  endAngle={0}
-                  data={[{ value: Math.min(Number(kpiData.deliveryRate) || 0, 100), fill: '#10b981' }]}
-                  barSize={8}
-                >
-                  <RadialBar
-                    background={{ fill: 'hsl(var(--muted))' }}
-                    dataKey="value"
-                    cornerRadius={4}
-                  />
-                </RadialBarChart>
-              </ResponsiveContainer>
-              <div className="absolute bottom-0.5 text-center">
-                <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{(Number(kpiData.deliveryRate) || 0).toFixed(0)}%</div>
+          <div className="flex flex-col items-start justify-between h-full">
+            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-3">Delivery Rate</p>
+            <div className="w-full flex-1 flex items-center justify-center">
+              <div className="relative w-14 h-14">
+                <ResponsiveContainer width="100%" height="100%">
+                  <RadialBarChart 
+                    cx="50%" 
+                    cy="100%" 
+                    innerRadius="65%" 
+                    outerRadius="95%" 
+                    startAngle={180} 
+                    endAngle={0}
+                    data={[{ value: Math.min(Number(kpiData.deliveryRate) || 0, 100), fill: '#10b981' }]}
+                    barSize={6}
+                  >
+                    <RadialBar
+                      background={{ fill: 'hsl(var(--muted))' }}
+                      dataKey="value"
+                      cornerRadius={3}
+                    />
+                  </RadialBarChart>
+                </ResponsiveContainer>
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <div className="text-center">
+                    <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{(Number(kpiData.deliveryRate) || 0).toFixed(0)}%</div>
+                  </div>
+                </div>
               </div>
             </div>
-            <p className="text-xs text-muted-foreground">{kpiData.delivered + kpiData.rto} finalized</p>
+            <p className="text-xs text-muted-foreground mt-2">{kpiData.delivered + kpiData.rto} finalized</p>
           </div>
         </div>
       </div>
