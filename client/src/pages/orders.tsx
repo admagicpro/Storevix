@@ -282,7 +282,7 @@ export default function Orders() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredOrders.map((order: any) => (
+                paginatedOrders.map((order: any) => (
                   <TableRow key={order.id} data-testid={`order-row-${order.id}`}>
                     <TableCell className="font-medium">
                       {order.orderNumber}
