@@ -638,9 +638,9 @@ export async function registerRoutes(
       const status = transformedOrder.status.toLowerCase();
       if (status === "delivered") {
         transformedOrder.profit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
-      } else if (status === "created") {
-        transformedOrder.profit = (sellingPrice - shippingCost).toFixed(2);
       } else {
+        // Created, In Transit, RTO, Cancelled, etc. all have profit = 0
+        // For Created: only ad cost invested (order not shipped yet)
         transformedOrder.profit = "0";
       }
 
@@ -665,9 +665,8 @@ export async function registerRoutes(
           let orderProfit = "0";
           if (newStatus.toLowerCase() === "delivered") {
             orderProfit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
-          } else if (newStatus.toLowerCase() === "created") {
-            orderProfit = (sellingPrice - shippingCost).toFixed(2);
           }
+          // Created and other statuses have profit = 0 (only ad cost invested for Created)
 
           await storage.updateOrder(existingOrder.id, {
             items: transformedOrder.items,
@@ -1201,11 +1200,11 @@ export async function registerRoutes(
     const loss = rtoLoss;
     
     // Unutilized Costs: sunk costs that haven't resulted in delivery or RTO yet
-    // Created orders: only shipping cost (order not yet shipped, ads not spent)
-    // Other non-finalized orders: shipping + ad costs (ads spent, waiting for delivery/return)
+    // Created orders: only ad cost invested (order not yet shipped)
+    // The ad spend brought the customer, but shipping hasn't happened yet
     const createdUnused = createdOrders.reduce((acc, o) => {
-      const shippingCost = Number(o.shippingCost);
-      return acc + shippingCost; // Created: only shipping cost
+      const adCost = Number(o.adCost);
+      return acc + adCost; // Created: only ad cost invested
     }, 0);
     
     // Cancelled orders: only ad cost (order never shipped)
