@@ -71,11 +71,29 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/auth/me", (req, res) => {
+  app.get("/api/auth/me", async (req, res) => {
     if (!req.session.userId) {
       return res.status(401).json({ error: "Not authenticated" });
     }
-    res.json({ id: req.session.userId, username: req.session.username });
+    const user = await storage.getUser(req.session.userId);
+    res.json({ 
+      id: req.session.userId, 
+      username: req.session.username,
+      tourCompleted: user?.tourCompleted ?? false
+    });
+  });
+
+  app.post("/api/auth/complete-tour", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+    try {
+      await storage.completeTour(req.session.userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Complete tour error:", error);
+      res.status(500).json({ error: "Failed to complete tour" });
+    }
   });
 
   app.post("/api/auth/logout", (req, res) => {

@@ -32,6 +32,7 @@ export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  completeTour(userId: string): Promise<void>;
 
   // Stores
   getStore(id: number): Promise<Store | undefined>;
@@ -102,6 +103,12 @@ export class DatabaseStorage implements IStorage {
 
   async verifyPassword(password: string, hashedPassword: string): Promise<boolean> {
     return bcrypt.compare(password, hashedPassword);
+  }
+
+  async completeTour(userId: string): Promise<void> {
+    await db.update(schema.users)
+      .set({ tourCompleted: true })
+      .where(eq(schema.users.id, userId));
   }
 
   // Stores

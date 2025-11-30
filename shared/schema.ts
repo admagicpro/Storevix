@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, serial, integer, timestamp, json, numeric, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, serial, integer, timestamp, json, numeric, uniqueIndex, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -10,6 +10,7 @@ export const users = pgTable("users", {
   plan: text("plan").default("free").notNull(), // free, starter, pro, enterprise
   trialEndsAt: timestamp("trial_ends_at"), // null if no trial or trial ended
   subscriptionEndsAt: timestamp("subscription_ends_at"), // null if free tier
+  tourCompleted: boolean("tour_completed").default(false).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
