@@ -562,7 +562,8 @@ export default function Orders() {
                       </Button>
                     </TableCell>
                   </TableRow>
-                ))
+                );
+                })
               )}
             </TableBody>
           </Table>
