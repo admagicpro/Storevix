@@ -1189,14 +1189,22 @@ export async function registerRoutes(
     
     const loss = rtoLoss;
     
-    // Unutilized Costs: shipping + ad costs for non-finalized orders
-    // These are sunk costs that haven't resulted in delivery or RTO yet
-    const nonFinalizedOrders = [...cancelledOrders, ...inTransitOrders, ...ndrOrders, ...createdOrders, ...manifestedOrders];
-    const unutilizedCosts = nonFinalizedOrders.reduce((acc, o) => {
+    // Unutilized Costs: sunk costs that haven't resulted in delivery or RTO yet
+    // Created orders: only shipping cost (order not yet shipped, ads not spent)
+    // Other non-finalized orders: shipping + ad costs (ads spent, waiting for delivery/return)
+    const createdUnused = createdOrders.reduce((acc, o) => {
+      const shippingCost = Number(o.shippingCost);
+      return acc + shippingCost; // Created: only shipping cost
+    }, 0);
+    
+    const otherNonFinalizedOrders = [...cancelledOrders, ...inTransitOrders, ...ndrOrders, ...manifestedOrders];
+    const otherUnused = otherNonFinalizedOrders.reduce((acc, o) => {
       const shippingCost = Number(o.shippingCost);
       const adCost = Number(o.adCost);
-      return acc + shippingCost + adCost;
+      return acc + shippingCost + adCost; // Others: shipping + ad costs
     }, 0);
+    
+    const unutilizedCosts = createdUnused + otherUnused;
     
     // Average Order Value (AOV) - based on delivered orders only
     const aov = delivered > 0 ? revenue / delivered : 0;
