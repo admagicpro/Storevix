@@ -206,7 +206,21 @@ export default function Orders() {
   // Reset to page 1 when filters or items per page change
   useEffect(() => {
     setCurrentPage(1);
-  }, [statusFilter, searchQuery, itemsPerPage]);
+  }, [statusFilter, searchQuery, itemsPerPage, datePreset, customDateRange]);
+
+  const handlePresetChange = (value: string) => {
+    if (value === 'custom') {
+      setCalendarOpen(true);
+    }
+    setDatePreset(value as DatePreset);
+  };
+
+  const handleDateSelect = (range: DateRange | undefined) => {
+    setCustomDateRange(range);
+    if (range?.from && range?.to) {
+      setCalendarOpen(false);
+    }
+  };
 
   // Calculate status counts
   const statusCounts = useMemo(() => {
@@ -232,64 +246,113 @@ export default function Orders() {
     );
   }
 
+  const presetLabels: Record<DatePreset, string> = {
+    today: 'Today',
+    yesterday: 'Yesterday',
+    last7days: 'Last 7 days',
+    last30days: 'Last 30 days',
+    thisMonth: 'This month',
+    lastMonth: 'Last month',
+    custom: 'Custom range',
+    all: 'All Time'
+  };
+
   return (
     <div className="space-y-6" data-testid="orders-container">
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
         <div className="flex items-center gap-2">
           <ShoppingCart className="h-6 w-6 text-primary" />
           <h1 className="text-2xl font-bold font-display">Orders</h1>
-          <Badge variant="secondary" className="ml-2">{orders.length}</Badge>
+          <Badge variant="secondary" className="ml-2">{enrichedOrders.length}</Badge>
         </div>
         
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto">
-          <div className="relative flex-1 lg:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input 
-              type="search" 
-              placeholder="Search orders..." 
-              className="pl-9"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              data-testid="input-search-orders"
-            />
-          </div>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-full sm:w-[140px]" data-testid="select-status-filter">
-              <SelectValue placeholder="Status" />
+        <div className="flex items-center gap-2">
+          <Select value={datePreset} onValueChange={handlePresetChange}>
+            <SelectTrigger className="w-[160px]" data-testid="date-preset-select">
+              <SelectValue placeholder="Select period" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
-              <SelectItem value="created">Created</SelectItem>
-              <SelectItem value="manifested">Manifested</SelectItem>
-              <SelectItem value="in transit">In Transit</SelectItem>
-              <SelectItem value="delivered">Delivered</SelectItem>
-              <SelectItem value="rto">RTO</SelectItem>
-              <SelectItem value="ndr">NDR</SelectItem>
-              <SelectItem value="cancelled">Cancelled</SelectItem>
+              <SelectItem value="today">Today</SelectItem>
+              <SelectItem value="yesterday">Yesterday</SelectItem>
+              <SelectItem value="last7days">Last 7 days</SelectItem>
+              <SelectItem value="last30days">Last 30 days</SelectItem>
+              <SelectItem value="thisMonth">This month</SelectItem>
+              <SelectItem value="lastMonth">Last month</SelectItem>
+              <SelectItem value="custom">Custom range</SelectItem>
+              <SelectItem value="all">All Time</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={itemsPerPage.toString()} onValueChange={(v) => setItemsPerPage(Number(v))}>
-            <SelectTrigger className="w-full sm:w-[100px]" data-testid="select-items-per-page">
-              <SelectValue placeholder="Show" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="10">10</SelectItem>
-              <SelectItem value="50">50</SelectItem>
-              <SelectItem value="100">100</SelectItem>
-              <SelectItem value="1000">1000</SelectItem>
-            </SelectContent>
-          </Select>
-          <Button
-            onClick={() => syncMutation.mutate()}
-            disabled={syncMutation.isPending}
-            variant="outline"
-            className="gap-2"
-            data-testid="button-sync-orders"
-          >
-            <RefreshCw className={cn("h-4 w-4", syncMutation.isPending && "animate-spin")} />
-            {syncMutation.isPending ? "Syncing..." : "Sync Orders"}
-          </Button>
+
+          <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+            <PopoverTrigger asChild>
+              <Button variant="outline" className="gap-2" data-testid="date-range-button">
+                <CalendarIcon className="h-4 w-4" />
+                <span className="hidden sm:inline text-sm">
+                  {dateRange ? `${format(dateRange.from, 'dd MMM')} - ${format(dateRange.to, 'dd MMM')}` : 'All Time'}
+                </span>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="end">
+              <Calendar
+                mode="range"
+                selected={customDateRange}
+                onSelect={handleDateSelect}
+                numberOfMonths={2}
+                defaultMonth={subMonths(new Date(), 1)}
+              />
+            </PopoverContent>
+          </Popover>
         </div>
+      </div>
+
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full">
+        <div className="relative flex-1 lg:w-64">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input 
+            type="search" 
+            placeholder="Search orders..." 
+            className="pl-9"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            data-testid="input-search-orders"
+          />
+        </div>
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="w-full sm:w-[140px]" data-testid="select-status-filter">
+            <SelectValue placeholder="Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Status</SelectItem>
+            <SelectItem value="created">Created</SelectItem>
+            <SelectItem value="manifested">Manifested</SelectItem>
+            <SelectItem value="in transit">In Transit</SelectItem>
+            <SelectItem value="delivered">Delivered</SelectItem>
+            <SelectItem value="rto">RTO</SelectItem>
+            <SelectItem value="ndr">NDR</SelectItem>
+            <SelectItem value="cancelled">Cancelled</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={itemsPerPage.toString()} onValueChange={(v) => setItemsPerPage(Number(v))}>
+          <SelectTrigger className="w-full sm:w-[100px]" data-testid="select-items-per-page">
+            <SelectValue placeholder="Show" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="10">10</SelectItem>
+            <SelectItem value="50">50</SelectItem>
+            <SelectItem value="100">100</SelectItem>
+            <SelectItem value="1000">1000</SelectItem>
+          </SelectContent>
+        </Select>
+        <Button
+          onClick={() => syncMutation.mutate()}
+          disabled={syncMutation.isPending}
+          variant="outline"
+          className="gap-2"
+          data-testid="button-sync-orders"
+        >
+          <RefreshCw className={cn("h-4 w-4", syncMutation.isPending && "animate-spin")} />
+          {syncMutation.isPending ? "Syncing..." : "Sync Orders"}
+        </Button>
       </div>
 
       {/* Status Counts */}
