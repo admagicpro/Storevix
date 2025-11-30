@@ -638,6 +638,8 @@ export async function registerRoutes(
       const status = transformedOrder.status.toLowerCase();
       if (status === "delivered") {
         transformedOrder.profit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
+      } else if (status === "created") {
+        transformedOrder.profit = (sellingPrice - shippingCost).toFixed(2);
       } else {
         transformedOrder.profit = "0";
       }
@@ -660,9 +662,12 @@ export async function registerRoutes(
           // No CSV override - use the new status from Shopify (Fulfillment Events or Basic API)
           const newStatus = transformedOrder.status;
           
-          const orderProfit = newStatus.toLowerCase() === "delivered" 
-            ? (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2)
-            : "0";
+          let orderProfit = "0";
+          if (newStatus.toLowerCase() === "delivered") {
+            orderProfit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
+          } else if (newStatus.toLowerCase() === "created") {
+            orderProfit = (sellingPrice - shippingCost).toFixed(2);
+          }
 
           await storage.updateOrder(existingOrder.id, {
             items: transformedOrder.items,
