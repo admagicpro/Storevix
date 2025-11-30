@@ -408,58 +408,56 @@ export default function Dashboard() {
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold">Delivery vs RTO</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-5">
-            {/* Delivery Rate */}
+          <CardContent className="space-y-4">
+            {/* Single Stacked Bar */}
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <div className="p-1.5 rounded-lg bg-emerald-500/10">
-                    <Package className="h-4 w-4 text-emerald-500" />
-                  </div>
-                  <span className="text-sm font-medium">Delivery Rate</span>
-                </div>
-                <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
-                  {(Number(kpiData.deliveryRate) || 0).toFixed(1)}%
-                </span>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium">Order Finalization Rate</span>
+                <span className="text-xs text-muted-foreground">{kpiData.delivered + kpiData.rto} total</span>
               </div>
-              <div className="space-y-1.5">
-                <div className="h-3 w-full bg-muted rounded-full overflow-hidden">
-                  <div 
-                    className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-                    style={{ width: `${Math.min(Number(kpiData.deliveryRate) || 0, 100)}%` }}
-                  />
+              <div className="h-8 w-full bg-muted rounded overflow-hidden flex">
+                <div 
+                  className="h-full bg-emerald-500 flex items-center justify-center transition-all duration-500"
+                  style={{ width: `${Math.min(Number(kpiData.deliveryRate) || 0, 100)}%` }}
+                  title={`Delivered: ${(Number(kpiData.deliveryRate) || 0).toFixed(1)}%`}
+                >
+                  {(Number(kpiData.deliveryRate) || 0) > 25 && (
+                    <span className="text-xs font-bold text-white">{(Number(kpiData.deliveryRate) || 0).toFixed(0)}%</span>
+                  )}
                 </div>
-                <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>{kpiData.delivered} delivered</span>
-                  <span>of {kpiData.delivered + kpiData.rto} total</span>
+                <div 
+                  className="h-full bg-rose-500 flex items-center justify-center transition-all duration-500"
+                  style={{ width: `${Math.min(rtoRate, 100)}%` }}
+                  title={`RTO: ${rtoRate.toFixed(1)}%`}
+                >
+                  {rtoRate > 25 && (
+                    <span className="text-xs font-bold text-white">{rtoRate.toFixed(0)}%</span>
+                  )}
                 </div>
               </div>
             </div>
 
-            {/* RTO Rate */}
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <div className="p-1.5 rounded-lg bg-rose-500/10">
-                    <Truck className="h-4 w-4 text-rose-500" />
-                  </div>
-                  <span className="text-sm font-medium">RTO Rate</span>
+            {/* Legend and Stats */}
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <div className="w-3 h-3 rounded-full bg-emerald-500" />
+                  <span className="text-xs text-muted-foreground">Delivered</span>
                 </div>
-                <span className="text-lg font-bold text-rose-600 dark:text-rose-400">
-                  {rtoRate.toFixed(1)}%
-                </span>
+                <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                  {(Number(kpiData.deliveryRate) || 0).toFixed(1)}%
+                </div>
+                <div className="text-xs text-muted-foreground">{kpiData.delivered} orders</div>
               </div>
-              <div className="space-y-1.5">
-                <div className="h-3 w-full bg-muted rounded-full overflow-hidden">
-                  <div 
-                    className="h-full bg-rose-500 rounded-full transition-all duration-500"
-                    style={{ width: `${Math.min(rtoRate, 100)}%` }}
-                  />
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <div className="w-3 h-3 rounded-full bg-rose-500" />
+                  <span className="text-xs text-muted-foreground">RTO</span>
                 </div>
-                <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>{kpiData.rto} RTO orders</span>
-                  <span>{kpiData.delivered + kpiData.rto > 0 ? `of ${kpiData.delivered + kpiData.rto} total` : 'No finalized orders'}</span>
+                <div className="text-sm font-bold text-rose-600 dark:text-rose-400">
+                  {rtoRate.toFixed(1)}%
                 </div>
+                <div className="text-xs text-muted-foreground">{kpiData.rto} orders</div>
               </div>
             </div>
           </CardContent>
