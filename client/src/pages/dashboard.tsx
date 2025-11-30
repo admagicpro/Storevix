@@ -3,8 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { IndianRupee, TrendingUp, TrendingDown, Package, Truck, BarChart3, Loader2, Calendar as CalendarIcon, ShoppingCart, Target, Percent, CircleDollarSign, Clock } from "lucide-react";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, RadialBarChart, RadialBar, Cell, BarChart, Bar } from "recharts";
+import { IndianRupee, TrendingUp, TrendingDown, Package, Truck, BarChart3, Loader2, Calendar as CalendarIcon, ShoppingCart, Target, Percent, CircleDollarSign, Clock, Box, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { fetchKPIs, fetchOrders } from "@/lib/api";
@@ -14,6 +14,7 @@ import { useState, useMemo } from "react";
 import { DateRange } from "react-day-picker";
 import { Link } from "wouter";
 import { formatIndianNumber, formatIndianNumberNoSymbol } from "@/lib/formatters";
+import { Progress } from "@/components/ui/progress";
 
 type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'thisMonth' | 'lastMonth' | 'custom' | 'all';
 
@@ -64,6 +65,7 @@ function KPICard({ title, value, subtitle, icon: Icon, color, trend }: any) {
           color === 'rose' && "bg-rose-500/10 text-rose-500 dark:text-rose-400",
           color === 'amber' && "bg-amber-500/10 text-amber-500 dark:text-amber-400",
           color === 'blue' && "bg-blue-500/10 text-blue-500 dark:text-blue-400",
+          color === 'orange' && "bg-orange-500/10 text-orange-500 dark:text-orange-400",
         )}>
           <Icon className="h-4 w-4" />
         </div>
@@ -78,6 +80,93 @@ function KPICard({ title, value, subtitle, icon: Icon, color, trend }: any) {
         </div>
       )}
     </div>
+  );
+}
+
+function ROASGauge({ value }: { value: number }) {
+  const percentage = Math.min(value * 10, 100);
+  const getColor = () => {
+    if (value >= 5) return "#10b981";
+    if (value >= 2) return "#f59e0b";
+    return "#ef4444";
+  };
+  
+  const data = [{ value: percentage, fill: getColor() }];
+  
+  return (
+    <div className="relative w-full h-32 flex items-center justify-center">
+      <ResponsiveContainer width="100%" height="100%">
+        <RadialBarChart 
+          cx="50%" 
+          cy="100%" 
+          innerRadius="80%" 
+          outerRadius="100%" 
+          startAngle={180} 
+          endAngle={0}
+          data={data}
+          barSize={12}
+        >
+          <RadialBar
+            background={{ fill: 'hsl(var(--muted))' }}
+            dataKey="value"
+            cornerRadius={6}
+          />
+        </RadialBarChart>
+      </ResponsiveContainer>
+      <div className="absolute bottom-2 text-center">
+        <div className="text-2xl font-bold" style={{ color: getColor() }}>{value.toFixed(2)}x</div>
+        <div className="text-xs text-muted-foreground">ROAS</div>
+      </div>
+    </div>
+  );
+}
+
+function RateProgressCard({ title, rate, count, total, color, icon: Icon }: any) {
+  const colorClasses = {
+    emerald: {
+      bg: "bg-emerald-500/10",
+      icon: "text-emerald-500",
+      text: "text-emerald-600 dark:text-emerald-400",
+      bar: "bg-emerald-500"
+    },
+    rose: {
+      bg: "bg-rose-500/10",
+      icon: "text-rose-500", 
+      text: "text-rose-600 dark:text-rose-400",
+      bar: "bg-rose-500"
+    }
+  };
+  
+  const classes = colorClasses[color as keyof typeof colorClasses] || colorClasses.emerald;
+  
+  return (
+    <Card className="glass-card">
+      <CardContent className="pt-4">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <div className={cn("p-1.5 rounded-lg", classes.bg)}>
+              <Icon className={cn("h-4 w-4", classes.icon)} />
+            </div>
+            <span className="text-sm font-medium">{title}</span>
+          </div>
+          <span className={cn("text-lg font-bold", classes.text)}>
+            {rate.toFixed(1)}%
+          </span>
+        </div>
+        <div className="space-y-2">
+          <div className="h-3 w-full bg-muted rounded-full overflow-hidden">
+            <div 
+              className={cn("h-full rounded-full transition-all duration-500", classes.bar)}
+              style={{ width: `${Math.min(rate, 100)}%` }}
+            />
+          </div>
+          <div className="flex justify-between text-xs text-muted-foreground">
+            <span>{count} orders</span>
+            <span>{total > 0 ? `of ${total} finalized` : 'No finalized orders'}</span>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -110,7 +199,6 @@ export default function Dashboard() {
     if (!orders.length) return [];
     
     if (!dateRange) {
-      // For "All Time", show last 30 days of data
       const daysToShow = 30;
       const endDate = new Date();
       
@@ -125,21 +213,15 @@ export default function Dashboard() {
         
         const deliveredOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'delivered');
         const rtoOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'rto');
-        const cancelledOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'cancelled');
         
         const dayProfit = deliveredOrders.reduce((acc: number, o: any) => {
           return acc + (Number(o.sellingPrice || 0) - Number(o.cogs || 0) - Number(o.shippingCost || 0) - Number(o.adCost || 0));
         }, 0);
         
-        const rtoLoss = rtoOrders.reduce((acc: number, o: any) => {
+        const dayLoss = rtoOrders.reduce((acc: number, o: any) => {
           return acc + Number(o.shippingCost || 0) + Number(o.adCost || 0);
         }, 0);
         
-        const cancelledLoss = cancelledOrders.reduce((acc: number, o: any) => {
-          return acc + Number(o.adCost || 0);
-        }, 0);
-        
-        const dayLoss = rtoLoss + cancelledLoss;
         const dayRevenue = deliveredOrders.reduce((acc: number, o: any) => acc + Number(o.sellingPrice || 0), 0);
         
         return {
@@ -163,29 +245,17 @@ export default function Dashboard() {
         return orderDate === dateStr;
       });
       
-      // Only count delivered orders for profit metrics
       const deliveredOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'delivered');
       const rtoOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'rto');
-      const cancelledOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'cancelled');
       
-      // Profit from delivered orders: selling_price - COGS - shipping_cost - ad_cost
       const dayProfit = deliveredOrders.reduce((acc: number, o: any) => {
         return acc + (Number(o.sellingPrice || 0) - Number(o.cogs || 0) - Number(o.shippingCost || 0) - Number(o.adCost || 0));
       }, 0);
       
-      // Loss from RTO: shipping_cost + ad_cost
-      const rtoLoss = rtoOrders.reduce((acc: number, o: any) => {
+      const dayLoss = rtoOrders.reduce((acc: number, o: any) => {
         return acc + Number(o.shippingCost || 0) + Number(o.adCost || 0);
       }, 0);
       
-      // Loss from Cancelled: ad_cost only (no shipping cost since order wasn't shipped)
-      const cancelledLoss = cancelledOrders.reduce((acc: number, o: any) => {
-        return acc + Number(o.adCost || 0);
-      }, 0);
-      
-      const dayLoss = rtoLoss + cancelledLoss;
-      
-      // Revenue only from delivered orders
       const dayRevenue = deliveredOrders.reduce((acc: number, o: any) => acc + Number(o.sellingPrice || 0), 0);
       
       return {
@@ -234,6 +304,13 @@ export default function Dashboard() {
     all: 'All Time'
   };
 
+  const rtoRate = kpiData.delivered + kpiData.rto > 0 
+    ? (kpiData.rto / (kpiData.delivered + kpiData.rto)) * 100 
+    : 0;
+
+  const stateWiseDelivery = kpiData.stateWiseDelivery || [];
+  const productWiseDelivery = kpiData.productWiseDelivery || [];
+
   return (
     <div className="space-y-6" data-testid="dashboard-container">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -281,7 +358,8 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-6">
+      {/* Section 1: Financial Overview */}
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <KPICard 
           title="Total Sales" 
           value={formatIndianNumber(Number(kpiData.totalSales || kpiData.revenue))}
@@ -290,9 +368,67 @@ export default function Dashboard() {
           color="primary"
         />
         <KPICard 
+          title="Net Profit" 
+          value={formatIndianNumber(Number(kpiData.netProfit))}
+          subtitle="After all deductions"
+          icon={Target} 
+          color={Number(kpiData.netProfit) >= 0 ? "emerald" : "rose"}
+        />
+        <KPICard 
+          title="Unutilized Costs" 
+          value={formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}
+          subtitle="Pending orders costs"
+          icon={Clock} 
+          color="amber"
+        />
+        <KPICard 
+          title="Inventory Stuck" 
+          value={formatIndianNumber(Number(kpiData.inventoryStuckInCycle || 0))}
+          subtitle="COGS in transit/NDR"
+          icon={Box} 
+          color="orange"
+        />
+      </div>
+
+      {/* Section 2: Visual Metrics - ROAS Gauge & Rate Progress Bars */}
+      <div className="grid gap-4 grid-cols-1 md:grid-cols-3">
+        <Card className="glass-card">
+          <CardHeader className="pb-0">
+            <CardTitle className="text-sm font-semibold text-center">Return on Ad Spend</CardTitle>
+          </CardHeader>
+          <CardContent className="pb-4">
+            <ROASGauge value={Number(kpiData.roas) || 0} />
+            <div className="text-center text-xs text-muted-foreground mt-2">
+              Ad Spend: {formatIndianNumber(Number(kpiData.totalAdSpend))}
+            </div>
+          </CardContent>
+        </Card>
+
+        <RateProgressCard
+          title="Delivery Rate"
+          rate={Number(kpiData.deliveryRate) || 0}
+          count={kpiData.delivered}
+          total={kpiData.delivered + kpiData.rto}
+          color="emerald"
+          icon={Package}
+        />
+
+        <RateProgressCard
+          title="RTO Rate"
+          rate={rtoRate}
+          count={kpiData.rto}
+          total={kpiData.delivered + kpiData.rto}
+          color="rose"
+          icon={Truck}
+        />
+      </div>
+
+      {/* Section 3: Secondary KPIs */}
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+        <KPICard 
           title="Delivered Revenue" 
           value={formatIndianNumber(Number(kpiData.deliveredRevenue || kpiData.revenue))}
-          subtitle={`${kpiData.delivered} delivered orders`}
+          subtitle={`${kpiData.delivered} delivered`}
           icon={TrendingUp} 
           color="emerald"
         />
@@ -311,59 +447,15 @@ export default function Dashboard() {
           color="rose"
         />
         <KPICard 
-          title="Unutilized Costs" 
-          value={formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}
-          subtitle="Pending orders costs"
-          icon={Clock} 
-          color="amber"
-        />
-        <KPICard 
-          title="Net Profit" 
-          value={formatIndianNumber(Number(kpiData.netProfit))}
-          subtitle="Profit - Loss - Unutilized"
-          icon={Target} 
-          color={Number(kpiData.netProfit) >= 0 ? "emerald" : "rose"}
-        />
-      </div>
-
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
-        <KPICard 
-          title="Delivery Rate" 
-          value={`${Number(kpiData.deliveryRate).toFixed(1)}%`}
-          subtitle={`${kpiData.delivered} of ${kpiData.delivered + kpiData.rto} completed`}
-          icon={Package} 
-          color="emerald"
-        />
-        <KPICard 
           title="Avg Order Value" 
           value={formatIndianNumber(Number(kpiData.aov))}
           subtitle="Per delivered order"
           icon={ShoppingCart} 
           color="purple"
         />
-        <KPICard 
-          title="Profit / Delivered" 
-          value={formatIndianNumber(Number(kpiData.profitPerDelivered))}
-          subtitle="Per delivered order"
-          icon={Percent} 
-          color="blue"
-        />
-        <KPICard 
-          title="ROAS" 
-          value={`${Number(kpiData.roas).toFixed(2)}x`}
-          subtitle={formatIndianNumber(Number(kpiData.totalAdSpend), 0)}
-          icon={Target} 
-          color="cyan"
-        />
-        <KPICard 
-          title="RTO Rate" 
-          value={`${kpiData.rto > 0 ? ((kpiData.rto / (kpiData.delivered + kpiData.rto)) * 100).toFixed(1) : '0.0'}%`}
-          subtitle={`${kpiData.rto} RTO orders`}
-          icon={Truck} 
-          color="rose"
-        />
       </div>
 
+      {/* Section 4: Charts & Breakdowns */}
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-7">
         <Card className="lg:col-span-5 glass-card">
           <CardHeader className="pb-2">
@@ -440,50 +532,50 @@ export default function Dashboard() {
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-semibold">Order Status</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex justify-between items-center py-1.5">
+            <CardContent className="space-y-2">
+              <div className="flex justify-between items-center py-1">
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-gray-500" />
                   <span className="text-sm text-muted-foreground">Created</span>
                 </div>
                 <span className="font-bold text-gray-600 dark:text-gray-400">{kpiData.created || 0}</span>
               </div>
-              <div className="flex justify-between items-center py-1.5">
+              <div className="flex justify-between items-center py-1">
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-cyan-500" />
                   <span className="text-sm text-muted-foreground">Manifested</span>
                 </div>
                 <span className="font-bold text-cyan-600 dark:text-cyan-400">{kpiData.manifested || 0}</span>
               </div>
-              <div className="flex justify-between items-center py-1.5">
-                <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span className="text-sm text-muted-foreground">Delivered</span>
-                </div>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">{kpiData.delivered}</span>
-              </div>
-              <div className="flex justify-between items-center py-1.5">
+              <div className="flex justify-between items-center py-1">
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-blue-500" />
                   <span className="text-sm text-muted-foreground">In Transit</span>
                 </div>
                 <span className="font-bold text-blue-600 dark:text-blue-400">{kpiData.inTransit}</span>
               </div>
-              <div className="flex justify-between items-center py-1.5">
+              <div className="flex justify-between items-center py-1">
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-orange-500" />
                   <span className="text-sm text-muted-foreground">NDR</span>
                 </div>
                 <span className="font-bold text-orange-600 dark:text-orange-400">{kpiData.ndr || 0}</span>
               </div>
-              <div className="flex justify-between items-center py-1.5">
+              <div className="flex justify-between items-center py-1">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span className="text-sm text-muted-foreground">Delivered</span>
+                </div>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400">{kpiData.delivered}</span>
+              </div>
+              <div className="flex justify-between items-center py-1">
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-rose-500" />
                   <span className="text-sm text-muted-foreground">RTO</span>
                 </div>
                 <span className="font-bold text-rose-600 dark:text-rose-400">{kpiData.rto}</span>
               </div>
-              <div className="flex justify-between items-center py-1.5">
+              <div className="flex justify-between items-center py-1">
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-amber-500" />
                   <span className="text-sm text-muted-foreground">Cancelled</span>
@@ -493,32 +585,127 @@ export default function Dashboard() {
             </CardContent>
           </Card>
 
+          {/* Profit Breakdown - Emphasizing Profit */}
           <Card className="glass-card">
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-semibold">Cost Breakdown</CardTitle>
+              <CardTitle className="text-sm font-semibold">Profit Breakdown</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex justify-between items-center py-1.5 border-b border-border">
-                <span className="text-sm text-muted-foreground">Total COGS</span>
-                <span className="font-medium">₹{Number(kpiData.totalCogs).toLocaleString('en-IN')}</span>
+                <span className="text-sm text-muted-foreground">Gross Profit</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                  {formatIndianNumber(Number(kpiData.profit))}
+                </span>
               </div>
               <div className="flex justify-between items-center py-1.5 border-b border-border">
-                <span className="text-sm text-muted-foreground">Shipping</span>
-                <span className="font-medium">₹{Number(kpiData.totalShipping).toLocaleString('en-IN')}</span>
+                <span className="text-sm text-muted-foreground">RTO Loss</span>
+                <span className="font-medium text-rose-600 dark:text-rose-400">
+                  -{formatIndianNumber(Number(kpiData.loss))}
+                </span>
               </div>
               <div className="flex justify-between items-center py-1.5 border-b border-border">
-                <span className="text-sm text-muted-foreground">Ad Spend</span>
-                <span className="font-medium">₹{Number(kpiData.totalAdSpend).toLocaleString('en-IN')}</span>
+                <span className="text-sm text-muted-foreground">Unutilized</span>
+                <span className="font-medium text-amber-600 dark:text-amber-400">
+                  -{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}
+                </span>
               </div>
-              <div className="flex justify-between items-center py-1.5">
-                <span className="text-sm font-medium">Total Loss</span>
-                <span className="font-bold text-rose-600 dark:text-rose-400">
-                  ₹{Number(kpiData.loss).toLocaleString('en-IN')}
+              <div className="flex justify-between items-center py-1.5 pt-2">
+                <span className="text-sm font-semibold">Net Profit</span>
+                <span className={cn(
+                  "font-bold text-lg",
+                  Number(kpiData.netProfit) >= 0 
+                    ? "text-emerald-600 dark:text-emerald-400" 
+                    : "text-rose-600 dark:text-rose-400"
+                )}>
+                  {formatIndianNumber(Number(kpiData.netProfit))}
                 </span>
               </div>
             </CardContent>
           </Card>
         </div>
+      </div>
+
+      {/* Section 5: State-wise & Product-wise Delivery */}
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-2">
+        <Card className="glass-card">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-semibold flex items-center gap-2">
+              <MapPin className="h-4 w-4" />
+              State-wise Delivery Rate
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {stateWiseDelivery.length > 0 ? (
+              <div className="space-y-3">
+                {stateWiseDelivery.map((item: any, index: number) => (
+                  <div key={item.state} className="flex items-center gap-3">
+                    <div className="w-24 text-sm text-muted-foreground truncate">{item.state}</div>
+                    <div className="flex-1 h-6 bg-muted rounded-full overflow-hidden flex">
+                      <div 
+                        className="h-full bg-emerald-500 flex items-center justify-center text-xs text-white font-medium"
+                        style={{ width: `${item.deliveryRate}%` }}
+                      >
+                        {item.deliveryRate > 15 && `${item.deliveryRate.toFixed(0)}%`}
+                      </div>
+                      <div 
+                        className="h-full bg-rose-500 flex items-center justify-center text-xs text-white font-medium"
+                        style={{ width: `${100 - item.deliveryRate}%` }}
+                      >
+                        {(100 - item.deliveryRate) > 15 && `${(100 - item.deliveryRate).toFixed(0)}%`}
+                      </div>
+                    </div>
+                    <div className="w-12 text-right text-xs text-muted-foreground">{item.total}</div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-8 text-muted-foreground text-sm">
+                No state data available
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="glass-card">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-semibold flex items-center gap-2">
+              <ShoppingCart className="h-4 w-4" />
+              Product-wise Delivery Rate
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {productWiseDelivery.length > 0 ? (
+              <div className="space-y-3">
+                {productWiseDelivery.slice(0, 8).map((item: any, index: number) => (
+                  <div key={item.productId} className="flex items-center gap-3">
+                    <div className="w-32 text-sm text-muted-foreground truncate" title={item.name}>
+                      {item.name.length > 20 ? item.name.substring(0, 20) + '...' : item.name}
+                    </div>
+                    <div className="flex-1 h-6 bg-muted rounded-full overflow-hidden flex">
+                      <div 
+                        className="h-full bg-emerald-500 flex items-center justify-center text-xs text-white font-medium"
+                        style={{ width: `${item.deliveryRate}%` }}
+                      >
+                        {item.deliveryRate > 15 && `${item.deliveryRate.toFixed(0)}%`}
+                      </div>
+                      <div 
+                        className="h-full bg-rose-500 flex items-center justify-center text-xs text-white font-medium"
+                        style={{ width: `${100 - item.deliveryRate}%` }}
+                      >
+                        {(100 - item.deliveryRate) > 15 && `${(100 - item.deliveryRate).toFixed(0)}%`}
+                      </div>
+                    </div>
+                    <div className="w-12 text-right text-xs text-muted-foreground">{item.total}</div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-8 text-muted-foreground text-sm">
+                No product data available
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
