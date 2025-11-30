@@ -110,15 +110,24 @@ export async function registerRoutes(
 
       console.log(`Fulfillment webhook received for order ${orderId}, fulfillment ${fulfillmentId}`);
 
-      // Get the store - need to find which store this order belongs to
-      // Since webhook doesn't have storeId, we search by order ID
-      const orders = await storage.getOrdersByOrderId(orderId);
-      if (!orders || orders.length === 0) {
+      // Get all orders and find the one with matching orderId
+      // Since webhook doesn't include storeId, search across all stores
+      const allStores = await storage.getStores();
+      let order = undefined;
+      
+      for (const store of allStores) {
+        const foundOrder = await storage.getOrderByOrderId(store.id, orderId);
+        if (foundOrder) {
+          order = foundOrder;
+          break;
+        }
+      }
+
+      if (!order) {
         console.log(`Order ${orderId} not found in database`);
         return res.json({ success: true });
       }
 
-      const order = orders[0];
       const storeId = order.storeId;
 
       // If fulfillment has tracking but no shipment_status, it's Manifested
