@@ -47,61 +47,64 @@ export default function Settings() {
   };
 
   return (
-    <div className="max-w-3xl space-y-8">
+    <div className="max-w-2xl space-y-4">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight font-display">Cost Settings</h2>
-        <p className="text-muted-foreground mt-2">Manage default costs and fallback values for profit calculation.</p>
+        <h2 className="text-lg font-bold tracking-tight font-display">Cost Settings</h2>
+        <p className="text-xs text-muted-foreground mt-1">Manage costs for profit calculation.</p>
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Shipping Costs</CardTitle>
-          <CardDescription>Average shipping cost per order to be deducted.</CardDescription>
+        <CardHeader className="py-3 px-4">
+          <CardTitle className="text-sm">Shipping Costs</CardTitle>
+          <CardDescription className="text-xs">Average shipping cost per order.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-2 max-w-sm">
-            <Label>Fixed Shipping Cost per Order (₹)</Label>
+        <CardContent className="space-y-3 px-4 pb-4">
+          <div className="grid gap-1.5 max-w-xs">
+            <Label className="text-xs">Fixed Shipping Cost (₹)</Label>
             <Input 
               type="number" 
               value={shippingCost}
               onChange={(e) => setShippingCost(e.target.value)}
+              className="h-8 text-sm"
             />
-            <p className="text-xs text-muted-foreground">This amount will be deducted from every Delivered/RTO order.</p>
+            <p className="text-[10px] text-muted-foreground">Deducted from Delivered/RTO orders.</p>
           </div>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle>Fallback Values</CardTitle>
-          <CardDescription>Values to use when specific product data is missing.</CardDescription>
+        <CardHeader className="py-3 px-4">
+          <CardTitle className="text-sm">Fallback Values</CardTitle>
+          <CardDescription className="text-xs">Values when product data missing.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-2 max-w-sm">
-            <Label>Fallback Average COGS (%)</Label>
+        <CardContent className="space-y-3 px-4 pb-4">
+          <div className="grid gap-1.5 max-w-xs">
+            <Label className="text-xs">Fallback COGS (%)</Label>
             <Input 
               type="number" 
               value={fallbackCogs}
               onChange={(e) => setFallbackCogs(e.target.value)}
+              className="h-8 text-sm"
             />
-            <p className="text-xs text-muted-foreground">If product COGS is 0, we will assume COGS is {fallbackCogs}% of selling price.</p>
+            <p className="text-[10px] text-muted-foreground">COGS = {fallbackCogs}% of selling price if 0.</p>
           </div>
           
-          <Separator className="my-4" />
+          <Separator className="my-3" />
           
-          <div className="grid gap-2 max-w-sm">
-            <Label>Ad Spend Per Order (₹)</Label>
+          <div className="grid gap-1.5 max-w-xs">
+            <Label className="text-xs">Ad Spend Per Order (₹)</Label>
             <Input 
               type="number" 
               value={manualAdSpend}
               onChange={(e) => setManualAdSpend(e.target.value)}
               data-testid="input-ad-spend-per-order"
+              className="h-8 text-sm"
             />
-            <p className="text-xs text-muted-foreground">This amount will be deducted as ad cost from every order. Used if Meta Ads integration is not connected.</p>
+            <p className="text-[10px] text-muted-foreground">Ad cost per order if Meta not connected.</p>
           </div>
         </CardContent>
-        <CardFooter className="bg-muted/50 px-6 py-4 flex justify-end">
-          <Button onClick={handleSave} disabled={updateMutation.isPending}>
+        <CardFooter className="bg-muted/50 px-4 py-3 flex justify-end">
+          <Button onClick={handleSave} disabled={updateMutation.isPending} size="sm" className="h-7 text-xs">
             {updateMutation.isPending ? "Saving..." : "Save Changes"}
           </Button>
         </CardFooter>

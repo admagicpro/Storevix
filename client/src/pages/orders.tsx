@@ -265,37 +265,37 @@ export default function Orders() {
   };
 
   return (
-    <div className="space-y-6" data-testid="orders-container">
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-        <div className="flex items-center gap-2">
-          <ShoppingCart className="h-6 w-6 text-primary" />
-          <h1 className="text-2xl font-bold font-display">Orders</h1>
-          <Badge variant="secondary" className="ml-2">{enrichedOrders.length}</Badge>
+    <div className="space-y-3" data-testid="orders-container">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <ShoppingCart className="h-4 w-4 text-primary" />
+          <h1 className="text-lg font-bold font-display">Orders</h1>
+          <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0">{enrichedOrders.length}</Badge>
         </div>
         
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <Select value={datePreset} onValueChange={handlePresetChange}>
-            <SelectTrigger className="w-[160px]" data-testid="date-preset-select">
-              <SelectValue placeholder="Select period" />
+            <SelectTrigger className="w-[120px] h-7 text-xs" data-testid="date-preset-select">
+              <SelectValue placeholder="Period" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="today">Today</SelectItem>
-              <SelectItem value="yesterday">Yesterday</SelectItem>
-              <SelectItem value="last7days">Last 7 days</SelectItem>
-              <SelectItem value="last30days">Last 30 days</SelectItem>
-              <SelectItem value="thisMonth">This month</SelectItem>
-              <SelectItem value="lastMonth">Last month</SelectItem>
-              <SelectItem value="custom">Custom range</SelectItem>
-              <SelectItem value="all">All Time</SelectItem>
+              <SelectItem value="today" className="text-xs">Today</SelectItem>
+              <SelectItem value="yesterday" className="text-xs">Yesterday</SelectItem>
+              <SelectItem value="last7days" className="text-xs">Last 7 days</SelectItem>
+              <SelectItem value="last30days" className="text-xs">Last 30 days</SelectItem>
+              <SelectItem value="thisMonth" className="text-xs">This month</SelectItem>
+              <SelectItem value="lastMonth" className="text-xs">Last month</SelectItem>
+              <SelectItem value="custom" className="text-xs">Custom</SelectItem>
+              <SelectItem value="all" className="text-xs">All Time</SelectItem>
             </SelectContent>
           </Select>
 
           <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
             <PopoverTrigger asChild>
-              <Button variant="outline" className="gap-2" data-testid="date-range-button">
-                <CalendarIcon className="h-4 w-4" />
-                <span className="hidden sm:inline text-sm">
-                  {dateRange ? `${format(dateRange.from, 'dd MMM')} - ${format(dateRange.to, 'dd MMM')}` : 'All Time'}
+              <Button variant="outline" size="sm" className="gap-1 h-7 text-xs px-2" data-testid="date-range-button">
+                <CalendarIcon className="h-3 w-3" />
+                <span className="hidden sm:inline">
+                  {dateRange ? `${format(dateRange.from, 'dd MMM')} - ${format(dateRange.to, 'dd MMM')}` : 'All'}
                 </span>
               </Button>
             </PopoverTrigger>
@@ -312,167 +312,159 @@ export default function Orders() {
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full">
-        <div className="relative flex-1 lg:w-64">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+      <div className="flex flex-wrap items-center gap-1.5 w-full">
+        <div className="relative flex-1 min-w-[140px] max-w-[200px]">
+          <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
           <Input 
             type="search" 
-            placeholder="Search orders..." 
-            className="pl-9"
+            placeholder="Search..." 
+            className="pl-7 h-7 text-xs"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             data-testid="input-search-orders"
           />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-full sm:w-[140px]" data-testid="select-status-filter">
+          <SelectTrigger className="w-[100px] h-7 text-xs" data-testid="select-status-filter">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Status</SelectItem>
-            <SelectItem value="created">Created</SelectItem>
-            <SelectItem value="manifested">Manifested</SelectItem>
-            <SelectItem value="in transit">In Transit</SelectItem>
-            <SelectItem value="delivered">Delivered</SelectItem>
-            <SelectItem value="rto">RTO</SelectItem>
-            <SelectItem value="ndr">NDR</SelectItem>
-            <SelectItem value="cancelled">Cancelled</SelectItem>
+            <SelectItem value="all" className="text-xs">All Status</SelectItem>
+            <SelectItem value="created" className="text-xs">Created</SelectItem>
+            <SelectItem value="manifested" className="text-xs">Manifested</SelectItem>
+            <SelectItem value="in transit" className="text-xs">In Transit</SelectItem>
+            <SelectItem value="delivered" className="text-xs">Delivered</SelectItem>
+            <SelectItem value="rto" className="text-xs">RTO</SelectItem>
+            <SelectItem value="ndr" className="text-xs">NDR</SelectItem>
+            <SelectItem value="cancelled" className="text-xs">Cancelled</SelectItem>
           </SelectContent>
         </Select>
         <Select value={itemsPerPage.toString()} onValueChange={(v) => setItemsPerPage(Number(v))}>
-          <SelectTrigger className="w-full sm:w-[100px]" data-testid="select-items-per-page">
+          <SelectTrigger className="w-[70px] h-7 text-xs" data-testid="select-items-per-page">
             <SelectValue placeholder="Show" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="10">10</SelectItem>
-            <SelectItem value="50">50</SelectItem>
-            <SelectItem value="100">100</SelectItem>
-            <SelectItem value="1000">1000</SelectItem>
+            <SelectItem value="10" className="text-xs">10</SelectItem>
+            <SelectItem value="50" className="text-xs">50</SelectItem>
+            <SelectItem value="100" className="text-xs">100</SelectItem>
+            <SelectItem value="1000" className="text-xs">1000</SelectItem>
           </SelectContent>
         </Select>
         <Button
           onClick={() => syncMutation.mutate()}
           disabled={syncMutation.isPending}
           variant="outline"
-          className="gap-2"
+          size="sm"
+          className="gap-1 h-7 text-xs px-2"
           data-testid="button-sync-orders"
         >
-          <RefreshCw className={cn("h-4 w-4", syncMutation.isPending && "animate-spin")} />
-          {syncMutation.isPending ? "Syncing..." : "Sync Orders"}
+          <RefreshCw className={cn("h-3 w-3", syncMutation.isPending && "animate-spin")} />
+          <span className="hidden sm:inline">{syncMutation.isPending ? "Syncing..." : "Sync"}</span>
         </Button>
       </div>
 
-      {/* Status Counts */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-8 gap-3 w-full">
-        <div className="bg-gradient-to-br from-indigo-500/10 to-indigo-500/5 border border-indigo-200 dark:border-indigo-800 rounded-lg p-3">
-          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Total Orders</div>
-          <div className="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-1" data-testid="total-orders-count">{enrichedOrders.length}</div>
+      {/* Status Counts - Compact */}
+      <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 w-full">
+        <div className="bg-gradient-to-br from-indigo-500/10 to-indigo-500/5 border border-indigo-200/50 dark:border-indigo-800/50 rounded p-1.5">
+          <div className="text-[9px] font-medium text-muted-foreground uppercase">Total</div>
+          <div className="text-sm font-bold text-indigo-600 dark:text-indigo-400" data-testid="total-orders-count">{enrichedOrders.length}</div>
         </div>
-        <div className="bg-gradient-to-br from-slate-500/10 to-slate-500/5 border border-slate-200 dark:border-slate-800 rounded-lg p-3">
-          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Created</div>
-          <div className="text-2xl font-bold text-slate-600 dark:text-slate-400 mt-1">{statusCounts.created}</div>
+        <div className="bg-gradient-to-br from-slate-500/10 to-slate-500/5 border border-slate-200/50 dark:border-slate-800/50 rounded p-1.5">
+          <div className="text-[9px] font-medium text-muted-foreground uppercase">Created</div>
+          <div className="text-sm font-bold text-slate-600 dark:text-slate-400">{statusCounts.created}</div>
         </div>
-        <div className="bg-gradient-to-br from-cyan-500/10 to-cyan-500/5 border border-cyan-200 dark:border-cyan-800 rounded-lg p-3">
-          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Manifested</div>
-          <div className="text-2xl font-bold text-cyan-600 dark:text-cyan-400 mt-1" data-testid="manifested-orders-count">{statusCounts.manifested}</div>
+        <div className="bg-gradient-to-br from-cyan-500/10 to-cyan-500/5 border border-cyan-200/50 dark:border-cyan-800/50 rounded p-1.5">
+          <div className="text-[9px] font-medium text-muted-foreground uppercase">Manifested</div>
+          <div className="text-sm font-bold text-cyan-600 dark:text-cyan-400" data-testid="manifested-orders-count">{statusCounts.manifested}</div>
         </div>
-        <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border border-emerald-200 dark:border-emerald-800 rounded-lg p-3">
-          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Delivered</div>
-          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{statusCounts.delivered}</div>
+        <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border border-emerald-200/50 dark:border-emerald-800/50 rounded p-1.5">
+          <div className="text-[9px] font-medium text-muted-foreground uppercase">Delivered</div>
+          <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{statusCounts.delivered}</div>
         </div>
-        <div className="bg-gradient-to-br from-rose-500/10 to-rose-500/5 border border-rose-200 dark:border-rose-800 rounded-lg p-3">
-          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">RTO</div>
-          <div className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1">{statusCounts.rto}</div>
+        <div className="bg-gradient-to-br from-rose-500/10 to-rose-500/5 border border-rose-200/50 dark:border-rose-800/50 rounded p-1.5">
+          <div className="text-[9px] font-medium text-muted-foreground uppercase">RTO</div>
+          <div className="text-sm font-bold text-rose-600 dark:text-rose-400">{statusCounts.rto}</div>
         </div>
-        <div className="bg-gradient-to-br from-orange-500/10 to-orange-500/5 border border-orange-200 dark:border-orange-800 rounded-lg p-3">
-          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">NDR</div>
-          <div className="text-2xl font-bold text-orange-600 dark:text-orange-400 mt-1">{statusCounts.ndr}</div>
+        <div className="bg-gradient-to-br from-orange-500/10 to-orange-500/5 border border-orange-200/50 dark:border-orange-800/50 rounded p-1.5">
+          <div className="text-[9px] font-medium text-muted-foreground uppercase">NDR</div>
+          <div className="text-sm font-bold text-orange-600 dark:text-orange-400">{statusCounts.ndr}</div>
         </div>
-        <div className="bg-gradient-to-br from-yellow-500/10 to-yellow-500/5 border border-yellow-200 dark:border-yellow-800 rounded-lg p-3">
-          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Cancelled</div>
-          <div className="text-2xl font-bold text-yellow-600 dark:text-yellow-400 mt-1">{statusCounts.cancelled}</div>
+        <div className="bg-gradient-to-br from-yellow-500/10 to-yellow-500/5 border border-yellow-200/50 dark:border-yellow-800/50 rounded p-1.5">
+          <div className="text-[9px] font-medium text-muted-foreground uppercase">Cancelled</div>
+          <div className="text-sm font-bold text-yellow-600 dark:text-yellow-400">{statusCounts.cancelled}</div>
         </div>
-        <div className="bg-gradient-to-br from-blue-500/10 to-blue-500/5 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
-          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">In Transit</div>
-          <div className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1">{statusCounts.inTransit}</div>
+        <div className="bg-gradient-to-br from-blue-500/10 to-blue-500/5 border border-blue-200/50 dark:border-blue-800/50 rounded p-1.5">
+          <div className="text-[9px] font-medium text-muted-foreground uppercase">In Transit</div>
+          <div className="text-sm font-bold text-blue-600 dark:text-blue-400">{statusCounts.inTransit}</div>
         </div>
       </div>
 
       <Card className="glass-card overflow-hidden">
         <div className="overflow-x-auto">
-          <Table>
+          <Table className="text-xs">
             <TableHeader>
-              <TableRow>
-                <TableHead className="font-semibold">Order</TableHead>
-                <TableHead className="font-semibold">Products</TableHead>
-                <TableHead className="font-semibold">Date</TableHead>
-                <TableHead className="font-semibold">Status</TableHead>
-                <TableHead className="text-right font-semibold">Revenue</TableHead>
-                <TableHead className="text-right font-semibold">Costs</TableHead>
-                <TableHead className="text-right font-semibold">Profit</TableHead>
-                <TableHead className="font-semibold">Action</TableHead>
+              <TableRow className="text-[10px]">
+                <TableHead className="font-semibold py-1.5 px-2">Order</TableHead>
+                <TableHead className="font-semibold py-1.5 px-2">Products</TableHead>
+                <TableHead className="font-semibold py-1.5 px-2 hidden sm:table-cell">Date</TableHead>
+                <TableHead className="font-semibold py-1.5 px-2">Status</TableHead>
+                <TableHead className="text-right font-semibold py-1.5 px-2">Revenue</TableHead>
+                <TableHead className="text-right font-semibold py-1.5 px-2 hidden md:table-cell">Costs</TableHead>
+                <TableHead className="text-right font-semibold py-1.5 px-2">Profit</TableHead>
+                <TableHead className="font-semibold py-1.5 px-2 hidden lg:table-cell">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredOrders.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
-                    {searchQuery || statusFilter !== 'all' ? 'No orders match your filters' : 'No orders yet'}
+                  <TableCell colSpan={8} className="text-center py-6 text-muted-foreground text-xs">
+                    {searchQuery || statusFilter !== 'all' ? 'No orders match filters' : 'No orders yet'}
                   </TableCell>
                 </TableRow>
               ) : (
                 paginatedOrders.map((order: any) => {
                   return (
-                    <TableRow key={order.id} data-testid={`order-row-${order.id}`}>
-                      <TableCell className="font-medium">
+                    <TableRow key={order.id} data-testid={`order-row-${order.id}`} className="text-xs">
+                      <TableCell className="font-medium py-1.5 px-2 text-[11px]">
                         {order.orderNumber}
                       </TableCell>
-                      <TableCell>
-                        <div className="flex flex-col gap-2">
-                          <div className="flex items-center gap-1">
-                            {order.items.slice(0, 4).map((item: any, idx: number) => (
-                              item.image ? (
-                                <button
-                                  key={idx}
-                                  onClick={() => setZoomedImage({ url: item.image, name: item.name })}
-                                  className="h-10 w-10 rounded-md overflow-hidden bg-muted border border-border hover:ring-2 hover:ring-primary transition-all cursor-zoom-in flex-shrink-0"
-                                  title={item.name}
-                                  data-testid={`button-zoom-image-${order.id}-${idx}`}
-                                >
-                                  <img 
-                                    src={item.image} 
-                                    alt={item.name}
-                                    className="h-full w-full object-cover" 
-                                  />
-                                </button>
-                              ) : (
-                                <div key={idx} className="h-10 w-10 rounded-md bg-muted border border-border flex items-center justify-center flex-shrink-0">
-                                  <ShoppingCart className="h-4 w-4 text-muted-foreground" />
-                                </div>
-                              )
-                            ))}
-                            {order.items.length > 4 && (
-                              <div className="h-10 w-10 rounded-md bg-muted/50 border border-border flex items-center justify-center flex-shrink-0 text-xs font-medium text-muted-foreground">
-                                +{order.items.length - 4}
+                      <TableCell className="py-1 px-2">
+                        <div className="flex items-center gap-0.5">
+                          {order.items.slice(0, 3).map((item: any, idx: number) => (
+                            item.image ? (
+                              <button
+                                key={idx}
+                                onClick={() => setZoomedImage({ url: item.image, name: item.name })}
+                                className="h-7 w-7 rounded overflow-hidden bg-muted border border-border/50 hover:ring-1 hover:ring-primary transition-all cursor-zoom-in flex-shrink-0"
+                                title={item.name}
+                                data-testid={`button-zoom-image-${order.id}-${idx}`}
+                              >
+                                <img 
+                                  src={item.image} 
+                                  alt={item.name}
+                                  className="h-full w-full object-cover" 
+                                />
+                              </button>
+                            ) : (
+                              <div key={idx} className="h-7 w-7 rounded bg-muted border border-border/50 flex items-center justify-center flex-shrink-0">
+                                <ShoppingCart className="h-3 w-3 text-muted-foreground" />
                               </div>
-                            )}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {order.items.length === 1 
-                              ? `${order.items[0]?.name?.substring(0, 25) || 'Product'}${order.items[0]?.name?.length > 25 ? '...' : ''}`
-                              : `${order.items.length} items`
-                            }
-                          </div>
+                            )
+                          ))}
+                          {order.items.length > 3 && (
+                            <div className="h-7 w-7 rounded bg-muted/50 border border-border/50 flex items-center justify-center flex-shrink-0 text-[9px] font-medium text-muted-foreground">
+                              +{order.items.length - 3}
+                            </div>
+                          )}
                         </div>
                       </TableCell>
-                    <TableCell className="text-muted-foreground">
+                    <TableCell className="text-muted-foreground py-1.5 px-2 text-[10px] hidden sm:table-cell">
                       {new Date(order.orderDate).toLocaleDateString('en-IN', {
                         day: 'numeric',
-                        month: 'short',
-                        year: 'numeric'
+                        month: 'short'
                       })}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="py-1.5 px-2">
                       {(() => {
                         const statusLower = order.status.toLowerCase();
                         let displayStatus = order.status;
@@ -480,24 +472,24 @@ export default function Orders() {
                         if (statusLower === 'ndr') displayStatus = 'NDR';
                         
                         return (
-                          <span className={cn("badge", getStatusBadge(order.status))}>
+                          <span className={cn("badge text-[9px] px-1.5 py-0.5", getStatusBadge(order.status))}>
                             {displayStatus}
                           </span>
                         );
                       })()}
                     </TableCell>
-                    <TableCell className="text-right font-medium">
+                    <TableCell className="text-right font-medium py-1.5 px-2 text-[11px]">
                       {formatIndianNumber(Number(order.sellingPrice))}
                     </TableCell>
-                    <TableCell className="text-right">
-                      <div className="text-xs space-y-0.5 text-muted-foreground">
-                        <div>COGS: {formatIndianNumber(Number(order.cogs))}</div>
-                        <div>Ship: {formatIndianNumber(Number(order.shippingCost))}</div>
-                        <div>Ad: {formatIndianNumber(Number(order.adCost))}</div>
+                    <TableCell className="text-right py-1.5 px-2 hidden md:table-cell">
+                      <div className="text-[9px] leading-tight text-muted-foreground">
+                        <span>C:{formatIndianNumber(Number(order.cogs)).replace('₹','')}</span>
+                        <span className="mx-0.5">S:{formatIndianNumber(Number(order.shippingCost)).replace('₹','')}</span>
+                        <span>A:{formatIndianNumber(Number(order.adCost)).replace('₹','')}</span>
                       </div>
                     </TableCell>
                     <TableCell className={cn(
-                      "text-right font-bold",
+                      "text-right font-bold py-1.5 px-2 text-[11px]",
                       (() => {
                         const status = order.status.toLowerCase();
                         if (status === 'delivered') {
@@ -537,7 +529,7 @@ export default function Orders() {
                         return '₹0';
                       })()}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="py-1.5 px-2 hidden lg:table-cell">
                       <Button
                         size="sm"
                         variant="outline"
@@ -550,18 +542,12 @@ export default function Orders() {
                         }}
                         disabled={syncSingleMutation.isPending}
                         data-testid={`sync-order-${order.id}`}
-                        className="h-8"
+                        className="h-6 text-[10px] px-2"
                       >
                         {syncSingleMutation.isPending ? (
-                          <>
-                            <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                            Syncing
-                          </>
+                          <Loader2 className="h-3 w-3 animate-spin" />
                         ) : (
-                          <>
-                            <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
-                            Sync
-                          </>
+                          <RefreshCw className="h-3 w-3" />
                         )}
                       </Button>
                     </TableCell>
@@ -573,36 +559,33 @@ export default function Orders() {
           </Table>
         </div>
         
-        {/* Pagination Controls */}
+        {/* Pagination Controls - Compact */}
         {filteredOrders.length > 0 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 border-t">
-            <div className="text-sm text-muted-foreground">
-              Showing {startIndex + 1}-{Math.min(endIndex, filteredOrders.length)} of {filteredOrders.length} orders
+          <div className="flex items-center justify-between gap-2 p-2 border-t text-xs">
+            <div className="text-[10px] text-muted-foreground">
+              {startIndex + 1}-{Math.min(endIndex, filteredOrders.length)} of {filteredOrders.length}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                 disabled={currentPage === 1}
                 data-testid="button-prev-page"
+                className="h-6 px-2 text-[10px]"
               >
-                <ChevronLeft className="h-4 w-4 mr-1" />
-                Previous
+                <ChevronLeft className="h-3 w-3" />
               </Button>
-              <div className="flex items-center gap-1 px-2">
-                <span className="text-sm font-medium">Page {currentPage}</span>
-                <span className="text-sm text-muted-foreground">of {totalPages}</span>
-              </div>
+              <span className="text-[10px] px-1">{currentPage}/{totalPages}</span>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                 disabled={currentPage === totalPages}
                 data-testid="button-next-page"
+                className="h-6 px-2 text-[10px]"
               >
-                Next
-                <ChevronRight className="h-4 w-4 ml-1" />
+                <ChevronRight className="h-3 w-3" />
               </Button>
             </div>
           </div>

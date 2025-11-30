@@ -224,7 +224,7 @@ function AuthenticatedApp() {
               </div>
             </div>
           </div>
-          <div className="p-4 lg:p-6 max-w-7xl mx-auto">
+          <div className="p-2 sm:p-4 lg:p-6 max-w-7xl mx-auto">
             <Switch>
               <Route path="/" component={Dashboard} />
               <Route path="/orders" component={Orders} />

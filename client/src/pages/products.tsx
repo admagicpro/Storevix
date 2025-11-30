@@ -67,103 +67,103 @@ export default function Products() {
   }
 
   return (
-    <div className="space-y-6" data-testid="products-container">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div className="flex items-center gap-2">
-          <Package className="h-6 w-6 text-primary" />
-          <h1 className="text-2xl font-bold font-display">Products</h1>
-          <Badge variant="secondary" className="ml-2">{products.length}</Badge>
+    <div className="space-y-3" data-testid="products-container">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <Package className="h-4 w-4 text-primary" />
+          <h1 className="text-lg font-bold font-display">Products</h1>
+          <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0">{products.length}</Badge>
         </div>
         <Button 
           onClick={() => syncMutation.mutate()} 
           disabled={syncMutation.isPending}
           variant="outline"
-          className="gap-2"
+          size="sm"
+          className="gap-1 h-7 text-xs px-2"
           data-testid="button-sync-products"
         >
-          <RefreshCw className={cn("h-4 w-4", syncMutation.isPending && "animate-spin")} />
-          {syncMutation.isPending ? "Syncing..." : "Sync Products"}
+          <RefreshCw className={cn("h-3 w-3", syncMutation.isPending && "animate-spin")} />
+          <span className="hidden sm:inline">{syncMutation.isPending ? "Syncing..." : "Sync"}</span>
         </Button>
       </div>
 
       {missingCogsCount > 0 && (
-        <div className="flex items-center gap-3 p-4 rounded-lg bg-amber-500/10 border border-amber-500/20">
-          <AlertCircle className="h-5 w-5 text-amber-500 flex-shrink-0" />
-          <p className="text-sm">
-            <span className="font-medium">{missingCogsCount} products</span> are missing COGS values. 
-            Profit calculations will use fallback average.
+        <div className="flex items-center gap-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/20">
+          <AlertCircle className="h-3.5 w-3.5 text-amber-500 flex-shrink-0" />
+          <p className="text-[11px]">
+            <span className="font-medium">{missingCogsCount} products</span> missing COGS
           </p>
         </div>
       )}
 
       <Card className="glass-card overflow-hidden">
         <div className="overflow-x-auto">
-          <Table>
+          <Table className="text-xs">
             <TableHeader>
-              <TableRow>
-                <TableHead className="font-semibold">Product</TableHead>
-                <TableHead className="font-semibold">SKU</TableHead>
-                <TableHead className="font-semibold">Selling Price</TableHead>
-                <TableHead className="font-semibold">COGS (Cost Price)</TableHead>
-                <TableHead className="font-semibold w-12"></TableHead>
+              <TableRow className="text-[10px]">
+                <TableHead className="font-semibold py-1.5 px-2">Product</TableHead>
+                <TableHead className="font-semibold py-1.5 px-2 hidden sm:table-cell">SKU</TableHead>
+                <TableHead className="font-semibold py-1.5 px-2">Price</TableHead>
+                <TableHead className="font-semibold py-1.5 px-2">COGS</TableHead>
+                <TableHead className="font-semibold py-1.5 px-2 w-8"></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {products.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
-                    No products found. Sync from Shopify to get started.
+                  <TableCell colSpan={5} className="text-center py-6 text-muted-foreground text-xs">
+                    No products. Sync from Shopify.
                   </TableCell>
                 </TableRow>
               ) : (
                 products.map((product: any) => (
-                  <TableRow key={product.id} data-testid={`product-row-${product.id}`}>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
+                  <TableRow key={product.id} data-testid={`product-row-${product.id}`} className="text-xs">
+                    <TableCell className="py-1 px-2">
+                      <div className="flex items-center gap-2">
                         {product.imageUrl ? (
                           <img 
                             src={product.imageUrl} 
                             alt="" 
-                            className="h-10 w-10 rounded-md object-cover bg-muted border border-border" 
+                            className="h-7 w-7 rounded object-cover bg-muted border border-border/50 flex-shrink-0" 
                           />
                         ) : (
-                          <div className="h-10 w-10 rounded-md bg-muted border border-border flex items-center justify-center">
-                            <Package className="h-4 w-4 text-muted-foreground" />
+                          <div className="h-7 w-7 rounded bg-muted border border-border/50 flex items-center justify-center flex-shrink-0">
+                            <Package className="h-3 w-3 text-muted-foreground" />
                           </div>
                         )}
-                        <span className="text-sm font-medium max-w-[200px] truncate">
+                        <span className="text-[11px] font-medium max-w-[120px] sm:max-w-[180px] truncate">
                           {product.title}
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell>
-                      <code className="text-xs text-muted-foreground bg-muted px-2 py-1 rounded">
+                    <TableCell className="py-1.5 px-2 hidden sm:table-cell">
+                      <code className="text-[9px] text-muted-foreground bg-muted px-1 py-0.5 rounded">
                         {product.sku || 'N/A'}
                       </code>
                     </TableCell>
-                    <TableCell className="font-medium">
+                    <TableCell className="font-medium py-1.5 px-2 text-[11px]">
                       ₹{Number(product.price || 0).toLocaleString('en-IN')}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="py-1.5 px-2">
                       <Input 
-                        className="w-28 h-9" 
-                        placeholder="Enter COGS" 
+                        className="w-20 h-6 text-[10px] px-1.5" 
+                        placeholder="COGS" 
                         type="number"
                         value={editingCogs[product.id] ?? (product.cogs || '')} 
                         onChange={(e) => setEditingCogs({ ...editingCogs, [product.id]: e.target.value })}
                         data-testid={`input-cogs-${product.id}`}
                       />
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="py-1.5 px-2">
                       <Button 
                         variant="ghost" 
                         size="icon" 
-                        className="h-9 w-9"
+                        className="h-6 w-6"
                         onClick={() => updateMutation.mutate({ id: product.id, cogs: editingCogs[product.id] || product.cogs })}
                         disabled={!editingCogs[product.id]}
                         data-testid={`button-save-cogs-${product.id}`}
                       >
-                        <Save className="h-4 w-4" />
+                        <Save className="h-3 w-3" />
                       </Button>
                     </TableCell>
                   </TableRow>

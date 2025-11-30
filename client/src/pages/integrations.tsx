@@ -162,119 +162,114 @@ export default function Integrations() {
   const isMetaConnected = metaAuth?.isConnected;
 
   return (
-    <div className="max-w-3xl space-y-8">
+    <div className="max-w-2xl space-y-4">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight font-display">Integrations</h2>
-        <p className="text-muted-foreground mt-2">Connect external services to enhance your dashboard.</p>
+        <h2 className="text-lg font-bold tracking-tight font-display">Integrations</h2>
+        <p className="text-xs text-muted-foreground mt-1">Connect external services.</p>
       </div>
 
-      <Card className="border-2">
-        <CardHeader>
+      <Card>
+        <CardHeader className="py-3 px-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <ShoppingCart className="w-6 h-6 text-blue-600" />
+            <div className="flex items-center gap-2">
+              <ShoppingCart className="w-4 h-4 text-blue-600" />
               <div>
-                <CardTitle>Shopify</CardTitle>
-                <CardDescription>Import orders and product data from your Shopify store</CardDescription>
+                <CardTitle className="text-sm">Shopify</CardTitle>
+                <CardDescription className="text-[10px]">Import orders and products</CardDescription>
               </div>
             </div>
             {isLoading ? (
-              <Loader className="w-5 h-5 animate-spin text-muted-foreground" />
+              <Loader className="w-4 h-4 animate-spin text-muted-foreground" />
             ) : (
-              <Badge variant={isConnected ? "secondary" : "outline"} className={isConnected ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-400" : ""}>
-                {isConnected ? <><CheckCircle className="w-3 h-3 mr-1" /> Connected</> : "Not Connected"}
+              <Badge variant={isConnected ? "secondary" : "outline"} className={`text-[10px] px-1.5 py-0.5 ${isConnected ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-400" : ""}`}>
+                {isConnected ? <><CheckCircle className="w-2.5 h-2.5 mr-0.5" /> Connected</> : "Not Connected"}
               </Badge>
             )}
           </div>
         </CardHeader>
         <Separator />
-        <CardContent className="pt-6 space-y-4">
+        <CardContent className="pt-4 space-y-3 px-4">
           {!isConnected && (
-            <div className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900 rounded-lg p-4 flex gap-3">
-              <AlertCircle className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
-              <div className="text-sm text-blue-800 dark:text-blue-200">
-                <p className="font-medium mb-1">How to get your credentials:</p>
-                <ol className="list-decimal list-inside space-y-1 text-xs ml-2">
-                  <li>Go to Shopify Admin → Settings → Apps and sales channels → Develop apps</li>
-                  <li>Click "Create an app" and name it (e.g., "Profit Dashboard")</li>
-                  <li>Go to "Configure Admin API scopes" and enable these scopes:</li>
+            <div className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900 rounded-lg p-2.5 flex gap-2">
+              <AlertCircle className="w-3.5 h-3.5 text-blue-600 flex-shrink-0 mt-0.5" />
+              <div className="text-[10px] text-blue-800 dark:text-blue-200">
+                <p className="font-medium mb-1">How to get credentials:</p>
+                <ol className="list-decimal list-inside space-y-0.5 ml-1">
+                  <li>Shopify Admin → Apps → Develop apps</li>
+                  <li>Create app, configure Admin API scopes</li>
                 </ol>
-                <div className="mt-2 ml-4 p-2 bg-blue-100 dark:bg-blue-900/40 rounded text-xs font-mono">
-                  <p>• read_orders</p>
-                  <p>• read_products</p>
-                  <p>• read_fulfillments</p>
-                  <p>• read_shipping</p>
+                <div className="mt-1 p-1.5 bg-blue-100 dark:bg-blue-900/40 rounded text-[9px] font-mono">
+                  read_orders, read_products, read_fulfillments, read_shipping
                 </div>
-                <ol className="list-decimal list-inside space-y-1 text-xs ml-2 mt-2" start={4}>
-                  <li>Click "Install app" and then "Reveal token once" to get the Admin API access token</li>
-                  <li>Copy the Store URL, Access Token, API Key and API Secret Key</li>
-                </ol>
               </div>
             </div>
           )}
           
           {isConnected && (
-            <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900 rounded-lg p-4 flex gap-3">
-              <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
-              <div className="text-sm text-green-800 dark:text-green-200">
-                <p className="font-medium mb-1">Auto-sync enabled</p>
-                <p className="text-xs">Orders automatically sync every 5 minutes. You can also manually sync below.</p>
-                <p className="text-xs mt-1">Connected to: <span className="font-mono">{shopifyAuth?.shopifyUrl}</span></p>
+            <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900 rounded-lg p-2.5 flex gap-2">
+              <CheckCircle className="w-3.5 h-3.5 text-green-600 flex-shrink-0 mt-0.5" />
+              <div className="text-[10px] text-green-800 dark:text-green-200">
+                <p className="font-medium">Auto-sync enabled</p>
+                <p className="mt-0.5">Connected: <span className="font-mono">{shopifyAuth?.shopifyUrl}</span></p>
               </div>
             </div>
           )}
 
-          <div className="grid gap-4">
-            <div className="grid gap-2">
-              <Label htmlFor="shopify-url">Store URL</Label>
+          <div className="grid gap-2">
+            <div className="grid gap-1">
+              <Label htmlFor="shopify-url" className="text-xs">Store URL</Label>
               <Input
                 id="shopify-url"
                 placeholder="mystore.myshopify.com"
                 value={shopifyUrl}
                 onChange={(e) => setShopifyUrl(e.target.value)}
                 data-testid="input-shopify-url"
+                className="h-7 text-xs"
               />
             </div>
 
-            <div className="grid gap-2">
-              <Label htmlFor="access-token">Admin API Access Token</Label>
+            <div className="grid gap-1">
+              <Label htmlFor="access-token" className="text-xs">Access Token</Label>
               <Input
                 id="access-token"
                 type="password"
-                placeholder="••••••••••••••••••••••••"
+                placeholder="••••••••••••"
                 value={accessToken}
                 onChange={(e) => setAccessToken(e.target.value)}
                 data-testid="input-access-token"
-              />
-              <p className="text-xs text-muted-foreground">Your API access token from the Shopify app configuration</p>
-            </div>
-
-            <div className="grid gap-2">
-              <Label htmlFor="api-key">API Key</Label>
-              <Input
-                id="api-key"
-                type="password"
-                placeholder="••••••••••••••••••••••••"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                data-testid="input-api-key"
+                className="h-7 text-xs"
               />
             </div>
 
-            <div className="grid gap-2">
-              <Label htmlFor="api-secret">API Secret Key</Label>
-              <Input
-                id="api-secret"
-                type="password"
-                placeholder="••••••••••••••••••••••••"
-                value={apiSecret}
-                onChange={(e) => setApiSecret(e.target.value)}
-                data-testid="input-api-secret"
-              />
+            <div className="grid grid-cols-2 gap-2">
+              <div className="grid gap-1">
+                <Label htmlFor="api-key" className="text-xs">API Key</Label>
+                <Input
+                  id="api-key"
+                  type="password"
+                  placeholder="••••••••"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  data-testid="input-api-key"
+                  className="h-7 text-xs"
+                />
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="api-secret" className="text-xs">API Secret</Label>
+                <Input
+                  id="api-secret"
+                  type="password"
+                  placeholder="••••••••"
+                  value={apiSecret}
+                  onChange={(e) => setApiSecret(e.target.value)}
+                  data-testid="input-api-secret"
+                  className="h-7 text-xs"
+                />
+              </div>
             </div>
           </div>
         </CardContent>
-        <CardFooter className="bg-muted/50 px-6 py-4 flex justify-between">
+        <CardFooter className="bg-muted/50 px-4 py-2 flex justify-between flex-wrap gap-2">
           <div>
             {isConnected && (
               <Button
@@ -282,17 +277,18 @@ export default function Integrations() {
                 size="sm"
                 onClick={() => syncMutation.mutate()}
                 disabled={syncMutation.isPending}
-                className="gap-2"
+                className="gap-1 h-6 text-[10px] px-2"
                 data-testid="button-sync"
               >
-                <RefreshCw className={`w-4 h-4 ${syncMutation.isPending ? "animate-spin" : ""}`} />
-                {syncMutation.isPending ? "Syncing..." : "Sync Orders Now"}
+                <RefreshCw className={`w-3 h-3 ${syncMutation.isPending ? "animate-spin" : ""}`} />
+                {syncMutation.isPending ? "Syncing" : "Sync"}
               </Button>
             )}
           </div>
-          <div className="flex gap-3">
+          <div className="flex gap-2">
             <Button
               variant="outline"
+              size="sm"
               onClick={() => {
                 setShopifyUrl("");
                 setAccessToken("");
@@ -301,15 +297,18 @@ export default function Integrations() {
               }}
               disabled={connectMutation.isPending}
               data-testid="button-cancel"
+              className="h-6 text-[10px] px-2"
             >
               Cancel
             </Button>
             <Button
+              size="sm"
               onClick={() => connectMutation.mutate()}
               disabled={!shopifyUrl || !accessToken || !apiKey || !apiSecret || connectMutation.isPending}
               data-testid="button-connect"
+              className="h-6 text-[10px] px-2"
             >
-              {connectMutation.isPending ? "Connecting..." : isConnected ? "Update Connection" : "Connect Shopify"}
+              {connectMutation.isPending ? "..." : isConnected ? "Update" : "Connect"}
             </Button>
           </div>
         </CardFooter>
@@ -317,65 +316,57 @@ export default function Integrations() {
 
       {/* Meta Ads Integration */}
       <Card data-testid="card-meta-integration">
-        <CardHeader>
+        <CardHeader className="py-3 px-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className="rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 p-2.5">
-                <Megaphone className="w-6 h-6 text-white" />
+            <div className="flex items-center gap-2">
+              <div className="rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 p-1.5">
+                <Megaphone className="w-4 h-4 text-white" />
               </div>
               <div>
-                <CardTitle className="text-xl font-bold">Meta Ads</CardTitle>
-                <CardDescription>
-                  Connect your Meta (Facebook/Instagram) Ads to track advertising costs
-                </CardDescription>
+                <CardTitle className="text-sm">Meta Ads</CardTitle>
+                <CardDescription className="text-[10px]">Track advertising costs</CardDescription>
               </div>
             </div>
             {metaLoading ? (
-              <Loader className="w-5 h-5 animate-spin text-muted-foreground" />
+              <Loader className="w-4 h-4 animate-spin text-muted-foreground" />
             ) : isMetaConnected ? (
-              <Badge className="bg-green-500/10 text-green-500 border-green-500/20 gap-1">
-                <CheckCircle className="w-3 h-3" />
+              <Badge className="bg-green-500/10 text-green-500 border-green-500/20 gap-0.5 text-[10px] px-1.5 py-0.5">
+                <CheckCircle className="w-2.5 h-2.5" />
                 Connected
               </Badge>
             ) : (
-              <Badge variant="secondary" className="gap-1">
-                <AlertCircle className="w-3 h-3" />
+              <Badge variant="secondary" className="gap-0.5 text-[10px] px-1.5 py-0.5">
+                <AlertCircle className="w-2.5 h-2.5" />
                 Not Connected
               </Badge>
             )}
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-6">
+        <CardContent className="space-y-3 px-4 pb-4">
           <Separator />
 
           {isMetaConnected ? (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <CheckCircle className="w-4 h-4 text-green-500" />
-                Connected to Ad Account: {metaAuth?.adAccountId}
+            <div className="text-[10px] text-muted-foreground space-y-1">
+              <div className="flex items-center gap-1">
+                <CheckCircle className="w-3 h-3 text-green-500" />
+                Ad Account: {metaAuth?.adAccountId}
               </div>
-              <p className="text-sm text-muted-foreground">
-                Ad spend data is automatically synced and included in your profit calculations.
-              </p>
+              <p>Ad spend auto-synced in profit calculations.</p>
             </div>
           ) : (
-            <div className="space-y-4">
-              <div className="rounded-lg bg-amber-500/10 border border-amber-500/20 p-4">
-                <h4 className="text-sm font-semibold text-amber-600 dark:text-amber-400 mb-2">
-                  Setup Instructions
-                </h4>
-                <ol className="text-sm text-muted-foreground space-y-2 list-decimal list-inside">
-                  <li>Go to Meta Business Suite → Settings → Business Settings</li>
-                  <li>Navigate to Users → System Users → Add a new system user</li>
-                  <li>Generate an access token with "ads_read" permission</li>
-                  <li>Copy the access token and paste it below</li>
+            <div className="space-y-2">
+              <div className="rounded-lg bg-amber-500/10 border border-amber-500/20 p-2">
+                <h4 className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 mb-1">Setup</h4>
+                <ol className="text-[9px] text-muted-foreground space-y-0.5 list-decimal list-inside">
+                  <li>Meta Business Suite → System Users</li>
+                  <li>Create token with "ads_read" permission</li>
                 </ol>
               </div>
 
-              <div className="grid gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="meta-token">Access Token</Label>
+              <div className="grid gap-2">
+                <div className="grid gap-1">
+                  <Label htmlFor="meta-token" className="text-xs">Access Token</Label>
                   <Input
                     id="meta-token"
                     type="password"
@@ -383,20 +374,21 @@ export default function Integrations() {
                     value={metaAccessToken}
                     onChange={(e) => setMetaAccessToken(e.target.value)}
                     data-testid="input-meta-token"
+                    className="h-7 text-xs"
                   />
                 </div>
 
                 {adAccounts.length > 0 && (
-                  <div className="grid gap-2">
-                    <Label htmlFor="ad-account">Select Ad Account</Label>
+                  <div className="grid gap-1">
+                    <Label htmlFor="ad-account" className="text-xs">Ad Account</Label>
                     <Select value={selectedAdAccount} onValueChange={setSelectedAdAccount}>
-                      <SelectTrigger data-testid="select-ad-account">
-                        <SelectValue placeholder="Select an ad account" />
+                      <SelectTrigger data-testid="select-ad-account" className="h-7 text-xs">
+                        <SelectValue placeholder="Select account" />
                       </SelectTrigger>
                       <SelectContent>
                         {adAccounts.map((account: any) => (
-                          <SelectItem key={account.id} value={account.id}>
-                            {account.name} ({account.id})
+                          <SelectItem key={account.id} value={account.id} className="text-xs">
+                            {account.name}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -408,7 +400,7 @@ export default function Integrations() {
           )}
         </CardContent>
 
-        <CardFooter className="bg-muted/50 px-6 py-4 flex justify-between">
+        <CardFooter className="bg-muted/50 px-4 py-2 flex justify-between flex-wrap gap-2">
           <div>
             {isMetaConnected && (
               <Button
@@ -416,34 +408,38 @@ export default function Integrations() {
                 size="sm"
                 onClick={() => metaSyncMutation.mutate()}
                 disabled={metaSyncMutation.isPending}
-                className="gap-2"
+                className="gap-1 h-6 text-[10px] px-2"
                 data-testid="button-sync-meta"
               >
-                <RefreshCw className={`w-4 h-4 ${metaSyncMutation.isPending ? "animate-spin" : ""}`} />
-                {metaSyncMutation.isPending ? "Syncing..." : "Sync Ad Spend"}
+                <RefreshCw className={`w-3 h-3 ${metaSyncMutation.isPending ? "animate-spin" : ""}`} />
+                Sync
               </Button>
             )}
           </div>
-          <div className="flex gap-3">
+          <div className="flex gap-2">
             {!isMetaConnected && (
               <>
                 <Button
                   variant="outline"
+                  size="sm"
                   onClick={() => {
                     setMetaAccessToken("");
                     setSelectedAdAccount("");
                   }}
                   disabled={metaConnectMutation.isPending}
                   data-testid="button-cancel-meta"
+                  className="h-6 text-[10px] px-2"
                 >
                   Cancel
                 </Button>
                 <Button
+                  size="sm"
                   onClick={() => metaConnectMutation.mutate()}
                   disabled={!metaAccessToken || !selectedAdAccount || metaConnectMutation.isPending}
                   data-testid="button-connect-meta"
+                  className="h-6 text-[10px] px-2"
                 >
-                  {metaConnectMutation.isPending ? "Connecting..." : "Connect Meta Ads"}
+                  {metaConnectMutation.isPending ? "..." : "Connect"}
                 </Button>
               </>
             )}
