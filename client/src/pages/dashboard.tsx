@@ -108,6 +108,49 @@ export default function Dashboard() {
   const chartData = useMemo(() => {
     if (!orders.length) return [];
     
+    if (!dateRange) {
+      // For "All Time", show last 30 days of data
+      const daysToShow = 30;
+      const endDate = new Date();
+      
+      return Array.from({ length: daysToShow }).map((_, i) => {
+        const date = subDays(endDate, daysToShow - 1 - i);
+        const dateStr = format(date, 'yyyy-MM-dd');
+        
+        const dayOrders = orders.filter((o: any) => {
+          const orderDate = format(new Date(o.orderDate), 'yyyy-MM-dd');
+          return orderDate === dateStr;
+        });
+        
+        const deliveredOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'delivered');
+        const rtoOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'rto');
+        const cancelledOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'cancelled');
+        
+        const dayProfit = deliveredOrders.reduce((acc: number, o: any) => {
+          return acc + (Number(o.sellingPrice || 0) - Number(o.cogs || 0) - Number(o.shippingCost || 0) - Number(o.adCost || 0));
+        }, 0);
+        
+        const rtoLoss = rtoOrders.reduce((acc: number, o: any) => {
+          return acc + Number(o.shippingCost || 0) + Number(o.adCost || 0);
+        }, 0);
+        
+        const cancelledLoss = cancelledOrders.reduce((acc: number, o: any) => {
+          return acc + Number(o.adCost || 0);
+        }, 0);
+        
+        const dayLoss = rtoLoss + cancelledLoss;
+        const dayRevenue = deliveredOrders.reduce((acc: number, o: any) => acc + Number(o.sellingPrice || 0), 0);
+        
+        return {
+          date: format(date, 'dd MMM'),
+          profit: dayProfit,
+          loss: dayLoss,
+          revenue: dayRevenue,
+          orders: deliveredOrders.length
+        };
+      });
+    }
+    
     const daysToShow = Math.min(30, Math.ceil((dateRange.to.getTime() - dateRange.from.getTime()) / (1000 * 60 * 60 * 24)) + 1);
     
     return Array.from({ length: daysToShow }).map((_, i) => {
@@ -186,7 +229,8 @@ export default function Dashboard() {
     last30days: 'Last 30 days',
     thisMonth: 'This month',
     lastMonth: 'Last month',
-    custom: 'Custom range'
+    custom: 'Custom range',
+    all: 'All Time'
   };
 
   return (
@@ -210,6 +254,7 @@ export default function Dashboard() {
               <SelectItem value="thisMonth">This month</SelectItem>
               <SelectItem value="lastMonth">Last month</SelectItem>
               <SelectItem value="custom">Custom range</SelectItem>
+              <SelectItem value="all">All Time</SelectItem>
             </SelectContent>
           </Select>
           
@@ -217,8 +262,8 @@ export default function Dashboard() {
             <PopoverTrigger asChild>
               <Button variant="outline" className="gap-2" data-testid="date-range-button">
                 <CalendarIcon className="h-4 w-4" />
-                <span className="hidden sm:inline">
-                  {format(dateRange.from, 'dd MMM')} - {format(dateRange.to, 'dd MMM')}
+                <span className="hidden sm:inline text-sm">
+                  {dateRange ? `${format(dateRange.from, 'dd MMM')} - ${format(dateRange.to, 'dd MMM')}` : 'All Time'}
                 </span>
               </Button>
             </PopoverTrigger>
