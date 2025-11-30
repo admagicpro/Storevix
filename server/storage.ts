@@ -194,8 +194,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getOrdersByPattern(orderNumberPattern: string): Promise<Order[]> {
+    // Search by orderNumber (display name like "#SH1458") not orderId (internal Shopify ID)
     return db.select().from(schema.orders)
-      .where(like(schema.orders.orderId, `%${orderNumberPattern}%`));
+      .where(like(schema.orders.orderNumber, `%${orderNumberPattern}%`));
   }
 
   async createOrder(order: InsertOrder): Promise<Order> {
