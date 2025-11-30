@@ -514,57 +514,58 @@ export default function Dashboard() {
         <div className="lg:col-span-2 space-y-3">
           <Card className="glass-card">
             <CardHeader className="pb-2">
-              <CardTitle className="text-xs font-semibold">Order Status</CardTitle>
+              <CardTitle className="text-sm font-semibold">Order Status</CardTitle>
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-50 mt-1">Total: {kpiData.totalOrders}</p>
             </CardHeader>
-            <CardContent className="space-y-1.5 text-xs">
+            <CardContent className="space-y-2">
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-gray-500" />
-                  <span>Created</span>
+                  <div className="w-2 h-2 rounded-full bg-gray-500" />
+                  <span className="text-sm">Created</span>
                 </div>
-                <span className="font-bold text-gray-600 dark:text-gray-400">{kpiData.created || 0}</span>
+                <span className="font-bold text-base text-gray-600 dark:text-gray-400">{kpiData.created || 0}</span>
               </div>
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-cyan-500" />
-                  <span>Manifested</span>
+                  <div className="w-2 h-2 rounded-full bg-cyan-500" />
+                  <span className="text-sm">Manifested</span>
                 </div>
-                <span className="font-bold text-cyan-600 dark:text-cyan-400">{kpiData.manifested || 0}</span>
+                <span className="font-bold text-base text-cyan-600 dark:text-cyan-400">{kpiData.manifested || 0}</span>
               </div>
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                  <span>In Transit</span>
+                  <div className="w-2 h-2 rounded-full bg-blue-500" />
+                  <span className="text-sm">In Transit</span>
                 </div>
-                <span className="font-bold text-blue-600 dark:text-blue-400">{kpiData.inTransit}</span>
+                <span className="font-bold text-base text-blue-600 dark:text-blue-400">{kpiData.inTransit}</span>
               </div>
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-orange-500" />
-                  <span>NDR</span>
+                  <div className="w-2 h-2 rounded-full bg-orange-500" />
+                  <span className="text-sm">NDR</span>
                 </div>
-                <span className="font-bold text-orange-600 dark:text-orange-400">{kpiData.ndr || 0}</span>
+                <span className="font-bold text-base text-orange-600 dark:text-orange-400">{kpiData.ndr || 0}</span>
               </div>
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  <span>Delivered</span>
+                  <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span className="text-sm">Delivered</span>
                 </div>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">{kpiData.delivered}</span>
+                <span className="font-bold text-base text-emerald-600 dark:text-emerald-400">{kpiData.delivered}</span>
               </div>
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                  <span>RTO</span>
+                  <div className="w-2 h-2 rounded-full bg-rose-500" />
+                  <span className="text-sm">RTO</span>
                 </div>
-                <span className="font-bold text-rose-600 dark:text-rose-400">{kpiData.rto}</span>
+                <span className="font-bold text-base text-rose-600 dark:text-rose-400">{kpiData.rto}</span>
               </div>
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                  <span>Cancelled</span>
+                  <div className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span className="text-sm">Cancelled</span>
                 </div>
-                <span className="font-bold text-amber-600 dark:text-amber-400">{kpiData.cancelled}</span>
+                <span className="font-bold text-base text-amber-600 dark:text-amber-400">{kpiData.cancelled}</span>
               </div>
             </CardContent>
           </Card>
