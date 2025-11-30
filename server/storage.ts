@@ -33,6 +33,10 @@ export interface IStorage {
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   completeTour(userId: string): Promise<void>;
+  updateUserPlan(userId: string, plan: string, trialEndsAt?: Date): Promise<void>;
+  incrementOrderCount(userId: string): Promise<number>;
+  resetMonthlyOrderCount(userId: string): Promise<void>;
+  getUserOrderLimit(plan: string): number;
 
   // Stores
   getStore(id: number): Promise<Store | undefined>;
@@ -109,6 +113,58 @@ export class DatabaseStorage implements IStorage {
     await db.update(schema.users)
       .set({ tourCompleted: true })
       .where(eq(schema.users.id, userId));
+  }
+
+  async updateUserPlan(userId: string, plan: string, trialEndsAt?: Date): Promise<void> {
+    const updateData: any = { plan };
+    if (trialEndsAt) {
+      updateData.trialEndsAt = trialEndsAt;
+    }
+    await db.update(schema.users)
+      .set(updateData)
+      .where(eq(schema.users.id, userId));
+  }
+
+  async incrementOrderCount(userId: string): Promise<number> {
+    const user = await this.getUser(userId);
+    if (!user) return 0;
+
+    // Check if we need to reset the monthly count (new month)
+    const now = new Date();
+    const resetDate = new Date(user.orderCountResetAt);
+    if (now.getMonth() !== resetDate.getMonth() || now.getFullYear() !== resetDate.getFullYear()) {
+      // New month, reset count
+      await db.update(schema.users)
+        .set({ monthlyOrderCount: 1, orderCountResetAt: now })
+        .where(eq(schema.users.id, userId));
+      return 1;
+    }
+
+    // Same month, increment count
+    const newCount = (user.monthlyOrderCount || 0) + 1;
+    await db.update(schema.users)
+      .set({ monthlyOrderCount: newCount })
+      .where(eq(schema.users.id, userId));
+    return newCount;
+  }
+
+  async resetMonthlyOrderCount(userId: string): Promise<void> {
+    await db.update(schema.users)
+      .set({ monthlyOrderCount: 0, orderCountResetAt: new Date() })
+      .where(eq(schema.users.id, userId));
+  }
+
+  getUserOrderLimit(plan: string): number {
+    switch (plan) {
+      case 'free':
+        return 500;
+      case 'starter':
+        return 2000;
+      case 'pro':
+        return Infinity;
+      default:
+        return 500;
+    }
   }
 
   // Stores
