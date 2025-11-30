@@ -123,41 +123,41 @@ function ClickableKPICard({ metric, title, value, change, isSelected, onClick, c
     <button
       onClick={onClick}
       className={cn(
-        "relative p-4 rounded-xl text-left transition-all duration-200 w-full border-2",
+        "relative p-3 rounded-lg text-left transition-all duration-200 w-full border",
         isSelected 
-          ? "bg-white dark:bg-slate-800 shadow-lg scale-[1.02]" 
-          : "bg-white/50 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 hover:shadow-md",
+          ? "bg-white dark:bg-slate-800 shadow-md" 
+          : "bg-white/50 dark:bg-slate-800/50 hover:bg-white dark:hover:bg-slate-800 hover:shadow-sm",
         isSelected ? "border-current" : "border-transparent"
       )}
       style={{ borderColor: isSelected ? color : 'transparent' }}
       data-testid={`kpi-card-${metric}`}
     >
-      <div className="flex items-start justify-between mb-2">
-        <p className="text-sm font-medium text-muted-foreground">{title}</p>
+      <div className="flex items-start justify-between mb-1">
+        <p className="text-xs font-medium text-muted-foreground">{title}</p>
         <div 
-          className="p-1.5 rounded-lg" 
+          className="p-1 rounded" 
           style={{ backgroundColor: `${color}15` }}
         >
-          <Icon className="h-4 w-4" style={{ color }} />
+          <Icon className="h-3 w-3" style={{ color }} />
         </div>
       </div>
-      <div className="flex items-end gap-2">
-        <h3 className="text-2xl font-bold tracking-tight" style={{ color }}>
+      <div className="flex items-end gap-1.5">
+        <h3 className="text-lg font-bold tracking-tight" style={{ color }}>
           {value}
         </h3>
         {change !== undefined && (
           <span className={cn(
-            "text-xs font-semibold flex items-center gap-0.5 mb-1",
+            "text-[10px] font-semibold flex items-center gap-0.5 mb-0.5",
             change >= 0 ? "text-emerald-600" : "text-rose-600"
           )}>
-            {change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+            {change >= 0 ? <TrendingUp className="h-2.5 w-2.5" /> : <TrendingDown className="h-2.5 w-2.5" />}
             {change >= 0 ? '+' : ''}{change.toFixed(1)}%
           </span>
         )}
       </div>
       {isSelected && (
         <div 
-          className="absolute bottom-0 left-1/2 -translate-x-1/2 w-8 h-1 rounded-t-full"
+          className="absolute bottom-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-t-full"
           style={{ backgroundColor: color }}
         />
       )}
@@ -259,12 +259,12 @@ export default function Dashboard() {
   const config = metricConfig[selectedMetric];
 
   return (
-    <div className="space-y-6 p-1" data-testid="dashboard-container">
+    <div className="space-y-4 p-1" data-testid="dashboard-container">
       {/* Header with Date Selector */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold font-display">Dashboard</h1>
-          <p className="text-sm text-muted-foreground">Track your store's performance</p>
+          <h1 className="text-xl font-bold font-display">Dashboard</h1>
+          <p className="text-xs text-muted-foreground">Track your store's performance</p>
         </div>
         
         {/* Shopify-style Date Picker */}
@@ -283,11 +283,10 @@ export default function Dashboard() {
               <ChevronDown className="h-4 w-4 text-muted-foreground" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-auto p-0 shadow-xl border-border/50" align="end" sideOffset={12}>
-            <div className="flex bg-background rounded-lg overflow-hidden">
+          <PopoverContent className="w-auto p-0 shadow-lg" align="end" sideOffset={8}>
+            <div className="flex bg-background rounded-md overflow-hidden">
               {/* Left side - Presets */}
-              <div className="w-[180px] border-r border-border bg-muted/30 p-3 space-y-1">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide px-3 py-2">Quick Select</p>
+              <div className="w-[140px] border-r border-border bg-muted/20 py-2 px-1.5">
                 {datePresets.map((preset) => (
                   <button
                     key={preset.value}
@@ -299,41 +298,39 @@ export default function Dashboard() {
                       }
                     }}
                     className={cn(
-                      "w-full text-left px-4 py-2.5 text-sm rounded-lg transition-all flex items-center justify-between",
+                      "w-full text-left px-2.5 py-1.5 text-xs rounded transition-all flex items-center justify-between",
                       datePreset === preset.value
-                        ? "bg-primary text-primary-foreground font-medium shadow-sm"
+                        ? "bg-primary text-primary-foreground font-medium"
                         : "hover:bg-muted text-foreground"
                     )}
                   >
                     {preset.label}
-                    {datePreset === preset.value && <Check className="h-4 w-4" />}
+                    {datePreset === preset.value && <Check className="h-3 w-3" />}
                   </button>
                 ))}
               </div>
               
               {/* Right side - Calendar */}
-              <div className="p-6">
+              <div className="p-3">
                 {/* Date inputs */}
-                <div className="flex items-center gap-4 mb-6">
+                <div className="flex items-center gap-2 mb-3">
                   <div className="flex-1">
-                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">Start Date</label>
                     <Input
                       type="text"
-                      value={customDateRange?.from ? format(customDateRange.from, 'MMMM d, yyyy') : (dateRange ? format(dateRange.from, 'MMMM d, yyyy') : '')}
+                      value={customDateRange?.from ? format(customDateRange.from, 'MMM d, yyyy') : (dateRange ? format(dateRange.from, 'MMM d, yyyy') : '')}
                       readOnly
-                      className="text-sm h-10 bg-muted/30 border-border/50"
-                      placeholder="Select start date"
+                      className="text-xs h-7 bg-muted/30"
+                      placeholder="Start"
                     />
                   </div>
-                  <ArrowRight className="h-5 w-5 text-muted-foreground flex-shrink-0 mt-5" />
+                  <ArrowRight className="h-3 w-3 text-muted-foreground flex-shrink-0" />
                   <div className="flex-1">
-                    <label className="text-xs font-medium text-muted-foreground mb-1.5 block">End Date</label>
                     <Input
                       type="text"
-                      value={customDateRange?.to ? format(customDateRange.to, 'MMMM d, yyyy') : (dateRange ? format(dateRange.to, 'MMMM d, yyyy') : '')}
+                      value={customDateRange?.to ? format(customDateRange.to, 'MMM d, yyyy') : (dateRange ? format(dateRange.to, 'MMM d, yyyy') : '')}
                       readOnly
-                      className="text-sm h-10 bg-muted/30 border-border/50"
-                      placeholder="Select end date"
+                      className="text-xs h-7 bg-muted/30"
+                      placeholder="End"
                     />
                   </div>
                 </div>
@@ -350,43 +347,45 @@ export default function Dashboard() {
                   }}
                   numberOfMonths={2}
                   defaultMonth={subMonths(new Date(), 1)}
-                  className="rounded-lg border-0"
+                  className="rounded border-0"
                   classNames={{
-                    months: "flex flex-col sm:flex-row space-y-4 sm:space-x-6 sm:space-y-0",
-                    month: "space-y-4",
-                    caption: "flex justify-center pt-1 relative items-center",
-                    caption_label: "text-sm font-semibold",
+                    months: "flex space-x-4",
+                    month: "space-y-2",
+                    caption: "flex justify-center pt-0.5 relative items-center",
+                    caption_label: "text-xs font-medium",
                     nav: "space-x-1 flex items-center",
-                    nav_button: "h-8 w-8 bg-transparent p-0 opacity-50 hover:opacity-100 hover:bg-muted rounded-md",
-                    nav_button_previous: "absolute left-1",
-                    nav_button_next: "absolute right-1",
-                    table: "w-full border-collapse space-y-1",
+                    nav_button: "h-6 w-6 bg-transparent p-0 opacity-50 hover:opacity-100 hover:bg-muted rounded",
+                    nav_button_previous: "absolute left-0",
+                    nav_button_next: "absolute right-0",
+                    table: "w-full border-collapse",
                     head_row: "flex",
-                    head_cell: "text-muted-foreground rounded-md w-10 font-normal text-[0.8rem]",
-                    row: "flex w-full mt-2",
-                    cell: "h-10 w-10 text-center text-sm p-0 relative focus-within:relative focus-within:z-20",
-                    day: "h-10 w-10 p-0 font-normal aria-selected:opacity-100 hover:bg-muted rounded-md transition-colors",
+                    head_cell: "text-muted-foreground rounded w-7 font-normal text-[10px]",
+                    row: "flex w-full mt-1",
+                    cell: "h-7 w-7 text-center text-xs p-0 relative",
+                    day: "h-7 w-7 p-0 font-normal text-xs hover:bg-muted rounded transition-colors",
                     day_range_end: "day-range-end",
-                    day_selected: "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
-                    day_today: "bg-accent text-accent-foreground font-semibold",
-                    day_outside: "day-outside text-muted-foreground opacity-50",
+                    day_selected: "bg-primary text-primary-foreground hover:bg-primary",
+                    day_today: "bg-accent text-accent-foreground font-medium",
+                    day_outside: "text-muted-foreground opacity-50",
                     day_disabled: "text-muted-foreground opacity-50",
-                    day_range_middle: "aria-selected:bg-primary/20 aria-selected:text-foreground",
+                    day_range_middle: "aria-selected:bg-primary/20",
                     day_hidden: "invisible",
                   }}
                 />
                 
                 {/* Footer with buttons */}
-                <div className="flex items-center justify-end gap-3 mt-6 pt-5 border-t border-border">
+                <div className="flex items-center justify-end gap-2 mt-3 pt-3 border-t border-border">
                   <Button
-                    variant="outline"
-                    onClick={() => {
-                      setCalendarOpen(false);
-                    }}
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs px-3"
+                    onClick={() => setCalendarOpen(false)}
                   >
                     Cancel
                   </Button>
                   <Button
+                    size="sm"
+                    className="h-7 text-xs px-3"
                     onClick={() => {
                       if (customDateRange?.from && customDateRange?.to) {
                         setDatePreset('custom');
@@ -404,9 +403,9 @@ export default function Dashboard() {
       </div>
 
       {/* Conservative Mode Toggle */}
-      <div className="flex items-center justify-end gap-3 px-1">
-        <div className="flex items-center gap-2 text-sm">
-          <Shield className={cn("h-4 w-4", conservativeMode ? "text-amber-500" : "text-muted-foreground")} />
+      <div className="flex items-center justify-end gap-2 px-1">
+        <div className="flex items-center gap-1.5 text-xs">
+          <Shield className={cn("h-3.5 w-3.5", conservativeMode ? "text-amber-500" : "text-muted-foreground")} />
           <span className={cn("font-medium", conservativeMode ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
             Conservative Mode
           </span>
@@ -415,11 +414,12 @@ export default function Dashboard() {
           checked={conservativeMode} 
           onCheckedChange={setConservativeMode}
           data-testid="conservative-mode-toggle"
+          className="scale-90"
         />
       </div>
 
       {/* Clickable KPI Cards - Shopify Style */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-2 grid-cols-2 lg:grid-cols-4">
         <ClickableKPICard
           metric="revenue"
           title="Total Revenue"
@@ -464,30 +464,29 @@ export default function Dashboard() {
 
       {/* Conservative Mode Info Banner */}
       {conservativeMode && (
-        <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
-          <Shield className="h-5 w-5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-          <div className="text-sm">
+        <div className="flex items-center gap-2 p-2 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+          <Shield className="h-4 w-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+          <div className="text-xs">
             <span className="font-medium text-amber-700 dark:text-amber-300">Conservative Mode: </span>
             <span className="text-amber-600 dark:text-amber-400">
-              Pipeline costs ({formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}) are deducted from profit. 
-              This shows worst-case scenario if all in-transit orders fail.
+              Pipeline costs ({formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}) deducted.
             </span>
           </div>
         </div>
       )}
 
       {/* Main Chart Area - Shows Selected Metric */}
-      <Card className="bg-white dark:bg-slate-800 border-0 shadow-lg">
-        <CardContent className="pt-6">
-          <div className="flex items-center justify-between mb-4">
+      <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
+        <CardContent className="pt-4 pb-3">
+          <div className="flex items-center justify-between mb-2">
             <div>
-              <h3 className="text-lg font-semibold" style={{ color: config.color }}>{config.label}</h3>
-              <p className="text-sm text-muted-foreground">
-                {dateRange ? `${format(dateRange.from, 'MMM dd, yyyy')} - ${format(dateRange.to, 'MMM dd, yyyy')}` : 'All Time'}
+              <h3 className="text-sm font-semibold" style={{ color: config.color }}>{config.label}</h3>
+              <p className="text-xs text-muted-foreground">
+                {dateRange ? `${format(dateRange.from, 'MMM d')} - ${format(dateRange.to, 'MMM d, yyyy')}` : 'All Time'}
               </p>
             </div>
           </div>
-          <div className="h-[320px]">
+          <div className="h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData}>
                 <defs>
@@ -544,85 +543,85 @@ export default function Dashboard() {
       </Card>
 
       {/* Bottom Section - Order Status & Quick Stats */}
-      <div className="grid gap-4 grid-cols-1 lg:grid-cols-3">
+      <div className="grid gap-3 grid-cols-1 lg:grid-cols-3">
         {/* Order Status Card */}
-        <Card className="bg-white dark:bg-slate-800 border-0 shadow-lg">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-semibold flex items-center gap-2">
-              <Package className="h-4 w-4 text-blue-500" />
+        <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
+          <CardHeader className="pb-1 pt-3 px-3">
+            <CardTitle className="text-xs font-semibold flex items-center gap-1.5">
+              <Package className="h-3 w-3 text-blue-500" />
               Order Status
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 dark:bg-slate-700/50">
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-slate-400" />
-                <span className="text-sm">Created</span>
+          <CardContent className="space-y-1.5 px-3 pb-3">
+            <div className="flex items-center justify-between p-2 rounded bg-slate-50 dark:bg-slate-700/50">
+              <div className="flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                <span className="text-xs">Created</span>
               </div>
-              <span className="font-bold text-slate-600 dark:text-slate-300">{kpiData.created || 0}</span>
+              <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{kpiData.created || 0}</span>
             </div>
-            <div className="flex items-center justify-between p-3 rounded-lg bg-cyan-50 dark:bg-cyan-900/20">
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-cyan-500" />
-                <span className="text-sm">Manifested</span>
+            <div className="flex items-center justify-between p-2 rounded bg-cyan-50 dark:bg-cyan-900/20">
+              <div className="flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-cyan-500" />
+                <span className="text-xs">Manifested</span>
               </div>
-              <span className="font-bold text-cyan-600 dark:text-cyan-400">{kpiData.manifested || 0}</span>
+              <span className="text-xs font-bold text-cyan-600 dark:text-cyan-400">{kpiData.manifested || 0}</span>
             </div>
-            <div className="flex items-center justify-between p-3 rounded-lg bg-blue-50 dark:bg-blue-900/20">
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-blue-500" />
-                <span className="text-sm">In Transit</span>
+            <div className="flex items-center justify-between p-2 rounded bg-blue-50 dark:bg-blue-900/20">
+              <div className="flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                <span className="text-xs">In Transit</span>
               </div>
-              <span className="font-bold text-blue-600 dark:text-blue-400">{kpiData.inTransit}</span>
+              <span className="text-xs font-bold text-blue-600 dark:text-blue-400">{kpiData.inTransit}</span>
             </div>
-            <div className="flex items-center justify-between p-3 rounded-lg bg-orange-50 dark:bg-orange-900/20">
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-orange-500" />
-                <span className="text-sm">NDR</span>
+            <div className="flex items-center justify-between p-2 rounded bg-orange-50 dark:bg-orange-900/20">
+              <div className="flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+                <span className="text-xs">NDR</span>
               </div>
-              <span className="font-bold text-orange-600 dark:text-orange-400">{kpiData.ndr || 0}</span>
+              <span className="text-xs font-bold text-orange-600 dark:text-orange-400">{kpiData.ndr || 0}</span>
             </div>
           </CardContent>
         </Card>
 
         {/* Delivery Performance */}
-        <Card className="bg-white dark:bg-slate-800 border-0 shadow-lg">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-semibold flex items-center gap-2">
-              <Truck className="h-4 w-4 text-emerald-500" />
+        <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
+          <CardHeader className="pb-1 pt-3 px-3">
+            <CardTitle className="text-xs font-semibold flex items-center gap-1.5">
+              <Truck className="h-3 w-3 text-emerald-500" />
               Delivery Performance
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex items-center justify-between p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/20">
-              <div className="flex items-center gap-2">
-                <CheckCircle className="h-4 w-4 text-emerald-500" />
-                <span className="text-sm">Delivered</span>
+          <CardContent className="space-y-1.5 px-3 pb-3">
+            <div className="flex items-center justify-between p-2 rounded bg-emerald-50 dark:bg-emerald-900/20">
+              <div className="flex items-center gap-1.5">
+                <CheckCircle className="h-3 w-3 text-emerald-500" />
+                <span className="text-xs">Delivered</span>
               </div>
-              <span className="font-bold text-emerald-600 dark:text-emerald-400">{kpiData.delivered}</span>
+              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{kpiData.delivered}</span>
             </div>
-            <div className="flex items-center justify-between p-3 rounded-lg bg-rose-50 dark:bg-rose-900/20">
-              <div className="flex items-center gap-2">
-                <XCircle className="h-4 w-4 text-rose-500" />
-                <span className="text-sm">RTO</span>
+            <div className="flex items-center justify-between p-2 rounded bg-rose-50 dark:bg-rose-900/20">
+              <div className="flex items-center gap-1.5">
+                <XCircle className="h-3 w-3 text-rose-500" />
+                <span className="text-xs">RTO</span>
               </div>
-              <span className="font-bold text-rose-600 dark:text-rose-400">{kpiData.rto}</span>
+              <span className="text-xs font-bold text-rose-600 dark:text-rose-400">{kpiData.rto}</span>
             </div>
-            <div className="flex items-center justify-between p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-amber-500" />
-                <span className="text-sm">Cancelled</span>
+            <div className="flex items-center justify-between p-2 rounded bg-amber-50 dark:bg-amber-900/20">
+              <div className="flex items-center gap-1.5">
+                <AlertTriangle className="h-3 w-3 text-amber-500" />
+                <span className="text-xs">Cancelled</span>
               </div>
-              <span className="font-bold text-amber-600 dark:text-amber-400">{kpiData.cancelled}</span>
+              <span className="text-xs font-bold text-amber-600 dark:text-amber-400">{kpiData.cancelled}</span>
             </div>
-            <div className="pt-2 border-t">
+            <div className="pt-1.5 border-t">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">Delivery Rate</span>
-                <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                <span className="text-xs font-medium">Delivery Rate</span>
+                <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
                   {(Number(kpiData.deliveryRate) || 0).toFixed(1)}%
                 </span>
               </div>
-              <div className="mt-2 h-2 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+              <div className="mt-1.5 h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
                 <div 
                   className="h-full bg-gradient-to-r from-emerald-400 to-emerald-600 rounded-full transition-all duration-500"
                   style={{ width: `${Math.min(Number(kpiData.deliveryRate) || 0, 100)}%` }}
@@ -633,46 +632,46 @@ export default function Dashboard() {
         </Card>
 
         {/* Profit Breakdown */}
-        <Card className="bg-white dark:bg-slate-800 border-0 shadow-lg">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-semibold flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-violet-500" />
+        <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
+          <CardHeader className="pb-1 pt-3 px-3">
+            <CardTitle className="text-xs font-semibold flex items-center gap-1.5">
+              <TrendingUp className="h-3 w-3 text-violet-500" />
               Profit Breakdown
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex items-center justify-between p-3 rounded-lg bg-emerald-50 dark:bg-emerald-900/20">
-              <span className="text-sm">Gross Profit</span>
-              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+          <CardContent className="space-y-1.5 px-3 pb-3">
+            <div className="flex items-center justify-between p-2 rounded bg-emerald-50 dark:bg-emerald-900/20">
+              <span className="text-xs">Gross Profit</span>
+              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
                 {formatIndianNumber(Number(kpiData.profit))}
               </span>
             </div>
-            <div className="flex items-center justify-between p-3 rounded-lg bg-rose-50 dark:bg-rose-900/20">
-              <span className="text-sm">RTO Loss</span>
-              <span className="font-bold text-rose-600 dark:text-rose-400">
+            <div className="flex items-center justify-between p-2 rounded bg-rose-50 dark:bg-rose-900/20">
+              <span className="text-xs">RTO Loss</span>
+              <span className="text-xs font-bold text-rose-600 dark:text-rose-400">
                 -{formatIndianNumber(Number(kpiData.loss))}
               </span>
             </div>
             {/* Pipeline Costs - Only shown in Conservative Mode */}
             {conservativeMode && (
-              <div className="flex items-center justify-between p-3 rounded-lg bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm">Pipeline Costs</span>
-                  <span className="text-xs bg-amber-200 dark:bg-amber-800 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded">Deducted</span>
+              <div className="flex items-center justify-between p-2 rounded bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs">Pipeline Costs</span>
+                  <span className="text-[10px] bg-amber-200 dark:bg-amber-800 text-amber-700 dark:text-amber-300 px-1 py-0.5 rounded">Deducted</span>
                 </div>
-                <span className="font-bold text-amber-600 dark:text-amber-400">
+                <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
                   -{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}
                 </span>
               </div>
             )}
-            <div className="pt-3 border-t">
+            <div className="pt-2 border-t">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold">{conservativeMode ? "Conservative Profit" : "Net Profit"}</span>
-                  {conservativeMode && <Shield className="h-4 w-4 text-amber-500" />}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold">{conservativeMode ? "Conservative Profit" : "Net Profit"}</span>
+                  {conservativeMode && <Shield className="h-3 w-3 text-amber-500" />}
                 </div>
                 <span className={cn(
-                  "text-xl font-bold",
+                  "text-base font-bold",
                   (conservativeMode 
                     ? Number(kpiData.netProfit) - Number(kpiData.unutilizedCosts || 0)
                     : Number(kpiData.netProfit)) >= 0 
@@ -692,38 +691,38 @@ export default function Dashboard() {
       </div>
 
       {/* Quick Action Cards */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <div className="p-4 rounded-xl bg-gradient-to-br from-violet-100 to-purple-200 dark:from-violet-950 dark:to-purple-900">
-          <div className="flex items-center gap-2 mb-2">
-            <Clock className="h-4 w-4 text-violet-600 dark:text-violet-300" />
-            <span className="text-sm font-medium text-violet-700 dark:text-violet-200">Pipeline Costs</span>
+      <div className="grid gap-2 grid-cols-2 lg:grid-cols-4">
+        <div className="p-3 rounded-lg bg-gradient-to-br from-violet-100 to-purple-200 dark:from-violet-950 dark:to-purple-900">
+          <div className="flex items-center gap-1.5 mb-1">
+            <Clock className="h-3 w-3 text-violet-600 dark:text-violet-300" />
+            <span className="text-xs font-medium text-violet-700 dark:text-violet-200">Pipeline Costs</span>
           </div>
-          <p className="text-2xl font-bold text-violet-900 dark:text-violet-100">{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}</p>
-          <p className="text-xs text-violet-600 dark:text-violet-300 mt-1">Ads+Shipping of incomplete orders</p>
+          <p className="text-base font-bold text-violet-900 dark:text-violet-100">{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}</p>
+          <p className="text-[10px] text-violet-600 dark:text-violet-300 mt-0.5">Ads+Shipping of incomplete</p>
         </div>
-        <div className="p-4 rounded-xl bg-gradient-to-br from-blue-100 to-cyan-200 dark:from-blue-950 dark:to-cyan-900">
-          <div className="flex items-center gap-2 mb-2">
-            <Package className="h-4 w-4 text-blue-600 dark:text-blue-300" />
-            <span className="text-sm font-medium text-blue-700 dark:text-blue-200">Inventory Stuck</span>
+        <div className="p-3 rounded-lg bg-gradient-to-br from-blue-100 to-cyan-200 dark:from-blue-950 dark:to-cyan-900">
+          <div className="flex items-center gap-1.5 mb-1">
+            <Package className="h-3 w-3 text-blue-600 dark:text-blue-300" />
+            <span className="text-xs font-medium text-blue-700 dark:text-blue-200">Inventory Stuck</span>
           </div>
-          <p className="text-2xl font-bold text-blue-900 dark:text-blue-100">{formatIndianNumber(Number(kpiData.inventoryStuckInCycle || 0))}</p>
-          <p className="text-xs text-blue-600 dark:text-blue-300 mt-1">COGS in transit orders</p>
+          <p className="text-base font-bold text-blue-900 dark:text-blue-100">{formatIndianNumber(Number(kpiData.inventoryStuckInCycle || 0))}</p>
+          <p className="text-[10px] text-blue-600 dark:text-blue-300 mt-0.5">COGS in transit orders</p>
         </div>
-        <div className="p-4 rounded-xl bg-gradient-to-br from-amber-100 to-orange-200 dark:from-amber-950 dark:to-orange-900">
-          <div className="flex items-center gap-2 mb-2">
-            <TrendingUp className="h-4 w-4 text-amber-600 dark:text-amber-300" />
-            <span className="text-sm font-medium text-amber-700 dark:text-amber-200">ROAS</span>
+        <div className="p-3 rounded-lg bg-gradient-to-br from-amber-100 to-orange-200 dark:from-amber-950 dark:to-orange-900">
+          <div className="flex items-center gap-1.5 mb-1">
+            <TrendingUp className="h-3 w-3 text-amber-600 dark:text-amber-300" />
+            <span className="text-xs font-medium text-amber-700 dark:text-amber-200">ROAS</span>
           </div>
-          <p className="text-2xl font-bold text-amber-900 dark:text-amber-100">{(Number(kpiData.roas) || 0).toFixed(2)}x</p>
-          <p className="text-xs text-amber-600 dark:text-amber-300 mt-1">Return on ad spend</p>
+          <p className="text-base font-bold text-amber-900 dark:text-amber-100">{(Number(kpiData.roas) || 0).toFixed(2)}x</p>
+          <p className="text-[10px] text-amber-600 dark:text-amber-300 mt-0.5">Return on ad spend</p>
         </div>
-        <div className="p-4 rounded-xl bg-gradient-to-br from-emerald-100 to-teal-200 dark:from-emerald-950 dark:to-teal-900">
-          <div className="flex items-center gap-2 mb-2">
-            <ShoppingCart className="h-4 w-4 text-emerald-600 dark:text-emerald-300" />
-            <span className="text-sm font-medium text-emerald-700 dark:text-emerald-200">Total Ad Spend</span>
+        <div className="p-3 rounded-lg bg-gradient-to-br from-emerald-100 to-teal-200 dark:from-emerald-950 dark:to-teal-900">
+          <div className="flex items-center gap-1.5 mb-1">
+            <ShoppingCart className="h-3 w-3 text-emerald-600 dark:text-emerald-300" />
+            <span className="text-xs font-medium text-emerald-700 dark:text-emerald-200">Total Ad Spend</span>
           </div>
-          <p className="text-2xl font-bold text-emerald-900 dark:text-emerald-100">{formatIndianNumber(Number(kpiData.totalAdSpend))}</p>
-          <p className="text-xs text-emerald-600 dark:text-emerald-300 mt-1">Marketing investment</p>
+          <p className="text-base font-bold text-emerald-900 dark:text-emerald-100">{formatIndianNumber(Number(kpiData.totalAdSpend))}</p>
+          <p className="text-[10px] text-emerald-600 dark:text-emerald-300 mt-0.5">Marketing investment</p>
         </div>
       </div>
     </div>
