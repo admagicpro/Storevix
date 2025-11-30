@@ -15,6 +15,7 @@ import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMonth } from "date-fns";
 import { DateRange } from "react-day-picker";
+import { formatIndianNumber } from "@/lib/formatters";
 
 type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'thisMonth' | 'lastMonth' | 'custom' | 'all';
 
@@ -468,13 +469,13 @@ export default function Orders() {
                       })()}
                     </TableCell>
                     <TableCell className="text-right font-medium">
-                      ₹{Number(order.sellingPrice).toLocaleString('en-IN')}
+                      {formatIndianNumber(Number(order.sellingPrice))}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="text-xs space-y-0.5 text-muted-foreground">
-                        <div>COGS: ₹{Number(order.cogs).toLocaleString('en-IN')}</div>
-                        <div>Ship: ₹{Number(order.shippingCost).toLocaleString('en-IN')}</div>
-                        <div>Ad: ₹{Number(order.adCost).toLocaleString('en-IN')}</div>
+                        <div>COGS: {formatIndianNumber(Number(order.cogs))}</div>
+                        <div>Ship: {formatIndianNumber(Number(order.shippingCost))}</div>
+                        <div>Ad: {formatIndianNumber(Number(order.adCost))}</div>
                       </div>
                     </TableCell>
                     <TableCell className={cn(
@@ -502,15 +503,15 @@ export default function Orders() {
                         
                         if (status === 'delivered') {
                           const profit = Number(order.profit);
-                          return `${profit >= 0 ? '+' : ''}₹${profit.toLocaleString('en-IN')}`;
+                          return `${profit >= 0 ? '+' : ''}${formatIndianNumber(profit)}`;
                         }
                         if (status === 'rto') {
                           const loss = shippingCost + adCost;
-                          return `-₹${loss.toLocaleString('en-IN')}`;
+                          return `-${formatIndianNumber(loss)}`;
                         }
                         if (['cancelled', 'in transit', 'ndr', 'created', 'manifested'].includes(status)) {
                           const unutilized = shippingCost + adCost;
-                          return unutilized > 0 ? `-₹${unutilized.toLocaleString('en-IN')}` : '₹0';
+                          return unutilized > 0 ? `-${formatIndianNumber(unutilized)}` : '₹0';
                         }
                         return '₹0';
                       })()}

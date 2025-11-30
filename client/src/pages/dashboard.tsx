@@ -13,6 +13,7 @@ import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMo
 import { useState, useMemo } from "react";
 import { DateRange } from "react-day-picker";
 import { Link } from "wouter";
+import { formatIndianNumber, formatIndianNumberNoSymbol } from "@/lib/formatters";
 
 type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'thisMonth' | 'lastMonth' | 'custom' | 'all';
 
@@ -283,42 +284,42 @@ export default function Dashboard() {
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-6">
         <KPICard 
           title="Total Sales" 
-          value={`₹${Number(kpiData.totalSales || kpiData.revenue).toLocaleString('en-IN')}`}
+          value={formatIndianNumber(Number(kpiData.totalSales || kpiData.revenue))}
           subtitle={`${kpiData.totalOrders} total orders`}
           icon={IndianRupee} 
           color="primary"
         />
         <KPICard 
           title="Delivered Revenue" 
-          value={`₹${Number(kpiData.deliveredRevenue || kpiData.revenue).toLocaleString('en-IN')}`}
+          value={formatIndianNumber(Number(kpiData.deliveredRevenue || kpiData.revenue))}
           subtitle={`${kpiData.delivered} delivered orders`}
           icon={TrendingUp} 
           color="emerald"
         />
         <KPICard 
           title="Total Profit" 
-          value={`₹${Number(kpiData.profit).toLocaleString('en-IN')}`}
+          value={formatIndianNumber(Number(kpiData.profit))}
           subtitle="From delivered orders"
           icon={CircleDollarSign} 
           color="blue"
         />
         <KPICard 
           title="RTO Loss" 
-          value={`₹${Number(kpiData.loss).toLocaleString('en-IN')}`}
+          value={formatIndianNumber(Number(kpiData.loss))}
           subtitle={`${kpiData.rto} RTO orders`}
           icon={TrendingDown} 
           color="rose"
         />
         <KPICard 
           title="Unutilized Costs" 
-          value={`₹${Number(kpiData.unutilizedCosts || 0).toLocaleString('en-IN')}`}
+          value={formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}
           subtitle="Pending orders costs"
           icon={Clock} 
           color="amber"
         />
         <KPICard 
           title="Net Profit" 
-          value={`₹${Number(kpiData.netProfit).toLocaleString('en-IN')}`}
+          value={formatIndianNumber(Number(kpiData.netProfit))}
           subtitle="Profit - Loss - Unutilized"
           icon={Target} 
           color={Number(kpiData.netProfit) >= 0 ? "emerald" : "rose"}
@@ -335,14 +336,14 @@ export default function Dashboard() {
         />
         <KPICard 
           title="Avg Order Value" 
-          value={`₹${Number(kpiData.aov).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+          value={formatIndianNumber(Number(kpiData.aov))}
           subtitle="Per delivered order"
           icon={ShoppingCart} 
           color="purple"
         />
         <KPICard 
           title="Profit / Delivered" 
-          value={`₹${Number(kpiData.profitPerDelivered).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`}
+          value={formatIndianNumber(Number(kpiData.profitPerDelivered))}
           subtitle="Per delivered order"
           icon={Percent} 
           color="blue"
@@ -350,7 +351,7 @@ export default function Dashboard() {
         <KPICard 
           title="ROAS" 
           value={`${Number(kpiData.roas).toFixed(2)}x`}
-          subtitle={`₹${Number(kpiData.totalAdSpend).toLocaleString('en-IN')} ad spend`}
+          subtitle={formatIndianNumber(Number(kpiData.totalAdSpend), 0)}
           icon={Target} 
           color="cyan"
         />
