@@ -5,7 +5,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { Switch } from "@/components/ui/switch";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Line, LineChart } from "recharts";
-import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield } from "lucide-react";
+import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield, ChevronDown, Check, ArrowRight } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { fetchKPIs, fetchOrders } from "@/lib/api";
@@ -15,8 +16,21 @@ import { useState, useMemo } from "react";
 import { DateRange } from "react-day-picker";
 import { formatIndianNumber } from "@/lib/formatters";
 
-type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'thisMonth' | 'lastMonth' | 'custom' | 'all';
+type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'thisMonth' | 'lastMonth' | 'last12months' | 'custom' | 'all';
 type MetricType = 'revenue' | 'profit' | 'orders' | 'aov' | 'rtoLoss' | 'deliveryRate';
+
+const datePresets: { value: DatePreset; label: string }[] = [
+  { value: 'today', label: 'Today' },
+  { value: 'yesterday', label: 'Yesterday' },
+  { value: 'last7days', label: 'Last 7 days' },
+  { value: 'last30days', label: 'Last 30 days' },
+  { value: 'last90days', label: 'Last 90 days' },
+  { value: 'last365days', label: 'Last 365 days' },
+  { value: 'thisMonth', label: 'This month' },
+  { value: 'lastMonth', label: 'Last month' },
+  { value: 'last12months', label: 'Last 12 months' },
+  { value: 'all', label: 'All time' },
+];
 
 function getDateRange(preset: DatePreset): { from: Date; to: Date } | null {
   if (preset === 'all') return null;
@@ -33,14 +47,25 @@ function getDateRange(preset: DatePreset): { from: Date; to: Date } | null {
       return { from: startOfDay(subDays(today, 6)), to: endOfDay(today) };
     case 'last30days':
       return { from: startOfDay(subDays(today, 29)), to: endOfDay(today) };
+    case 'last90days':
+      return { from: startOfDay(subDays(today, 89)), to: endOfDay(today) };
+    case 'last365days':
+      return { from: startOfDay(subDays(today, 364)), to: endOfDay(today) };
     case 'thisMonth':
       return { from: startOfMonth(today), to: endOfDay(today) };
     case 'lastMonth':
       const lastMonth = subMonths(today, 1);
       return { from: startOfMonth(lastMonth), to: endOfMonth(lastMonth) };
+    case 'last12months':
+      return { from: startOfDay(subMonths(today, 12)), to: endOfDay(today) };
     default:
       return { from: startOfDay(subDays(today, 29)), to: endOfDay(today) };
   }
+}
+
+function getPresetLabel(preset: DatePreset): string {
+  const found = datePresets.find(p => p.value === preset);
+  return found?.label || 'Custom';
 }
 
 const metricConfig: Record<MetricType, { label: string; color: string; gradientId: string; format: (v: number) => string }> = {
@@ -219,19 +244,6 @@ export default function Dashboard() {
     });
   }, [orders, dateRange]);
 
-  const handlePresetChange = (value: string) => {
-    if (value === 'custom') {
-      setCalendarOpen(true);
-    }
-    setDatePreset(value as DatePreset);
-  };
-
-  const handleDateSelect = (range: DateRange | undefined) => {
-    setCustomDateRange(range);
-    if (range?.from && range?.to) {
-      setCalendarOpen(false);
-    }
-  };
 
   if (kpiLoading || !kpiData) {
     return (
@@ -255,43 +267,116 @@ export default function Dashboard() {
           <p className="text-sm text-muted-foreground">Track your store's performance</p>
         </div>
         
-        <div className="flex items-center gap-2">
-          <Select value={datePreset} onValueChange={handlePresetChange}>
-            <SelectTrigger className="w-[140px] bg-white dark:bg-slate-800" data-testid="date-preset-select">
-              <CalendarIcon className="h-4 w-4 mr-2 text-muted-foreground" />
-              <SelectValue placeholder="Select period" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="today">Today</SelectItem>
-              <SelectItem value="yesterday">Yesterday</SelectItem>
-              <SelectItem value="last7days">Last 7 days</SelectItem>
-              <SelectItem value="last30days">Last 30 days</SelectItem>
-              <SelectItem value="thisMonth">This month</SelectItem>
-              <SelectItem value="lastMonth">Last month</SelectItem>
-              <SelectItem value="custom">Custom range</SelectItem>
-              <SelectItem value="all">All Time</SelectItem>
-            </SelectContent>
-          </Select>
-          
-          <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
-            <PopoverTrigger asChild>
-              <Button variant="outline" className="gap-2 bg-white dark:bg-slate-800" data-testid="date-range-button">
-                <span className="text-sm">
-                  {dateRange ? `${format(dateRange.from, 'dd MMM')} - ${format(dateRange.to, 'dd MMM')}` : 'All Time'}
-                </span>
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto p-0" align="end">
-              <Calendar
-                mode="range"
-                selected={customDateRange}
-                onSelect={handleDateSelect}
-                numberOfMonths={2}
-                defaultMonth={subMonths(new Date(), 1)}
-              />
-            </PopoverContent>
-          </Popover>
-        </div>
+        {/* Shopify-style Date Picker */}
+        <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+          <PopoverTrigger asChild>
+            <Button 
+              variant="outline" 
+              className="gap-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 min-w-[160px] justify-between"
+              data-testid="date-picker-trigger"
+            >
+              <span className="text-sm font-medium">
+                {datePreset === 'custom' && customDateRange?.from
+                  ? `${format(customDateRange.from, 'MMM d')} - ${customDateRange.to ? format(customDateRange.to, 'MMM d') : '...'}`
+                  : getPresetLabel(datePreset)}
+              </span>
+              <ChevronDown className="h-4 w-4 text-muted-foreground" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-auto p-0" align="end" sideOffset={8}>
+            <div className="flex">
+              {/* Left side - Presets */}
+              <div className="w-[160px] border-r border-border p-2 space-y-0.5">
+                {datePresets.map((preset) => (
+                  <button
+                    key={preset.value}
+                    onClick={() => {
+                      setDatePreset(preset.value);
+                      if (preset.value !== 'custom') {
+                        setCustomDateRange(undefined);
+                        setCalendarOpen(false);
+                      }
+                    }}
+                    className={cn(
+                      "w-full text-left px-3 py-2 text-sm rounded-md transition-colors flex items-center justify-between",
+                      datePreset === preset.value
+                        ? "bg-primary/10 text-primary font-medium"
+                        : "hover:bg-muted text-foreground"
+                    )}
+                  >
+                    {preset.label}
+                    {datePreset === preset.value && <Check className="h-4 w-4" />}
+                  </button>
+                ))}
+              </div>
+              
+              {/* Right side - Calendar */}
+              <div className="p-4">
+                {/* Date inputs */}
+                <div className="flex items-center gap-2 mb-4">
+                  <div className="flex-1">
+                    <Input
+                      type="text"
+                      value={customDateRange?.from ? format(customDateRange.from, 'MMMM d, yyyy') : (dateRange ? format(dateRange.from, 'MMMM d, yyyy') : '')}
+                      readOnly
+                      className="text-sm h-9 bg-muted/50"
+                      placeholder="Start date"
+                    />
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                  <div className="flex-1">
+                    <Input
+                      type="text"
+                      value={customDateRange?.to ? format(customDateRange.to, 'MMMM d, yyyy') : (dateRange ? format(dateRange.to, 'MMMM d, yyyy') : '')}
+                      readOnly
+                      className="text-sm h-9 bg-muted/50"
+                      placeholder="End date"
+                    />
+                  </div>
+                </div>
+                
+                {/* Two-month calendar */}
+                <Calendar
+                  mode="range"
+                  selected={customDateRange || (dateRange ? { from: dateRange.from, to: dateRange.to } : undefined)}
+                  onSelect={(range) => {
+                    setCustomDateRange(range);
+                    if (range?.from && range?.to) {
+                      setDatePreset('custom');
+                    }
+                  }}
+                  numberOfMonths={2}
+                  defaultMonth={subMonths(new Date(), 1)}
+                  className="rounded-md"
+                />
+                
+                {/* Footer with buttons */}
+                <div className="flex items-center justify-end gap-2 mt-4 pt-4 border-t border-border">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setCalendarOpen(false);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      if (customDateRange?.from && customDateRange?.to) {
+                        setDatePreset('custom');
+                      }
+                      setCalendarOpen(false);
+                    }}
+                  >
+                    Apply
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </PopoverContent>
+        </Popover>
       </div>
 
       {/* Conservative Mode Toggle */}
