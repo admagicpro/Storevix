@@ -200,55 +200,84 @@ export default function Landing() {
               className="mt-16"
             >
               <p className="text-sm text-muted-foreground mb-6">Seamlessly integrates with</p>
-              <div className="flex items-center justify-center gap-8 sm:gap-12 flex-wrap">
+              <div className="flex items-center justify-center gap-4 sm:gap-6 flex-wrap max-w-4xl mx-auto">
                 {/* Shopify Logo */}
-                <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-shadow">
-                  <svg className="h-7 w-7" viewBox="0 0 109 124" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M95.8 23.4c-.1-.6-.6-1-1.1-1.1-6.7-.5-13.4-1.1-18.1-3.3-.3-.2-.7-.2-1-.1-.3.1-.6.3-.7.6L68 35.8c-.2.5 0 1.1.5 1.3.5.2 1.1 0 1.3-.5l6.1-14.7c3.9 1.6 9.5 2.1 15.4 2.5.5.4.8 1.1.8 1.8-.1 9.3-3.7 62.8-4.5 73.2l-29.4 8.1c-.6-.4-18.4-16-18.4-16l2.4-85.4c.6-.2 1-.7 1-1.3L42 2.6c0-.4-.2-.7-.5-.9-.3-.2-.7-.3-1.1-.2l-16 4.2c-.5.1-.8.6-.8 1.1l1.1 2.7c-.2.1-.4.3-.5.6L21 95.5c-.1.3 0 .6.2.8l23.2 20.3c.2.2.4.2.6.2.1 0 .2 0 .3-.1l35.9-9.9c.4-.1.7-.5.8-.9.1-.4 4.7-67.6 4.8-81.5 3.8.3 7.4.7 9.2 1.8.2.1.4.2.6.2.6 0 1-.4 1-1 0-1.1-.5-1.7-.8-2z" fill="#95BF47"/>
-                    <path d="M69.5 35.8l-6.1 14.7c-.2.5 0 1.1.5 1.3.5.2 1.1 0 1.3-.5l6.1-14.7c-.4-.2-.7-.4-1.1-.6-.3-.1-.5-.2-.7-.2z" fill="#5E8E3E"/>
-                    <path d="M68 35.8c-.2.5 0 1.1.5 1.3s1.1 0 1.3-.5l6.1-14.7c-1.6-.7-3.4-1.2-5.4-1.6L68 35.8z" fill="#95BF47"/>
+                <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-105">
+                  <svg className="h-6 w-6" viewBox="0 0 256 292" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M223.774 57.34c-.201-1.46-1.48-2.268-2.537-2.357-1.055-.088-23.383-1.743-23.383-1.743s-15.507-15.395-17.209-17.099c-1.703-1.703-5.029-1.185-6.32-.805-.19.056-3.388 1.043-8.678 2.68-5.18-14.906-14.322-28.604-30.405-28.604-.444 0-.901.018-1.358.044C129.31 3.407 123.644.779 118.75.779c-37.465 0-55.364 46.835-60.976 70.635-14.558 4.511-24.9 7.718-26.221 8.133-8.126 2.549-8.383 2.805-9.45 10.462C21.3 95.806.038 260.235.038 260.235l165.678 31.042 89.77-19.42S223.973 58.8 223.774 57.34zM156.49 40.848l-14.019 4.339c.005-.988.01-1.96.01-3.023 0-9.264-1.286-16.723-3.349-22.636 8.287 1.04 13.806 10.469 17.358 21.32zm-27.638 8.544c-11.502 3.533-24.04 7.47-36.652 11.357 7.082-27.136 20.45-40.242 32.065-45.184 4.54 8.91 4.66 22.464 4.587 33.827zm-16.576-50.168c2.084 0 4.13.652 6.107 1.932-15.394 7.238-31.852 25.481-38.834 61.921-10.087 3.123-19.98 6.186-28.936 8.96 7.997-27.147 24.668-72.813 61.663-72.813z" fill="#95BF47"/>
+                    <path d="M221.237 54.983c-1.055-.088-23.383-1.743-23.383-1.743s-15.507-15.395-17.209-17.099c-.637-.634-1.496-.96-2.394-1.072l-12.527 255.166 89.762-19.418s-31.982-216.577-32.182-218.026c-.201-1.448-1.48-2.267-2.537-2.357-.53.649.47.55.47.549z" fill="#5E8E3E"/>
+                    <path d="M135.242 104.585l-11.083 32.926s-9.722-5.155-21.548-5.155c-17.415 0-18.287 10.927-18.287 13.677 0 15.013 39.14 20.795 39.14 55.993 0 27.694-17.548 45.536-41.238 45.536-28.41 0-42.956-17.68-42.956-17.68l7.605-25.123s14.943 12.838 27.565 12.838c8.243 0 11.596-6.49 11.596-11.232 0-19.616-32.127-20.49-32.127-52.727 0-27.129 19.472-53.382 58.778-53.382 15.145 0 22.555 4.329 22.555 4.329z" fill="#FFF"/>
                   </svg>
-                  <span className="font-semibold text-[#95BF47]">Shopify</span>
+                  <span className="font-semibold text-[#95BF47] text-sm">Shopify</span>
                 </div>
                 
                 {/* Meta Ads Logo */}
-                <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-shadow">
-                  <svg className="h-7 w-7" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-105">
+                  <svg className="h-6 w-6" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
                     <defs>
-                      <linearGradient id="metaGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <linearGradient id="metaGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                         <stop offset="0%" stopColor="#0081FB"/>
-                        <stop offset="50%" stopColor="#0064E0"/>
-                        <stop offset="100%" stopColor="#0052CC"/>
+                        <stop offset="100%" stopColor="#0064E0"/>
                       </linearGradient>
                     </defs>
-                    <path d="M8.5 18c0-2.5.8-4.8 2.2-6.5 1.6-2 4-3.5 7.3-3.5 3.3 0 5.7 1.5 7.3 3.5 1.4 1.7 2.2 4 2.2 6.5s-.8 4.8-2.2 6.5c-1.6 2-4 3.5-7.3 3.5-3.3 0-5.7-1.5-7.3-3.5-1.4-1.7-2.2-4-2.2-6.5z" fill="url(#metaGradient)"/>
-                    <path d="M18 8c6.6 0 12 4.5 12 10s-5.4 10-12 10S6 23.5 6 18 11.4 8 18 8zm0 4c-3.9 0-7 2.7-7 6s3.1 6 7 6 7-2.7 7-6-3.1-6-7-6z" fill="url(#metaGradient)"/>
-                    <circle cx="26" cy="10" r="3" fill="#0081FB"/>
+                    <path d="M128 0C57.308 0 0 57.308 0 128s57.308 128 128 128c70.693 0 128-57.308 128-128S198.693 0 128 0zm0 44c11.046 0 20 8.954 20 20s-8.954 20-20 20-20-8.954-20-20 8.954-20 20-20zm52 140c0 6.627-5.373 12-12 12h-80c-6.627 0-12-5.373-12-12v-8c0-6.627 5.373-12 12-12h8v-44h-8c-6.627 0-12-5.373-12-12v-8c0-6.627 5.373-12 12-12h48c6.627 0 12 5.373 12 12v64h8c6.627 0 12 5.373 12 12v8z" fill="url(#metaGrad)"/>
                   </svg>
-                  <span className="font-semibold bg-gradient-to-r from-[#0081FB] to-[#0052CC] bg-clip-text text-transparent">Meta Ads</span>
+                  <span className="font-semibold text-[#0081FB] text-sm">Meta Ads</span>
                 </div>
                 
-                {/* Shiprocket Logo */}
-                <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-shadow">
-                  <svg className="h-7 w-7" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M20 4L4 12v16l16 8 16-8V12L20 4z" fill="#7B2D8E"/>
-                    <path d="M20 4L4 12l16 8 16-8L20 4z" fill="#9B4DB5"/>
-                    <path d="M20 20v16l16-8V12l-16 8z" fill="#5C1D6E"/>
-                    <path d="M15 14l10 5v8l-10-5v-8z" fill="white" fillOpacity="0.3"/>
-                    <circle cx="20" cy="16" r="4" fill="white"/>
+                {/* Shiprocket Logo - Purple rocket */}
+                <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-105">
+                  <svg className="h-6 w-6" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="50" cy="50" r="48" fill="#792786"/>
+                    <path d="M50 20c-8 0-15 12-15 30s7 30 15 30 15-12 15-30-7-30-15-30zm0 8c4 0 8 8 8 22s-4 22-8 22-8-8-8-22 4-22 8-22z" fill="white"/>
+                    <path d="M35 45l-10 15h10v-15zm30 0l10 15H65V45z" fill="white"/>
+                    <circle cx="50" cy="40" r="6" fill="white"/>
                   </svg>
-                  <span className="font-semibold text-[#7B2D8E]">Shiprocket</span>
+                  <span className="font-semibold text-[#792786] text-sm">Shiprocket</span>
                 </div>
                 
-                {/* Delhivery Logo */}
-                <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-shadow">
-                  <svg className="h-7 w-7" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <rect x="4" y="12" width="32" height="16" rx="4" fill="#E31E24"/>
-                    <path d="M12 18h4v4h-4v-4zm6 0h4v4h-4v-4zm6 0h4v4h-4v-4z" fill="white"/>
-                    <circle cx="32" cy="28" r="4" fill="#E31E24"/>
-                    <circle cx="12" cy="28" r="4" fill="#E31E24"/>
+                {/* Delhivery Logo - Red D */}
+                <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-105">
+                  <svg className="h-6 w-6" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="100" height="100" rx="12" fill="#D32027"/>
+                    <path d="M25 20h25c16.569 0 30 13.431 30 30s-13.431 30-30 30H25V20zm15 12v36h10c9.941 0 18-8.059 18-18s-8.059-18-18-18H40z" fill="white"/>
                   </svg>
-                  <span className="font-semibold text-[#E31E24]">Delhivery</span>
+                  <span className="font-semibold text-[#D32027] text-sm">Delhivery</span>
+                </div>
+                
+                {/* BlueDart Logo - Blue */}
+                <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-105">
+                  <svg className="h-6 w-6" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="100" height="100" rx="12" fill="#003087"/>
+                    <path d="M20 30h20c8.284 0 15 6.716 15 15 0 8.284-6.716 15-15 15h-5v15H20V30zm15 10H35v10h5c2.761 0 5-2.239 5-5s-2.239-5-5-5z" fill="#FFD100"/>
+                    <path d="M60 30l20 22.5L60 75V55H50V50h10V30z" fill="#FFD100"/>
+                  </svg>
+                  <span className="font-semibold text-[#003087] text-sm">BlueDart</span>
+                </div>
+                
+                {/* Xpressbees Logo - Yellow/Orange */}
+                <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-105">
+                  <svg className="h-6 w-6" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="100" height="100" rx="12" fill="#FFB800"/>
+                    <ellipse cx="50" cy="50" rx="30" ry="25" fill="#1A1A1A"/>
+                    <ellipse cx="50" cy="50" rx="20" ry="15" fill="#FFB800"/>
+                    <circle cx="40" cy="45" r="4" fill="#1A1A1A"/>
+                    <circle cx="60" cy="45" r="4" fill="#1A1A1A"/>
+                    <path d="M42 55c4 4 12 4 16 0" stroke="#1A1A1A" strokeWidth="2" fill="none"/>
+                    <path d="M25 35l-10-15M75 35l10-15" stroke="#1A1A1A" strokeWidth="3"/>
+                  </svg>
+                  <span className="font-semibold text-[#FFB800] text-sm dark:text-yellow-400">Xpressbees</span>
+                </div>
+                
+                {/* iThink Logistics Logo - Blue */}
+                <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-105">
+                  <svg className="h-6 w-6" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="100" height="100" rx="12" fill="#2563EB"/>
+                    <circle cx="50" cy="25" r="8" fill="white"/>
+                    <rect x="42" y="38" width="16" height="42" rx="4" fill="white"/>
+                    <path d="M30 50c0-11.046 8.954-20 20-20s20 8.954 20 20" stroke="white" strokeWidth="4" fill="none" strokeLinecap="round"/>
+                  </svg>
+                  <span className="font-semibold text-[#2563EB] text-sm">iThink</span>
                 </div>
               </div>
             </motion.div>
