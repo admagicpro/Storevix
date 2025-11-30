@@ -4,13 +4,43 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, RefreshCw, ShoppingCart, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Search, RefreshCw, ShoppingCart, Loader2, ChevronLeft, ChevronRight, Calendar as CalendarIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchOrders, fetchProducts } from "@/lib/api";
 import { useStoreId } from "@/lib/store";
 import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
+import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMonth } from "date-fns";
+import { DateRange } from "react-day-picker";
+
+type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'thisMonth' | 'lastMonth' | 'custom' | 'all';
+
+function getDateRange(preset: DatePreset): { from: Date; to: Date } | null {
+  if (preset === 'all') return null;
+  
+  const today = new Date();
+  switch (preset) {
+    case 'today':
+      return { from: startOfDay(today), to: endOfDay(today) };
+    case 'yesterday':
+      const yesterday = subDays(today, 1);
+      return { from: startOfDay(yesterday), to: endOfDay(yesterday) };
+    case 'last7days':
+      return { from: startOfDay(subDays(today, 6)), to: endOfDay(today) };
+    case 'last30days':
+      return { from: startOfDay(subDays(today, 29)), to: endOfDay(today) };
+    case 'thisMonth':
+      return { from: startOfMonth(today), to: endOfDay(today) };
+    case 'lastMonth':
+      const lastMonth = subMonths(today, 1);
+      return { from: startOfMonth(lastMonth), to: endOfMonth(lastMonth) };
+    default:
+      return null;
+  }
+}
 
 export default function Orders() {
   const { storeId } = useStoreId();
@@ -19,6 +49,9 @@ export default function Orders() {
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [datePreset, setDatePreset] = useState<DatePreset>('last30days');
+  const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>();
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   const { data: orders = [], isLoading } = useQuery({
     queryKey: ["orders", storeId],
@@ -43,9 +76,17 @@ export default function Orders() {
     return map;
   }, [products]);
 
-  // Enrich orders with product images
+  // Get date range
+  const dateRange = useMemo(() => {
+    if (datePreset === 'custom' && customDateRange?.from && customDateRange?.to) {
+      return { from: customDateRange.from, to: customDateRange.to };
+    }
+    return getDateRange(datePreset);
+  }, [datePreset, customDateRange]);
+
+  // Enrich orders with product images and apply date filter
   const enrichedOrders = useMemo(() => {
-    return orders.map((order: any) => {
+    let filtered = orders.map((order: any) => {
       const enrichedItems = order.items.map((item: any) => {
         // If item doesn't have image, try to get it from products
         if (!item.image || item.image.includes('placehold')) {
@@ -58,7 +99,17 @@ export default function Orders() {
       });
       return { ...order, items: enrichedItems };
     });
-  }, [orders, productImageMap]);
+
+    // Apply date filter
+    if (dateRange) {
+      filtered = filtered.filter((o: any) => {
+        const orderDate = new Date(o.orderDate);
+        return orderDate >= dateRange.from && orderDate <= dateRange.to;
+      });
+    }
+
+    return filtered;
+  }, [orders, productImageMap, dateRange]);
 
   const syncMutation = useMutation({
     mutationFn: async () => {
