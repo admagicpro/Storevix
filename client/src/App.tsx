@@ -149,7 +149,12 @@ function AuthenticatedApp() {
               <span className="font-display font-bold">Storevix</span>
             </div>
           </div>
-          <ThemeToggle />
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center text-white font-semibold text-sm shadow-md">
+              {user.username?.charAt(0).toUpperCase()}
+            </div>
+          </div>
         </header>
 
         {/* Sidebar Overlay */}
@@ -169,27 +174,13 @@ function AuthenticatedApp() {
           )}
           aria-label="Main navigation"
         >
-          {/* Logo & User */}
+          {/* Logo */}
           <div className="p-4 border-b border-border">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary via-purple-500 to-pink-500 flex items-center justify-center shadow-md">
-                  <TrendingUp className="h-4 w-4 text-white" />
-                </div>
-                <h1 className="text-lg font-bold font-display">Storevix</h1>
-              </div>
-              <div className="hidden lg:block">
-                <ThemeToggle />
-              </div>
-            </div>
             <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-sm" aria-hidden="true">
-                {user.username?.charAt(0).toUpperCase()}
+              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary via-purple-500 to-pink-500 flex items-center justify-center shadow-md">
+                <TrendingUp className="h-4 w-4 text-white" />
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium truncate">{user.username}</p>
-                <p className="text-xs text-muted-foreground">Store Owner</p>
-              </div>
+              <h1 className="text-lg font-bold font-display">Storevix</h1>
             </div>
           </div>
 
@@ -220,6 +211,19 @@ function AuthenticatedApp() {
 
         {/* Main Content */}
         <main className="flex-1 overflow-auto pt-14 lg:pt-0">
+          {/* Desktop Header with Avatar */}
+          <div className="hidden lg:flex items-center justify-end gap-3 px-6 py-3 border-b border-border bg-background/50 backdrop-blur-sm sticky top-0 z-10">
+            <ThemeToggle />
+            <div className="flex items-center gap-2 pl-3 border-l border-border">
+              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center text-white font-semibold text-sm shadow-md">
+                {user.username?.charAt(0).toUpperCase()}
+              </div>
+              <div className="text-right">
+                <p className="text-sm font-medium">{user.username}</p>
+                <p className="text-xs text-muted-foreground">Store Owner</p>
+              </div>
+            </div>
+          </div>
           <div className="p-4 lg:p-6 max-w-7xl mx-auto">
             <Switch>
               <Route path="/" component={Dashboard} />
