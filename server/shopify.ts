@@ -70,6 +70,82 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
   }
 }
 
+/**
+ * Fetch fulfillment events for an order to get accurate delivery status
+ * This provides more detailed tracking info than the basic order API
+ * Shopify Fulfillment Events API: https://shopify.dev/docs/api/admin-rest/2024-10/resources/fulfillmentevent
+ */
+export async function fetchFulfillmentEvents(
+  storeUrl: string, 
+  accessToken: string, 
+  orderId: string, 
+  fulfillmentId: string
+): Promise<any[]> {
+  try {
+    const url = `https://${storeUrl}/admin/api/2024-10/orders/${orderId}/fulfillments/${fulfillmentId}/events.json`;
+    const response = await fetchWithRateLimit(url, {
+      headers: {
+        "X-Shopify-Access-Token": accessToken,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      console.log(`Could not fetch fulfillment events for order ${orderId}: ${response.statusText}`);
+      return [];
+    }
+
+    const data = await response.json();
+    return data.fulfillment_events || [];
+  } catch (error) {
+    console.log(`Failed to fetch fulfillment events for order ${orderId}:`, error);
+    return [];
+  }
+}
+
+/**
+ * Determine delivery status from fulfillment events
+ * Priority: Most recent event determines status
+ * Event statuses from Shopify:
+ * - "delivered" → Delivered
+ * - "out_for_delivery" → In Transit
+ * - "in_transit" → In Transit
+ * - "attempted_delivery" → NDR
+ * - "failure" → RTO
+ * - "picked_up" → In Transit
+ * - "ready_for_pickup" → In Transit
+ * - "confirmed" → In Transit
+ */
+export function getStatusFromFulfillmentEvents(events: any[]): string | null {
+  if (!events || events.length === 0) {
+    return null;
+  }
+
+  // Sort events by happened_at descending (most recent first)
+  const sortedEvents = [...events].sort((a, b) => 
+    new Date(b.happened_at).getTime() - new Date(a.happened_at).getTime()
+  );
+
+  const latestEvent = sortedEvents[0];
+  const eventStatus = (latestEvent.status || "").toLowerCase();
+
+  // Map Shopify fulfillment event statuses to our statuses
+  if (eventStatus === "delivered") {
+    return "Delivered";
+  }
+  if (eventStatus === "failure" || eventStatus === "failed") {
+    return "RTO";
+  }
+  if (eventStatus === "attempted_delivery") {
+    return "NDR";
+  }
+  if (["in_transit", "out_for_delivery", "picked_up", "ready_for_pickup", "confirmed"].includes(eventStatus)) {
+    return "In Transit";
+  }
+
+  return null;
+}
+
 export async function fetchShopifyProducts(storeUrl: string, accessToken: string) {
   let allProducts: any[] = [];
   let pageInfo: string | null = null;

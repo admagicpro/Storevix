@@ -12,7 +12,7 @@ import {
   insertUserSchema
 } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
-import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss } from "./shopify";
+import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents } from "./shopify";
 import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken } from "./meta-ads";
 
 export async function registerRoutes(
@@ -406,32 +406,20 @@ export async function registerRoutes(
           await storage.createOrder(transformedOrder as any);
           syncedCount++;
         } else {
-          // Smart status handling:
-          // - Preserve manual statuses (RTO, Cancelled) from CSV imports including their costs
-          // - Allow Shopify status upgrades (In Transit -> Delivered)
-          const existingStatus = existingOrder.status.toLowerCase();
-          const newStatus = transformedOrder.status;
+          // CSV is the FINAL authority - if CSV has set the status, preserve it
+          const csvOverride = existingOrder.statusFromCsv === "true";
           
-          // Manual statuses that should be preserved (from CSV imports)
-          const manualStatuses = ["rto", "cancelled"];
-          const isManualStatus = manualStatuses.includes(existingStatus);
-          
-          if (isManualStatus) {
-            // For manual statuses, only update images - preserve all costs and status
+          if (csvOverride) {
+            // CSV status is final - only update images, preserve everything else
             await storage.updateOrder(existingOrder.id, {
               items: transformedOrder.items,
             });
           } else {
-            // Determine final status for non-manual orders
-            let finalStatus = existingStatus;
-            if (existingStatus === "in transit" && newStatus.toLowerCase() === "delivered") {
-              finalStatus = "delivered";
-            } else if (newStatus.toLowerCase() === "delivered") {
-              finalStatus = "delivered";
-            }
+            // No CSV override - use Shopify status
+            const newStatus = transformedOrder.status;
             
             // Calculate profit for delivered orders (includes COGS)
-            const orderProfit = finalStatus === "delivered" 
+            const orderProfit = newStatus.toLowerCase() === "delivered" 
               ? (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2)
               : "0";
             
@@ -440,7 +428,7 @@ export async function registerRoutes(
               shippingCost: transformedOrder.shippingCost,
               adCost: transformedOrder.adCost,
               cogs: transformedOrder.cogs,
-              status: finalStatus.charAt(0).toUpperCase() + finalStatus.slice(1),
+              status: newStatus.charAt(0).toUpperCase() + newStatus.slice(1),
               profit: orderProfit,
             });
           }
@@ -502,6 +490,33 @@ export async function registerRoutes(
       const existingOrder = await storage.getOrderByOrderId(storeId, shopifyOrderId.toString());
       const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, shopifyImageMap);
 
+      // Priority 1: Try to get accurate status from Fulfillment Events API
+      let fulfillmentEventStatus: string | null = null;
+      const fulfillments = shopifyOrder.fulfillments || [];
+      if (fulfillments.length > 0) {
+        // Fetch events for the most recent fulfillment
+        for (const fulfillment of fulfillments) {
+          const events = await fetchFulfillmentEvents(
+            store.shopifyUrl, 
+            store.shopifyAccessToken, 
+            shopifyOrderId.toString(), 
+            fulfillment.id.toString()
+          );
+          const eventStatus = getStatusFromFulfillmentEvents(events);
+          if (eventStatus) {
+            fulfillmentEventStatus = eventStatus;
+            console.log(`Order ${shopifyOrder.name}: Got status "${eventStatus}" from fulfillment events`);
+            break;
+          }
+        }
+      }
+
+      // Use fulfillment events status if available, otherwise use basic order status
+      if (fulfillmentEventStatus) {
+        transformedOrder.status = fulfillmentEventStatus;
+      }
+      console.log(`Order ${shopifyOrder.name}: Final status = "${transformedOrder.status}" (from ${fulfillmentEventStatus ? 'fulfillment events' : 'basic order API'})`);
+
       // Calculate COGS using actual product COGS from Products page
       const sellingPrice = parseFloat(transformedOrder.sellingPrice);
       const productCogsMap = new Map<string, number>();
@@ -549,26 +564,23 @@ export async function registerRoutes(
 
       if (!existingOrder) {
         await storage.createOrder(transformedOrder as any);
-        res.json({ success: true, message: `Synced order ${shopifyOrder.name}` });
+        res.json({ success: true, message: `Synced order ${shopifyOrder.name} (${transformedOrder.status})` });
       } else {
+        // Check if CSV has already set the status (CSV is final authority)
         const existingStatus = existingOrder.status.toLowerCase();
-        const newStatus = transformedOrder.status;
-        const manualStatuses = ["rto", "cancelled"];
-        const isManualStatus = manualStatuses.includes(existingStatus);
-
-        if (isManualStatus) {
+        const csvOverride = existingOrder.statusFromCsv === "true";
+        
+        if (csvOverride) {
+          // CSV is final authority - only update images, preserve status and costs
           await storage.updateOrder(existingOrder.id, {
             items: transformedOrder.items,
           });
+          res.json({ success: true, message: `Updated order ${shopifyOrder.name} (kept CSV status: ${existingOrder.status})` });
         } else {
-          let finalStatus = existingStatus;
-          if (existingStatus === "in transit" && newStatus.toLowerCase() === "delivered") {
-            finalStatus = "delivered";
-          } else if (newStatus.toLowerCase() === "delivered") {
-            finalStatus = "delivered";
-          }
-
-          const orderProfit = finalStatus === "delivered" 
+          // No CSV override - use the new status from Shopify (Fulfillment Events or Basic API)
+          const newStatus = transformedOrder.status;
+          
+          const orderProfit = newStatus.toLowerCase() === "delivered" 
             ? (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2)
             : "0";
 
@@ -577,11 +589,11 @@ export async function registerRoutes(
             shippingCost: transformedOrder.shippingCost,
             adCost: transformedOrder.adCost,
             cogs: transformedOrder.cogs,
-            status: finalStatus.charAt(0).toUpperCase() + finalStatus.slice(1),
+            status: newStatus.charAt(0).toUpperCase() + newStatus.slice(1),
             profit: orderProfit,
           });
+          res.json({ success: true, message: `Updated order ${shopifyOrder.name} (${newStatus})` });
         }
-        res.json({ success: true, message: `Updated order ${shopifyOrder.name}` });
       }
     } catch (error) {
       console.error("Single order sync error:", error);
