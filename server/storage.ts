@@ -34,9 +34,13 @@ export interface IStorage {
   createUser(user: InsertUser): Promise<User>;
   completeTour(userId: string): Promise<void>;
   updateUserPlan(userId: string, plan: string, trialEndsAt?: Date): Promise<void>;
+  activateTrial(userId: string, trialEndsAt: Date): Promise<boolean>;
   incrementOrderCount(userId: string): Promise<number>;
   resetMonthlyOrderCount(userId: string): Promise<void>;
-  getUserOrderLimit(plan: string): number;
+  getUserOrderLimit(plan: string): number | null;
+  isUserOnTrial(user: User): boolean;
+  getEffectivePlan(user: User): string;
+  canCreateOrder(user: User, currentOrderCount: number): { allowed: boolean; reason?: string };
 
   // Stores
   getStore(id: number): Promise<Store | undefined>;
@@ -125,15 +129,60 @@ export class DatabaseStorage implements IStorage {
       .where(eq(schema.users.id, userId));
   }
 
+  async activateTrial(userId: string, trialEndsAt: Date): Promise<boolean> {
+    // Only allow trial activation if user never had a trial before
+    const user = await this.getUser(userId);
+    if (!user) return false;
+    
+    // If trialEndsAt is already set (even if expired), deny new trial
+    if (user.trialEndsAt) {
+      return false;
+    }
+    
+    // Keep plan as 'free' but set trial end date
+    await db.update(schema.users)
+      .set({ trialEndsAt })
+      .where(eq(schema.users.id, userId));
+    return true;
+  }
+
+  canCreateOrder(user: User, currentOrderCount: number): { allowed: boolean; reason?: string } {
+    const effectivePlan = this.getEffectivePlan(user);
+    const limit = this.getUserOrderLimit(effectivePlan);
+    
+    // null = unlimited
+    if (limit === null) {
+      return { allowed: true };
+    }
+    
+    if (currentOrderCount >= limit) {
+      return { 
+        allowed: false, 
+        reason: `Order limit of ${limit} reached for ${effectivePlan} plan. Upgrade to continue.`
+      };
+    }
+    
+    return { allowed: true };
+  }
+
   async incrementOrderCount(userId: string): Promise<number> {
     const user = await this.getUser(userId);
     if (!user) return 0;
 
-    // Check if we need to reset the monthly count (new month)
     const now = new Date();
+    
+    // Handle missing orderCountResetAt - initialize it
+    if (!user.orderCountResetAt) {
+      await db.update(schema.users)
+        .set({ monthlyOrderCount: 1, orderCountResetAt: now })
+        .where(eq(schema.users.id, userId));
+      return 1;
+    }
+
+    // Check if we need to reset the monthly count (new month)
     const resetDate = new Date(user.orderCountResetAt);
-    if (now.getMonth() !== resetDate.getMonth() || now.getFullYear() !== resetDate.getFullYear()) {
-      // New month, reset count
+    if (isNaN(resetDate.getTime()) || now.getMonth() !== resetDate.getMonth() || now.getFullYear() !== resetDate.getFullYear()) {
+      // New month or invalid date, reset count
       await db.update(schema.users)
         .set({ monthlyOrderCount: 1, orderCountResetAt: now })
         .where(eq(schema.users.id, userId));
@@ -154,17 +203,29 @@ export class DatabaseStorage implements IStorage {
       .where(eq(schema.users.id, userId));
   }
 
-  getUserOrderLimit(plan: string): number {
+  getUserOrderLimit(plan: string): number | null {
     switch (plan) {
       case 'free':
         return 500;
       case 'starter':
-        return 2000;
       case 'pro':
-        return Infinity;
+        return null; // null = unlimited
       default:
         return 500;
     }
+  }
+
+  isUserOnTrial(user: User): boolean {
+    if (!user.trialEndsAt) return false;
+    return new Date() < new Date(user.trialEndsAt);
+  }
+
+  getEffectivePlan(user: User): string {
+    // If on active trial, treat as the trial plan level
+    if (this.isUserOnTrial(user)) {
+      return 'starter'; // Trial gives Starter benefits
+    }
+    return user.plan || 'free';
   }
 
   // Stores

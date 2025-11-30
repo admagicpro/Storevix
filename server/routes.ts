@@ -76,10 +76,25 @@ export async function registerRoutes(
       return res.status(401).json({ error: "Not authenticated" });
     }
     const user = await storage.getUser(req.session.userId);
+    if (!user) {
+      return res.status(401).json({ error: "User not found" });
+    }
+    
+    const effectivePlan = storage.getEffectivePlan(user);
+    const orderLimit = storage.getUserOrderLimit(effectivePlan);
+    const isOnTrial = storage.isUserOnTrial(user);
+    
     res.json({ 
       id: req.session.userId, 
       username: req.session.username,
-      tourCompleted: user?.tourCompleted ?? false
+      tourCompleted: user.tourCompleted ?? false,
+      plan: user.plan ?? 'free',
+      effectivePlan,
+      isOnTrial,
+      trialEndsAt: user.trialEndsAt,
+      subscriptionEndsAt: user.subscriptionEndsAt,
+      monthlyOrderCount: user.monthlyOrderCount ?? 0,
+      orderLimit // null means unlimited
     });
   });
 
@@ -103,6 +118,41 @@ export async function registerRoutes(
       }
       res.json({ success: true });
     });
+  });
+
+  // Initialize trial for existing users (call this once for migration)
+  app.post("/api/auth/activate-trial", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+    try {
+      const user = await storage.getUser(req.session.userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      // Only give trial if user has never had one before and is on free plan
+      if (user.plan !== 'free') {
+        return res.json({ success: false, message: "Trial only available for Free plan users" });
+      }
+      
+      const trialEnd = new Date();
+      trialEnd.setMonth(trialEnd.getMonth() + 1);
+      
+      // activateTrial returns false if user already had a trial (even if expired)
+      const activated = await storage.activateTrial(req.session.userId, trialEnd);
+      
+      if (activated) {
+        res.json({ success: true, message: "One-month Starter trial activated!", trialEndsAt: trialEnd });
+      } else if (user.trialEndsAt && storage.isUserOnTrial(user)) {
+        res.json({ success: false, message: "Trial already active", trialEndsAt: user.trialEndsAt });
+      } else {
+        res.json({ success: false, message: "Trial already used. Upgrade to continue with unlimited orders." });
+      }
+    } catch (error) {
+      console.error("Activate trial error:", error);
+      res.status(500).json({ error: "Failed to activate trial" });
+    }
   });
 
   // Shopify Webhook for Fulfillment Events
@@ -416,6 +466,22 @@ export async function registerRoutes(
       if (!store || !store.shopifyAccessToken || !store.shopifyUrl) {
         return res.status(400).json({ error: "Shopify not connected" });
       }
+      
+      // Check user's order limit before syncing
+      if (store.userId) {
+        const user = await storage.getUser(store.userId);
+        if (user) {
+          const canCreate = storage.canCreateOrder(user, user.monthlyOrderCount || 0);
+          if (!canCreate.allowed) {
+            return res.status(403).json({ 
+              error: "Order limit reached", 
+              message: canCreate.reason,
+              currentCount: user.monthlyOrderCount,
+              plan: storage.getEffectivePlan(user)
+            });
+          }
+        }
+      }
 
       // First fetch products from Shopify to get images
       console.log("Fetching products from Shopify for image mapping...");
@@ -543,6 +609,17 @@ export async function registerRoutes(
         }
       }
 
+      // Increment user's order count for new orders synced
+      if (store.userId && syncedCount > 0) {
+        const user = await storage.getUser(store.userId);
+        if (user) {
+          // Update monthly order count
+          for (let i = 0; i < syncedCount; i++) {
+            await storage.incrementOrderCount(store.userId);
+          }
+        }
+      }
+
       res.json({ 
         success: true, 
         message: `Synced ${syncedCount} new orders, updated ${updatedCount} existing orders from Shopify` 
@@ -560,6 +637,22 @@ export async function registerRoutes(
       
       if (!store || !store.shopifyAccessToken || !store.shopifyUrl) {
         return res.status(400).json({ error: "Shopify not connected" });
+      }
+      
+      // Check if this is a new order and user has hit the limit
+      const existingOrder = await storage.getOrderByOrderId(storeId, shopifyOrderId.toString());
+      if (!existingOrder && store.userId) {
+        const user = await storage.getUser(store.userId);
+        if (user) {
+          const canCreate = storage.canCreateOrder(user, user.monthlyOrderCount || 0);
+          if (!canCreate.allowed) {
+            return res.status(403).json({ 
+              error: "Order limit reached", 
+              message: canCreate.reason,
+              plan: storage.getEffectivePlan(user)
+            });
+          }
+        }
       }
 
       // Fetch single order from Shopify API
@@ -595,7 +688,8 @@ export async function registerRoutes(
       const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
       const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
 
-      const existingOrder = await storage.getOrderByOrderId(storeId, shopifyOrderId.toString());
+      // Re-fetch existing order after getting shopify data (already checked earlier for limit)
+      const existingOrderAfterFetch = await storage.getOrderByOrderId(storeId, shopifyOrderId.toString());
       const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, shopifyImageMap);
 
       // Priority 1: Try to get accurate status from Fulfillment Events API
@@ -680,20 +774,24 @@ export async function registerRoutes(
         transformedOrder.profit = "0";
       }
 
-      if (!existingOrder) {
+      if (!existingOrderAfterFetch) {
         await storage.createOrder(transformedOrder as any);
+        // Increment user's order count for new order
+        if (store.userId) {
+          await storage.incrementOrderCount(store.userId);
+        }
         res.json({ success: true, message: `Synced order ${shopifyOrder.name} (${transformedOrder.status})` });
       } else {
         // Check if CSV has already set the status (CSV is final authority)
-        const existingStatus = existingOrder.status.toLowerCase();
-        const csvOverride = existingOrder.statusFromCsv === "true";
+        const existingStatus = existingOrderAfterFetch.status.toLowerCase();
+        const csvOverride = existingOrderAfterFetch.statusFromCsv === "true";
         
         if (csvOverride) {
           // CSV is final authority - only update images, preserve status
-          await storage.updateOrder(existingOrder.id, {
+          await storage.updateOrder(existingOrderAfterFetch.id, {
             items: transformedOrder.items,
           });
-          res.json({ success: true, message: `Updated order ${shopifyOrder.name} (kept CSV status: ${existingOrder.status})` });
+          res.json({ success: true, message: `Updated order ${shopifyOrder.name} (kept CSV status: ${existingOrderAfterFetch.status})` });
         } else {
           // No CSV override - use the new status from Shopify (Fulfillment Events or Basic API)
           const newStatus = transformedOrder.status;
@@ -704,7 +802,7 @@ export async function registerRoutes(
           }
           // Created and other statuses have profit = 0 (only ad cost invested for Created)
 
-          await storage.updateOrder(existingOrder.id, {
+          await storage.updateOrder(existingOrderAfterFetch.id, {
             items: transformedOrder.items,
             shippingCost: transformedOrder.shippingCost,
             adCost: transformedOrder.adCost,
