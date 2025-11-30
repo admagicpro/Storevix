@@ -211,39 +211,39 @@ export default function Landing() {
                   <span className="font-semibold text-[#95BF47] text-sm">Shopify</span>
                 </div>
                 
-                {/* Meta Logo - Real */}
+                {/* Meta Logo */}
                 <div className="px-3 py-2 rounded-lg bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-105">
-                  <img src="/attached_assets/image_1764533282228.png" alt="Meta" className="h-5 object-contain" />
+                  <img src="/logos/meta.png" alt="Meta" className="h-5 object-contain" />
                 </div>
                 
-                {/* Shiprocket Logo - Real */}
+                {/* Shiprocket Logo */}
                 <div className="px-3 py-2 rounded-lg bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-105">
-                  <img src="/attached_assets/image_1764533345926.png" alt="Shiprocket" className="h-6 object-contain" />
+                  <img src="/logos/shiprocket.png" alt="Shiprocket" className="h-6 object-contain" />
                 </div>
                 
-                {/* Delhivery Logo - Real */}
+                {/* Delhivery Logo */}
                 <div className="px-3 py-2 rounded-lg bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-105">
-                  <img src="/attached_assets/image_1764533182733.png" alt="Delhivery" className="h-5 object-contain" />
+                  <img src="/logos/delhivery.png" alt="Delhivery" className="h-5 object-contain" />
                 </div>
                 
-                {/* BlueDart Logo - Real */}
+                {/* BlueDart Logo */}
                 <div className="px-3 py-2 rounded-lg bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-105">
-                  <img src="/attached_assets/image_1764533170151.png" alt="BlueDart" className="h-5 object-contain" />
+                  <img src="/logos/bluedart.png" alt="BlueDart" className="h-5 object-contain" />
                 </div>
                 
-                {/* Shadowfax Logo - Real */}
+                {/* Shadowfax Logo */}
                 <div className="px-3 py-2 rounded-lg bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-105">
-                  <img src="/attached_assets/image_1764533196827.png" alt="Shadowfax" className="h-5 object-contain" />
+                  <img src="/logos/shadowfax.png" alt="Shadowfax" className="h-5 object-contain" />
                 </div>
                 
-                {/* Ecom Express Logo - Real */}
+                {/* Ecom Express Logo */}
                 <div className="px-3 py-2 rounded-lg bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-105">
-                  <img src="/attached_assets/image_1764533214245.png" alt="Ecom Express" className="h-6 object-contain" />
+                  <img src="/logos/ecomexpress.png" alt="Ecom Express" className="h-6 object-contain" />
                 </div>
                 
-                {/* iThink Logistics Logo - Real */}
+                {/* iThink Logistics Logo */}
                 <div className="px-3 py-2 rounded-lg bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-all hover:scale-105">
-                  <img src="/attached_assets/image_1764533262128.png" alt="iThink Logistics" className="h-4 object-contain" />
+                  <img src="/logos/ithink.png" alt="iThink Logistics" className="h-4 object-contain" />
                 </div>
               </div>
             </motion.div>
