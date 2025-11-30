@@ -167,7 +167,7 @@ function AuthenticatedApp() {
           {/* Logo & User */}
           <div className="p-4 border-b border-border">
             <div className="flex items-center justify-between mb-3">
-              <h1 className="text-lg font-bold font-display text-primary">Profit Dashboard</h1>
+              <h1 className="text-lg font-bold font-display text-primary">Store Vix</h1>
               <div className="hidden lg:block">
                 <ThemeToggle />
               </div>
