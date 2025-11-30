@@ -1235,8 +1235,8 @@ export async function registerRoutes(
     
     const unutilizedCosts = createdUnused + otherUnused;
     
-    // Average Order Value (AOV) - based on delivered orders only
-    const aov = delivered > 0 ? revenue / delivered : 0;
+    // Average Order Value (AOV) - Total Revenue / Total Orders
+    const aov = totalOrders > 0 ? totalSales / totalOrders : 0;
     
     // Total Ad Spend from delivered orders only (for accurate ROAS)
     const totalAdSpend = deliveredOrders.reduce((acc, o) => acc + Number(o.adCost), 0);

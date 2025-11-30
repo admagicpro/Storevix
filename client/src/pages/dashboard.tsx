@@ -195,8 +195,8 @@ export default function Dashboard() {
       const dayLoss = rtoOrders.reduce((acc: number, o: any) => {
         return acc + Number(o.shippingCost || 0) + Number(o.adCost || 0);
       }, 0);
-      const dayAOV = deliveredOrders.length > 0 
-        ? dayRevenue / deliveredOrders.length 
+      const dayAOV = dayOrders.length > 0 
+        ? dayRevenue / dayOrders.length 
         : 0;
       const dayDeliveryRate = (deliveredOrders.length + rtoOrders.length) > 0
         ? (deliveredOrders.length / (deliveredOrders.length + rtoOrders.length)) * 100
