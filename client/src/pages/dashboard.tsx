@@ -369,9 +369,9 @@ export default function Dashboard() {
           valueType={Number(kpiData.netProfit) >= 0 ? "profit" : "loss"}
         />
         <KPICard 
-          title="Unutilized Costs" 
+          title="Pipeline Costs" 
           value={formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}
-          subtitle="Pending orders"
+          subtitle="Ads+Shipping Cost of Incomplete Orders"
           icon={Clock} 
           color="amber"
           valueType="warning"
@@ -589,7 +589,7 @@ export default function Dashboard() {
                 </span>
               </div>
               <div className="flex justify-between items-center border-b border-border pb-1.5">
-                <span className="text-muted-foreground">Unutilized</span>
+                <span className="text-muted-foreground">Pipeline Costs</span>
                 <span className="font-bold text-amber-600 dark:text-amber-400">
                   -{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}
                 </span>

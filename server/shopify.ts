@@ -332,12 +332,32 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
   const adCost = 0;
   const cogs = (sellingPrice * 0.3).toFixed(2);
   
-  // Extract customer info
-  const customerName = order.customer?.first_name && order.customer?.last_name 
-    ? `${order.customer.first_name} ${order.customer.last_name}` 
-    : order.customer?.email || "Unknown";
-  const customerPhone = order.customer?.phone || order.billing_address?.phone || "";
+  // Extract customer info from multiple sources
+  // Priority: shipping_address > billing_address > customer object
   const shippingAddress = order.shipping_address || {};
+  const billingAddress = order.billing_address || {};
+  const customer = order.customer || {};
+  
+  // Get customer name from best available source
+  let customerName = "Guest";
+  if (shippingAddress.first_name && shippingAddress.last_name) {
+    customerName = `${shippingAddress.first_name} ${shippingAddress.last_name}`;
+  } else if (shippingAddress.name) {
+    customerName = shippingAddress.name;
+  } else if (billingAddress.first_name && billingAddress.last_name) {
+    customerName = `${billingAddress.first_name} ${billingAddress.last_name}`;
+  } else if (billingAddress.name) {
+    customerName = billingAddress.name;
+  } else if (customer.first_name && customer.last_name) {
+    customerName = `${customer.first_name} ${customer.last_name}`;
+  } else if (customer.email) {
+    customerName = customer.email.split('@')[0]; // Use email prefix as name
+  }
+  
+  // Get phone number from best available source
+  const customerPhone = shippingAddress.phone || billingAddress.phone || customer.phone || "";
+  
+  // Get location from shipping address
   const customerState = shippingAddress.province || shippingAddress.province_code || "";
   const customerCity = shippingAddress.city || "";
   
