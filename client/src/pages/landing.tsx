@@ -7,7 +7,7 @@ import {
   TrendingUp, 
   Package, 
   Truck, 
-  IndianRupee,
+  DollarSign,
   CheckCircle,
   Zap,
   Shield,
@@ -412,7 +412,7 @@ export default function Landing() {
                 gradient: "from-emerald-500 to-teal-500"
               },
               {
-                icon: IndianRupee,
+                icon: DollarSign,
                 title: "COGS Management",
                 description: "Set product costs once. Profit calculates automatically for every order.",
                 gradient: "from-rose-500 to-pink-500"
@@ -495,7 +495,7 @@ export default function Landing() {
               Simple, Transparent Pricing
             </h2>
             <p className="text-muted-foreground text-lg">
-              Start free for 7 days. No credit card required.
+              Free forever for up to 500 orders. No credit card required.
             </p>
           </div>
 
@@ -503,52 +503,54 @@ export default function Landing() {
             {[
               {
                 name: "Free",
-                price: "₹0",
+                price: "$0",
                 period: "forever",
-                description: "For trying out",
+                description: "Perfect for getting started",
                 features: [
-                  "Up to 500 orders",
-                  "Basic dashboard",
-                  "Manual cost entry",
-                  "Community support"
+                  "Up to 500 orders/month",
+                  "Full dashboard access",
+                  "Shopify auto-sync",
+                  "CSV status import",
+                  "Basic analytics",
+                  "Email support"
                 ],
                 cta: "Start Free",
                 href: "/signup",
                 highlight: false
               },
               {
-                name: "Pro",
-                price: "₹1,999",
+                name: "Starter",
+                price: "$19",
                 period: "/month",
                 description: "For growing brands",
                 features: [
-                  "Unlimited orders",
-                  "Auto Shopify sync",
-                  "CSV status import",
-                  "ROAS & analytics",
-                  "Priority support",
-                  "Webhook integration"
+                  "Up to 2,000 orders/month",
+                  "Everything in Free",
+                  "Advanced analytics",
+                  "Product & state insights",
+                  "ROAS calculations",
+                  "Priority support"
                 ],
-                cta: "Start 7-Day Trial",
-                href: "/signup?plan=pro",
-                highlight: true
+                cta: "Start Free Trial",
+                href: "/signup?plan=starter",
+                highlight: false
               },
               {
-                name: "Enterprise",
-                price: "Custom",
-                period: "",
-                description: "For large operations",
+                name: "Pro",
+                price: "$35",
+                period: "/month",
+                description: "For scaling operations",
                 features: [
-                  "Everything in Pro",
-                  "Dedicated support",
-                  "Custom integrations",
+                  "Unlimited orders",
+                  "Everything in Starter",
+                  "Webhook integration",
                   "Multi-store support",
-                  "Team access",
-                  "SLA guarantee"
+                  "Custom reports",
+                  "Dedicated support"
                 ],
-                cta: "Contact Sales",
-                href: "mailto:hello@storevix.com",
-                highlight: false
+                cta: "Start Free Trial",
+                href: "/signup?plan=pro",
+                highlight: true
               }
             ].map((plan, i) => (
               <Card 
@@ -559,7 +561,7 @@ export default function Landing() {
                 {plan.highlight && (
                   <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
                     <div className="bg-gradient-to-r from-primary to-purple-600 text-white text-xs font-bold px-4 py-1.5 rounded-full shadow-lg">
-                      MOST POPULAR
+                      BEST VALUE
                     </div>
                   </div>
                 )}
@@ -622,7 +624,7 @@ export default function Landing() {
               
               <p className="text-sm text-white/60 flex items-center justify-center gap-2 mt-6">
                 <Clock className="h-4 w-4" />
-                7 days free trial • No credit card • Setup in 3 minutes
+                Free forever up to 500 orders • No credit card • Setup in 3 minutes
               </p>
             </div>
           </div>
