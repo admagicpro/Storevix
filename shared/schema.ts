@@ -110,6 +110,22 @@ export const adSpend = pgTable("ad_spend", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const dashboardLayouts = pgTable("dashboard_layouts", {
+  id: serial("id").primaryKey(),
+  storeId: integer("store_id").references(() => stores.id).notNull(),
+  layout: json("layout").$type<Array<{
+    i: string;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  }>>().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  storeLayoutIdx: uniqueIndex("store_layout_idx").on(table.storeId),
+}));
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
@@ -168,6 +184,12 @@ export const insertAdSpendSchema = createInsertSchema(adSpend).omit({
   createdAt: true,
 });
 
+export const insertDashboardLayoutSchema = createInsertSchema(dashboardLayouts).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 
@@ -193,3 +215,6 @@ export type InsertCsvMapping = z.infer<typeof insertCsvMappingSchema>;
 
 export type AdSpend = typeof adSpend.$inferSelect;
 export type InsertAdSpend = z.infer<typeof insertAdSpendSchema>;
+
+export type DashboardLayout = typeof dashboardLayouts.$inferSelect;
+export type InsertDashboardLayout = z.infer<typeof insertDashboardLayoutSchema>;
