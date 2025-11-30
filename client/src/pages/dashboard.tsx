@@ -431,7 +431,10 @@ export default function Dashboard() {
               />
             </div>
             <h3 className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{(Number(kpiData.deliveryRate) || 0).toFixed(1)}%</h3>
-            <p className="text-xs text-muted-foreground leading-tight">{kpiData.delivered + kpiData.rto} finalized</p>
+            <div className="flex gap-3 text-xs text-muted-foreground">
+              <span>Delivered: {kpiData.delivered}</span>
+              <span>RTO: {kpiData.rto}</span>
+            </div>
           </div>
         </div>
       </div>
