@@ -388,6 +388,20 @@ export default function Dashboard() {
             <CardContent className="space-y-3">
               <div className="flex justify-between items-center py-1.5">
                 <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-gray-500" />
+                  <span className="text-sm text-muted-foreground">Created</span>
+                </div>
+                <span className="font-bold text-gray-600 dark:text-gray-400">{kpiData.created || 0}</span>
+              </div>
+              <div className="flex justify-between items-center py-1.5">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-cyan-500" />
+                  <span className="text-sm text-muted-foreground">Manifested</span>
+                </div>
+                <span className="font-bold text-cyan-600 dark:text-cyan-400">{kpiData.manifested || 0}</span>
+              </div>
+              <div className="flex justify-between items-center py-1.5">
+                <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-emerald-500" />
                   <span className="text-sm text-muted-foreground">Delivered</span>
                 </div>
@@ -399,6 +413,13 @@ export default function Dashboard() {
                   <span className="text-sm text-muted-foreground">In Transit</span>
                 </div>
                 <span className="font-bold text-blue-600 dark:text-blue-400">{kpiData.inTransit}</span>
+              </div>
+              <div className="flex justify-between items-center py-1.5">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-orange-500" />
+                  <span className="text-sm text-muted-foreground">NDR</span>
+                </div>
+                <span className="font-bold text-orange-600 dark:text-orange-400">{kpiData.ndr || 0}</span>
               </div>
               <div className="flex justify-between items-center py-1.5">
                 <div className="flex items-center gap-2">
