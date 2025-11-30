@@ -1116,9 +1116,10 @@ export async function registerRoutes(
 
   // KPI Dashboard
   // Profit calculation rules:
-  // - Delivered: profit = selling_price - shipping_cost - ad_cost, loss = 0
-  // - RTO: profit = 0, loss = shipping_cost + ad_cost
-  // - Other (Cancelled, In Transit, etc.): profit = 0, loss = 0 (excluded from totals)
+  // - Delivered: profit = selling_price - cogs - shipping_cost - ad_cost
+  // - RTO: loss = shipping_cost + ad_cost (product returned)
+  // - Cancelled/In Transit/NDR/Created/Manifested: unutilized costs = shipping_cost + ad_cost (sunk costs)
+  // Net Profit = Delivered Profit - RTO Loss - Unutilized Costs
   // Delivery Rate = delivered / (delivered + rto) * 100
   app.get("/api/dashboard/kpis", async (req, res) => {
     const storeId = parseInt(req.query.storeId as string);
@@ -1148,11 +1149,17 @@ export async function registerRoutes(
     const rtoOrders = orders.filter(o => o.status.toLowerCase() === "rto");
     const cancelledOrders = orders.filter(o => o.status.toLowerCase() === "cancelled");
     const inTransitOrders = orders.filter(o => o.status.toLowerCase() === "in transit");
+    const ndrOrders = orders.filter(o => o.status.toLowerCase() === "ndr");
+    const createdOrders = orders.filter(o => o.status.toLowerCase() === "created");
+    const manifestedOrders = orders.filter(o => o.status.toLowerCase() === "manifested");
     
     const delivered = deliveredOrders.length;
     const rto = rtoOrders.length;
     const cancelled = cancelledOrders.length;
     const inTransit = inTransitOrders.length;
+    const ndr = ndrOrders.length;
+    const created = createdOrders.length;
+    const manifested = manifestedOrders.length;
     
     // Total Sales = all orders (full Shopify revenue)
     const totalSales = orders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
@@ -1173,20 +1180,23 @@ export async function registerRoutes(
       return acc + calculateOrderProfit("delivered", sellingPrice, cogs, shippingCost, adCost);
     }, 0);
     
-    // Loss from RTO orders (shipping + ad cost) and Cancelled orders (ad cost only)
+    // Loss from RTO orders ONLY (shipping + ad cost)
     const rtoLoss = rtoOrders.reduce((acc, o) => {
       const shippingCost = Number(o.shippingCost);
       const adCost = Number(o.adCost);
-      return acc + calculateOrderLoss("rto", shippingCost, adCost);
+      return acc + shippingCost + adCost;
     }, 0);
     
-    const cancelledLoss = cancelledOrders.reduce((acc, o) => {
+    const loss = rtoLoss;
+    
+    // Unutilized Costs: shipping + ad costs for non-finalized orders
+    // These are sunk costs that haven't resulted in delivery or RTO yet
+    const nonFinalizedOrders = [...cancelledOrders, ...inTransitOrders, ...ndrOrders, ...createdOrders, ...manifestedOrders];
+    const unutilizedCosts = nonFinalizedOrders.reduce((acc, o) => {
       const shippingCost = Number(o.shippingCost);
       const adCost = Number(o.adCost);
-      return acc + calculateOrderLoss("cancelled", shippingCost, adCost);
+      return acc + shippingCost + adCost;
     }, 0);
-    
-    const loss = rtoLoss + cancelledLoss;
     
     // Average Order Value (AOV) - based on delivered orders only
     const aov = delivered > 0 ? revenue / delivered : 0;
@@ -1207,8 +1217,9 @@ export async function registerRoutes(
     // Average profit per delivered order
     const profitPerDelivered = delivered > 0 ? profit / delivered : 0;
     
-    // Net profit (profit - loss)
-    const netProfit = profit - loss;
+    // Net profit = Delivered Profit - RTO Loss - Unutilized Costs
+    // This reflects the true profit after accounting for all sunk costs
+    const netProfit = profit - loss - unutilizedCosts;
     
     // Average net profit per counted order (delivered + RTO)
     const profitPerOrder = deliveryDenominator > 0 ? netProfit / deliveryDenominator : 0;
@@ -1216,8 +1227,8 @@ export async function registerRoutes(
     // Total COGS from delivered orders only
     const totalCogs = deliveredOrders.reduce((acc, o) => acc + Number(o.cogs), 0);
     
-    // Total Shipping Cost from delivered + RTO orders
-    const totalShipping = countedOrders.reduce((acc, o) => acc + Number(o.shippingCost), 0);
+    // Total Shipping Cost from all orders
+    const totalShipping = orders.reduce((acc, o) => acc + Number(o.shippingCost), 0);
     
     res.json({
       totalSales,
@@ -1227,9 +1238,13 @@ export async function registerRoutes(
       rto,
       cancelled,
       inTransit,
+      ndr,
+      created,
+      manifested,
       totalOrders,
       profit,
       loss,
+      unutilizedCosts,
       netProfit,
       aov,
       totalAdSpend,

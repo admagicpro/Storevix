@@ -4,7 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { IndianRupee, TrendingUp, TrendingDown, Package, Truck, BarChart3, Loader2, Calendar as CalendarIcon, ShoppingCart, Target, Percent, CircleDollarSign } from "lucide-react";
+import { IndianRupee, TrendingUp, TrendingDown, Package, Truck, BarChart3, Loader2, Calendar as CalendarIcon, ShoppingCart, Target, Percent, CircleDollarSign, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { fetchKPIs, fetchOrders } from "@/lib/api";
@@ -280,7 +280,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-6">
         <KPICard 
           title="Total Sales" 
           value={`₹${Number(kpiData.totalSales || kpiData.revenue).toLocaleString('en-IN')}`}
@@ -303,18 +303,25 @@ export default function Dashboard() {
           color="blue"
         />
         <KPICard 
-          title="Total Loss" 
+          title="RTO Loss" 
           value={`₹${Number(kpiData.loss).toLocaleString('en-IN')}`}
           subtitle={`${kpiData.rto} RTO orders`}
           icon={TrendingDown} 
           color="rose"
         />
         <KPICard 
+          title="Unutilized Costs" 
+          value={`₹${Number(kpiData.unutilizedCosts || 0).toLocaleString('en-IN')}`}
+          subtitle="Pending orders costs"
+          icon={Clock} 
+          color="amber"
+        />
+        <KPICard 
           title="Net Profit" 
-          value={`₹${Number(kpiData.netProfit || (kpiData.profit - kpiData.loss)).toLocaleString('en-IN')}`}
-          subtitle="Profit minus loss"
+          value={`₹${Number(kpiData.netProfit).toLocaleString('en-IN')}`}
+          subtitle="Profit - Loss - Unutilized"
           icon={Target} 
-          color={Number(kpiData.netProfit || (kpiData.profit - kpiData.loss)) >= 0 ? "emerald" : "rose"}
+          color={Number(kpiData.netProfit) >= 0 ? "emerald" : "rose"}
         />
       </div>
 

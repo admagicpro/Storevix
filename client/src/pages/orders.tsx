@@ -174,6 +174,7 @@ export default function Orders() {
     let totalSales = 0;
     let totalProfit = 0;
     let totalLoss = 0;
+    let unutilizedCosts = 0;
 
     paginatedOrders.forEach((order: any) => {
       totalSales += Number(order.sellingPrice);
@@ -185,12 +186,14 @@ export default function Orders() {
         totalProfit += Number(order.profit);
       } else if (status === 'rto') {
         totalLoss += shippingCost + adCost;
-      } else if (status === 'cancelled') {
-        totalLoss += adCost;
+      } else if (['cancelled', 'in transit', 'ndr', 'created', 'manifested'].includes(status)) {
+        unutilizedCosts += shippingCost + adCost;
       }
     });
 
-    return { totalSales, totalProfit, totalLoss };
+    const netProfit = totalProfit - totalLoss - unutilizedCosts;
+
+    return { totalSales, totalProfit, totalLoss, unutilizedCosts, netProfit };
   }, [paginatedOrders]);
 
   const getStatusBadge = (status: string) => {
@@ -483,8 +486,11 @@ export default function Orders() {
                             ? "text-emerald-600 dark:text-emerald-400" 
                             : "text-rose-600 dark:text-rose-400";
                         }
-                        if (status === 'rto' || status === 'cancelled') {
+                        if (status === 'rto') {
                           return "text-rose-600 dark:text-rose-400";
+                        }
+                        if (['cancelled', 'in transit', 'ndr', 'created', 'manifested'].includes(status)) {
+                          return "text-amber-600 dark:text-amber-400";
                         }
                         return "text-muted-foreground";
                       })()
@@ -502,8 +508,9 @@ export default function Orders() {
                           const loss = shippingCost + adCost;
                           return `-₹${loss.toLocaleString('en-IN')}`;
                         }
-                        if (status === 'cancelled') {
-                          return `-₹${adCost.toLocaleString('en-IN')}`;
+                        if (['cancelled', 'in transit', 'ndr', 'created', 'manifested'].includes(status)) {
+                          const unutilized = shippingCost + adCost;
+                          return unutilized > 0 ? `-₹${unutilized.toLocaleString('en-IN')}` : '₹0';
                         }
                         return '₹0';
                       })()}
