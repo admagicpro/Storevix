@@ -692,37 +692,37 @@ export default function Dashboard() {
 
       {/* Quick Action Cards */}
       <div className="grid gap-2 grid-cols-2 lg:grid-cols-4">
-        <div className="p-3 rounded-lg bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-800/50 dark:to-slate-700/30 border border-slate-200/50 dark:border-slate-600/30">
+        <div className="p-3 rounded-lg bg-gradient-to-br from-amber-50 via-orange-50 to-amber-100 dark:from-amber-900/40 dark:via-orange-900/30 dark:to-amber-800/40 border border-amber-200/60 dark:border-amber-700/40">
           <div className="flex items-center gap-1.5 mb-1">
-            <Clock className="h-3 w-3 text-slate-500 dark:text-slate-400" />
-            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">Pipeline Costs</span>
+            <Clock className="h-3 w-3 text-amber-600 dark:text-amber-400" />
+            <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Pipeline Costs</span>
           </div>
-          <p className="text-base font-bold text-slate-800 dark:text-slate-100">{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}</p>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Ads+Shipping of incomplete</p>
+          <p className="text-base font-bold text-amber-900 dark:text-amber-100">{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}</p>
+          <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">Ads+Shipping of incomplete</p>
         </div>
-        <div className="p-3 rounded-lg bg-gradient-to-br from-sky-50 to-blue-100 dark:from-sky-900/30 dark:to-blue-800/20 border border-sky-200/50 dark:border-sky-700/30">
+        <div className="p-3 rounded-lg bg-gradient-to-br from-cyan-50 via-teal-50 to-cyan-100 dark:from-cyan-900/40 dark:via-teal-900/30 dark:to-cyan-800/40 border border-cyan-200/60 dark:border-cyan-700/40">
           <div className="flex items-center gap-1.5 mb-1">
-            <Package className="h-3 w-3 text-sky-500 dark:text-sky-400" />
-            <span className="text-xs font-medium text-sky-600 dark:text-sky-300">Inventory Stuck</span>
+            <Package className="h-3 w-3 text-cyan-600 dark:text-cyan-400" />
+            <span className="text-xs font-medium text-cyan-700 dark:text-cyan-300">Inventory Stuck</span>
           </div>
-          <p className="text-base font-bold text-sky-800 dark:text-sky-100">{formatIndianNumber(Number(kpiData.inventoryStuckInCycle || 0))}</p>
-          <p className="text-[10px] text-sky-500 dark:text-sky-400 mt-0.5">COGS in transit orders</p>
+          <p className="text-base font-bold text-cyan-900 dark:text-cyan-100">{formatIndianNumber(Number(kpiData.inventoryStuckInCycle || 0))}</p>
+          <p className="text-[10px] text-cyan-600 dark:text-cyan-400 mt-0.5">COGS in transit orders</p>
         </div>
-        <div className="p-3 rounded-lg bg-gradient-to-br from-indigo-50 to-violet-100 dark:from-indigo-900/30 dark:to-violet-800/20 border border-indigo-200/50 dark:border-indigo-700/30">
+        <div className="p-3 rounded-lg bg-gradient-to-br from-purple-50 via-fuchsia-50 to-purple-100 dark:from-purple-900/40 dark:via-fuchsia-900/30 dark:to-purple-800/40 border border-purple-200/60 dark:border-purple-700/40">
           <div className="flex items-center gap-1.5 mb-1">
-            <TrendingUp className="h-3 w-3 text-indigo-500 dark:text-indigo-400" />
-            <span className="text-xs font-medium text-indigo-600 dark:text-indigo-300">ROAS</span>
+            <TrendingUp className="h-3 w-3 text-purple-600 dark:text-purple-400" />
+            <span className="text-xs font-medium text-purple-700 dark:text-purple-300">ROAS</span>
           </div>
-          <p className="text-base font-bold text-indigo-800 dark:text-indigo-100">{(Number(kpiData.roas) || 0).toFixed(2)}x</p>
-          <p className="text-[10px] text-indigo-500 dark:text-indigo-400 mt-0.5">Return on ad spend</p>
+          <p className="text-base font-bold text-purple-900 dark:text-purple-100">{(Number(kpiData.roas) || 0).toFixed(2)}x</p>
+          <p className="text-[10px] text-purple-600 dark:text-purple-400 mt-0.5">Return on ad spend</p>
         </div>
-        <div className="p-3 rounded-lg bg-gradient-to-br from-rose-50 to-pink-100 dark:from-rose-900/30 dark:to-pink-800/20 border border-rose-200/50 dark:border-rose-700/30">
+        <div className="p-3 rounded-lg bg-gradient-to-br from-emerald-50 via-green-50 to-emerald-100 dark:from-emerald-900/40 dark:via-green-900/30 dark:to-emerald-800/40 border border-emerald-200/60 dark:border-emerald-700/40">
           <div className="flex items-center gap-1.5 mb-1">
-            <ShoppingCart className="h-3 w-3 text-rose-500 dark:text-rose-400" />
-            <span className="text-xs font-medium text-rose-600 dark:text-rose-300">Total Ad Spend</span>
+            <ShoppingCart className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+            <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Total Ad Spend</span>
           </div>
-          <p className="text-base font-bold text-rose-800 dark:text-rose-100">{formatIndianNumber(Number(kpiData.totalAdSpend))}</p>
-          <p className="text-[10px] text-rose-500 dark:text-rose-400 mt-0.5">Marketing investment</p>
+          <p className="text-base font-bold text-emerald-900 dark:text-emerald-100">{formatIndianNumber(Number(kpiData.totalAdSpend))}</p>
+          <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5">Marketing investment</p>
         </div>
       </div>
     </div>
