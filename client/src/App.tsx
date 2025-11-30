@@ -13,6 +13,7 @@ import PackingScanner from "@/pages/packing-scanner";
 import ImportCSV from "@/pages/import-csv";
 import Integrations from "@/pages/integrations";
 import Analytics from "@/pages/analytics";
+import OnboardingTour from "@/components/onboarding-tour";
 import Landing from "@/pages/landing";
 import Login from "@/pages/login";
 import Signup from "@/pages/signup";
@@ -84,6 +85,7 @@ function AuthenticatedApp() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [showTour, setShowTour] = useState(false);
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -91,10 +93,37 @@ function AuthenticatedApp() {
         if (res.ok) return res.json();
         throw new Error("Not authenticated");
       })
-      .then((data) => setUser(data))
+      .then((data) => {
+        setUser(data);
+        if (!data.tourCompleted) {
+          setShowTour(true);
+        }
+      })
       .catch(() => setUser(null))
       .finally(() => setLoading(false));
   }, []);
+
+  const handleTourComplete = async () => {
+    try {
+      await fetch("/api/auth/complete-tour", { method: "POST" });
+      setShowTour(false);
+      setUser((prev: any) => ({ ...prev, tourCompleted: true }));
+    } catch (error) {
+      console.error("Failed to complete tour:", error);
+      setShowTour(false);
+    }
+  };
+
+  const handleTourSkip = async () => {
+    try {
+      await fetch("/api/auth/complete-tour", { method: "POST" });
+      setShowTour(false);
+      setUser((prev: any) => ({ ...prev, tourCompleted: true }));
+    } catch (error) {
+      console.error("Failed to skip tour:", error);
+      setShowTour(false);
+    }
+  };
 
   const closeSidebar = () => setSidebarOpen(false);
 
@@ -130,6 +159,9 @@ function AuthenticatedApp() {
 
   return (
     <Router>
+      {showTour && (
+        <OnboardingTour onComplete={handleTourComplete} onSkip={handleTourSkip} />
+      )}
       <div className="flex h-screen bg-background">
         {/* Mobile Header */}
         <header className="lg:hidden fixed top-0 left-0 right-0 z-50 h-14 bg-background/95 backdrop-blur-sm border-b border-border px-4 flex items-center justify-between">
