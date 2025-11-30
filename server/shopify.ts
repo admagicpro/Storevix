@@ -439,6 +439,16 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
                 paymentMethod.toLowerCase().includes("cash") ||
                 order.financial_status === "pending";
 
+  // Extract tracking information from fulfillments
+  let trackingNumber = "";
+  let trackingUrl = "";
+  const fulfillments = order.fulfillments || [];
+  if (fulfillments.length > 0) {
+    const firstFulfillment = fulfillments[0];
+    trackingNumber = firstFulfillment.tracking_number || firstFulfillment.tracking_numbers?.[0] || "";
+    trackingUrl = firstFulfillment.tracking_url || firstFulfillment.tracking_urls?.[0] || "";
+  }
+
   return {
     storeId,
     orderId: order.id.toString(),
@@ -447,6 +457,8 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     customerPhone,
     customerState,
     customerCity,
+    trackingNumber,
+    trackingUrl,
     orderDate: new Date(order.created_at),
     status,
     items,

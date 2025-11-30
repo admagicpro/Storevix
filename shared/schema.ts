@@ -49,6 +49,8 @@ export const orders = pgTable("orders", {
   customerPhone: text("customer_phone"),
   customerState: text("customer_state"),
   customerCity: text("customer_city"),
+  trackingNumber: text("tracking_number"),
+  trackingUrl: text("tracking_url"),
   orderDate: timestamp("order_date").notNull(),
   status: text("status").notNull(),
   statusFromCsv: text("status_from_csv").default("false").notNull(),

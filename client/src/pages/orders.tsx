@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { Search, RefreshCw, ShoppingCart, Loader2, ChevronLeft, ChevronRight, Calendar as CalendarIcon } from "lucide-react";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Search, RefreshCw, ShoppingCart, Loader2, ChevronLeft, ChevronRight, Calendar as CalendarIcon, ExternalLink, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchOrders, fetchProducts } from "@/lib/api";
@@ -53,6 +54,7 @@ export default function Orders() {
   const [datePreset, setDatePreset] = useState<DatePreset>('last30days');
   const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>();
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [zoomedImage, setZoomedImage] = useState<{url: string; name: string} | null>(null);
 
   const { data: orders = [], isLoading } = useQuery({
     queryKey: ["orders", storeId],
@@ -402,9 +404,10 @@ export default function Orders() {
               <TableRow>
                 <TableHead className="font-semibold">Order</TableHead>
                 <TableHead className="font-semibold">Customer</TableHead>
-                <TableHead className="font-semibold">Product</TableHead>
+                <TableHead className="font-semibold">Products</TableHead>
                 <TableHead className="font-semibold">Date</TableHead>
                 <TableHead className="font-semibold">Status</TableHead>
+                <TableHead className="font-semibold">Tracking</TableHead>
                 <TableHead className="text-right font-semibold">Revenue</TableHead>
                 <TableHead className="text-right font-semibold">Costs</TableHead>
                 <TableHead className="text-right font-semibold">Profit</TableHead>
@@ -414,13 +417,12 @@ export default function Orders() {
             <TableBody>
               {filteredOrders.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={10} className="text-center py-12 text-muted-foreground">
                     {searchQuery || statusFilter !== 'all' ? 'No orders match your filters' : 'No orders yet'}
                   </TableCell>
                 </TableRow>
               ) : (
                 paginatedOrders.map((order: any) => {
-                  const colSpan = order.items.length > 1 ? 1 : 1;
                   return (
                     <TableRow key={order.id} data-testid={`order-row-${order.id}`}>
                       <TableCell className="font-medium">
@@ -428,39 +430,52 @@ export default function Orders() {
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-col gap-1">
-                          <span className="text-sm font-medium">{order.customer}</span>
+                          <span className="text-sm font-medium" data-testid={`text-customer-${order.id}`}>{order.customer}</span>
                           <div className="flex flex-col text-xs text-muted-foreground gap-0.5">
-                            {order.customerPhone && <span>{order.customerPhone}</span>}
+                            {order.customerPhone && <span data-testid={`text-phone-${order.id}`}>{order.customerPhone}</span>}
                             {(order.customerCity || order.customerState) && (
-                              <span>{[order.customerCity, order.customerState].filter(Boolean).join(", ")}</span>
+                              <span data-testid={`text-location-${order.id}`}>
+                                {[order.customerCity, order.customerState].filter(Boolean).join(", ")}
+                              </span>
                             )}
                           </div>
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-3">
-                          {order.items[0]?.image ? (
-                            <img 
-                              src={order.items[0]?.image} 
-                              alt="" 
-                              className="h-10 w-10 rounded-md object-cover bg-muted border border-border" 
-                            />
-                          ) : (
-                            <div className="h-10 w-10 rounded-md bg-muted border border-border flex items-center justify-center">
-                              <ShoppingCart className="h-4 w-4 text-muted-foreground" />
-                            </div>
-                          )}
-                          <div className="flex flex-col min-w-0">
-                            <span className="text-sm font-medium truncate max-w-[150px]">
-                              {order.items[0]?.name || 'Unknown Product'}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                              {order.items[0]?.variant && `${order.items[0].variant} · `}
-                              Qty: {order.items[0]?.quantity || 1}
-                            </span>
-                            {order.items.length > 1 && (
-                              <span className="text-xs text-primary font-medium mt-1">+{order.items.length - 1} more items</span>
+                        <div className="flex flex-col gap-2">
+                          <div className="flex items-center gap-1">
+                            {order.items.slice(0, 4).map((item: any, idx: number) => (
+                              item.image ? (
+                                <button
+                                  key={idx}
+                                  onClick={() => setZoomedImage({ url: item.image, name: item.name })}
+                                  className="h-10 w-10 rounded-md overflow-hidden bg-muted border border-border hover:ring-2 hover:ring-primary transition-all cursor-zoom-in flex-shrink-0"
+                                  title={item.name}
+                                  data-testid={`button-zoom-image-${order.id}-${idx}`}
+                                >
+                                  <img 
+                                    src={item.image} 
+                                    alt={item.name}
+                                    className="h-full w-full object-cover" 
+                                  />
+                                </button>
+                              ) : (
+                                <div key={idx} className="h-10 w-10 rounded-md bg-muted border border-border flex items-center justify-center flex-shrink-0">
+                                  <ShoppingCart className="h-4 w-4 text-muted-foreground" />
+                                </div>
+                              )
+                            ))}
+                            {order.items.length > 4 && (
+                              <div className="h-10 w-10 rounded-md bg-muted/50 border border-border flex items-center justify-center flex-shrink-0 text-xs font-medium text-muted-foreground">
+                                +{order.items.length - 4}
+                              </div>
                             )}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {order.items.length === 1 
+                              ? `${order.items[0]?.name?.substring(0, 25) || 'Product'}${order.items[0]?.name?.length > 25 ? '...' : ''}`
+                              : `${order.items.length} items`
+                            }
                           </div>
                         </div>
                       </TableCell>
@@ -484,6 +499,25 @@ export default function Orders() {
                           </span>
                         );
                       })()}
+                    </TableCell>
+                    <TableCell>
+                      {order.trackingUrl ? (
+                        <a
+                          href={order.trackingUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                          title={order.trackingNumber || 'Track'}
+                          data-testid={`link-tracking-${order.id}`}
+                        >
+                          <span className="max-w-[80px] truncate">{order.trackingNumber || 'Track'}</span>
+                          <ExternalLink className="h-3 w-3 flex-shrink-0" />
+                        </a>
+                      ) : order.trackingNumber ? (
+                        <span className="text-xs text-muted-foreground max-w-[80px] truncate block" data-testid={`text-tracking-${order.id}`}>{order.trackingNumber}</span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground" data-testid={`text-no-tracking-${order.id}`}>-</span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right font-medium">
                       {formatIndianNumber(Number(order.sellingPrice))}
@@ -604,6 +638,34 @@ export default function Orders() {
           </div>
         )}
       </Card>
+
+      {/* Image Zoom Dialog */}
+      <Dialog open={!!zoomedImage} onOpenChange={() => setZoomedImage(null)}>
+        <DialogContent className="max-w-lg p-0 overflow-hidden bg-background">
+          <DialogTitle className="sr-only">{zoomedImage?.name || 'Product Image'}</DialogTitle>
+          <DialogDescription className="sr-only">Zoomed view of product image</DialogDescription>
+          <div className="relative">
+            <button
+              onClick={() => setZoomedImage(null)}
+              className="absolute top-2 right-2 z-10 bg-background/80 hover:bg-background rounded-full p-1.5 transition-colors"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            {zoomedImage && (
+              <img 
+                src={zoomedImage.url} 
+                alt={zoomedImage.name}
+                className="w-full h-auto max-h-[70vh] object-contain"
+              />
+            )}
+            {zoomedImage && (
+              <div className="p-3 border-t bg-muted/30">
+                <p className="text-sm font-medium text-center">{zoomedImage.name}</p>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
