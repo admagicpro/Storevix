@@ -718,27 +718,48 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             {productWiseDelivery.length > 0 ? (
-              <div className="space-y-3">
-                {productWiseDelivery.slice(0, 8).map((item: any, index: number) => (
-                  <div key={item.productId} className="flex items-center gap-3">
-                    <div className="w-32 text-sm text-muted-foreground truncate" title={item.name}>
-                      {item.name.length > 20 ? item.name.substring(0, 20) + '...' : item.name}
+              <div className="overflow-y-auto max-h-[500px] pr-2 space-y-2">
+                {productWiseDelivery.map((item: any, index: number) => (
+                  <div key={item.productId} className="flex items-center gap-2">
+                    {/* Product Image */}
+                    <div className="flex-shrink-0">
+                      {item.imageUrl ? (
+                        <img 
+                          src={item.imageUrl} 
+                          alt={item.name}
+                          className="h-8 w-8 rounded object-cover"
+                          data-testid={`product-image-${item.productId}`}
+                        />
+                      ) : (
+                        <div className="h-8 w-8 rounded bg-muted flex items-center justify-center text-xs text-muted-foreground">
+                          <ShoppingCart className="h-4 w-4" />
+                        </div>
+                      )}
                     </div>
-                    <div className="flex-1 h-6 bg-muted rounded-full overflow-hidden flex">
+                    
+                    {/* Product Name */}
+                    <div className="w-28 text-xs text-muted-foreground truncate" title={item.name}>
+                      {item.name.length > 15 ? item.name.substring(0, 15) + '...' : item.name}
+                    </div>
+                    
+                    {/* Delivery Bar - Slimmer */}
+                    <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden flex">
                       <div 
-                        className="h-full bg-emerald-500 flex items-center justify-center text-xs text-white font-medium"
+                        className="h-full bg-emerald-500"
                         style={{ width: `${item.deliveryRate}%` }}
-                      >
-                        {item.deliveryRate > 15 && `${item.deliveryRate.toFixed(0)}%`}
-                      </div>
+                        data-testid={`delivery-bar-${item.productId}`}
+                      />
                       <div 
-                        className="h-full bg-rose-500 flex items-center justify-center text-xs text-white font-medium"
+                        className="h-full bg-rose-500"
                         style={{ width: `${100 - item.deliveryRate}%` }}
-                      >
-                        {(100 - item.deliveryRate) > 15 && `${(100 - item.deliveryRate).toFixed(0)}%`}
-                      </div>
+                      />
                     </div>
-                    <div className="w-12 text-right text-xs text-muted-foreground">{item.total}</div>
+                    
+                    {/* Percentage & Total */}
+                    <div className="w-16 text-right">
+                      <div className="text-xs font-semibold text-muted-foreground">{item.deliveryRate.toFixed(0)}%</div>
+                      <div className="text-xs text-muted-foreground">{item.total}</div>
+                    </div>
                   </div>
                 ))}
               </div>
