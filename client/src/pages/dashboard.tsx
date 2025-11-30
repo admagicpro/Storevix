@@ -422,61 +422,16 @@ export default function Dashboard() {
           valueType={Number(kpiData.roas) >= 2 ? "profit" : Number(kpiData.roas) >= 1 ? "neutral" : "loss"}
         />
         <div className="stat-card group" data-testid="kpi-card-delivery-rate">
-          <div className="flex flex-col h-full gap-1">
+          <div className="flex flex-col gap-1">
             <p className="text-xs text-muted-foreground font-normal leading-tight">Delivery Rate</p>
-            <div className="flex-1 flex items-center justify-center mb-1">
-              <svg width="80" height="60" viewBox="0 0 100 80" className="drop-shadow-sm">
-                {/* Gauge background arc */}
-                <defs>
-                  <linearGradient id="needleGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stopColor="#ef4444" />
-                    <stop offset="50%" stopColor="#fbbf24" />
-                    <stop offset="100%" stopColor="#10b981" />
-                  </linearGradient>
-                </defs>
-                
-                {/* Gauge arc background */}
-                <path d="M 20 60 A 40 40 0 0 1 80 60" fill="none" stroke="#e5e7eb" strokeWidth="8" strokeLinecap="round" />
-                
-                {/* Gauge arc fill */}
-                <path 
-                  d="M 20 60 A 40 40 0 0 1 80 60" 
-                  fill="none" 
-                  stroke="url(#needleGradient)" 
-                  strokeWidth="8" 
-                  strokeLinecap="round"
-                  strokeDasharray={`${(Number(kpiData.deliveryRate) || 0) * 0.6} 60`}
-                />
-                
-                {/* Needle */}
-                <line 
-                  x1="50" 
-                  y1="60" 
-                  x2="50" 
-                  y2="20" 
-                  stroke="#000" 
-                  strokeWidth="3" 
-                  strokeLinecap="round"
-                  style={{
-                    transform: `rotate(${(Number(kpiData.deliveryRate) || 0) * 1.8 - 90}deg)`,
-                    transformOrigin: '50px 60px',
-                    transition: 'transform 500ms ease'
-                  }}
-                />
-                
-                {/* Needle center dot */}
-                <circle cx="50" cy="60" r="4" fill="#000" />
-                
-                {/* Labels */}
-                <text x="20" y="75" fontSize="12" fill="hsl(var(--muted-foreground))" textAnchor="middle">0%</text>
-                <text x="50" y="78" fontSize="12" fill="hsl(var(--muted-foreground))" textAnchor="middle">50%</text>
-                <text x="80" y="75" fontSize="12" fill="hsl(var(--muted-foreground))" textAnchor="middle">100%</text>
-              </svg>
+            <div className="h-1.5 bg-muted rounded-full overflow-hidden mb-1">
+              <div 
+                className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                style={{ width: `${Math.min(Number(kpiData.deliveryRate) || 0, 100)}%` }}
+              />
             </div>
-            <div className="text-center">
-              <h3 className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{(Number(kpiData.deliveryRate) || 0).toFixed(1)}%</h3>
-              <p className="text-xs text-muted-foreground leading-tight">{kpiData.delivered + kpiData.rto} finalized</p>
-            </div>
+            <h3 className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{(Number(kpiData.deliveryRate) || 0).toFixed(1)}%</h3>
+            <p className="text-xs text-muted-foreground leading-tight">{kpiData.delivered + kpiData.rto} finalized</p>
           </div>
         </div>
       </div>
