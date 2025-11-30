@@ -156,7 +156,7 @@
   }
 
   .stat-card {
-    @apply relative overflow-hidden rounded-xl bg-card border border-border p-5 transition-all duration-200;
+    @apply relative overflow-hidden rounded-xl bg-card border border-border p-3 transition-all duration-200;
   }
   
   .stat-card:hover {

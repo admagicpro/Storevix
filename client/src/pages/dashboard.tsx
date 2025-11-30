@@ -54,17 +54,17 @@ function KPICard({ title, value, subtitle, icon: Icon, color, trend, valueType }
 
   return (
     <div className="stat-card group" data-testid={`kpi-card-${title.toLowerCase().replace(/\s/g, '-')}`}>
-      <div className="flex flex-col">
-        <p className="text-xs text-muted-foreground font-normal mb-3">{title}</p>
-        <h3 className={cn("text-3xl font-bold font-display tracking-tight mb-2", getValueColor())}>
+      <div className="flex flex-col gap-1">
+        <p className="text-xs text-muted-foreground font-normal leading-tight">{title}</p>
+        <h3 className={cn("text-2xl font-bold font-display tracking-tight", getValueColor())}>
           {value}
         </h3>
         {subtitle && (
-          <p className="text-xs text-muted-foreground">{subtitle}</p>
+          <p className="text-xs text-muted-foreground leading-tight">{subtitle}</p>
         )}
         {trend !== undefined && (
           <div className={cn(
-            "flex items-center text-xs font-medium mt-2",
+            "flex items-center text-xs font-medium mt-1",
             trend >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
           )}>
             {trend >= 0 ? '+' : ''}{trend.toFixed(1)}% improvement
@@ -351,7 +351,7 @@ export default function Dashboard() {
       </div>
 
       {/* Section 1: Financial Overview - Top 4 KPIs */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-2 grid-cols-2 lg:grid-cols-4">
         <KPICard 
           title="Total Sales" 
           value={formatIndianNumber(Number(kpiData.totalSales || kpiData.revenue))}
@@ -388,7 +388,7 @@ export default function Dashboard() {
 
 
       {/* Section 3: Profit Breakdown - Better Utilization */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-2 grid-cols-2 lg:grid-cols-5">
         <KPICard 
           title="Total Profit" 
           value={formatIndianNumber(Number(kpiData.profit))}
@@ -422,9 +422,9 @@ export default function Dashboard() {
           valueType={Number(kpiData.roas) >= 2 ? "profit" : Number(kpiData.roas) >= 1 ? "neutral" : "loss"}
         />
         <div className="stat-card group" data-testid="kpi-card-delivery-rate">
-          <div className="flex flex-col h-full">
-            <p className="text-xs text-muted-foreground font-normal mb-3">Delivery Rate</p>
-            <div className="flex-1 flex items-center justify-center mb-3">
+          <div className="flex flex-col h-full gap-1">
+            <p className="text-xs text-muted-foreground font-normal leading-tight">Delivery Rate</p>
+            <div className="flex-1 flex items-center justify-center mb-1">
               <svg width="80" height="60" viewBox="0 0 100 80" className="drop-shadow-sm">
                 {/* Gauge background arc */}
                 <defs>
@@ -474,8 +474,8 @@ export default function Dashboard() {
               </svg>
             </div>
             <div className="text-center">
-              <h3 className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{(Number(kpiData.deliveryRate) || 0).toFixed(1)}%</h3>
-              <p className="text-xs text-muted-foreground mt-1">{kpiData.delivered + kpiData.rto} finalized</p>
+              <h3 className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{(Number(kpiData.deliveryRate) || 0).toFixed(1)}%</h3>
+              <p className="text-xs text-muted-foreground leading-tight">{kpiData.delivered + kpiData.rto} finalized</p>
             </div>
           </div>
         </div>
