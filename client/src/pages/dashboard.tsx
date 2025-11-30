@@ -441,31 +441,43 @@ export default function Dashboard() {
           <div className="flex flex-col items-start justify-between h-full">
             <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-3">Delivery Rate</p>
             <div className="w-full flex-1 flex items-center justify-center">
-              <div className="relative w-14 h-14">
-                <ResponsiveContainer width="100%" height="100%">
-                  <RadialBarChart 
-                    cx="50%" 
-                    cy="100%" 
-                    innerRadius="65%" 
-                    outerRadius="95%" 
-                    startAngle={180} 
-                    endAngle={0}
-                    data={[{ value: Math.min(Number(kpiData.deliveryRate) || 0, 100), fill: '#10b981' }]}
-                    barSize={6}
-                  >
-                    <RadialBar
-                      background={{ fill: 'hsl(var(--muted))' }}
-                      dataKey="value"
-                      cornerRadius={3}
-                    />
-                  </RadialBarChart>
-                </ResponsiveContainer>
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="text-center">
-                    <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{(Number(kpiData.deliveryRate) || 0).toFixed(0)}%</div>
-                  </div>
-                </div>
-              </div>
+              <svg width="70" height="70" viewBox="0 0 70 70" className="drop-shadow-sm">
+                {/* Background circle */}
+                <circle cx="35" cy="35" r="28" fill="none" stroke="hsl(var(--muted))" strokeWidth="6" />
+                
+                {/* Green segment for delivery rate */}
+                <circle 
+                  cx="35" 
+                  cy="35" 
+                  r="28" 
+                  fill="none" 
+                  stroke="#10b981" 
+                  strokeWidth="6"
+                  strokeDasharray={`${(Number(kpiData.deliveryRate) || 0) * 1.76} 176`}
+                  strokeDashoffset="0"
+                  strokeLinecap="round"
+                  style={{ transform: 'rotate(-90deg)', transformOrigin: '35px 35px', transition: 'stroke-dasharray 500ms ease' }}
+                />
+                
+                {/* Red segment for RTO rate */}
+                <circle 
+                  cx="35" 
+                  cy="35" 
+                  r="28" 
+                  fill="none" 
+                  stroke="#ef4444" 
+                  strokeWidth="6"
+                  strokeDasharray={`${rtoRate * 1.76} 176`}
+                  strokeDashoffset={`${-(Number(kpiData.deliveryRate) || 0) * 1.76}`}
+                  strokeLinecap="round"
+                  style={{ transform: 'rotate(-90deg)', transformOrigin: '35px 35px', transition: 'stroke-dashoffset 500ms ease' }}
+                />
+                
+                {/* Center text */}
+                <text x="35" y="35" textAnchor="middle" dominantBaseline="middle" className="fill-current font-bold" fontSize="14">
+                  <tspan fill="#10b981">{(Number(kpiData.deliveryRate) || 0).toFixed(0)}%</tspan>
+                </text>
+              </svg>
             </div>
             <p className="text-xs text-muted-foreground mt-2">{kpiData.delivered + kpiData.rto} finalized</p>
           </div>
