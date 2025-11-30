@@ -14,6 +14,7 @@ import {
 import { fromZodError } from "zod-validation-error";
 import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents } from "./shopify";
 import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken } from "./meta-ads";
+import { verifyShopifyWebhookSignature } from "./shopify";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -84,6 +85,76 @@ export async function registerRoutes(
       }
       res.json({ success: true });
     });
+  });
+
+  // Shopify Webhook for Fulfillment Events
+  app.post("/api/webhooks/shopify/fulfillments", async (req, res) => {
+    try {
+      const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
+      const rawBody = req.rawBody as Buffer | string;
+      const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || "";
+
+      // Verify webhook signature for security
+      if (!hmacHeader || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
+        console.warn("Invalid Shopify webhook signature");
+        return res.status(401).json({ error: "Invalid signature" });
+      }
+
+      const fulfillment = req.body;
+      const orderId = fulfillment.order_id?.toString();
+      const fulfillmentId = fulfillment.id?.toString();
+
+      if (!orderId) {
+        return res.status(400).json({ error: "Missing order_id" });
+      }
+
+      console.log(`Fulfillment webhook received for order ${orderId}, fulfillment ${fulfillmentId}`);
+
+      // Get the store - need to find which store this order belongs to
+      // Since webhook doesn't have storeId, we search by order ID
+      const orders = await storage.getOrdersByOrderId(orderId);
+      if (!orders || orders.length === 0) {
+        console.log(`Order ${orderId} not found in database`);
+        return res.json({ success: true });
+      }
+
+      const order = orders[0];
+      const storeId = order.storeId;
+
+      // If fulfillment has tracking but no shipment_status, it's Manifested
+      const shipmentStatus = (fulfillment.shipment_status || "").toLowerCase().trim();
+      const realTransitStatuses = [
+        "delivered", "in_transit", "out_for_delivery", "in_delivery",
+        "failure", "failed_delivery", "attempted_delivery", "picked_up",
+        "ready_for_pickup", "returned"
+      ];
+
+      let newStatus = order.status;
+
+      if (fulfillment.tracking_company && !realTransitStatuses.includes(shipmentStatus)) {
+        // Tracking added but no real carrier events yet = Manifested
+        newStatus = "Manifested";
+      } else if (shipmentStatus === "delivered") {
+        newStatus = "Delivered";
+      } else if (shipmentStatus === "failure" || shipmentStatus === "failed_delivery") {
+        newStatus = "RTO";
+      } else if (shipmentStatus === "attempted_delivery") {
+        newStatus = "NDR";
+      } else if (realTransitStatuses.includes(shipmentStatus)) {
+        newStatus = "In Transit";
+      }
+
+      // Update order if status changed
+      if (newStatus !== order.status) {
+        await storage.updateOrder(order.id, { status: newStatus });
+        console.log(`Updated order ${orderId} to ${newStatus}`);
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Webhook processing error:", error);
+      res.status(500).json({ error: "Webhook processing failed" });
+    }
   });
 
   // Shopify OAuth

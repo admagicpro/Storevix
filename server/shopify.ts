@@ -285,6 +285,27 @@ export function calculateOrderLoss(
   return 0;
 }
 
+/**
+ * Verify Shopify webhook signature using HMAC-SHA256
+ * Shopify sends X-Shopify-Hmac-SHA256 header with HMAC of raw request body
+ */
+export function verifyShopifyWebhookSignature(
+  rawBody: Buffer | string,
+  hmacHeader: string,
+  secret: string
+): boolean {
+  const crypto = require("crypto");
+  const body = typeof rawBody === "string" ? Buffer.from(rawBody) : rawBody;
+  const message = body.toString("utf8");
+  
+  const hash = crypto
+    .createHmac("sha256", secret)
+    .update(message, "utf8")
+    .digest("base64");
+  
+  return hash === hmacHeader;
+}
+
 export function transformShopifyOrder(order: any, storeId: number, productImageMap?: Map<string, string>) {
   const items = order.line_items.map((item: any) => {
     const productId = item.product_id?.toString() || "";
@@ -339,32 +360,37 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
         const shipmentStatus = (fulfillment.shipment_status || "").toLowerCase().trim();
         const displayStatus = (fulfillment.display_fulfillment_status || "").toLowerCase().trim();
         
-        // Only count if there's actual shipment status info
-        if (shipmentStatus) {
+        // Only count REAL transit/delivery statuses as hasAnyShipmentStatus
+        // Exclude label_printed, confirmed, etc. which just mean tracking was added
+        const realTransitStatuses = [
+          "delivered", "in_transit", "out_for_delivery", "in_delivery",
+          "failure", "failed_delivery", "attempted_delivery", "picked_up",
+          "ready_for_pickup", "returned"
+        ];
+        
+        // Delivered
+        if (shipmentStatus === "delivered" || displayStatus === "delivered") {
+          hasDelivered = true;
           hasAnyShipmentStatus = true;
-          
-          // Delivered
-          if (shipmentStatus === "delivered") {
-            hasDelivered = true;
-          }
-          
-          // Failed/RTO
-          if (shipmentStatus === "failure" ||
-              shipmentStatus === "failed_delivery" ||
-              shipmentStatus.includes("failed")) {
-            hasFailedDelivery = true;
-          }
-          
-          // Attempted delivery = NDR
-          if (shipmentStatus === "attempted_delivery" ||
-              shipmentStatus.includes("attempted")) {
-            hasAttemptedDelivery = true;
-          }
         }
         
-        // Also check displayStatus for delivered
-        if (displayStatus === "delivered") {
-          hasDelivered = true;
+        // Failed/RTO
+        if (shipmentStatus === "failure" ||
+            shipmentStatus === "failed_delivery" ||
+            shipmentStatus.includes("failed")) {
+          hasFailedDelivery = true;
+          hasAnyShipmentStatus = true;
+        }
+        
+        // Attempted delivery = NDR
+        if (shipmentStatus === "attempted_delivery" ||
+            shipmentStatus.includes("attempted")) {
+          hasAttemptedDelivery = true;
+          hasAnyShipmentStatus = true;
+        }
+        
+        // Other real transit statuses
+        if (realTransitStatuses.includes(shipmentStatus)) {
           hasAnyShipmentStatus = true;
         }
       }
