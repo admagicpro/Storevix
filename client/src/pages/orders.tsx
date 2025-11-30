@@ -148,6 +148,7 @@ export default function Orders() {
     if (statusLower === 'rto') return 'badge-danger';
     if (statusLower === 'cancelled') return 'badge-warning';
     if (statusLower === 'created') return 'badge-secondary';
+    if (statusLower === 'manifested') return 'badge-info';
     return 'badge-info';
   };
 
@@ -160,6 +161,7 @@ export default function Orders() {
   const statusCounts = useMemo(() => {
     return {
       created: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'created').length,
+      manifested: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'manifested').length,
       delivered: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'delivered').length,
       rto: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'rto').length,
       ndr: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'ndr').length,
@@ -240,7 +242,7 @@ export default function Orders() {
       </div>
 
       {/* Status Counts */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3 w-full">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-8 gap-3 w-full">
         <div className="bg-gradient-to-br from-indigo-500/10 to-indigo-500/5 border border-indigo-200 dark:border-indigo-800 rounded-lg p-3">
           <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Total Orders</div>
           <div className="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-1" data-testid="total-orders-count">{enrichedOrders.length}</div>
@@ -248,6 +250,10 @@ export default function Orders() {
         <div className="bg-gradient-to-br from-slate-500/10 to-slate-500/5 border border-slate-200 dark:border-slate-800 rounded-lg p-3">
           <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Created</div>
           <div className="text-2xl font-bold text-slate-600 dark:text-slate-400 mt-1">{statusCounts.created}</div>
+        </div>
+        <div className="bg-gradient-to-br from-cyan-500/10 to-cyan-500/5 border border-cyan-200 dark:border-cyan-800 rounded-lg p-3">
+          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Manifested</div>
+          <div className="text-2xl font-bold text-cyan-600 dark:text-cyan-400 mt-1" data-testid="manifested-orders-count">{statusCounts.manifested}</div>
         </div>
         <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border border-emerald-200 dark:border-emerald-800 rounded-lg p-3">
           <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Delivered</div>
