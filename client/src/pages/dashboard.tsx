@@ -629,20 +629,18 @@ export default function Dashboard() {
                 -{formatIndianNumber(Number(kpiData.loss))}
               </span>
             </div>
-            <div className={cn(
-              "flex items-center justify-between p-3 rounded-lg",
-              conservativeMode 
-                ? "bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700" 
-                : "bg-amber-50 dark:bg-amber-900/20"
-            )}>
-              <div className="flex items-center gap-2">
-                <span className="text-sm">Pipeline Costs</span>
-                {conservativeMode && <span className="text-xs bg-amber-200 dark:bg-amber-800 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded">Deducted</span>}
+            {/* Pipeline Costs - Only shown in Conservative Mode */}
+            {conservativeMode && (
+              <div className="flex items-center justify-between p-3 rounded-lg bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm">Pipeline Costs</span>
+                  <span className="text-xs bg-amber-200 dark:bg-amber-800 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded">Deducted</span>
+                </div>
+                <span className="font-bold text-amber-600 dark:text-amber-400">
+                  -{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}
+                </span>
               </div>
-              <span className="font-bold text-amber-600 dark:text-amber-400">
-                -{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}
-              </span>
-            </div>
+            )}
             <div className="pt-3 border-t">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
