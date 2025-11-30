@@ -391,7 +391,7 @@ export default function Dashboard() {
       </div>
 
       {/* Section 2: Visual Metrics - ROAS Gauge & Rate Progress Bars */}
-      <div className="grid gap-4 grid-cols-1 md:grid-cols-3">
+      <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
         <Card className="glass-card">
           <CardHeader className="pb-0">
             <CardTitle className="text-sm font-semibold text-center">Return on Ad Spend</CardTitle>
@@ -404,23 +404,66 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <RateProgressCard
-          title="Delivery Rate"
-          rate={Number(kpiData.deliveryRate) || 0}
-          count={kpiData.delivered}
-          total={kpiData.delivered + kpiData.rto}
-          color="emerald"
-          icon={Package}
-        />
+        <Card className="glass-card">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold">Delivery vs RTO</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {/* Delivery Rate */}
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <div className="p-1.5 rounded-lg bg-emerald-500/10">
+                    <Package className="h-4 w-4 text-emerald-500" />
+                  </div>
+                  <span className="text-sm font-medium">Delivery Rate</span>
+                </div>
+                <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                  {(Number(kpiData.deliveryRate) || 0).toFixed(1)}%
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                <div className="h-3 w-full bg-muted rounded-full overflow-hidden">
+                  <div 
+                    className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                    style={{ width: `${Math.min(Number(kpiData.deliveryRate) || 0, 100)}%` }}
+                  />
+                </div>
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>{kpiData.delivered} delivered</span>
+                  <span>of {kpiData.delivered + kpiData.rto} total</span>
+                </div>
+              </div>
+            </div>
 
-        <RateProgressCard
-          title="RTO Rate"
-          rate={rtoRate}
-          count={kpiData.rto}
-          total={kpiData.delivered + kpiData.rto}
-          color="rose"
-          icon={Truck}
-        />
+            {/* RTO Rate */}
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <div className="p-1.5 rounded-lg bg-rose-500/10">
+                    <Truck className="h-4 w-4 text-rose-500" />
+                  </div>
+                  <span className="text-sm font-medium">RTO Rate</span>
+                </div>
+                <span className="text-lg font-bold text-rose-600 dark:text-rose-400">
+                  {rtoRate.toFixed(1)}%
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                <div className="h-3 w-full bg-muted rounded-full overflow-hidden">
+                  <div 
+                    className="h-full bg-rose-500 rounded-full transition-all duration-500"
+                    style={{ width: `${Math.min(rtoRate, 100)}%` }}
+                  />
+                </div>
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>{kpiData.rto} RTO orders</span>
+                  <span>{kpiData.delivered + kpiData.rto > 0 ? `of ${kpiData.delivered + kpiData.rto} total` : 'No finalized orders'}</span>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Section 3: Secondary KPIs */}
