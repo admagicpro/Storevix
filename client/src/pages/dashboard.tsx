@@ -402,70 +402,9 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* Section 2: Delivery vs RTO */}
-      <div className="grid gap-4 grid-cols-1">
-        <Card className="glass-card">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-xs font-semibold">Delivery vs RTO</CardTitle>
-          </CardHeader>
-          <CardContent className="p-3 space-y-2">
-            {/* Single Stacked Bar */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-medium">Order Finalization</span>
-                <span className="text-[10px] text-muted-foreground">{kpiData.delivered + kpiData.rto} total</span>
-              </div>
-              <div className="h-6 w-full bg-muted rounded overflow-hidden flex">
-                <div 
-                  className="h-full bg-emerald-500 flex items-center justify-center transition-all duration-500"
-                  style={{ width: `${Math.min(Number(kpiData.deliveryRate) || 0, 100)}%` }}
-                  title={`Delivered: ${(Number(kpiData.deliveryRate) || 0).toFixed(1)}%`}
-                >
-                  {(Number(kpiData.deliveryRate) || 0) > 25 && (
-                    <span className="text-[10px] font-bold text-white">{(Number(kpiData.deliveryRate) || 0).toFixed(0)}%</span>
-                  )}
-                </div>
-                <div 
-                  className="h-full bg-rose-500 flex items-center justify-center transition-all duration-500"
-                  style={{ width: `${Math.min(rtoRate, 100)}%` }}
-                  title={`RTO: ${rtoRate.toFixed(1)}%`}
-                >
-                  {rtoRate > 25 && (
-                    <span className="text-[10px] font-bold text-white">{rtoRate.toFixed(0)}%</span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Legend and Stats */}
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <div className="flex items-center gap-1 mb-0.5">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span className="text-[10px] text-muted-foreground">Delivered</span>
-                </div>
-                <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                  {(Number(kpiData.deliveryRate) || 0).toFixed(1)}%
-                </div>
-                <div className="text-[10px] text-muted-foreground">{kpiData.delivered} orders</div>
-              </div>
-              <div>
-                <div className="flex items-center gap-1 mb-0.5">
-                  <div className="w-2 h-2 rounded-full bg-rose-500" />
-                  <span className="text-[10px] text-muted-foreground">RTO</span>
-                </div>
-                <div className="text-xs font-bold text-rose-600 dark:text-rose-400">
-                  {rtoRate.toFixed(1)}%
-                </div>
-                <div className="text-[10px] text-muted-foreground">{kpiData.rto} orders</div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
 
       {/* Section 3: Profit Breakdown - Better Utilization */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
         <KPICard 
           title="Total Profit" 
           value={formatIndianNumber(Number(kpiData.profit))}
@@ -498,6 +437,35 @@ export default function Dashboard() {
           color="cyan"
           valueType={Number(kpiData.roas) >= 2 ? "profit" : Number(kpiData.roas) >= 1 ? "neutral" : "loss"}
         />
+        <div className="stat-card group" data-testid="kpi-card-delivery-rate">
+          <div className="flex flex-col items-center justify-center h-full text-center">
+            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-2">Delivery Rate</p>
+            <div className="relative w-16 h-16 flex items-center justify-center mb-1">
+              <ResponsiveContainer width="100%" height="100%">
+                <RadialBarChart 
+                  cx="50%" 
+                  cy="100%" 
+                  innerRadius="70%" 
+                  outerRadius="100%" 
+                  startAngle={180} 
+                  endAngle={0}
+                  data={[{ value: Math.min(Number(kpiData.deliveryRate) || 0, 100), fill: '#10b981' }]}
+                  barSize={8}
+                >
+                  <RadialBar
+                    background={{ fill: 'hsl(var(--muted))' }}
+                    dataKey="value"
+                    cornerRadius={4}
+                  />
+                </RadialBarChart>
+              </ResponsiveContainer>
+              <div className="absolute bottom-0.5 text-center">
+                <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{(Number(kpiData.deliveryRate) || 0).toFixed(0)}%</div>
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">{kpiData.delivered + kpiData.rto} finalized</p>
+          </div>
+        </div>
       </div>
 
       {/* Section 4: Charts & Status Overview */}
