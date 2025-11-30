@@ -73,12 +73,16 @@ export default function Landing() {
   useEffect(() => setMounted(true), []);
 
   return (
-    <div className="min-h-screen bg-background overflow-hidden">
-      {/* Animated Background */}
+    <div className="min-h-screen bg-gradient-to-b from-white via-slate-50/50 to-white dark:from-background dark:via-background dark:to-background overflow-hidden">
+      {/* Modern Animated Background */}
       <div className="fixed inset-0 -z-10">
-        <div className="absolute top-0 -left-40 w-96 h-96 bg-primary/20 rounded-full blur-3xl animate-pulse" />
-        <div className="absolute top-1/3 -right-40 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '1s' }} />
-        <div className="absolute bottom-0 left-1/3 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '2s' }} />
+        {/* Light mode: subtle gradient mesh */}
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(120,119,198,0.15),rgba(255,255,255,0))] dark:bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(120,119,198,0.3),rgba(0,0,0,0))]" />
+        <div className="absolute top-0 -left-40 w-[500px] h-[500px] bg-gradient-to-br from-primary/10 via-purple-400/10 to-pink-400/10 dark:from-primary/20 dark:via-purple-500/20 dark:to-pink-500/20 rounded-full blur-3xl" />
+        <div className="absolute top-1/4 -right-40 w-[400px] h-[400px] bg-gradient-to-bl from-blue-400/10 via-indigo-400/10 to-purple-400/10 dark:from-purple-500/20 dark:via-indigo-500/15 dark:to-blue-500/10 rounded-full blur-3xl" />
+        <div className="absolute bottom-0 left-1/4 w-[600px] h-[400px] bg-gradient-to-tr from-emerald-400/5 via-teal-400/5 to-cyan-400/5 dark:from-emerald-500/10 dark:via-teal-500/10 dark:to-cyan-500/10 rounded-full blur-3xl" />
+        {/* Subtle dot pattern for light mode */}
+        <div className="absolute inset-0 dark:hidden" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(0,0,0,0.03) 1px, transparent 0)', backgroundSize: '32px 32px' }} />
       </div>
 
       {/* Header */}
@@ -187,6 +191,67 @@ export default function Landing() {
                 </div>
               ))}
             </motion.div>
+
+            {/* Integration Logos */}
+            <motion.div 
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.6 }}
+              className="mt-16"
+            >
+              <p className="text-sm text-muted-foreground mb-6">Seamlessly integrates with</p>
+              <div className="flex items-center justify-center gap-8 sm:gap-12 flex-wrap">
+                {/* Shopify Logo */}
+                <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-shadow">
+                  <svg className="h-7 w-7" viewBox="0 0 109 124" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M95.8 23.4c-.1-.6-.6-1-1.1-1.1-6.7-.5-13.4-1.1-18.1-3.3-.3-.2-.7-.2-1-.1-.3.1-.6.3-.7.6L68 35.8c-.2.5 0 1.1.5 1.3.5.2 1.1 0 1.3-.5l6.1-14.7c3.9 1.6 9.5 2.1 15.4 2.5.5.4.8 1.1.8 1.8-.1 9.3-3.7 62.8-4.5 73.2l-29.4 8.1c-.6-.4-18.4-16-18.4-16l2.4-85.4c.6-.2 1-.7 1-1.3L42 2.6c0-.4-.2-.7-.5-.9-.3-.2-.7-.3-1.1-.2l-16 4.2c-.5.1-.8.6-.8 1.1l1.1 2.7c-.2.1-.4.3-.5.6L21 95.5c-.1.3 0 .6.2.8l23.2 20.3c.2.2.4.2.6.2.1 0 .2 0 .3-.1l35.9-9.9c.4-.1.7-.5.8-.9.1-.4 4.7-67.6 4.8-81.5 3.8.3 7.4.7 9.2 1.8.2.1.4.2.6.2.6 0 1-.4 1-1 0-1.1-.5-1.7-.8-2z" fill="#95BF47"/>
+                    <path d="M69.5 35.8l-6.1 14.7c-.2.5 0 1.1.5 1.3.5.2 1.1 0 1.3-.5l6.1-14.7c-.4-.2-.7-.4-1.1-.6-.3-.1-.5-.2-.7-.2z" fill="#5E8E3E"/>
+                    <path d="M68 35.8c-.2.5 0 1.1.5 1.3s1.1 0 1.3-.5l6.1-14.7c-1.6-.7-3.4-1.2-5.4-1.6L68 35.8z" fill="#95BF47"/>
+                  </svg>
+                  <span className="font-semibold text-[#95BF47]">Shopify</span>
+                </div>
+                
+                {/* Meta Ads Logo */}
+                <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-shadow">
+                  <svg className="h-7 w-7" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                      <linearGradient id="metaGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#0081FB"/>
+                        <stop offset="50%" stopColor="#0064E0"/>
+                        <stop offset="100%" stopColor="#0052CC"/>
+                      </linearGradient>
+                    </defs>
+                    <path d="M8.5 18c0-2.5.8-4.8 2.2-6.5 1.6-2 4-3.5 7.3-3.5 3.3 0 5.7 1.5 7.3 3.5 1.4 1.7 2.2 4 2.2 6.5s-.8 4.8-2.2 6.5c-1.6 2-4 3.5-7.3 3.5-3.3 0-5.7-1.5-7.3-3.5-1.4-1.7-2.2-4-2.2-6.5z" fill="url(#metaGradient)"/>
+                    <path d="M18 8c6.6 0 12 4.5 12 10s-5.4 10-12 10S6 23.5 6 18 11.4 8 18 8zm0 4c-3.9 0-7 2.7-7 6s3.1 6 7 6 7-2.7 7-6-3.1-6-7-6z" fill="url(#metaGradient)"/>
+                    <circle cx="26" cy="10" r="3" fill="#0081FB"/>
+                  </svg>
+                  <span className="font-semibold bg-gradient-to-r from-[#0081FB] to-[#0052CC] bg-clip-text text-transparent">Meta Ads</span>
+                </div>
+                
+                {/* Shiprocket Logo */}
+                <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-shadow">
+                  <svg className="h-7 w-7" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M20 4L4 12v16l16 8 16-8V12L20 4z" fill="#7B2D8E"/>
+                    <path d="M20 4L4 12l16 8 16-8L20 4z" fill="#9B4DB5"/>
+                    <path d="M20 20v16l16-8V12l-16 8z" fill="#5C1D6E"/>
+                    <path d="M15 14l10 5v8l-10-5v-8z" fill="white" fillOpacity="0.3"/>
+                    <circle cx="20" cy="16" r="4" fill="white"/>
+                  </svg>
+                  <span className="font-semibold text-[#7B2D8E]">Shiprocket</span>
+                </div>
+                
+                {/* Delhivery Logo */}
+                <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-800/50 border border-border/50 shadow-sm hover:shadow-md transition-shadow">
+                  <svg className="h-7 w-7" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="4" y="12" width="32" height="16" rx="4" fill="#E31E24"/>
+                    <path d="M12 18h4v4h-4v-4zm6 0h4v4h-4v-4zm6 0h4v4h-4v-4z" fill="white"/>
+                    <circle cx="32" cy="28" r="4" fill="#E31E24"/>
+                    <circle cx="12" cy="28" r="4" fill="#E31E24"/>
+                  </svg>
+                  <span className="font-semibold text-[#E31E24]">Delhivery</span>
+                </div>
+              </div>
+            </motion.div>
           </div>
 
           {/* Dashboard Preview */}
@@ -266,8 +331,8 @@ export default function Landing() {
       </section>
 
       {/* Problem Section */}
-      <section className="py-24 px-4 sm:px-6 lg:px-8 bg-muted/30 relative">
-        <div className="absolute inset-0 bg-grid-pattern opacity-5" />
+      <section className="py-24 px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-slate-50/80 to-white dark:from-muted/30 dark:to-background relative">
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(0,0,0,0.02)_1px,transparent_1px),linear-gradient(to_bottom,rgba(0,0,0,0.02)_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:40px_40px]" />
         <div className="max-w-7xl mx-auto relative">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 text-sm font-medium mb-6">
