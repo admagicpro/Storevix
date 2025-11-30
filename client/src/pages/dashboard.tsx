@@ -3,8 +3,9 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
+import { Switch } from "@/components/ui/switch";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Line, LineChart } from "recharts";
-import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon } from "lucide-react";
+import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { fetchKPIs, fetchOrders } from "@/lib/api";
@@ -145,6 +146,7 @@ export default function Dashboard() {
   const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>();
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [selectedMetric, setSelectedMetric] = useState<MetricType>('revenue');
+  const [conservativeMode, setConservativeMode] = useState(false);
   
   const dateRange = useMemo(() => {
     if (datePreset === 'custom' && customDateRange?.from && customDateRange?.to) {
@@ -292,6 +294,21 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* Conservative Mode Toggle */}
+      <div className="flex items-center justify-end gap-3 px-1">
+        <div className="flex items-center gap-2 text-sm">
+          <Shield className={cn("h-4 w-4", conservativeMode ? "text-amber-500" : "text-muted-foreground")} />
+          <span className={cn("font-medium", conservativeMode ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
+            Conservative Mode
+          </span>
+        </div>
+        <Switch 
+          checked={conservativeMode} 
+          onCheckedChange={setConservativeMode}
+          data-testid="conservative-mode-toggle"
+        />
+      </div>
+
       {/* Clickable KPI Cards - Shopify Style */}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <ClickableKPICard
@@ -305,12 +322,16 @@ export default function Dashboard() {
         />
         <ClickableKPICard
           metric="profit"
-          title="Net Profit"
-          value={formatIndianNumber(Number(kpiData.netProfit))}
+          title={conservativeMode ? "Conservative Profit" : "Net Profit"}
+          value={formatIndianNumber(
+            conservativeMode 
+              ? Number(kpiData.netProfit) - Number(kpiData.unutilizedCosts || 0)
+              : Number(kpiData.netProfit)
+          )}
           isSelected={selectedMetric === 'profit'}
           onClick={() => setSelectedMetric('profit')}
-          color="#10b981"
-          icon={TrendingUp}
+          color={conservativeMode ? "#f59e0b" : "#10b981"}
+          icon={conservativeMode ? Shield : TrendingUp}
         />
         <ClickableKPICard
           metric="orders"
@@ -331,6 +352,20 @@ export default function Dashboard() {
           icon={TrendingUp}
         />
       </div>
+
+      {/* Conservative Mode Info Banner */}
+      {conservativeMode && (
+        <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+          <Shield className="h-5 w-5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+          <div className="text-sm">
+            <span className="font-medium text-amber-700 dark:text-amber-300">Conservative Mode: </span>
+            <span className="text-amber-600 dark:text-amber-400">
+              Pipeline costs ({formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}) are deducted from profit. 
+              This shows worst-case scenario if all in-transit orders fail.
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Main Chart Area - Shows Selected Metric */}
       <Card className="bg-white dark:bg-slate-800 border-0 shadow-lg">
@@ -509,22 +544,39 @@ export default function Dashboard() {
                 -{formatIndianNumber(Number(kpiData.loss))}
               </span>
             </div>
-            <div className="flex items-center justify-between p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20">
-              <span className="text-sm">Pipeline Costs</span>
+            <div className={cn(
+              "flex items-center justify-between p-3 rounded-lg",
+              conservativeMode 
+                ? "bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700" 
+                : "bg-amber-50 dark:bg-amber-900/20"
+            )}>
+              <div className="flex items-center gap-2">
+                <span className="text-sm">Pipeline Costs</span>
+                {conservativeMode && <span className="text-xs bg-amber-200 dark:bg-amber-800 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded">Deducted</span>}
+              </div>
               <span className="font-bold text-amber-600 dark:text-amber-400">
                 -{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}
               </span>
             </div>
             <div className="pt-3 border-t">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold">Net Profit</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold">{conservativeMode ? "Conservative Profit" : "Net Profit"}</span>
+                  {conservativeMode && <Shield className="h-4 w-4 text-amber-500" />}
+                </div>
                 <span className={cn(
                   "text-xl font-bold",
-                  Number(kpiData.netProfit) >= 0 
-                    ? "text-emerald-600 dark:text-emerald-400" 
+                  (conservativeMode 
+                    ? Number(kpiData.netProfit) - Number(kpiData.unutilizedCosts || 0)
+                    : Number(kpiData.netProfit)) >= 0 
+                    ? conservativeMode ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"
                     : "text-rose-600 dark:text-rose-400"
                 )}>
-                  {formatIndianNumber(Number(kpiData.netProfit))}
+                  {formatIndianNumber(
+                    conservativeMode 
+                      ? Number(kpiData.netProfit) - Number(kpiData.unutilizedCosts || 0)
+                      : Number(kpiData.netProfit)
+                  )}
                 </span>
               </div>
             </div>
