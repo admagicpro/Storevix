@@ -2,7 +2,7 @@ import { Router, Route, Switch, useLocation, Link } from "wouter";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { ThemeProvider, useTheme } from "next-themes";
-import { LayoutDashboard, ShoppingCart, Package, Settings as SettingsIcon, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Package, Settings as SettingsIcon, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import Dashboard from "@/pages/dashboard";
@@ -142,7 +142,12 @@ function AuthenticatedApp() {
             >
               {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </Button>
-            <span className="font-display font-bold text-primary">Profit Dashboard</span>
+            <div className="flex items-center gap-2">
+              <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-primary via-purple-500 to-pink-500 flex items-center justify-center">
+                <TrendingUp className="h-3.5 w-3.5 text-white" />
+              </div>
+              <span className="font-display font-bold">Storevix</span>
+            </div>
           </div>
           <ThemeToggle />
         </header>
@@ -167,7 +172,12 @@ function AuthenticatedApp() {
           {/* Logo & User */}
           <div className="p-4 border-b border-border">
             <div className="flex items-center justify-between mb-3">
-              <h1 className="text-lg font-bold font-display text-primary">Store Vix</h1>
+              <div className="flex items-center gap-2">
+                <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary via-purple-500 to-pink-500 flex items-center justify-center shadow-md">
+                  <TrendingUp className="h-4 w-4 text-white" />
+                </div>
+                <h1 className="text-lg font-bold font-display">Storevix</h1>
+              </div>
               <div className="hidden lg:block">
                 <ThemeToggle />
               </div>

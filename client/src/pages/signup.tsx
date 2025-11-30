@@ -3,7 +3,7 @@ import { useLocation, Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, Zap, Mail, IndianRupee, ArrowLeft } from "lucide-react";
+import { AlertCircle, Zap, Mail, TrendingUp, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Signup() {
@@ -60,11 +60,11 @@ export default function Signup() {
           Back to home
         </Link>
         
-        <div className="flex items-center gap-2 mb-8">
-          <div className="h-10 w-10 rounded-lg bg-primary flex items-center justify-center">
-            <IndianRupee className="h-6 w-6 text-primary-foreground" />
+        <div className="flex items-center gap-3 mb-8">
+          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-primary via-purple-500 to-pink-500 flex items-center justify-center shadow-lg shadow-primary/25">
+            <TrendingUp className="h-5 w-5 text-white" />
           </div>
-          <span className="text-2xl font-bold font-display">storevix</span>
+          <span className="text-2xl font-bold font-display tracking-tight">Storevix</span>
         </div>
         
         <Card className="glass-card">
