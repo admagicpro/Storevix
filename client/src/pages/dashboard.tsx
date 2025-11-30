@@ -94,7 +94,7 @@ function ROASGauge({ value }: { value: number }) {
   const data = [{ value: percentage, fill: getColor() }];
   
   return (
-    <div className="relative w-full h-32 flex items-center justify-center">
+    <div className="relative w-full h-20 flex items-center justify-center">
       <ResponsiveContainer width="100%" height="100%">
         <RadialBarChart 
           cx="50%" 
@@ -104,7 +104,7 @@ function ROASGauge({ value }: { value: number }) {
           startAngle={180} 
           endAngle={0}
           data={data}
-          barSize={12}
+          barSize={10}
         >
           <RadialBar
             background={{ fill: 'hsl(var(--muted))' }}
@@ -113,9 +113,9 @@ function ROASGauge({ value }: { value: number }) {
           />
         </RadialBarChart>
       </ResponsiveContainer>
-      <div className="absolute bottom-2 text-center">
-        <div className="text-2xl font-bold" style={{ color: getColor() }}>{value.toFixed(2)}x</div>
-        <div className="text-xs text-muted-foreground">ROAS</div>
+      <div className="absolute bottom-1 text-center">
+        <div className="text-lg font-bold" style={{ color: getColor() }}>{value.toFixed(2)}x</div>
+        <div className="text-[10px] text-muted-foreground">ROAS</div>
       </div>
     </div>
   );
@@ -391,38 +391,38 @@ export default function Dashboard() {
       </div>
 
       {/* Section 2: Visual Metrics - ROAS Gauge & Rate Progress Bars */}
-      <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
+      <div className="grid gap-3 grid-cols-1 md:grid-cols-2">
         <Card className="glass-card">
-          <CardHeader className="pb-0">
-            <CardTitle className="text-sm font-semibold text-center">Return on Ad Spend</CardTitle>
+          <CardHeader className="pb-1">
+            <CardTitle className="text-xs font-semibold text-center">Return on Ad Spend</CardTitle>
           </CardHeader>
-          <CardContent className="pb-4">
+          <CardContent className="p-3">
             <ROASGauge value={Number(kpiData.roas) || 0} />
-            <div className="text-center text-xs text-muted-foreground mt-2">
+            <div className="text-center text-[11px] text-muted-foreground mt-1">
               Ad Spend: {formatIndianNumber(Number(kpiData.totalAdSpend))}
             </div>
           </CardContent>
         </Card>
 
         <Card className="glass-card">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold">Delivery vs RTO</CardTitle>
+          <CardHeader className="pb-1">
+            <CardTitle className="text-xs font-semibold">Delivery vs RTO</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="p-3 space-y-2">
             {/* Single Stacked Bar */}
             <div>
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-medium">Order Finalization Rate</span>
-                <span className="text-xs text-muted-foreground">{kpiData.delivered + kpiData.rto} total</span>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs font-medium">Order Finalization</span>
+                <span className="text-[10px] text-muted-foreground">{kpiData.delivered + kpiData.rto} total</span>
               </div>
-              <div className="h-8 w-full bg-muted rounded overflow-hidden flex">
+              <div className="h-6 w-full bg-muted rounded overflow-hidden flex">
                 <div 
                   className="h-full bg-emerald-500 flex items-center justify-center transition-all duration-500"
                   style={{ width: `${Math.min(Number(kpiData.deliveryRate) || 0, 100)}%` }}
                   title={`Delivered: ${(Number(kpiData.deliveryRate) || 0).toFixed(1)}%`}
                 >
                   {(Number(kpiData.deliveryRate) || 0) > 25 && (
-                    <span className="text-xs font-bold text-white">{(Number(kpiData.deliveryRate) || 0).toFixed(0)}%</span>
+                    <span className="text-[10px] font-bold text-white">{(Number(kpiData.deliveryRate) || 0).toFixed(0)}%</span>
                   )}
                 </div>
                 <div 
@@ -431,33 +431,33 @@ export default function Dashboard() {
                   title={`RTO: ${rtoRate.toFixed(1)}%`}
                 >
                   {rtoRate > 25 && (
-                    <span className="text-xs font-bold text-white">{rtoRate.toFixed(0)}%</span>
+                    <span className="text-[10px] font-bold text-white">{rtoRate.toFixed(0)}%</span>
                   )}
                 </div>
               </div>
             </div>
 
             {/* Legend and Stats */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-2">
               <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <div className="w-3 h-3 rounded-full bg-emerald-500" />
-                  <span className="text-xs text-muted-foreground">Delivered</span>
+                <div className="flex items-center gap-1 mb-0.5">
+                  <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span className="text-[10px] text-muted-foreground">Delivered</span>
                 </div>
-                <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
                   {(Number(kpiData.deliveryRate) || 0).toFixed(1)}%
                 </div>
-                <div className="text-xs text-muted-foreground">{kpiData.delivered} orders</div>
+                <div className="text-[10px] text-muted-foreground">{kpiData.delivered} orders</div>
               </div>
               <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <div className="w-3 h-3 rounded-full bg-rose-500" />
-                  <span className="text-xs text-muted-foreground">RTO</span>
+                <div className="flex items-center gap-1 mb-0.5">
+                  <div className="w-2 h-2 rounded-full bg-rose-500" />
+                  <span className="text-[10px] text-muted-foreground">RTO</span>
                 </div>
-                <div className="text-sm font-bold text-rose-600 dark:text-rose-400">
+                <div className="text-xs font-bold text-rose-600 dark:text-rose-400">
                   {rtoRate.toFixed(1)}%
                 </div>
-                <div className="text-xs text-muted-foreground">{kpiData.rto} orders</div>
+                <div className="text-[10px] text-muted-foreground">{kpiData.rto} orders</div>
               </div>
             </div>
           </CardContent>
