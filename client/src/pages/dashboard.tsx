@@ -14,9 +14,11 @@ import { useState, useMemo } from "react";
 import { DateRange } from "react-day-picker";
 import { Link } from "wouter";
 
-type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'thisMonth' | 'lastMonth' | 'custom';
+type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'thisMonth' | 'lastMonth' | 'custom' | 'all';
 
-function getDateRange(preset: DatePreset): { from: Date; to: Date } {
+function getDateRange(preset: DatePreset): { from: Date; to: Date } | null {
+  if (preset === 'all') return null;
+  
   const today = new Date();
   
   switch (preset) {
@@ -92,8 +94,8 @@ export default function Dashboard() {
   }, [datePreset, customDateRange]);
   
   const { data: kpiData, isLoading: kpiLoading } = useQuery({
-    queryKey: ["kpis", storeId, format(dateRange.from, 'yyyy-MM-dd'), format(dateRange.to, 'yyyy-MM-dd')],
-    queryFn: () => fetchKPIs(storeId, format(dateRange.from, 'yyyy-MM-dd'), format(dateRange.to, 'yyyy-MM-dd')),
+    queryKey: ["kpis", storeId, dateRange ? format(dateRange.from, 'yyyy-MM-dd') : 'all', dateRange ? format(dateRange.to, 'yyyy-MM-dd') : 'all'],
+    queryFn: () => dateRange ? fetchKPIs(storeId, format(dateRange.from, 'yyyy-MM-dd'), format(dateRange.to, 'yyyy-MM-dd')) : fetchKPIs(storeId, '1970-01-01', '2099-12-31'),
     enabled: !!storeId,
   });
 
