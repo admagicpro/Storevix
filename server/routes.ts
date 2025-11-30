@@ -1242,9 +1242,9 @@ export async function registerRoutes(
     // Average profit per delivered order
     const profitPerDelivered = delivered > 0 ? profit / delivered : 0;
     
-    // Net profit = Delivered Profit - RTO Loss - Unutilized Costs
-    // This reflects the true profit after accounting for all sunk costs
-    const netProfit = profit - loss - unutilizedCosts;
+    // Net profit = Delivered Profit - RTO Loss (without pipeline costs)
+    // Pipeline costs are shown separately and only deducted in Conservative Mode on frontend
+    const netProfit = profit - loss;
     
     // Average net profit per counted order (delivered + RTO)
     const profitPerOrder = deliveryDenominator > 0 ? netProfit / deliveryDenominator : 0;
