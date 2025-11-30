@@ -404,11 +404,9 @@ export default function Orders() {
             <TableHeader>
               <TableRow>
                 <TableHead className="font-semibold">Order</TableHead>
-                <TableHead className="font-semibold">Customer</TableHead>
                 <TableHead className="font-semibold">Products</TableHead>
                 <TableHead className="font-semibold">Date</TableHead>
                 <TableHead className="font-semibold">Status</TableHead>
-                <TableHead className="font-semibold">Tracking</TableHead>
                 <TableHead className="text-right font-semibold">Revenue</TableHead>
                 <TableHead className="text-right font-semibold">Costs</TableHead>
                 <TableHead className="text-right font-semibold">Profit</TableHead>
@@ -418,7 +416,7 @@ export default function Orders() {
             <TableBody>
               {filteredOrders.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={10} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center py-12 text-muted-foreground">
                     {searchQuery || statusFilter !== 'all' ? 'No orders match your filters' : 'No orders yet'}
                   </TableCell>
                 </TableRow>
@@ -428,19 +426,6 @@ export default function Orders() {
                     <TableRow key={order.id} data-testid={`order-row-${order.id}`}>
                       <TableCell className="font-medium">
                         {order.orderNumber}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-col gap-1">
-                          <span className="text-sm font-medium" data-testid={`text-customer-${order.id}`}>{order.customer}</span>
-                          <div className="flex flex-col text-xs text-muted-foreground gap-0.5">
-                            {order.customerPhone && <span data-testid={`text-phone-${order.id}`}>{order.customerPhone}</span>}
-                            {(order.customerCity || order.customerState) && (
-                              <span data-testid={`text-location-${order.id}`}>
-                                {[order.customerCity, order.customerState].filter(Boolean).join(", ")}
-                              </span>
-                            )}
-                          </div>
-                        </div>
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-col gap-2">
@@ -500,25 +485,6 @@ export default function Orders() {
                           </span>
                         );
                       })()}
-                    </TableCell>
-                    <TableCell>
-                      {order.trackingUrl ? (
-                        <a
-                          href={order.trackingUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
-                          title={order.trackingNumber || 'Track'}
-                          data-testid={`link-tracking-${order.id}`}
-                        >
-                          <span className="max-w-[80px] truncate">{order.trackingNumber || 'Track'}</span>
-                          <ExternalLink className="h-3 w-3 flex-shrink-0" />
-                        </a>
-                      ) : order.trackingNumber ? (
-                        <span className="text-xs text-muted-foreground max-w-[80px] truncate block" data-testid={`text-tracking-${order.id}`}>{order.trackingNumber}</span>
-                      ) : (
-                        <span className="text-xs text-muted-foreground" data-testid={`text-no-tracking-${order.id}`}>-</span>
-                      )}
                     </TableCell>
                     <TableCell className="text-right font-medium">
                       {formatIndianNumber(Number(order.sellingPrice))}

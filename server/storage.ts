@@ -206,12 +206,6 @@ export class DatabaseStorage implements IStorage {
         target: [schema.orders.storeId, schema.orders.orderId],
         set: {
           orderNumber: order.orderNumber,
-          customer: order.customer,
-          customerPhone: order.customerPhone,
-          customerState: order.customerState,
-          customerCity: order.customerCity,
-          trackingNumber: order.trackingNumber,
-          trackingUrl: order.trackingUrl,
           items: order.items as any,
           status: order.status,
           sellingPrice: order.sellingPrice,

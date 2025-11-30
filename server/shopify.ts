@@ -332,62 +332,6 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
   const adCost = 0;
   const cogs = (sellingPrice * 0.3).toFixed(2);
   
-  // Extract customer info from multiple sources
-  // Priority: shipping_address > billing_address > customer object
-  const shippingAddress = order.shipping_address || {};
-  const billingAddress = order.billing_address || {};
-  const customer = order.customer || {};
-  
-  // Get customer name from best available source
-  // Note: Shopify API may return redacted data if access token is missing 'read_customers' scope
-  let customerName = "Guest";
-  
-  // Priority 1: Full name from addresses
-  if (shippingAddress.first_name && shippingAddress.last_name) {
-    customerName = `${shippingAddress.first_name} ${shippingAddress.last_name}`;
-  } else if (shippingAddress.name) {
-    customerName = shippingAddress.name;
-  } else if (billingAddress.first_name && billingAddress.last_name) {
-    customerName = `${billingAddress.first_name} ${billingAddress.last_name}`;
-  } else if (billingAddress.name) {
-    customerName = billingAddress.name;
-  } else if (customer.first_name && customer.last_name) {
-    customerName = `${customer.first_name} ${customer.last_name}`;
-  } 
-  // Priority 2: First name only
-  else if (shippingAddress.first_name) {
-    customerName = shippingAddress.first_name;
-  } else if (billingAddress.first_name) {
-    customerName = billingAddress.first_name;
-  } else if (customer.first_name) {
-    customerName = customer.first_name;
-  }
-  // Priority 3: Email-based name (order.email or customer.email)
-  else if (order.email) {
-    customerName = order.email.split('@')[0];
-  } else if (order.contact_email) {
-    customerName = order.contact_email.split('@')[0];
-  } else if (customer.email) {
-    customerName = customer.email.split('@')[0];
-  }
-  // Priority 4: Customer default_address name
-  else if (customer.default_address?.first_name && customer.default_address?.last_name) {
-    customerName = `${customer.default_address.first_name} ${customer.default_address.last_name}`;
-  } else if (customer.default_address?.first_name) {
-    customerName = customer.default_address.first_name;
-  }
-  // Priority 5: Phone number as last resort
-  else if (shippingAddress.phone || billingAddress.phone || customer.phone) {
-    customerName = shippingAddress.phone || billingAddress.phone || customer.phone;
-  }
-  
-  // Get phone number from best available source
-  const customerPhone = shippingAddress.phone || billingAddress.phone || customer.phone || "";
-  
-  // Get location from shipping address
-  const customerState = shippingAddress.province || shippingAddress.province_code || "";
-  const customerCity = shippingAddress.city || "";
-  
   // Map Shopify fulfillment status to our status
   // Shopify tracking mapping:
   // - Unfulfilled/No fulfillments → Created (new order, not picked yet)
@@ -486,26 +430,10 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
                 paymentMethod.toLowerCase().includes("cash") ||
                 order.financial_status === "pending";
 
-  // Extract tracking information from fulfillments
-  let trackingNumber = "";
-  let trackingUrl = "";
-  const fulfillments = order.fulfillments || [];
-  if (fulfillments.length > 0) {
-    const firstFulfillment = fulfillments[0];
-    trackingNumber = firstFulfillment.tracking_number || firstFulfillment.tracking_numbers?.[0] || "";
-    trackingUrl = firstFulfillment.tracking_url || firstFulfillment.tracking_urls?.[0] || "";
-  }
-
   return {
     storeId,
     orderId: order.id.toString(),
     orderNumber: order.name,
-    customer: customerName,
-    customerPhone,
-    customerState,
-    customerCity,
-    trackingNumber,
-    trackingUrl,
     orderDate: new Date(order.created_at),
     status,
     items,

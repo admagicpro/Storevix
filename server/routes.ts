@@ -490,15 +490,9 @@ export async function registerRoutes(
           const csvOverride = existingOrder.statusFromCsv === "true";
           
           if (csvOverride) {
-            // CSV status is final - only update images and customer/tracking info, preserve status
+            // CSV status is final - only update images, preserve status
             await storage.updateOrder(existingOrder.id, {
               items: transformedOrder.items,
-              customer: transformedOrder.customer,
-              customerPhone: transformedOrder.customerPhone,
-              customerState: transformedOrder.customerState,
-              customerCity: transformedOrder.customerCity,
-              trackingNumber: transformedOrder.trackingNumber,
-              trackingUrl: transformedOrder.trackingUrl,
             });
           } else {
             // No CSV override - use Shopify status
@@ -516,12 +510,6 @@ export async function registerRoutes(
               cogs: transformedOrder.cogs,
               status: newStatus.charAt(0).toUpperCase() + newStatus.slice(1),
               profit: orderProfit,
-              customer: transformedOrder.customer,
-              customerPhone: transformedOrder.customerPhone,
-              customerState: transformedOrder.customerState,
-              customerCity: transformedOrder.customerCity,
-              trackingNumber: transformedOrder.trackingNumber,
-              trackingUrl: transformedOrder.trackingUrl,
             });
           }
           updatedCount++;
@@ -665,15 +653,9 @@ export async function registerRoutes(
         const csvOverride = existingOrder.statusFromCsv === "true";
         
         if (csvOverride) {
-          // CSV is final authority - only update images and customer/tracking info, preserve status
+          // CSV is final authority - only update images, preserve status
           await storage.updateOrder(existingOrder.id, {
             items: transformedOrder.items,
-            customer: transformedOrder.customer,
-            customerPhone: transformedOrder.customerPhone,
-            customerState: transformedOrder.customerState,
-            customerCity: transformedOrder.customerCity,
-            trackingNumber: transformedOrder.trackingNumber,
-            trackingUrl: transformedOrder.trackingUrl,
           });
           res.json({ success: true, message: `Updated order ${shopifyOrder.name} (kept CSV status: ${existingOrder.status})` });
         } else {
@@ -694,12 +676,6 @@ export async function registerRoutes(
             cogs: transformedOrder.cogs,
             status: newStatus.charAt(0).toUpperCase() + newStatus.slice(1),
             profit: orderProfit,
-            customer: transformedOrder.customer,
-            customerPhone: transformedOrder.customerPhone,
-            customerState: transformedOrder.customerState,
-            customerCity: transformedOrder.customerCity,
-            trackingNumber: transformedOrder.trackingNumber,
-            trackingUrl: transformedOrder.trackingUrl,
           });
           res.json({ success: true, message: `Updated order ${shopifyOrder.name} (${newStatus})` });
         }
