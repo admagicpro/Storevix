@@ -634,23 +634,23 @@ export default function Landing() {
       {/* Footer */}
       <footer className="py-12 px-4 sm:px-6 lg:px-8 border-t border-border/50">
         <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
+          <div className="flex flex-col items-center gap-6">
             <div className="flex items-center gap-3">
               <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center">
                 <TrendingUp className="h-4 w-4 text-white" />
               </div>
               <span className="font-display font-bold text-lg">Storevix</span>
             </div>
-            <p className="text-sm text-muted-foreground text-center">
-              Built with love for Indian D2C brands
-            </p>
-            <div className="flex items-center gap-4 text-sm text-muted-foreground">
-              <a href="mailto:hello@storevix.com" className="hover:text-foreground transition-colors">Contact</a>
-              <span>•</span>
-              <a href="#" className="hover:text-foreground transition-colors">Privacy</a>
-              <span>•</span>
-              <a href="#" className="hover:text-foreground transition-colors">Terms</a>
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+              <Link href="/refund-policy" className="hover:text-foreground transition-colors" data-testid="footer-refund">Cancellation & Refunds</Link>
+              <Link href="/terms" className="hover:text-foreground transition-colors" data-testid="footer-terms">Terms & Conditions</Link>
+              <Link href="/shipping-policy" className="hover:text-foreground transition-colors" data-testid="footer-shipping">Shipping</Link>
+              <Link href="/privacy-policy" className="hover:text-foreground transition-colors" data-testid="footer-privacy">Privacy Policy</Link>
+              <Link href="/contact" className="hover:text-foreground transition-colors" data-testid="footer-contact">Contact Us</Link>
             </div>
+            <p className="text-sm text-muted-foreground text-center">
+              &copy; {new Date().getFullYear()} Storevix Technologies Pvt. Ltd. Built with love for Indian D2C brands.
+            </p>
           </div>
         </div>
       </footer>

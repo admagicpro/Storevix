@@ -20,6 +20,7 @@ import Login from "@/pages/login";
 import Signup from "@/pages/signup";
 import ShopifyAuth from "@/pages/shopify-auth";
 import NotFound from "@/pages/not-found";
+import { RefundPolicy, TermsAndConditions, ShippingPolicy, PrivacyPolicy, ContactUs } from "@/pages/policy";
 import { cn } from "@/lib/utils";
 import { clearStoreCache } from "@/lib/store";
 
@@ -140,20 +141,6 @@ function AuthenticatedApp() {
     );
   }
 
-  if (!user) {
-    return (
-      <Router>
-        <Switch>
-          <Route path="/login" component={Login} />
-          <Route path="/signup" component={Signup} />
-          <Route path="/shopify-auth" component={ShopifyAuth} />
-          <Route path="/" component={Landing} />
-          <Route component={Landing} />
-        </Switch>
-      </Router>
-    );
-  }
-
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     clearStoreCache(); // Clear cached store data on logout
@@ -161,8 +148,75 @@ function AuthenticatedApp() {
     window.location.href = "/login";
   };
 
+  // Render based on auth state - Router is handled by parent App component
+  if (!user) {
+    return (
+      <Switch>
+        <Route path="/login" component={Login} />
+        <Route path="/signup" component={Signup} />
+        <Route path="/shopify-auth" component={ShopifyAuth} />
+        <Route path="/refund-policy" component={RefundPolicy} />
+        <Route path="/terms" component={TermsAndConditions} />
+        <Route path="/shipping-policy" component={ShippingPolicy} />
+        <Route path="/privacy-policy" component={PrivacyPolicy} />
+        <Route path="/contact" component={ContactUs} />
+        <Route path="/" component={Landing} />
+        <Route component={Landing} />
+      </Switch>
+    );
+  }
+
   return (
-    <Router>
+    <AuthenticatedContent 
+      user={user} 
+      showTour={showTour}
+      sidebarOpen={sidebarOpen}
+      setSidebarOpen={setSidebarOpen}
+      closeSidebar={closeSidebar}
+      handleTourComplete={handleTourComplete}
+      handleTourSkip={handleTourSkip}
+      handleLogout={handleLogout}
+    />
+  );
+}
+
+function AuthenticatedContent({ 
+  user, 
+  showTour, 
+  sidebarOpen, 
+  setSidebarOpen, 
+  closeSidebar, 
+  handleTourComplete, 
+  handleTourSkip, 
+  handleLogout 
+}: {
+  user: any;
+  showTour: boolean;
+  sidebarOpen: boolean;
+  setSidebarOpen: (open: boolean) => void;
+  closeSidebar: () => void;
+  handleTourComplete: () => void;
+  handleTourSkip: () => void;
+  handleLogout: () => void;
+}) {
+  const [location] = useLocation();
+  const isPolicyPage = ['/refund-policy', '/terms', '/shipping-policy', '/privacy-policy', '/contact'].includes(location);
+
+  // Policy pages render without the sidebar layout
+  if (isPolicyPage) {
+    return (
+      <Switch>
+        <Route path="/refund-policy" component={RefundPolicy} />
+        <Route path="/terms" component={TermsAndConditions} />
+        <Route path="/shipping-policy" component={ShippingPolicy} />
+        <Route path="/privacy-policy" component={PrivacyPolicy} />
+        <Route path="/contact" component={ContactUs} />
+      </Switch>
+    );
+  }
+
+  return (
+    <>
       {showTour && (
         <OnboardingTour onComplete={handleTourComplete} onSkip={handleTourSkip} />
       )}
@@ -285,7 +339,7 @@ function AuthenticatedApp() {
           </div>
         </main>
       </div>
-    </Router>
+    </>
   );
 }
 
@@ -293,7 +347,9 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
-        <AuthenticatedApp />
+        <Router>
+          <AuthenticatedApp />
+        </Router>
         <Toaster position="top-right" />
       </ThemeProvider>
     </QueryClientProvider>
