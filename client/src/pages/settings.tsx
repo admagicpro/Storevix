@@ -9,6 +9,7 @@ import { fetchCostSettings, updateCostSettings } from "@/lib/api";
 import { useStoreId } from "@/lib/store";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { RefreshCw, Save } from "lucide-react";
 
 export default function Settings() {
   const { storeId } = useStoreId();
@@ -37,10 +38,34 @@ export default function Settings() {
     mutationFn: (data: any) => updateCostSettings(storeId!, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["costSettings", storeId] });
+      toast.success("Settings saved! Orders are syncing in the background.");
+      // Delay refresh of orders/kpis to allow background sync to complete
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+        queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      }, 2000);
+    },
+    onError: (error: any) => {
+      toast.error(`Failed to save settings: ${error.message || 'Unknown error'}`);
+    }
+  });
+
+  const syncMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/cost-settings/sync?storeId=${storeId}`, {
+        method: "POST",
+      });
+      if (!res.ok) throw new Error("Failed to sync orders");
+      return res.json();
+    },
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
       queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
-      toast.success("Settings updated and all orders synced automatically!");
+      toast.success(`Synced ${data.count} orders with current settings!`);
     },
+    onError: (error) => {
+      toast.error(`Failed to sync: ${error.message}`);
+    }
   });
 
   const handleSave = () => {
@@ -134,9 +159,21 @@ export default function Settings() {
             <p className="text-[10px] text-muted-foreground">Ad cost per order if Meta not connected.</p>
           </div>
         </CardContent>
-        <CardFooter className="bg-muted/50 px-4 py-3 flex justify-end">
-          <Button onClick={handleSave} disabled={updateMutation.isPending} size="sm" className="h-7 text-xs">
-            {updateMutation.isPending ? "Saving..." : "Save Changes"}
+        <CardFooter className="bg-muted/50 px-4 py-3 flex justify-between items-center">
+          <Button 
+            onClick={() => syncMutation.mutate()} 
+            disabled={syncMutation.isPending} 
+            variant="outline"
+            size="sm" 
+            className="h-7 text-xs gap-1"
+            data-testid="button-sync-orders-settings"
+          >
+            <RefreshCw className={`h-3 w-3 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
+            {syncMutation.isPending ? "Syncing..." : "Sync Orders"}
+          </Button>
+          <Button onClick={handleSave} disabled={updateMutation.isPending} size="sm" className="h-7 text-xs gap-1" data-testid="button-save-settings">
+            <Save className="h-3 w-3" />
+            {updateMutation.isPending ? "Saving..." : "Save & Apply"}
           </Button>
         </CardFooter>
       </Card>

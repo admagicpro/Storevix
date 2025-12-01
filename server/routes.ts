@@ -1366,9 +1366,25 @@ export async function registerRoutes(
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
     }
-    const settings = await storage.getCostSettings(storeId);
+    let settings = await storage.getCostSettings(storeId);
+    
+    // Create default settings if they don't exist
     if (!settings) {
-      return res.status(404).json({ error: "Cost settings not found" });
+      try {
+        settings = await storage.createCostSettings({
+          storeId,
+          fixedShippingCost: "100",
+          fallbackCogs: "30",
+          fallbackCogsType: "percentage",
+          manualAdSpend: "0"
+        });
+      } catch (e) {
+        // If creation fails (race condition), try fetching again
+        settings = await storage.getCostSettings(storeId);
+        if (!settings) {
+          return res.status(500).json({ error: "Failed to create cost settings" });
+        }
+      }
     }
     res.json(settings);
   });
@@ -1396,62 +1412,157 @@ export async function registerRoutes(
       return res.status(404).json({ error: "Cost settings not found" });
     }
     
-    // Auto-sync: Apply new cost settings to all orders immediately
+    // Send response immediately - settings are saved
+    res.json(settings);
+    
+    // Auto-sync in background (non-blocking) - apply new cost settings to all orders
+    setImmediate(async () => {
+      try {
+        console.log(`[cost-settings] Starting background sync for store ${storeId}...`);
+        const orders = await storage.getOrders(storeId);
+        const products = await storage.getProducts(storeId);
+        const productMap = new Map(products.map(p => [p.productId, p]));
+        
+        const BATCH_SIZE = 50;
+        for (let i = 0; i < orders.length; i += BATCH_SIZE) {
+          const batch = orders.slice(i, i + BATCH_SIZE);
+          
+          await Promise.all(batch.map(async (order) => {
+            // Get product COGS or use fallback
+            let orderCogs = Number(order.cogs) || 0;
+            
+            // If order has items, recalculate COGS from products
+            if (order.items && Array.isArray(order.items) && order.items.length > 0) {
+              let totalCogs = 0;
+              for (const item of order.items as any[]) {
+                const product = productMap.get(item.productId?.toString());
+                if (product && product.cogs) {
+                  totalCogs += Number(product.cogs) * (item.quantity || 1);
+                } else if (settings.fallbackCogs) {
+                  if (settings.fallbackCogsType === 'percentage') {
+                    const itemPrice = Number(item.price || 0);
+                    totalCogs += (itemPrice * Number(settings.fallbackCogs) / 100) * (item.quantity || 1);
+                  } else {
+                    totalCogs += Number(settings.fallbackCogs) * (item.quantity || 1);
+                  }
+                }
+              }
+              orderCogs = totalCogs;
+            } else if (!order.cogs && settings.fallbackCogs) {
+              if (settings.fallbackCogsType === 'percentage') {
+                orderCogs = Number(order.sellingPrice) * Number(settings.fallbackCogs) / 100;
+              } else {
+                orderCogs = Number(settings.fallbackCogs);
+              }
+            }
+            
+            const adCostPerOrder = Number(settings.manualAdSpend || 0);
+            const shippingCost = Number(settings.fixedShippingCost || 0);
+            
+            const status = order.status.toLowerCase();
+            const sellingPrice = Number(order.sellingPrice || 0);
+            let profit = "0";
+            
+            if (status === "delivered") {
+              profit = (sellingPrice - orderCogs - shippingCost - adCostPerOrder).toFixed(2);
+            }
+            
+            await storage.updateOrder(order.id, {
+              shippingCost: shippingCost.toFixed(2),
+              adCost: adCostPerOrder.toFixed(2),
+              cogs: orderCogs.toFixed(2),
+              profit: profit
+            });
+          }));
+        }
+        
+        console.log(`[cost-settings] Background sync completed: ${orders.length} orders updated`);
+      } catch (syncError) {
+        console.error("[cost-settings] Background sync error:", syncError);
+      }
+    });
+  });
+
+  // Manual sync endpoint - apply current cost settings to all orders
+  app.post("/api/cost-settings/sync", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    
     try {
+      const settings = await storage.getCostSettings(storeId);
+      if (!settings) {
+        return res.status(404).json({ error: "Cost settings not found. Please save settings first." });
+      }
+      
       const orders = await storage.getOrders(storeId);
       const products = await storage.getProducts(storeId);
       const productMap = new Map(products.map(p => [p.productId, p]));
       
-      for (const order of orders) {
-        // Get product COGS or use fallback
-        let orderCogs = Number(order.cogs) || 0;
+      let syncedCount = 0;
+      const BATCH_SIZE = 50;
+      
+      for (let i = 0; i < orders.length; i += BATCH_SIZE) {
+        const batch = orders.slice(i, i + BATCH_SIZE);
         
-        // If order has items, recalculate COGS from products
-        if (order.items && Array.isArray(order.items) && order.items.length > 0) {
-          let totalCogs = 0;
-          for (const item of order.items as any[]) {
-            const product = productMap.get(item.productId?.toString());
-            if (product && product.cogs) {
-              // Products always have fixed COGS, only fallback can be percentage
-              totalCogs += Number(product.cogs) * (item.quantity || 1);
-            } else if (settings.fallbackCogs) {
-              // Use fallback COGS - check if percentage or fixed
-              if (settings.fallbackCogsType === 'percentage') {
-                const itemPrice = Number(item.price || 0);
-                totalCogs += (itemPrice * Number(settings.fallbackCogs) / 100) * (item.quantity || 1);
-              } else {
-                totalCogs += Number(settings.fallbackCogs) * (item.quantity || 1);
+        await Promise.all(batch.map(async (order) => {
+          // Get product COGS or use fallback
+          let orderCogs = Number(order.cogs) || 0;
+          
+          // If order has items, recalculate COGS from products
+          if (order.items && Array.isArray(order.items) && order.items.length > 0) {
+            let totalCogs = 0;
+            for (const item of order.items as any[]) {
+              const product = productMap.get(item.productId?.toString());
+              if (product && product.cogs) {
+                totalCogs += Number(product.cogs) * (item.quantity || 1);
+              } else if (settings.fallbackCogs) {
+                if (settings.fallbackCogsType === 'percentage') {
+                  const itemPrice = Number(item.price || 0);
+                  totalCogs += (itemPrice * Number(settings.fallbackCogs) / 100) * (item.quantity || 1);
+                } else {
+                  totalCogs += Number(settings.fallbackCogs) * (item.quantity || 1);
+                }
               }
             }
+            orderCogs = totalCogs;
+          } else if (!order.cogs && settings.fallbackCogs) {
+            if (settings.fallbackCogsType === 'percentage') {
+              orderCogs = Number(order.sellingPrice) * Number(settings.fallbackCogs) / 100;
+            } else {
+              orderCogs = Number(settings.fallbackCogs);
+            }
           }
-          orderCogs = totalCogs;
-        } else if (!order.cogs && settings.fallbackCogs) {
-          // No items, use fallback COGS on selling price
-          if (settings.fallbackCogsType === 'percentage') {
-            orderCogs = Number(order.sellingPrice) * Number(settings.fallbackCogs) / 100;
-          } else {
-            orderCogs = Number(settings.fallbackCogs);
+          
+          const adCostPerOrder = Number(settings.manualAdSpend || 0);
+          const shippingCost = Number(settings.fixedShippingCost || 0);
+          
+          // Recalculate profit based on status
+          const status = order.status.toLowerCase();
+          const sellingPrice = Number(order.sellingPrice || 0);
+          let profit = "0";
+          
+          if (status === "delivered") {
+            profit = (sellingPrice - orderCogs - shippingCost - adCostPerOrder).toFixed(2);
           }
-        }
-        
-        // Update order with new costs (fixedShippingCost and manualAdSpend divided by total orders)
-        const totalOrders = orders.length || 1;
-        const adCostPerOrder = Number(settings.manualAdSpend || 0) / totalOrders;
-        
-        await storage.updateOrder(order.id, {
-          shippingCost: settings.fixedShippingCost?.toString() || "0",
-          adCost: adCostPerOrder.toFixed(2),
-          cogs: orderCogs.toString()
-        });
+          
+          await storage.updateOrder(order.id, {
+            shippingCost: shippingCost.toFixed(2),
+            adCost: adCostPerOrder.toFixed(2),
+            cogs: orderCogs.toFixed(2),
+            profit: profit
+          });
+          syncedCount++;
+        }));
       }
       
-      console.log(`[cost-settings] Auto-synced ${orders.length} orders with new cost settings`);
-    } catch (syncError) {
-      console.error("[cost-settings] Auto-sync error:", syncError);
-      // Don't fail the request, settings were saved successfully
+      console.log(`[cost-settings] Manual sync: synced ${syncedCount} orders`);
+      res.json({ success: true, count: syncedCount });
+    } catch (error) {
+      console.error("[cost-settings] Manual sync error:", error);
+      res.status(500).json({ error: "Failed to sync orders" });
     }
-    
-    res.json(settings);
   });
 
   // Packing Logs
