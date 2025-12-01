@@ -513,35 +513,57 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
   const shippingAddress = order.shipping_address || order.billing_address || {};
   let customerState = shippingAddress.province || shippingAddress.province_code || "";
   
+  // State code/name mapping for Indian states
+  const stateMapping: Record<string, string> = {
+    "MH": "Maharashtra", "MAHARASHTRA": "Maharashtra",
+    "DL": "Delhi", "DELHI": "Delhi", "NEW DELHI": "Delhi",
+    "KA": "Karnataka", "KARNATAKA": "Karnataka",
+    "TN": "Tamil Nadu", "TAMIL NADU": "Tamil Nadu", "TAMILNADU": "Tamil Nadu",
+    "UP": "Uttar Pradesh", "UTTAR PRADESH": "Uttar Pradesh",
+    "GJ": "Gujarat", "GUJARAT": "Gujarat",
+    "RJ": "Rajasthan", "RAJASTHAN": "Rajasthan",
+    "WB": "West Bengal", "WEST BENGAL": "West Bengal",
+    "AP": "Andhra Pradesh", "ANDHRA PRADESH": "Andhra Pradesh",
+    "TS": "Telangana", "TELANGANA": "Telangana",
+    "KL": "Kerala", "KERALA": "Kerala",
+    "MP": "Madhya Pradesh", "MADHYA PRADESH": "Madhya Pradesh",
+    "PB": "Punjab", "PUNJAB": "Punjab",
+    "HR": "Haryana", "HARYANA": "Haryana",
+    "BR": "Bihar", "BIHAR": "Bihar",
+    "OR": "Odisha", "ODISHA": "Odisha", "ORISSA": "Odisha",
+    "JH": "Jharkhand", "JHARKHAND": "Jharkhand",
+    "AS": "Assam", "ASSAM": "Assam",
+    "CG": "Chhattisgarh", "CHHATTISGARH": "Chhattisgarh", "CHATTISGARH": "Chhattisgarh",
+    "UK": "Uttarakhand", "UTTARAKHAND": "Uttarakhand", "UTTARANCHAL": "Uttarakhand",
+    "HP": "Himachal Pradesh", "HIMACHAL PRADESH": "Himachal Pradesh",
+    "JK": "Jammu and Kashmir", "JAMMU AND KASHMIR": "Jammu and Kashmir", "J&K": "Jammu and Kashmir",
+    "GA": "Goa", "GOA": "Goa",
+    "CT": "Chhattisgarh",
+    "CH": "Chandigarh", "CHANDIGARH": "Chandigarh",
+    "PY": "Puducherry", "PUDUCHERRY": "Puducherry", "PONDICHERRY": "Puducherry",
+    "SK": "Sikkim", "SIKKIM": "Sikkim",
+    "TR": "Tripura", "TRIPURA": "Tripura",
+    "MN": "Manipur", "MANIPUR": "Manipur",
+    "MZ": "Mizoram", "MIZORAM": "Mizoram",
+    "NL": "Nagaland", "NAGALAND": "Nagaland",
+    "AR": "Arunachal Pradesh", "ARUNACHAL PRADESH": "Arunachal Pradesh",
+    "ML": "Meghalaya", "MEGHALAYA": "Meghalaya",
+    "AN": "Andaman and Nicobar", "ANDAMAN AND NICOBAR": "Andaman and Nicobar",
+    "LD": "Lakshadweep", "LAKSHADWEEP": "Lakshadweep",
+    "DN": "Dadra and Nagar Haveli", "DADRA AND NAGAR HAVELI": "Dadra and Nagar Haveli",
+    "DD": "Daman and Diu", "DAMAN AND DIU": "Daman and Diu",
+    "LA": "Ladakh", "LADAKH": "Ladakh",
+  };
+  
+  // If province is empty, try to extract from customer's default address
+  if (!customerState) {
+    const customerAddress = order.customer?.default_address || {};
+    customerState = customerAddress.province || customerAddress.province_code || "";
+  }
+  
   // Normalize state names for Indian states
   if (customerState) {
     customerState = customerState.trim();
-    // Handle common abbreviations
-    const stateMapping: Record<string, string> = {
-      "MH": "Maharashtra",
-      "DL": "Delhi",
-      "KA": "Karnataka",
-      "TN": "Tamil Nadu",
-      "UP": "Uttar Pradesh",
-      "GJ": "Gujarat",
-      "RJ": "Rajasthan",
-      "WB": "West Bengal",
-      "AP": "Andhra Pradesh",
-      "TS": "Telangana",
-      "KL": "Kerala",
-      "MP": "Madhya Pradesh",
-      "PB": "Punjab",
-      "HR": "Haryana",
-      "BR": "Bihar",
-      "OR": "Odisha",
-      "JH": "Jharkhand",
-      "AS": "Assam",
-      "CG": "Chhattisgarh",
-      "UK": "Uttarakhand",
-      "HP": "Himachal Pradesh",
-      "JK": "Jammu and Kashmir",
-      "GA": "Goa",
-    };
     customerState = stateMapping[customerState.toUpperCase()] || customerState;
   }
 
