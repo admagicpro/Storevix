@@ -7,6 +7,7 @@ export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
+  role: text("role").default("user").notNull(), // user, admin
   plan: text("plan").default("free").notNull(), // free, starter, pro
   trialEndsAt: timestamp("trial_ends_at"), // null if no trial or trial ended
   subscriptionEndsAt: timestamp("subscription_ends_at"), // null if free tier

@@ -501,6 +501,106 @@ export class DatabaseStorage implements IStorage {
         lte(schema.adSpend.date, endDate)
       ));
   }
+
+  // Admin methods
+  async getAllUsers(): Promise<User[]> {
+    return db.select().from(schema.users).orderBy(desc(schema.users.createdAt));
+  }
+
+  async getAdminOverview(): Promise<{
+    totalUsers: number;
+    freeUsers: number;
+    starterUsers: number;
+    proUsers: number;
+    activeTrials: number;
+    mrr: number;
+    totalOrders: number;
+  }> {
+    const users = await this.getAllUsers();
+    
+    let freeUsers = 0;
+    let starterUsers = 0;
+    let proUsers = 0;
+    let activeTrials = 0;
+    let mrr = 0;
+    
+    for (const user of users) {
+      const effectivePlan = this.getEffectivePlan(user);
+      const isOnTrial = this.isUserOnTrial(user);
+      
+      if (isOnTrial) {
+        activeTrials++;
+      }
+      
+      // Count by actual plan (not effective plan)
+      switch (user.plan) {
+        case 'free':
+          freeUsers++;
+          break;
+        case 'starter':
+          starterUsers++;
+          mrr += 19; // $19/month for Starter
+          break;
+        case 'pro':
+          proUsers++;
+          mrr += 35; // $35/month for Pro
+          break;
+        default:
+          freeUsers++;
+      }
+    }
+    
+    // Get total order count across all stores
+    const orderCountResult = await db.select({
+      count: drizzleSql<string>`COUNT(*)`
+    }).from(schema.orders);
+    const totalOrders = parseInt(orderCountResult[0]?.count || "0");
+    
+    return {
+      totalUsers: users.length,
+      freeUsers,
+      starterUsers,
+      proUsers,
+      activeTrials,
+      mrr,
+      totalOrders,
+    };
+  }
+
+  async getUserWithDetails(userId: string): Promise<{
+    user: User;
+    store: Store | undefined;
+    orderCount: number;
+  } | undefined> {
+    const user = await this.getUser(userId);
+    if (!user) return undefined;
+    
+    const store = await this.getStoreByUserId(userId);
+    let orderCount = 0;
+    
+    if (store) {
+      const orders = await this.getOrders(store.id);
+      orderCount = orders.length;
+    }
+    
+    return { user, store, orderCount };
+  }
+
+  async updateUserRole(userId: string, role: string): Promise<User | undefined> {
+    const [updated] = await db.update(schema.users)
+      .set({ role })
+      .where(eq(schema.users.id, userId))
+      .returning();
+    return updated;
+  }
+
+  async updateUserPlanByAdmin(userId: string, plan: string): Promise<User | undefined> {
+    const [updated] = await db.update(schema.users)
+      .set({ plan })
+      .where(eq(schema.users.id, userId))
+      .returning();
+    return updated;
+  }
 }
 
 export const storage = new DatabaseStorage();
