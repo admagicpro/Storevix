@@ -71,14 +71,15 @@ function normalizeStoreUrl(storeUrl: string): string {
 export async function fetchShopifyOrders(storeUrl: string, accessToken: string) {
   let allOrders: any[] = [];
   let pageInfo: string | null = null;
+  let pageCount = 0;
   
   // Normalize the store URL to avoid double protocol issues
   const cleanStoreUrl = normalizeStoreUrl(storeUrl);
   
-  // Fetch orders from the last 2 years to get full history
-  const twoYearsAgo = new Date();
-  twoYearsAgo.setFullYear(twoYearsAgo.getFullYear() - 2);
-  const createdAtMin = twoYearsAgo.toISOString();
+  // Fetch orders from the last 5 years to get full history (extended from 2 years)
+  const fiveYearsAgo = new Date();
+  fiveYearsAgo.setFullYear(fiveYearsAgo.getFullYear() - 5);
+  const createdAtMin = fiveYearsAgo.toISOString();
   
   try {
     while (true) {
@@ -107,6 +108,12 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
       const data = await response.json();
       const orders = data.orders || [];
       allOrders = allOrders.concat(orders);
+      pageCount++;
+      
+      // Log progress every 10 pages (2500 orders)
+      if (pageCount % 10 === 0) {
+        console.log(`[shopify] Fetched ${allOrders.length} orders so far (${pageCount} pages)...`);
+      }
 
       const linkHeader = response.headers.get("link");
       if (!linkHeader || !linkHeader.includes('rel="next"')) {
@@ -116,12 +123,14 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
       const nextMatch = linkHeader.match(/<[^>]+page_info=([^&>]+)[^>]*>;\s*rel="next"/);
       if (nextMatch) {
         pageInfo = nextMatch[1];
+        // 500ms delay ensures we stay under Shopify's 2 requests/second limit
         await delay(500);
       } else {
         break;
       }
     }
 
+    console.log(`[shopify] Completed: fetched ${allOrders.length} total orders in ${pageCount} pages`);
     return allOrders;
   } catch (error) {
     console.error("Failed to fetch from Shopify:", error);

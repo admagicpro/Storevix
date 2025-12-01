@@ -36,6 +36,7 @@ export interface IStorage {
   updateUserPlan(userId: string, plan: string, trialEndsAt?: Date): Promise<void>;
   activateTrial(userId: string, trialEndsAt: Date): Promise<boolean>;
   incrementOrderCount(userId: string): Promise<number>;
+  incrementOrderCountBy(userId: string, count: number): Promise<number>;
   resetMonthlyOrderCount(userId: string): Promise<void>;
   getUserOrderLimit(plan: string): number | null;
   isUserOnTrial(user: User): boolean;
@@ -191,6 +192,38 @@ export class DatabaseStorage implements IStorage {
 
     // Same month, increment count
     const newCount = (user.monthlyOrderCount || 0) + 1;
+    await db.update(schema.users)
+      .set({ monthlyOrderCount: newCount })
+      .where(eq(schema.users.id, userId));
+    return newCount;
+  }
+
+  async incrementOrderCountBy(userId: string, count: number): Promise<number> {
+    const user = await this.getUser(userId);
+    if (!user) return 0;
+
+    const now = new Date();
+    
+    // Handle missing orderCountResetAt - initialize it
+    if (!user.orderCountResetAt) {
+      await db.update(schema.users)
+        .set({ monthlyOrderCount: count, orderCountResetAt: now })
+        .where(eq(schema.users.id, userId));
+      return count;
+    }
+
+    // Check if we need to reset the monthly count (new month)
+    const resetDate = new Date(user.orderCountResetAt);
+    if (isNaN(resetDate.getTime()) || now.getMonth() !== resetDate.getMonth() || now.getFullYear() !== resetDate.getFullYear()) {
+      // New month or invalid date, reset count
+      await db.update(schema.users)
+        .set({ monthlyOrderCount: count, orderCountResetAt: now })
+        .where(eq(schema.users.id, userId));
+      return count;
+    }
+
+    // Same month, increment count by the specified amount
+    const newCount = (user.monthlyOrderCount || 0) + count;
     await db.update(schema.users)
       .set({ monthlyOrderCount: newCount })
       .where(eq(schema.users.id, userId));
