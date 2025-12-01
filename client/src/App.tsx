@@ -20,6 +20,7 @@ import Signup from "@/pages/signup";
 import ShopifyAuth from "@/pages/shopify-auth";
 import NotFound from "@/pages/not-found";
 import { cn } from "@/lib/utils";
+import { clearStoreCache } from "@/lib/store";
 
 const queryClient = new QueryClient();
 
@@ -154,6 +155,8 @@ function AuthenticatedApp() {
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
+    clearStoreCache(); // Clear cached store data on logout
+    queryClient.clear(); // Clear React Query cache
     window.location.href = "/login";
   };
 

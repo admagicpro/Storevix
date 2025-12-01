@@ -401,7 +401,40 @@ export async function registerRoutes(
     res.json(stores);
   });
 
+  // Get or create store for current user
+  app.get("/api/stores/my-store", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+    
+    try {
+      // First try to get existing store for this user
+      let store = await storage.getStoreByUserId(req.session.userId);
+      
+      // If no store exists, create one for the user
+      if (!store) {
+        store = await storage.createStore({
+          userId: req.session.userId,
+          name: `${req.session.username}'s Store`,
+        });
+      }
+      
+      res.json(store);
+    } catch (error) {
+      console.error("Error getting user store:", error);
+      res.status(500).json({ error: "Failed to get store" });
+    }
+  });
+
   app.get("/api/stores/default", async (req, res) => {
+    // Deprecated - use /api/stores/my-store instead
+    // Fallback for backwards compatibility
+    if (req.session.userId) {
+      const store = await storage.getStoreByUserId(req.session.userId);
+      if (store) {
+        return res.json(store);
+      }
+    }
     const store = await storage.getDefaultStore();
     if (!store) {
       return res.status(404).json({ error: "No store found" });

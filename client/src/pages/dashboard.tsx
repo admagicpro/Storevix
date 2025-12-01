@@ -167,7 +167,7 @@ function ClickableKPICard({ metric, title, value, change, isSelected, onClick, c
 }
 
 export default function Dashboard() {
-  const { storeId } = useStoreId();
+  const { storeId, loading: storeLoading } = useStoreId();
   const [datePreset, setDatePreset] = useState<DatePreset>('last30days');
   const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>();
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -246,7 +246,7 @@ export default function Dashboard() {
   }, [orders, dateRange]);
 
 
-  if (kpiLoading || !kpiData) {
+  if (storeLoading || kpiLoading || !kpiData) {
     return (
       <div className="flex items-center justify-center h-[60vh]">
         <div className="text-center">
