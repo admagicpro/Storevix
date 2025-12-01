@@ -91,6 +91,7 @@ export interface IStorage {
   getAdSpend(storeId: number, startDate: Date, endDate: Date): Promise<AdSpend[]>;
   getTotalAdSpend(storeId: number, startDate: Date, endDate: Date): Promise<number>;
   createAdSpend(adSpend: InsertAdSpend): Promise<AdSpend>;
+  upsertAdSpend(adSpend: InsertAdSpend): Promise<AdSpend>;
   deleteAdSpendByDateRange(storeId: number, startDate: Date, endDate: Date): Promise<void>;
   deleteAdSpendBySource(storeId: number, source: string): Promise<void>;
 
@@ -546,6 +547,35 @@ export class DatabaseStorage implements IStorage {
   async createAdSpend(adSpend: InsertAdSpend): Promise<AdSpend> {
     const [newAdSpend] = await db.insert(schema.adSpend).values(adSpend).returning();
     return newAdSpend;
+  }
+
+  async upsertAdSpend(adSpend: InsertAdSpend): Promise<AdSpend> {
+    // Check if entry exists for this store, date, ad account combo
+    const existing = await db.select()
+      .from(schema.adSpend)
+      .where(and(
+        eq(schema.adSpend.storeId, adSpend.storeId),
+        eq(schema.adSpend.date, adSpend.date),
+        adSpend.adAccountId 
+          ? eq(schema.adSpend.adAccountId, adSpend.adAccountId)
+          : drizzleSql`${schema.adSpend.adAccountId} IS NULL`
+      ));
+    
+    if (existing.length > 0) {
+      // Update existing entry
+      const [updated] = await db.update(schema.adSpend)
+        .set({
+          spend: adSpend.spend,
+          impressions: adSpend.impressions,
+          clicks: adSpend.clicks,
+        })
+        .where(eq(schema.adSpend.id, existing[0].id))
+        .returning();
+      return updated;
+    } else {
+      // Create new entry
+      return this.createAdSpend(adSpend);
+    }
   }
 
   async deleteAdSpendByDateRange(storeId: number, startDate: Date, endDate: Date): Promise<void> {

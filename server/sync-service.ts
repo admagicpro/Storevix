@@ -1,9 +1,83 @@
 import { storage } from "./storage";
 import { fetchShopifyOrders, fetchShopifyProducts, transformShopifyOrder, buildProductImageMap } from "./shopify";
+import { getDailyAdSpend } from "./meta-ads";
 
 const SYNC_INTERVAL = 5 * 60 * 1000; // 5 minutes
 
 let syncInProgress = false;
+
+// Sync Meta ad spend for all connected accounts using incremental upserts
+async function syncMetaAdSpend(storeId: number): Promise<void> {
+  try {
+    const connections = await storage.getMetaConnections(storeId);
+    
+    if (connections.length === 0) {
+      return;
+    }
+
+    console.log(`[sync] Syncing Meta ad spend for ${connections.length} connected accounts`);
+    
+    // Get date range: last 90 days for incremental sync
+    const endDate = new Date();
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - 90);
+    
+    const startDateStr = startDate.toISOString().split('T')[0];
+    const endDateStr = endDate.toISOString().split('T')[0];
+    
+    let totalSpendImported = 0;
+    
+    for (const connection of connections) {
+      if (!connection.accessToken || !connection.adAccountId) {
+        continue;
+      }
+      
+      try {
+        const dailySpend = await getDailyAdSpend(
+          connection.accessToken,
+          connection.adAccountId,
+          startDateStr,
+          endDateStr
+        );
+        
+        // Use incremental upsert instead of delete + insert
+        // This preserves historical data beyond 90 days and other sources
+        for (const day of dailySpend) {
+          if (day.spend > 0) {
+            await storage.upsertAdSpend({
+              storeId,
+              date: new Date(day.date),
+              spend: day.spend.toString(),
+              source: "meta",
+              adAccountId: connection.adAccountId,
+            });
+            totalSpendImported += day.spend;
+          }
+        }
+        
+        // Update last synced timestamp
+        await storage.updateMetaConnectionByAdAccount(storeId, connection.adAccountId, {
+          lastSyncedAt: new Date(),
+        });
+        
+        console.log(`[sync] Synced ${dailySpend.length} days of ad spend from account ${connection.adAccountId}`);
+      } catch (error) {
+        console.error(`[sync] Error syncing Meta account ${connection.adAccountId}:`, error);
+        // Mark connection as having an error
+        await storage.updateMetaConnectionByAdAccount(storeId, connection.adAccountId, {
+          status: "error",
+        });
+      }
+    }
+    
+    // Compute monthly aggregations
+    await storage.computeMonthlyAdSpend(storeId);
+    console.log(`[sync] Computed monthly ad spend aggregations. Total imported: ₹${totalSpendImported.toFixed(2)}`);
+    
+  } catch (error) {
+    console.error("[sync] Error syncing Meta ad spend:", error);
+  }
+}
 
 export async function syncAllStores() {
   if (syncInProgress) {
@@ -46,7 +120,7 @@ export async function syncAllStores() {
         const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
         const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
         const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
-        const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
+        const manualAdSpend = parseFloat(costSettings?.manualAdSpend || "0");
 
         let syncedCount = 0;
         let updatedCount = 0;
@@ -69,7 +143,9 @@ export async function syncAllStores() {
             : parseFloat(transformedOrder.shippingCost || "0");
           transformedOrder.shippingCost = shippingCost.toFixed(2);
           
-          // Apply ad spend per order directly (not divided across daily orders)
+          // Get ad cost: use monthly average from Meta if available, otherwise use manual fallback
+          const orderDate = new Date(transformedOrder.orderDate);
+          const adSpendPerOrder = await storage.getAdCostForOrderDate(store.id, orderDate, manualAdSpend);
           transformedOrder.adCost = adSpendPerOrder.toFixed(2);
           
           // COGS value from fallback calculation
@@ -134,6 +210,9 @@ export async function syncAllStores() {
         }
 
         console.log(`[sync] Store ${store.name}: Synced ${syncedCount} new, updated ${updatedCount} existing orders`);
+        
+        // Sync Meta ad spend for this store (if Meta accounts are connected)
+        await syncMetaAdSpend(store.id);
       } catch (error) {
         console.error(`[sync] Error syncing store ${store.name}:`, error);
       }
