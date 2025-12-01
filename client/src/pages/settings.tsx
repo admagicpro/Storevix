@@ -20,7 +20,7 @@ export default function Settings() {
 
   const { data: settings } = useQuery({
     queryKey: ["costSettings", storeId],
-    queryFn: () => fetchCostSettings(storeId),
+    queryFn: () => fetchCostSettings(storeId!),
     enabled: !!storeId,
   });
 
@@ -34,10 +34,12 @@ export default function Settings() {
   }, [settings]);
 
   const updateMutation = useMutation({
-    mutationFn: (data: any) => updateCostSettings(storeId, data),
+    mutationFn: (data: any) => updateCostSettings(storeId!, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["costSettings", storeId] });
-      toast.success("Settings updated successfully");
+      queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      toast.success("Settings updated and all orders synced automatically!");
     },
   });
 

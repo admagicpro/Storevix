@@ -1342,6 +1342,62 @@ export async function registerRoutes(
     if (!settings) {
       return res.status(404).json({ error: "Cost settings not found" });
     }
+    
+    // Auto-sync: Apply new cost settings to all orders immediately
+    try {
+      const orders = await storage.getOrders(storeId);
+      const products = await storage.getProducts(storeId);
+      const productMap = new Map(products.map(p => [p.productId, p]));
+      
+      for (const order of orders) {
+        // Get product COGS or use fallback
+        let orderCogs = Number(order.cogs) || 0;
+        
+        // If order has items, recalculate COGS from products
+        if (order.items && Array.isArray(order.items) && order.items.length > 0) {
+          let totalCogs = 0;
+          for (const item of order.items as any[]) {
+            const product = productMap.get(item.productId?.toString());
+            if (product && product.cogs) {
+              // Products always have fixed COGS, only fallback can be percentage
+              totalCogs += Number(product.cogs) * (item.quantity || 1);
+            } else if (settings.fallbackCogs) {
+              // Use fallback COGS - check if percentage or fixed
+              if (settings.fallbackCogsType === 'percentage') {
+                const itemPrice = Number(item.price || 0);
+                totalCogs += (itemPrice * Number(settings.fallbackCogs) / 100) * (item.quantity || 1);
+              } else {
+                totalCogs += Number(settings.fallbackCogs) * (item.quantity || 1);
+              }
+            }
+          }
+          orderCogs = totalCogs;
+        } else if (!order.cogs && settings.fallbackCogs) {
+          // No items, use fallback COGS on selling price
+          if (settings.fallbackCogsType === 'percentage') {
+            orderCogs = Number(order.sellingPrice) * Number(settings.fallbackCogs) / 100;
+          } else {
+            orderCogs = Number(settings.fallbackCogs);
+          }
+        }
+        
+        // Update order with new costs (fixedShippingCost and manualAdSpend divided by total orders)
+        const totalOrders = orders.length || 1;
+        const adCostPerOrder = Number(settings.manualAdSpend || 0) / totalOrders;
+        
+        await storage.updateOrder(order.id, {
+          shippingCost: settings.fixedShippingCost?.toString() || "0",
+          adCost: adCostPerOrder.toFixed(2),
+          cogs: orderCogs.toString()
+        });
+      }
+      
+      console.log(`[cost-settings] Auto-synced ${orders.length} orders with new cost settings`);
+    } catch (syncError) {
+      console.error("[cost-settings] Auto-sync error:", syncError);
+      // Don't fail the request, settings were saved successfully
+    }
+    
     res.json(settings);
   });
 
