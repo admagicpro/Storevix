@@ -12,7 +12,7 @@ import {
   insertUserSchema
 } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
-import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents } from "./shopify";
+import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, validateShopifyCredentials } from "./shopify";
 import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken } from "./meta-ads";
 import { verifyShopifyWebhookSignature } from "./shopify";
 
@@ -476,8 +476,24 @@ export async function registerRoutes(
   app.post("/api/shopify/connect", async (req, res) => {
     try {
       const { storeId, shopifyUrl, accessToken, apiKey, apiSecret } = req.body;
+      
+      if (!shopifyUrl || !accessToken) {
+        return res.status(400).json({ error: "Store URL and Access Token are required" });
+      }
+      
+      // Validate credentials before saving
+      const validation = await validateShopifyCredentials(shopifyUrl, accessToken);
+      if (!validation.valid) {
+        return res.status(400).json({ error: validation.error || "Invalid Shopify credentials" });
+      }
+      
+      // Clean up the store URL
+      let cleanUrl = shopifyUrl.trim();
+      cleanUrl = cleanUrl.replace(/^https?:\/\//, '');
+      cleanUrl = cleanUrl.replace(/\/$/, '');
+      
       const store = await storage.updateStore(storeId, {
-        shopifyUrl,
+        shopifyUrl: cleanUrl,
         shopifyAccessToken: accessToken,
         shopifyApiKey: apiKey,
         shopifyApiSecret: apiSecret,
@@ -485,8 +501,9 @@ export async function registerRoutes(
       if (!store) {
         return res.status(404).json({ error: "Store not found" });
       }
-      res.json({ success: true, message: "Shopify integration connected" });
+      res.json({ success: true, message: "Shopify integration connected successfully!" });
     } catch (error) {
+      console.error("Shopify connect error:", error);
       res.status(500).json({ error: "Failed to connect Shopify" });
     }
   });
@@ -496,8 +513,14 @@ export async function registerRoutes(
       const { storeId } = req.body;
       const store = await storage.getStore(storeId);
       
-      if (!store || !store.shopifyAccessToken || !store.shopifyUrl) {
-        return res.status(400).json({ error: "Shopify not connected" });
+      if (!store) {
+        return res.status(400).json({ error: "Store not found. Please set up your store first." });
+      }
+      
+      if (!store.shopifyUrl || !store.shopifyAccessToken) {
+        return res.status(400).json({ 
+          error: "Shopify not connected. Please go to the Integrations page and connect your Shopify store first." 
+        });
       }
       
       // Check user's order limit before syncing
@@ -691,7 +714,10 @@ export async function registerRoutes(
       }
 
       // Fetch single order from Shopify API
-      const response = await fetch(`https://${store.shopifyUrl}/admin/api/2024-10/orders/${shopifyOrderId}.json`, {
+      // Normalize store URL to avoid double protocol issues
+      let cleanStoreUrl = store.shopifyUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+      
+      const response = await fetch(`https://${cleanStoreUrl}/admin/api/2024-10/orders/${shopifyOrderId}.json`, {
         headers: {
           "X-Shopify-Access-Token": store.shopifyAccessToken,
           "Content-Type": "application/json",
@@ -699,6 +725,9 @@ export async function registerRoutes(
       });
 
       if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          throw new Error(`Shopify API: Access denied - please check your access token permissions`);
+        }
         throw new Error(`Shopify API error: ${response.statusText}`);
       }
 

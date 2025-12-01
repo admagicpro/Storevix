@@ -67,19 +67,22 @@ export default function Integrations() {
           apiSecret,
         }),
       });
-      if (!res.ok) throw new Error("Failed to connect Shopify");
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to connect Shopify");
+      }
       return res.json();
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["shopifyAuth", storeId] });
-      toast.success("Shopify integration connected successfully!");
+      toast.success(data.message || "Shopify integration connected successfully!");
       setShopifyUrl("");
       setAccessToken("");
       setApiKey("");
       setApiSecret("");
     },
-    onError: () => {
-      toast.error("Failed to connect Shopify integration");
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to connect Shopify integration");
     },
   });
 
@@ -190,16 +193,19 @@ export default function Integrations() {
         <Separator />
         <CardContent className="pt-4 space-y-3 px-4">
           {!isConnected && (
-            <div className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900 rounded-lg p-2.5 flex gap-2">
-              <AlertCircle className="w-3.5 h-3.5 text-blue-600 flex-shrink-0 mt-0.5" />
-              <div className="text-[10px] text-blue-800 dark:text-blue-200">
+            <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-lg p-2.5 flex gap-2">
+              <AlertCircle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
+              <div className="text-[10px] text-amber-800 dark:text-amber-200">
+                <p className="font-medium mb-1">⚠️ Shopify not connected yet</p>
+                <p className="mb-2">You need to connect your Shopify store before you can sync orders.</p>
                 <p className="font-medium mb-1">How to get credentials:</p>
                 <ol className="list-decimal list-inside space-y-0.5 ml-1">
                   <li>Shopify Admin → Apps → Develop apps</li>
                   <li>Create app, configure Admin API scopes</li>
+                  <li>Install the app and copy the Access Token</li>
                 </ol>
-                <div className="mt-1 p-1.5 bg-blue-100 dark:bg-blue-900/40 rounded text-[9px] font-mono">
-                  read_orders, read_products, read_fulfillments, read_shipping
+                <div className="mt-1 p-1.5 bg-amber-100 dark:bg-amber-900/40 rounded text-[9px] font-mono">
+                  Required scopes: read_orders, read_products, read_fulfillments
                 </div>
               </div>
             </div>

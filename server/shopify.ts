@@ -1,5 +1,47 @@
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+/**
+ * Validate Shopify credentials by making a simple API call
+ * Returns { valid: boolean, error?: string }
+ */
+export async function validateShopifyCredentials(storeUrl: string, accessToken: string): Promise<{ valid: boolean; error?: string }> {
+  try {
+    // Clean up store URL - remove https://, trailing slashes
+    let cleanUrl = storeUrl.trim();
+    cleanUrl = cleanUrl.replace(/^https?:\/\//, '');
+    cleanUrl = cleanUrl.replace(/\/$/, '');
+    
+    // Test with a simple shop.json call which requires minimal permissions
+    const response = await fetch(`https://${cleanUrl}/admin/api/2024-10/shop.json`, {
+      headers: {
+        "X-Shopify-Access-Token": accessToken,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (response.ok) {
+      return { valid: true };
+    }
+
+    if (response.status === 401) {
+      return { valid: false, error: "Invalid access token. Please check your Admin API access token." };
+    }
+    
+    if (response.status === 403) {
+      return { valid: false, error: "Access forbidden. Your access token may not have the required permissions (read_orders, read_products)." };
+    }
+    
+    if (response.status === 404) {
+      return { valid: false, error: "Store not found. Please verify your store URL (e.g., yourstore.myshopify.com)." };
+    }
+
+    return { valid: false, error: `Shopify API error: ${response.statusText}` };
+  } catch (error) {
+    console.error("Shopify credential validation error:", error);
+    return { valid: false, error: "Could not connect to Shopify. Please check your store URL format." };
+  }
+}
+
 async function fetchWithRateLimit(url: string, options: RequestInit, retries = 3): Promise<Response> {
   for (let attempt = 0; attempt < retries; attempt++) {
     const response = await fetch(url, options);
@@ -18,9 +60,20 @@ async function fetchWithRateLimit(url: string, options: RequestInit, retries = 3
   throw new Error('Max retries exceeded for Shopify API');
 }
 
+// Helper to normalize store URL - remove protocol and trailing slashes
+function normalizeStoreUrl(storeUrl: string): string {
+  let cleanUrl = storeUrl.trim();
+  cleanUrl = cleanUrl.replace(/^https?:\/\//, '');
+  cleanUrl = cleanUrl.replace(/\/$/, '');
+  return cleanUrl;
+}
+
 export async function fetchShopifyOrders(storeUrl: string, accessToken: string) {
   let allOrders: any[] = [];
   let pageInfo: string | null = null;
+  
+  // Normalize the store URL to avoid double protocol issues
+  const cleanStoreUrl = normalizeStoreUrl(storeUrl);
   
   // Fetch orders from the last 2 years to get full history
   const twoYearsAgo = new Date();
@@ -29,9 +82,9 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
   
   try {
     while (true) {
-      let shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/orders.json?limit=250&status=any&created_at_min=${createdAtMin}`;
+      let shopifyApiUrl = `https://${cleanStoreUrl}/admin/api/2024-10/orders.json?limit=250&status=any&created_at_min=${createdAtMin}`;
       if (pageInfo) {
-        shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/orders.json?limit=250&page_info=${pageInfo}`;
+        shopifyApiUrl = `https://${cleanStoreUrl}/admin/api/2024-10/orders.json?limit=250&page_info=${pageInfo}`;
       }
       
       const response = await fetchWithRateLimit(shopifyApiUrl, {
@@ -42,6 +95,12 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
       });
 
       if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          throw new Error(`Shopify API: Access denied - please check your access token has the required permissions (read_orders, read_products)`);
+        }
+        if (response.status === 404) {
+          throw new Error(`Shopify API: Store not found - please verify your store URL is correct`);
+        }
         throw new Error(`Shopify API error: ${response.statusText}`);
       }
 
@@ -82,7 +141,8 @@ export async function fetchFulfillmentEvents(
   fulfillmentId: string
 ): Promise<any[]> {
   try {
-    const url = `https://${storeUrl}/admin/api/2024-10/orders/${orderId}/fulfillments/${fulfillmentId}/events.json`;
+    const cleanStoreUrl = normalizeStoreUrl(storeUrl);
+    const url = `https://${cleanStoreUrl}/admin/api/2024-10/orders/${orderId}/fulfillments/${fulfillmentId}/events.json`;
     const response = await fetchWithRateLimit(url, {
       headers: {
         "X-Shopify-Access-Token": accessToken,
@@ -152,11 +212,14 @@ export async function fetchShopifyProducts(storeUrl: string, accessToken: string
   let allProducts: any[] = [];
   let pageInfo: string | null = null;
   
+  // Normalize the store URL to avoid double protocol issues
+  const cleanStoreUrl = normalizeStoreUrl(storeUrl);
+  
   try {
     while (true) {
-      let shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/products.json?limit=50`;
+      let shopifyApiUrl = `https://${cleanStoreUrl}/admin/api/2024-10/products.json?limit=50`;
       if (pageInfo) {
-        shopifyApiUrl = `https://${storeUrl}/admin/api/2024-10/products.json?limit=50&page_info=${pageInfo}`;
+        shopifyApiUrl = `https://${cleanStoreUrl}/admin/api/2024-10/products.json?limit=50&page_info=${pageInfo}`;
       }
       
       const response = await fetchWithRateLimit(shopifyApiUrl, {
@@ -167,6 +230,12 @@ export async function fetchShopifyProducts(storeUrl: string, accessToken: string
       });
 
       if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          throw new Error(`Shopify API: Access denied - please check your access token has the required permissions (read_orders, read_products)`);
+        }
+        if (response.status === 404) {
+          throw new Error(`Shopify API: Store not found - please verify your store URL is correct`);
+        }
         throw new Error(`Shopify API error: ${response.statusText}`);
       }
 
