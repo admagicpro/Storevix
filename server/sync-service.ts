@@ -44,6 +44,7 @@ export async function syncAllStores() {
         // Get cost settings for shipping, COGS fallback, and ad spend per order
         const costSettings = await storage.getCostSettings(store.id);
         const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+        const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
         const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
         const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
 
@@ -54,9 +55,13 @@ export async function syncAllStores() {
           const existingOrder = await storage.getOrderByOrderId(store.id, shopifyOrder.id.toString());
           const transformedOrder = transformShopifyOrder(shopifyOrder, store.id, imageMap);
           
-          // Apply fallback COGS from cost settings (percentage of selling price)
+          // Apply fallback COGS from cost settings
+          // "fixed" = direct amount, "percentage" = percentage of selling price
           const sellingPrice = parseFloat(transformedOrder.sellingPrice);
-          transformedOrder.cogs = (sellingPrice * (fallbackCogs / 100)).toFixed(2);
+          const calculatedCogs = fallbackCogsType === "fixed" 
+            ? fallbackCogs 
+            : (sellingPrice * (fallbackCogs / 100));
+          transformedOrder.cogs = calculatedCogs.toFixed(2);
           
           // Use fixed shipping cost from settings if configured, otherwise keep Shopify's shipping
           const shippingCost = fixedShippingCost > 0 
