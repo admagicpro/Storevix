@@ -482,10 +482,10 @@ export default function Orders() {
                       {formatIndianNumber(Number(order.sellingPrice))}
                     </TableCell>
                     <TableCell className="text-right py-1.5 px-2 hidden md:table-cell">
-                      <div className="text-[9px] leading-tight text-muted-foreground">
-                        <span>C:{formatIndianNumber(Number(order.cogs)).replace('₹','')}</span>
-                        <span className="mx-0.5">S:{formatIndianNumber(Number(order.shippingCost)).replace('₹','')}</span>
-                        <span>A:{formatIndianNumber(Number(order.adCost)).replace('₹','')}</span>
+                      <div className="text-[9px] leading-tight text-muted-foreground space-y-0.5">
+                        <div>COGS: {formatIndianNumber(Number(order.cogs)).replace('₹','')}</div>
+                        <div>Shipping: {formatIndianNumber(Number(order.shippingCost)).replace('₹','')}</div>
+                        <div>Ads: {formatIndianNumber(Number(order.adCost)).replace('₹','')}</div>
                       </div>
                     </TableCell>
                     <TableCell className={cn(
