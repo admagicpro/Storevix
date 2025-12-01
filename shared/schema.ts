@@ -115,6 +115,22 @@ export const adSpend = pgTable("ad_spend", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const metaConnections = pgTable("meta_connections", {
+  id: serial("id").primaryKey(),
+  storeId: integer("store_id").references(() => stores.id).notNull(),
+  metaUserId: text("meta_user_id").notNull(),
+  metaUserName: text("meta_user_name"),
+  adAccountId: text("ad_account_id").notNull(),
+  adAccountName: text("ad_account_name"),
+  accessToken: text("access_token").notNull(),
+  tokenExpiresAt: timestamp("token_expires_at"),
+  status: text("status").default("active").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  storeMetaIdx: uniqueIndex("store_meta_idx").on(table.storeId),
+}));
+
 export const dashboardLayouts = pgTable("dashboard_layouts", {
   id: serial("id").primaryKey(),
   storeId: integer("store_id").references(() => stores.id).notNull(),
@@ -223,3 +239,20 @@ export type InsertAdSpend = z.infer<typeof insertAdSpendSchema>;
 
 export type DashboardLayout = typeof dashboardLayouts.$inferSelect;
 export type InsertDashboardLayout = z.infer<typeof insertDashboardLayoutSchema>;
+
+export const insertMetaConnectionSchema = createInsertSchema(metaConnections).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const updateMetaConnectionSchema = createInsertSchema(metaConnections).omit({
+  id: true,
+  storeId: true,
+  createdAt: true,
+  updatedAt: true,
+}).partial();
+
+export type MetaConnection = typeof metaConnections.$inferSelect;
+export type InsertMetaConnection = z.infer<typeof insertMetaConnectionSchema>;
+export type UpdateMetaConnection = z.infer<typeof updateMetaConnectionSchema>;

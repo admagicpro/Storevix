@@ -22,6 +22,9 @@ import type {
   InsertCsvMapping,
   AdSpend,
   InsertAdSpend,
+  MetaConnection,
+  InsertMetaConnection,
+  UpdateMetaConnection,
 } from "@shared/schema";
 
 const sql = neon(process.env.DATABASE_URL!);
@@ -87,6 +90,12 @@ export interface IStorage {
   getTotalAdSpend(storeId: number, startDate: Date, endDate: Date): Promise<number>;
   createAdSpend(adSpend: InsertAdSpend): Promise<AdSpend>;
   deleteAdSpendByDateRange(storeId: number, startDate: Date, endDate: Date): Promise<void>;
+
+  // Meta Connections
+  getMetaConnection(storeId: number): Promise<MetaConnection | undefined>;
+  createMetaConnection(connection: InsertMetaConnection): Promise<MetaConnection>;
+  updateMetaConnection(storeId: number, connection: UpdateMetaConnection): Promise<MetaConnection | undefined>;
+  deleteMetaConnection(storeId: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -633,6 +642,34 @@ export class DatabaseStorage implements IStorage {
       .where(eq(schema.users.id, userId))
       .returning();
     return updated;
+  }
+
+  // Meta Connections
+  async getMetaConnection(storeId: number): Promise<MetaConnection | undefined> {
+    const [connection] = await db.select()
+      .from(schema.metaConnections)
+      .where(eq(schema.metaConnections.storeId, storeId));
+    return connection;
+  }
+
+  async createMetaConnection(connection: InsertMetaConnection): Promise<MetaConnection> {
+    const [created] = await db.insert(schema.metaConnections)
+      .values(connection)
+      .returning();
+    return created;
+  }
+
+  async updateMetaConnection(storeId: number, connection: UpdateMetaConnection): Promise<MetaConnection | undefined> {
+    const [updated] = await db.update(schema.metaConnections)
+      .set({ ...connection, updatedAt: new Date() })
+      .where(eq(schema.metaConnections.storeId, storeId))
+      .returning();
+    return updated;
+  }
+
+  async deleteMetaConnection(storeId: number): Promise<void> {
+    await db.delete(schema.metaConnections)
+      .where(eq(schema.metaConnections.storeId, storeId));
   }
 }
 

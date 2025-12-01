@@ -18,6 +18,12 @@ declare module "express-session" {
     shopifyNonce?: string;
     shopifyShop?: string;
     googleState?: string;
+    metaOAuthStoreId?: number;
+    metaOAuthState?: string;
+    metaTempToken?: string;
+    metaTempTokenExpiry?: number;
+    metaUserId?: string;
+    metaUserName?: string;
   }
 }
 

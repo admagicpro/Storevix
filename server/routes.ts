@@ -1073,6 +1073,268 @@ export async function registerRoutes(
     }
   });
 
+  // Meta OAuth Flow
+  app.get("/api/meta/oauth/start", async (req, res) => {
+    try {
+      const storeId = req.query.storeId as string;
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      const appId = process.env.META_APP_ID;
+      if (!appId) {
+        return res.status(500).json({ error: "Meta App ID not configured" });
+      }
+
+      // Get the app URL for redirect
+      const protocol = req.headers['x-forwarded-proto'] || 'https';
+      const host = req.headers['host'];
+      const redirectUri = `${protocol}://${host}/api/meta/oauth/callback`;
+
+      // Store storeId in session for callback
+      req.session.metaOAuthStoreId = parseInt(storeId);
+
+      // Generate state for CSRF protection
+      const state = Buffer.from(JSON.stringify({ 
+        storeId, 
+        timestamp: Date.now() 
+      })).toString('base64');
+      req.session.metaOAuthState = state;
+
+      const { getMetaOAuthUrl } = await import("./meta-ads");
+      const authUrl = getMetaOAuthUrl(appId, redirectUri, state);
+
+      res.json({ authUrl });
+    } catch (error) {
+      console.error("Meta OAuth start error:", error);
+      res.status(500).json({ error: "Failed to start Meta OAuth" });
+    }
+  });
+
+  app.get("/api/meta/oauth/callback", async (req, res) => {
+    try {
+      const { code, state, error: oauthError, error_description } = req.query;
+
+      if (oauthError) {
+        console.error("Meta OAuth error:", oauthError, error_description);
+        return res.redirect(`/integrations?error=${encodeURIComponent(error_description as string || 'OAuth failed')}`);
+      }
+
+      if (!code || !state) {
+        return res.redirect("/integrations?error=Missing authorization code");
+      }
+
+      // Verify state for CSRF protection
+      if (state !== req.session.metaOAuthState) {
+        return res.redirect("/integrations?error=Invalid state parameter");
+      }
+
+      const storeId = req.session.metaOAuthStoreId;
+      if (!storeId) {
+        return res.redirect("/integrations?error=Session expired, please try again");
+      }
+
+      const appId = process.env.META_APP_ID;
+      const appSecret = process.env.META_APP_SECRET;
+
+      if (!appId || !appSecret) {
+        return res.redirect("/integrations?error=Meta App not configured");
+      }
+
+      const protocol = req.headers['x-forwarded-proto'] || 'https';
+      const host = req.headers['host'];
+      const redirectUri = `${protocol}://${host}/api/meta/oauth/callback`;
+
+      const { exchangeCodeForToken, getLongLivedToken, getMetaAdAccounts } = await import("./meta-ads");
+
+      // Exchange code for short-lived token
+      const shortLivedResult = await exchangeCodeForToken(
+        code as string,
+        appId,
+        appSecret,
+        redirectUri
+      );
+
+      // Exchange for long-lived token (60 days)
+      const longLivedResult = await getLongLivedToken(
+        shortLivedResult.accessToken,
+        appId,
+        appSecret
+      );
+
+      // Get user info
+      const userInfoResponse = await fetch(
+        `https://graph.facebook.com/v18.0/me?access_token=${longLivedResult.accessToken}`
+      );
+      const userInfo = await userInfoResponse.json();
+
+      // Get available ad accounts for selection
+      const adAccounts = await getMetaAdAccounts(longLivedResult.accessToken);
+
+      // Store token temporarily in session for ad account selection
+      req.session.metaTempToken = longLivedResult.accessToken;
+      req.session.metaTempTokenExpiry = Date.now() + (longLivedResult.expiresIn * 1000);
+      req.session.metaUserId = userInfo.id;
+      req.session.metaUserName = userInfo.name;
+
+      // Clean up OAuth state
+      delete req.session.metaOAuthState;
+
+      // Redirect to integrations page with success and account selection needed
+      if (adAccounts.length === 0) {
+        return res.redirect("/integrations?error=No ad accounts found for this Facebook account");
+      }
+
+      res.redirect(`/integrations?meta_oauth_success=true&accounts=${adAccounts.length}`);
+    } catch (error) {
+      console.error("Meta OAuth callback error:", error);
+      res.redirect(`/integrations?error=${encodeURIComponent(error instanceof Error ? error.message : 'OAuth callback failed')}`);
+    }
+  });
+
+  // Get available ad accounts after OAuth
+  app.get("/api/meta/oauth/ad-accounts", async (req, res) => {
+    try {
+      const tempToken = req.session.metaTempToken;
+      if (!tempToken) {
+        return res.status(400).json({ error: "No pending OAuth session. Please start OAuth flow again." });
+      }
+
+      const { getMetaAdAccounts } = await import("./meta-ads");
+      const accounts = await getMetaAdAccounts(tempToken);
+
+      res.json({
+        accounts,
+        userId: req.session.metaUserId,
+        userName: req.session.metaUserName,
+      });
+    } catch (error) {
+      console.error("Meta ad accounts error:", error);
+      res.status(500).json({ error: "Failed to fetch ad accounts" });
+    }
+  });
+
+  // Complete OAuth by selecting an ad account
+  app.post("/api/meta/oauth/complete", async (req, res) => {
+    try {
+      const { adAccountId, adAccountName } = req.body;
+      const storeId = req.session.metaOAuthStoreId;
+      const tempToken = req.session.metaTempToken;
+      const tokenExpiry = req.session.metaTempTokenExpiry;
+      const metaUserId = req.session.metaUserId;
+      const metaUserName = req.session.metaUserName;
+
+      if (!storeId || !tempToken) {
+        return res.status(400).json({ error: "Session expired. Please start OAuth flow again." });
+      }
+
+      if (!adAccountId) {
+        return res.status(400).json({ error: "Ad account ID is required" });
+      }
+
+      // Check if connection already exists
+      const existingConnection = await storage.getMetaConnection(storeId);
+
+      if (existingConnection) {
+        // Update existing connection
+        await storage.updateMetaConnection(storeId, {
+          metaUserId,
+          metaUserName,
+          adAccountId,
+          adAccountName,
+          accessToken: tempToken,
+          tokenExpiresAt: tokenExpiry ? new Date(tokenExpiry) : null,
+          status: "active",
+        });
+      } else {
+        // Create new connection
+        await storage.createMetaConnection({
+          storeId,
+          metaUserId,
+          metaUserName,
+          adAccountId,
+          adAccountName,
+          accessToken: tempToken,
+          tokenExpiresAt: tokenExpiry ? new Date(tokenExpiry) : null,
+          status: "active",
+        });
+      }
+
+      // Also update the store's legacy fields for backward compatibility
+      await storage.updateStore(storeId, {
+        metaAccessToken: tempToken,
+        metaAdAccountId: adAccountId,
+      });
+
+      // Clean up session
+      delete req.session.metaTempToken;
+      delete req.session.metaTempTokenExpiry;
+      delete req.session.metaUserId;
+      delete req.session.metaUserName;
+      delete req.session.metaOAuthStoreId;
+
+      res.json({ success: true, message: "Meta Ads connected successfully" });
+    } catch (error) {
+      console.error("Meta OAuth complete error:", error);
+      res.status(500).json({ error: "Failed to complete Meta connection" });
+    }
+  });
+
+  // Get current Meta connection status
+  app.get("/api/meta/connection", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      const connection = await storage.getMetaConnection(storeId);
+      
+      if (!connection) {
+        return res.json({ connected: false });
+      }
+
+      // Check if token is expired
+      const isExpired = connection.tokenExpiresAt && new Date(connection.tokenExpiresAt) < new Date();
+
+      res.json({
+        connected: connection.status === "active" && !isExpired,
+        adAccountId: connection.adAccountId,
+        adAccountName: connection.adAccountName,
+        metaUserName: connection.metaUserName,
+        tokenExpiresAt: connection.tokenExpiresAt,
+        isExpired,
+        status: connection.status,
+      });
+    } catch (error) {
+      console.error("Meta connection status error:", error);
+      res.status(500).json({ error: "Failed to get connection status" });
+    }
+  });
+
+  // Disconnect Meta
+  app.delete("/api/meta/connection", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      await storage.deleteMetaConnection(storeId);
+      
+      // Also clear legacy fields
+      await storage.updateStore(storeId, {
+        metaAccessToken: null,
+        metaAdAccountId: null,
+      });
+
+      res.json({ success: true, message: "Meta Ads disconnected" });
+    } catch (error) {
+      console.error("Meta disconnect error:", error);
+      res.status(500).json({ error: "Failed to disconnect Meta" });
+    }
+  });
+
   // Products
   app.get("/api/products", async (req, res) => {
     const storeId = parseInt(req.query.storeId as string);
