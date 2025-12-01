@@ -16,6 +16,7 @@ import {
   AlertTriangle
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useStoreId } from "@/lib/store";
 
 const formatIndianNumber = (num: number | undefined | null): string => {
   if (num === undefined || num === null) return "₹0";
@@ -39,24 +40,16 @@ export default function Analytics() {
   const [productSort, setProductSort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'netProfit', direction: 'desc' });
   const [stateSort, setStateSort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'netProfit', direction: 'desc' });
 
-  const { data: stores } = useQuery({
-    queryKey: ["/api/stores"],
-    queryFn: async () => {
-      const res = await fetch("/api/stores");
-      return res.json();
-    },
-  });
-
-  const currentStore = stores?.[0];
+  const { storeId, loading: storeLoading } = useStoreId();
 
   const { data: kpiData, isLoading } = useQuery({
-    queryKey: ["/api/dashboard/kpis", currentStore?.id],
+    queryKey: ["/api/dashboard/kpis", storeId],
     queryFn: async () => {
-      if (!currentStore?.id) return null;
-      const res = await fetch(`/api/dashboard/kpis?storeId=${currentStore.id}`);
+      if (!storeId) return null;
+      const res = await fetch(`/api/dashboard/kpis?storeId=${storeId}`);
       return res.json();
     },
-    enabled: !!currentStore?.id,
+    enabled: !!storeId,
   });
 
   const handleSort = (field: SortField, isProduct: boolean) => {
@@ -107,7 +100,7 @@ export default function Analytics() {
     </Button>
   );
 
-  if (isLoading) {
+  if (storeLoading || isLoading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
