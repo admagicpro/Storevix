@@ -90,6 +90,7 @@ export interface IStorage {
   getTotalAdSpend(storeId: number, startDate: Date, endDate: Date): Promise<number>;
   createAdSpend(adSpend: InsertAdSpend): Promise<AdSpend>;
   deleteAdSpendByDateRange(storeId: number, startDate: Date, endDate: Date): Promise<void>;
+  deleteAdSpendBySource(storeId: number, source: string): Promise<void>;
 
   // Meta Connections
   getMetaConnection(storeId: number): Promise<MetaConnection | undefined>;
@@ -541,6 +542,14 @@ export class DatabaseStorage implements IStorage {
         eq(schema.adSpend.storeId, storeId),
         gte(schema.adSpend.date, startDate),
         lte(schema.adSpend.date, endDate)
+      ));
+  }
+
+  async deleteAdSpendBySource(storeId: number, source: string): Promise<void> {
+    await db.delete(schema.adSpend)
+      .where(and(
+        eq(schema.adSpend.storeId, storeId),
+        eq(schema.adSpend.source, source)
       ));
   }
 

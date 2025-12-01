@@ -1232,6 +1232,15 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Ad account ID is required" });
       }
 
+      // Validate the selected ad account is from the user's available accounts
+      const { getMetaAdAccounts } = await import("./meta-ads");
+      const availableAccounts = await getMetaAdAccounts(tempToken);
+      const isValidAccount = availableAccounts.some((acc: any) => acc.id === adAccountId);
+      
+      if (!isValidAccount) {
+        return res.status(400).json({ error: "Invalid ad account selection" });
+      }
+
       // Check if connection already exists
       const existingConnection = await storage.getMetaConnection(storeId);
 
@@ -1250,8 +1259,8 @@ export async function registerRoutes(
         // Create new connection
         await storage.createMetaConnection({
           storeId,
-          metaUserId,
-          metaUserName,
+          metaUserId: metaUserId || "",
+          metaUserName: metaUserName || "",
           adAccountId,
           adAccountName,
           accessToken: tempToken,
@@ -1320,13 +1329,17 @@ export async function registerRoutes(
         return res.status(400).json({ error: "storeId is required" });
       }
 
+      // Delete Meta connection
       await storage.deleteMetaConnection(storeId);
       
-      // Also clear legacy fields
+      // Clear legacy fields on store
       await storage.updateStore(storeId, {
         metaAccessToken: null,
         metaAdAccountId: null,
       });
+
+      // Clear associated ad spend data from Meta
+      await storage.deleteAdSpendBySource(storeId, "meta");
 
       res.json({ success: true, message: "Meta Ads disconnected" });
     } catch (error) {

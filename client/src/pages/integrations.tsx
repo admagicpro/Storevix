@@ -4,24 +4,46 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { ShoppingCart, AlertCircle, CheckCircle, Loader, RefreshCw, Megaphone } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ShoppingCart, AlertCircle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useLocation } from "wouter";
 
 export default function Integrations() {
   const { storeId } = useStoreId();
   const queryClient = useQueryClient();
+  const [location, setLocation] = useLocation();
   const [shopifyUrl, setShopifyUrl] = useState("");
   const [accessToken, setAccessToken] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [apiSecret, setApiSecret] = useState("");
   
-  // Meta Ads state
-  const [metaAccessToken, setMetaAccessToken] = useState("");
+  // Meta OAuth state
+  const [showAdAccountDialog, setShowAdAccountDialog] = useState(false);
   const [selectedAdAccount, setSelectedAdAccount] = useState("");
+  const [isStartingOAuth, setIsStartingOAuth] = useState(false);
+
+  // Handle OAuth callback
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const metaOAuthSuccess = params.get("meta_oauth_success");
+    const error = params.get("error");
+    
+    if (metaOAuthSuccess === "true") {
+      setShowAdAccountDialog(true);
+      // Clean up URL
+      window.history.replaceState({}, "", "/integrations");
+    }
+    
+    if (error) {
+      toast.error(decodeURIComponent(error));
+      window.history.replaceState({}, "", "/integrations");
+    }
+  }, [location]);
 
   const { data: shopifyAuth, isLoading } = useQuery({
     queryKey: ["shopifyAuth", storeId],
@@ -33,25 +55,26 @@ export default function Integrations() {
     enabled: !!storeId,
   });
 
-  // Meta Ads queries
-  const { data: metaAuth, isLoading: metaLoading } = useQuery({
-    queryKey: ["metaAuth", storeId],
+  // Meta OAuth connection status
+  const { data: metaConnection, isLoading: metaLoading, refetch: refetchMetaConnection } = useQuery({
+    queryKey: ["metaConnection", storeId],
     queryFn: async () => {
-      const res = await fetch(`/api/meta/auth?storeId=${storeId}`);
-      if (!res.ok) throw new Error("Failed to fetch Meta auth status");
+      const res = await fetch(`/api/meta/connection?storeId=${storeId}`);
+      if (!res.ok) throw new Error("Failed to fetch Meta connection status");
       return res.json();
     },
     enabled: !!storeId,
   });
 
-  const { data: adAccounts = [] } = useQuery({
-    queryKey: ["metaAdAccounts", metaAccessToken],
+  // Get available ad accounts after OAuth
+  const { data: oauthAdAccounts, isLoading: loadingAccounts, refetch: refetchAccounts } = useQuery({
+    queryKey: ["metaOAuthAdAccounts"],
     queryFn: async () => {
-      const res = await fetch(`/api/meta/ad-accounts?accessToken=${encodeURIComponent(metaAccessToken)}`);
+      const res = await fetch("/api/meta/oauth/ad-accounts");
       if (!res.ok) throw new Error("Failed to fetch ad accounts");
       return res.json();
     },
-    enabled: !!metaAccessToken && metaAccessToken.length > 20,
+    enabled: showAdAccountDialog,
   });
 
   const connectMutation = useMutation({
@@ -109,35 +132,75 @@ export default function Integrations() {
     },
   });
 
-  // Meta Ads mutations
-  const metaConnectMutation = useMutation({
+  // Start Meta OAuth flow
+  const startMetaOAuth = async () => {
+    setIsStartingOAuth(true);
+    try {
+      const res = await fetch(`/api/meta/oauth/start?storeId=${storeId}`);
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to start OAuth");
+      }
+      const data = await res.json();
+      // Redirect to Facebook OAuth
+      window.location.href = data.authUrl;
+    } catch (error: any) {
+      toast.error(error.message || "Failed to start Meta OAuth");
+      setIsStartingOAuth(false);
+    }
+  };
+
+  // Complete OAuth by selecting an ad account
+  const completeOAuthMutation = useMutation({
     mutationFn: async () => {
-      const res = await fetch("/api/meta/connect", {
+      const selectedAccount = oauthAdAccounts?.accounts?.find((a: any) => a.id === selectedAdAccount);
+      const res = await fetch("/api/meta/oauth/complete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          storeId,
-          accessToken: metaAccessToken,
           adAccountId: selectedAdAccount,
+          adAccountName: selectedAccount?.name || selectedAdAccount,
         }),
       });
       if (!res.ok) {
         const error = await res.json();
-        throw new Error(error.error || "Failed to connect Meta Ads");
+        throw new Error(error.error || "Failed to complete OAuth");
       }
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["metaAuth", storeId] });
-      toast.success("Meta Ads integration connected successfully!");
-      setMetaAccessToken("");
+      queryClient.invalidateQueries({ queryKey: ["metaConnection", storeId] });
+      toast.success("Meta Ads connected successfully!");
+      setShowAdAccountDialog(false);
       setSelectedAdAccount("");
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to connect Meta Ads integration");
+      toast.error(error.message || "Failed to connect Meta Ads");
     },
   });
 
+  // Disconnect Meta
+  const disconnectMetaMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/meta/connection?storeId=${storeId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to disconnect");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["metaConnection", storeId] });
+      toast.success("Meta Ads disconnected");
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to disconnect Meta Ads");
+    },
+  });
+
+  // Sync Meta ad spend
   const metaSyncMutation = useMutation({
     mutationFn: async () => {
       const res = await fetch("/api/meta/sync-spend", {
@@ -162,7 +225,7 @@ export default function Integrations() {
   });
 
   const isConnected = shopifyAuth?.isConnected;
-  const isMetaConnected = metaAuth?.isConnected;
+  const isMetaConnected = metaConnection?.connected;
 
   return (
     <div className="max-w-2xl space-y-4">
@@ -196,7 +259,7 @@ export default function Integrations() {
             <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-lg p-2.5 flex gap-2">
               <AlertCircle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
               <div className="text-[10px] text-amber-800 dark:text-amber-200">
-                <p className="font-medium mb-1">⚠️ Shopify not connected yet</p>
+                <p className="font-medium mb-1">Shopify not connected yet</p>
                 <p className="mb-2">You need to connect your Shopify store before you can sync orders.</p>
                 <p className="font-medium mb-1">How to get credentials:</p>
                 <ol className="list-decimal list-inside space-y-0.5 ml-1">
@@ -353,55 +416,53 @@ export default function Integrations() {
           <Separator />
 
           {isMetaConnected ? (
-            <div className="text-[10px] text-muted-foreground space-y-1">
-              <div className="flex items-center gap-1">
-                <CheckCircle className="w-3 h-3 text-green-500" />
-                Ad Account: {metaAuth?.adAccountId}
+            <div className="space-y-3">
+              <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900 rounded-lg p-3">
+                <div className="flex items-center gap-2 mb-2">
+                  <CheckCircle className="w-4 h-4 text-green-600" />
+                  <span className="text-sm font-medium text-green-800 dark:text-green-200">Connected to Meta Ads</span>
+                </div>
+                <div className="text-[10px] text-green-700 dark:text-green-300 space-y-1">
+                  {metaConnection?.metaUserName && (
+                    <p>Account: <span className="font-medium">{metaConnection.metaUserName}</span></p>
+                  )}
+                  <p>Ad Account: <span className="font-mono">{metaConnection?.adAccountName || metaConnection?.adAccountId}</span></p>
+                  {metaConnection?.tokenExpiresAt && (
+                    <p className={metaConnection?.isExpired ? "text-red-600" : ""}>
+                      Token expires: {new Date(metaConnection.tokenExpiresAt).toLocaleDateString()}
+                      {metaConnection?.isExpired && " (Expired - reconnect required)"}
+                    </p>
+                  )}
+                </div>
               </div>
-              <p>Ad spend auto-synced in profit calculations.</p>
+              <p className="text-[10px] text-muted-foreground">Ad spend is automatically synced into your profit calculations.</p>
             </div>
           ) : (
-            <div className="space-y-2">
-              <div className="rounded-lg bg-amber-500/10 border border-amber-500/20 p-2">
-                <h4 className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 mb-1">Setup</h4>
-                <ol className="text-[9px] text-muted-foreground space-y-0.5 list-decimal list-inside">
-                  <li>Meta Business Suite → System Users</li>
-                  <li>Create token with "ads_read" permission</li>
-                </ol>
+            <div className="space-y-3">
+              <div className="rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900 p-3">
+                <h4 className="text-xs font-semibold text-blue-800 dark:text-blue-200 mb-2">Connect with Facebook</h4>
+                <p className="text-[10px] text-blue-700 dark:text-blue-300 mb-3">
+                  Click the button below to securely connect your Meta Ads account. We'll only request read access to your ad spend data.
+                </p>
+                <Button
+                  onClick={startMetaOAuth}
+                  disabled={isStartingOAuth}
+                  className="w-full bg-[#1877F2] hover:bg-[#166FE5] text-white gap-2 h-9"
+                  data-testid="button-connect-facebook"
+                >
+                  {isStartingOAuth ? (
+                    <Loader className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                    </svg>
+                  )}
+                  {isStartingOAuth ? "Connecting..." : "Continue with Facebook"}
+                </Button>
               </div>
-
-              <div className="grid gap-2">
-                <div className="grid gap-1">
-                  <Label htmlFor="meta-token" className="text-xs">Access Token</Label>
-                  <Input
-                    id="meta-token"
-                    type="password"
-                    placeholder="EAABsbCS..."
-                    value={metaAccessToken}
-                    onChange={(e) => setMetaAccessToken(e.target.value)}
-                    data-testid="input-meta-token"
-                    className="h-7 text-xs"
-                  />
-                </div>
-
-                {adAccounts.length > 0 && (
-                  <div className="grid gap-1">
-                    <Label htmlFor="ad-account" className="text-xs">Ad Account</Label>
-                    <Select value={selectedAdAccount} onValueChange={setSelectedAdAccount}>
-                      <SelectTrigger data-testid="select-ad-account" className="h-7 text-xs">
-                        <SelectValue placeholder="Select account" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {adAccounts.map((account: any) => (
-                          <SelectItem key={account.id} value={account.id} className="text-xs">
-                            {account.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-              </div>
+              <p className="text-[9px] text-muted-foreground text-center">
+                Your credentials are securely stored and we only access read-only ad data.
+              </p>
             </div>
           )}
         </CardContent>
@@ -418,40 +479,107 @@ export default function Integrations() {
                 data-testid="button-sync-meta"
               >
                 <RefreshCw className={`w-3 h-3 ${metaSyncMutation.isPending ? "animate-spin" : ""}`} />
-                Sync
+                {metaSyncMutation.isPending ? "Syncing..." : "Sync Ad Spend"}
               </Button>
             )}
           </div>
           <div className="flex gap-2">
-            {!isMetaConnected && (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setMetaAccessToken("");
-                    setSelectedAdAccount("");
-                  }}
-                  disabled={metaConnectMutation.isPending}
-                  data-testid="button-cancel-meta"
-                  className="h-6 text-[10px] px-2"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => metaConnectMutation.mutate()}
-                  disabled={!metaAccessToken || !selectedAdAccount || metaConnectMutation.isPending}
-                  data-testid="button-connect-meta"
-                  className="h-6 text-[10px] px-2"
-                >
-                  {metaConnectMutation.isPending ? "..." : "Connect"}
-                </Button>
-              </>
+            {isMetaConnected && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => disconnectMetaMutation.mutate()}
+                disabled={disconnectMetaMutation.isPending}
+                className="gap-1 h-6 text-[10px] px-2 text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20"
+                data-testid="button-disconnect-meta"
+              >
+                <LogOut className="w-3 h-3" />
+                Disconnect
+              </Button>
+            )}
+            {metaConnection?.isExpired && (
+              <Button
+                size="sm"
+                onClick={startMetaOAuth}
+                disabled={isStartingOAuth}
+                className="gap-1 h-6 text-[10px] px-2"
+                data-testid="button-reconnect-meta"
+              >
+                <RefreshCw className="w-3 h-3" />
+                Reconnect
+              </Button>
             )}
           </div>
         </CardFooter>
       </Card>
+
+      {/* Ad Account Selection Dialog */}
+      <Dialog open={showAdAccountDialog} onOpenChange={setShowAdAccountDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle className="w-5 h-5 text-green-500" />
+              Facebook Connected
+            </DialogTitle>
+            <DialogDescription>
+              {oauthAdAccounts?.userName && (
+                <span>Welcome, <strong>{oauthAdAccounts.userName}</strong>! </span>
+              )}
+              Select the ad account you want to track.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="py-4">
+            {loadingAccounts ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader className="w-6 h-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : oauthAdAccounts?.accounts?.length > 0 ? (
+              <div className="space-y-2">
+                <Label className="text-sm">Ad Account</Label>
+                <Select value={selectedAdAccount} onValueChange={setSelectedAdAccount}>
+                  <SelectTrigger data-testid="select-oauth-ad-account">
+                    <SelectValue placeholder="Select an ad account" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {oauthAdAccounts.accounts.map((account: any) => (
+                      <SelectItem key={account.id} value={account.id}>
+                        {account.name} ({account.id})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <div className="text-center py-4 text-sm text-muted-foreground">
+                No ad accounts found. Make sure you have access to at least one Meta ad account.
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowAdAccountDialog(false);
+                setSelectedAdAccount("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => completeOAuthMutation.mutate()}
+              disabled={!selectedAdAccount || completeOAuthMutation.isPending}
+              data-testid="button-complete-oauth"
+            >
+              {completeOAuthMutation.isPending ? (
+                <Loader className="w-4 h-4 animate-spin mr-2" />
+              ) : null}
+              Connect Account
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
