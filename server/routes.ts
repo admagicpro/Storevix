@@ -657,10 +657,19 @@ export async function registerRoutes(
             const csvOverride = existingOrder.statusFromCsv === "true";
             
             if (csvOverride) {
-              // CSV status is final - only update images and customer state, preserve status
+              // CSV status is final - preserve status but UPDATE COSTS to stay synced
+              const existingStatus = existingOrder.status.toLowerCase();
+              const orderProfit = existingStatus === "delivered" 
+                ? (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2)
+                : "0";
+              
               await storage.updateOrder(existingOrder.id, {
                 items: transformedOrder.items,
                 customerState: transformedOrder.customerState,
+                shippingCost: transformedOrder.shippingCost,
+                adCost: transformedOrder.adCost,
+                cogs: transformedOrder.cogs,
+                profit: orderProfit,
               });
             } else {
               // No CSV override - use Shopify status
@@ -868,41 +877,50 @@ export async function registerRoutes(
         if (store.userId) {
           await storage.incrementOrderCount(store.userId);
         }
-        res.json({ success: true, message: `Synced order ${shopifyOrder.name} (${transformedOrder.status})` });
-      } else {
-        // Check if CSV has already set the status (CSV is final authority)
-        const existingStatus = existingOrderAfterFetch.status.toLowerCase();
-        const csvOverride = existingOrderAfterFetch.statusFromCsv === "true";
-        
-        if (csvOverride) {
-          // CSV is final authority - only update images and customer state, preserve status
-          await storage.updateOrder(existingOrderAfterFetch.id, {
-            items: transformedOrder.items,
-            customerState: transformedOrder.customerState,
-          });
-          res.json({ success: true, message: `Updated order ${shopifyOrder.name} (kept CSV status: ${existingOrderAfterFetch.status})` });
-        } else {
-          // No CSV override - use the new status from Shopify (Fulfillment Events or Basic API)
-          const newStatus = transformedOrder.status;
-          
-          let orderProfit = "0";
-          if (newStatus.toLowerCase() === "delivered") {
-            orderProfit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
-          }
-          // Created and other statuses have profit = 0 (only ad cost invested for Created)
-
-          await storage.updateOrder(existingOrderAfterFetch.id, {
-            items: transformedOrder.items,
-            shippingCost: transformedOrder.shippingCost,
-            adCost: transformedOrder.adCost,
-            cogs: transformedOrder.cogs,
-            status: newStatus.charAt(0).toUpperCase() + newStatus.slice(1),
-            profit: orderProfit,
-            customerState: transformedOrder.customerState,
-          });
-          res.json({ success: true, message: `Updated order ${shopifyOrder.name} (${newStatus})` });
-        }
+        return res.json({ success: true, message: `Synced order ${shopifyOrder.name} (${transformedOrder.status})` });
       }
+      
+      // Existing order - check if CSV has already set the status (CSV is final authority)
+      const existingStatus = existingOrderAfterFetch.status.toLowerCase();
+      const csvOverride = existingOrderAfterFetch.statusFromCsv === "true";
+      
+      if (csvOverride) {
+        // CSV is final authority - preserve status but UPDATE COSTS to stay synced
+        let orderProfit = "0";
+        if (existingStatus === "delivered") {
+          orderProfit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
+        }
+        
+        await storage.updateOrder(existingOrderAfterFetch.id, {
+          items: transformedOrder.items,
+          customerState: transformedOrder.customerState,
+          shippingCost: transformedOrder.shippingCost,
+          adCost: transformedOrder.adCost,
+          cogs: transformedOrder.cogs,
+          profit: orderProfit,
+        });
+        return res.json({ success: true, message: `Updated order ${shopifyOrder.name} (kept CSV status: ${existingOrderAfterFetch.status}, synced costs)` });
+      }
+      
+      // No CSV override - use the new status from Shopify (Fulfillment Events or Basic API)
+      const newStatus = transformedOrder.status;
+      
+      let orderProfit = "0";
+      if (newStatus.toLowerCase() === "delivered") {
+        orderProfit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
+      }
+      // Created and other statuses have profit = 0 (only ad cost invested for Created)
+
+      await storage.updateOrder(existingOrderAfterFetch.id, {
+        items: transformedOrder.items,
+        shippingCost: transformedOrder.shippingCost,
+        adCost: transformedOrder.adCost,
+        cogs: transformedOrder.cogs,
+        status: newStatus.charAt(0).toUpperCase() + newStatus.slice(1),
+        profit: orderProfit,
+        customerState: transformedOrder.customerState,
+      });
+      return res.json({ success: true, message: `Updated order ${shopifyOrder.name} (${newStatus})` });
     } catch (error) {
       console.error("Single order sync error:", error);
       res.status(500).json({ error: `Failed to sync order: ${error instanceof Error ? error.message : 'Unknown error'}` });
@@ -1295,6 +1313,10 @@ export async function registerRoutes(
       let failed = 0;
       const errors: string[] = [];
       
+      // Collect all unique storeIds from orders to fetch cost settings
+      const storeSettingsCache = new Map<number, any>();
+      const productsCacheByStore = new Map<number, Map<string, any>>();
+      
       for (const update of updates) {
         try {
           const { orderNumber, status } = update;
@@ -1327,22 +1349,70 @@ export async function registerRoutes(
             continue;
           }
           
-          // Update each matching order
+          // Update each matching order with CURRENT cost settings
           for (const order of orders) {
-            // Calculate profit/loss based on new status
-            const sellingPrice = parseFloat(order.sellingPrice);
-            const cogs = parseFloat(order.cogs || "0");
-            const shippingCost = parseFloat(order.shippingCost);
-            const adCost = parseFloat(order.adCost);
+            const storeId = order.storeId;
             
+            // Cache cost settings per store
+            if (!storeSettingsCache.has(storeId)) {
+              const settings = await storage.getCostSettings(storeId);
+              storeSettingsCache.set(storeId, settings || {
+                fixedShippingCost: "0",
+                fallbackCogs: "30",
+                fallbackCogsType: "percentage",
+                manualAdSpend: "0"
+              });
+              // Also cache products for COGS lookup
+              const products = await storage.getProducts(storeId);
+              const productMap = new Map(products.map(p => [p.productId, p]));
+              productsCacheByStore.set(storeId, productMap);
+            }
+            
+            const settings = storeSettingsCache.get(storeId)!;
+            const productMap = productsCacheByStore.get(storeId)!;
+            
+            // Calculate COGS from products or fallback
+            let orderCogs = 0;
+            const sellingPrice = parseFloat(order.sellingPrice);
+            
+            if (order.items && Array.isArray(order.items) && order.items.length > 0) {
+              for (const item of order.items as any[]) {
+                const product = productMap.get(item.productId?.toString());
+                if (product && product.cogs) {
+                  orderCogs += Number(product.cogs) * (item.quantity || 1);
+                } else if (settings.fallbackCogs) {
+                  if (settings.fallbackCogsType === 'percentage') {
+                    const itemPrice = Number(item.price || 0);
+                    orderCogs += (itemPrice * Number(settings.fallbackCogs) / 100) * (item.quantity || 1);
+                  } else {
+                    orderCogs += Number(settings.fallbackCogs) * (item.quantity || 1);
+                  }
+                }
+              }
+            } else if (settings.fallbackCogs) {
+              if (settings.fallbackCogsType === 'percentage') {
+                orderCogs = sellingPrice * Number(settings.fallbackCogs) / 100;
+              } else {
+                orderCogs = Number(settings.fallbackCogs);
+              }
+            }
+            
+            // Apply current cost settings
+            const shippingCost = Number(settings.fixedShippingCost || 0);
+            const adCost = Number(settings.manualAdSpend || 0);
+            
+            // Calculate profit based on new status
             let profit = "0";
             if (normalizedStatus.toLowerCase() === "delivered") {
-              profit = (sellingPrice - cogs - shippingCost - adCost).toFixed(2);
+              profit = (sellingPrice - orderCogs - shippingCost - adCost).toFixed(2);
             }
             
             await storage.updateOrder(order.id, {
               status: normalizedStatus,
               profit: profit,
+              shippingCost: shippingCost.toFixed(2),
+              adCost: adCost.toFixed(2),
+              cogs: orderCogs.toFixed(2),
               statusFromCsv: "true"
             });
           }
