@@ -72,6 +72,7 @@ Preferred communication style: Simple, everyday language.
 - CSV Import: Bulk status update interface
 - Packing Scanner: QR code scanning for warehouse operations
 - Settings: Cost settings configuration (shipping, fallback COGS, ad spend)
+- Admin: Admin-only dashboard with MRR tracking, user management, and plan/role updates
 
 **Design Pattern**: The application uses a sidebar layout with navigation, combining functional and presentational component patterns. Data fetching is abstracted through API utility functions consumed by React Query hooks.
 
@@ -93,6 +94,7 @@ Preferred communication style: Simple, everyday language.
 - `/api/dashboard/*` - Analytics and KPI calculations
 - `/api/cost-settings/*` - Cost configuration management
 - `/api/packing-logs/*` - Warehouse packing operations
+- `/api/admin/*` - Admin-only endpoints for user management and MRR tracking
 
 **Session Management**: Express session with configurable storage, supporting secure cookies in production with proxy trust enabled for deployment environments.
 
@@ -105,7 +107,7 @@ Preferred communication style: Simple, everyday language.
 **ORM**: Drizzle ORM provides type-safe database queries and schema management
 
 **Schema Design** (defined in `shared/schema.ts`):
-- **users**: Authentication with username/password (bcrypt hashing)
+- **users**: Authentication with username/password (bcrypt hashing), role-based access (user/admin)
 - **stores**: Shopify store configuration and API credentials
 - **products**: Product catalog with COGS, pricing, and images
 - **orders**: Order records with items, status, and profit calculations
