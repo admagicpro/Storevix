@@ -25,6 +25,8 @@ import type {
   MetaConnection,
   InsertMetaConnection,
   UpdateMetaConnection,
+  AdSpendMonthly,
+  InsertAdSpendMonthly,
 } from "@shared/schema";
 
 const sql = neon(process.env.DATABASE_URL!);
@@ -92,11 +94,21 @@ export interface IStorage {
   deleteAdSpendByDateRange(storeId: number, startDate: Date, endDate: Date): Promise<void>;
   deleteAdSpendBySource(storeId: number, source: string): Promise<void>;
 
-  // Meta Connections
+  // Meta Connections (supports multiple ad accounts per store)
   getMetaConnection(storeId: number): Promise<MetaConnection | undefined>;
+  getMetaConnections(storeId: number): Promise<MetaConnection[]>;
+  getMetaConnectionByAdAccount(storeId: number, adAccountId: string): Promise<MetaConnection | undefined>;
   createMetaConnection(connection: InsertMetaConnection): Promise<MetaConnection>;
   updateMetaConnection(storeId: number, connection: UpdateMetaConnection): Promise<MetaConnection | undefined>;
+  updateMetaConnectionByAdAccount(storeId: number, adAccountId: string, connection: UpdateMetaConnection): Promise<MetaConnection | undefined>;
   deleteMetaConnection(storeId: number): Promise<void>;
+  deleteMetaConnectionByAdAccount(storeId: number, adAccountId: string): Promise<void>;
+
+  // Monthly Ad Spend Aggregation
+  getAdSpendMonthly(storeId: number, monthStart: Date): Promise<AdSpendMonthly | undefined>;
+  upsertAdSpendMonthly(data: InsertAdSpendMonthly): Promise<AdSpendMonthly>;
+  getAdCostForOrderDate(storeId: number, orderDate: Date, fallbackAdCost: number): Promise<number>;
+  computeMonthlyAdSpend(storeId: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -661,6 +673,25 @@ export class DatabaseStorage implements IStorage {
     return connection;
   }
 
+  async getMetaConnections(storeId: number): Promise<MetaConnection[]> {
+    return db.select()
+      .from(schema.metaConnections)
+      .where(and(
+        eq(schema.metaConnections.storeId, storeId),
+        eq(schema.metaConnections.status, "active")
+      ));
+  }
+
+  async getMetaConnectionByAdAccount(storeId: number, adAccountId: string): Promise<MetaConnection | undefined> {
+    const [connection] = await db.select()
+      .from(schema.metaConnections)
+      .where(and(
+        eq(schema.metaConnections.storeId, storeId),
+        eq(schema.metaConnections.adAccountId, adAccountId)
+      ));
+    return connection;
+  }
+
   async createMetaConnection(connection: InsertMetaConnection): Promise<MetaConnection> {
     const [created] = await db.insert(schema.metaConnections)
       .values(connection)
@@ -676,9 +707,120 @@ export class DatabaseStorage implements IStorage {
     return updated;
   }
 
+  async updateMetaConnectionByAdAccount(storeId: number, adAccountId: string, connection: UpdateMetaConnection): Promise<MetaConnection | undefined> {
+    const [updated] = await db.update(schema.metaConnections)
+      .set({ ...connection, updatedAt: new Date() })
+      .where(and(
+        eq(schema.metaConnections.storeId, storeId),
+        eq(schema.metaConnections.adAccountId, adAccountId)
+      ))
+      .returning();
+    return updated;
+  }
+
   async deleteMetaConnection(storeId: number): Promise<void> {
     await db.delete(schema.metaConnections)
       .where(eq(schema.metaConnections.storeId, storeId));
+  }
+
+  async deleteMetaConnectionByAdAccount(storeId: number, adAccountId: string): Promise<void> {
+    await db.delete(schema.metaConnections)
+      .where(and(
+        eq(schema.metaConnections.storeId, storeId),
+        eq(schema.metaConnections.adAccountId, adAccountId)
+      ));
+  }
+
+  // Monthly Ad Spend Aggregation
+  async getAdSpendMonthly(storeId: number, monthStart: Date): Promise<AdSpendMonthly | undefined> {
+    const [result] = await db.select()
+      .from(schema.adSpendMonthly)
+      .where(and(
+        eq(schema.adSpendMonthly.storeId, storeId),
+        eq(schema.adSpendMonthly.monthStart, monthStart)
+      ));
+    return result;
+  }
+
+  async upsertAdSpendMonthly(data: InsertAdSpendMonthly): Promise<AdSpendMonthly> {
+    const existing = await this.getAdSpendMonthly(data.storeId, data.monthStart);
+    
+    if (existing) {
+      const [updated] = await db.update(schema.adSpendMonthly)
+        .set({
+          totalSpend: data.totalSpend,
+          orderCount: data.orderCount,
+          adCostPerOrder: data.adCostPerOrder,
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.adSpendMonthly.id, existing.id))
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db.insert(schema.adSpendMonthly)
+        .values(data)
+        .returning();
+      return created;
+    }
+  }
+
+  async getAdCostForOrderDate(storeId: number, orderDate: Date, fallbackAdCost: number): Promise<number> {
+    // Get the first day of the month for the order date
+    const monthStart = new Date(orderDate.getFullYear(), orderDate.getMonth(), 1);
+    
+    const monthlyData = await this.getAdSpendMonthly(storeId, monthStart);
+    
+    if (monthlyData && parseFloat(monthlyData.adCostPerOrder) > 0) {
+      return parseFloat(monthlyData.adCostPerOrder);
+    }
+    
+    // Fall back to manual ad spend from cost settings
+    return fallbackAdCost;
+  }
+
+  async computeMonthlyAdSpend(storeId: number): Promise<void> {
+    // Get all ad spend data for this store
+    const adSpendData = await db.select()
+      .from(schema.adSpend)
+      .where(eq(schema.adSpend.storeId, storeId));
+    
+    // Group by month
+    const monthlySpend: Map<string, number> = new Map();
+    for (const spend of adSpendData) {
+      const monthKey = `${spend.date.getFullYear()}-${spend.date.getMonth() + 1}`;
+      const current = monthlySpend.get(monthKey) || 0;
+      monthlySpend.set(monthKey, current + parseFloat(spend.spend));
+    }
+
+    // Get order counts per month
+    const orders = await this.getOrders(storeId);
+    const monthlyOrderCounts: Map<string, number> = new Map();
+    for (const order of orders) {
+      // Only count delivered orders for ad cost calculation
+      if (order.status === "Delivered") {
+        const monthKey = `${order.orderDate.getFullYear()}-${order.orderDate.getMonth() + 1}`;
+        const current = monthlyOrderCounts.get(monthKey) || 0;
+        monthlyOrderCounts.set(monthKey, current + 1);
+      }
+    }
+
+    // Calculate and store monthly ad cost per order
+    const monthKeys = Array.from(monthlySpend.keys());
+    for (const monthKey of monthKeys) {
+      const totalSpend = monthlySpend.get(monthKey) || 0;
+      const [year, month] = monthKey.split('-').map(Number);
+      const monthStart = new Date(year, month - 1, 1);
+      const orderCount = monthlyOrderCounts.get(monthKey) || 0;
+      const adCostPerOrder = orderCount > 0 ? totalSpend / orderCount : 0;
+
+      await this.upsertAdSpendMonthly({
+        storeId,
+        monthStart,
+        totalSpend: totalSpend.toString(),
+        orderCount,
+        adCostPerOrder: adCostPerOrder.toFixed(2),
+      });
+    }
   }
 }
 
