@@ -87,6 +87,7 @@ export async function registerRoutes(
     res.json({ 
       id: req.session.userId, 
       username: req.session.username,
+      role: user.role ?? 'user',
       tourCompleted: user.tourCompleted ?? false,
       plan: user.plan ?? 'free',
       effectivePlan,
@@ -1709,6 +1710,166 @@ export async function registerRoutes(
       productWiseDelivery,
       stateWiseDeliveryAll,
       productWiseDeliveryAll,
+    });
+  });
+
+  // Admin middleware helper
+  const requireAdmin = async (req: any, res: any, next: () => void) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+    const user = await storage.getUser(req.session.userId);
+    if (!user || user.role !== 'admin') {
+      return res.status(403).json({ error: "Admin access required" });
+    }
+    next();
+  };
+
+  // Admin Routes
+  app.get("/api/admin/overview", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const overview = await storage.getAdminOverview();
+        res.json(overview);
+      } catch (error) {
+        console.error("Admin overview error:", error);
+        res.status(500).json({ error: "Failed to get admin overview" });
+      }
+    });
+  });
+
+  app.get("/api/admin/users", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const users = await storage.getAllUsers();
+        
+        // Map users with additional details
+        const usersWithDetails = await Promise.all(
+          users.map(async (user) => {
+            const store = await storage.getStoreByUserId(user.id);
+            let orderCount = 0;
+            let hasShopifyConnected = false;
+            
+            if (store) {
+              const orders = await storage.getOrders(store.id);
+              orderCount = orders.length;
+              hasShopifyConnected = !!(store.shopifyUrl && store.shopifyAccessToken);
+            }
+            
+            const effectivePlan = storage.getEffectivePlan(user);
+            const isOnTrial = storage.isUserOnTrial(user);
+            
+            return {
+              id: user.id,
+              username: user.username,
+              role: user.role,
+              plan: user.plan,
+              effectivePlan,
+              isOnTrial,
+              trialEndsAt: user.trialEndsAt,
+              subscriptionEndsAt: user.subscriptionEndsAt,
+              monthlyOrderCount: user.monthlyOrderCount,
+              totalOrders: orderCount,
+              hasShopifyConnected,
+              storeId: store?.id,
+              createdAt: user.createdAt,
+            };
+          })
+        );
+        
+        res.json(usersWithDetails);
+      } catch (error) {
+        console.error("Admin users list error:", error);
+        res.status(500).json({ error: "Failed to get users" });
+      }
+    });
+  });
+
+  app.get("/api/admin/users/:userId", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const userDetails = await storage.getUserWithDetails(userId);
+        
+        if (!userDetails) {
+          return res.status(404).json({ error: "User not found" });
+        }
+        
+        const { user, store, orderCount } = userDetails;
+        const effectivePlan = storage.getEffectivePlan(user);
+        const isOnTrial = storage.isUserOnTrial(user);
+        
+        res.json({
+          id: user.id,
+          username: user.username,
+          role: user.role,
+          plan: user.plan,
+          effectivePlan,
+          isOnTrial,
+          trialEndsAt: user.trialEndsAt,
+          subscriptionEndsAt: user.subscriptionEndsAt,
+          monthlyOrderCount: user.monthlyOrderCount,
+          totalOrders: orderCount,
+          storeId: store?.id,
+          shopifyUrl: store?.shopifyUrl,
+          hasShopifyConnected: !!(store?.shopifyUrl && store?.shopifyAccessToken),
+          createdAt: user.createdAt,
+        });
+      } catch (error) {
+        console.error("Admin user detail error:", error);
+        res.status(500).json({ error: "Failed to get user details" });
+      }
+    });
+  });
+
+  app.patch("/api/admin/users/:userId/plan", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const { plan } = req.body;
+        
+        if (!['free', 'starter', 'pro'].includes(plan)) {
+          return res.status(400).json({ error: "Invalid plan. Must be 'free', 'starter', or 'pro'" });
+        }
+        
+        const updated = await storage.updateUserPlanByAdmin(userId, plan);
+        if (!updated) {
+          return res.status(404).json({ error: "User not found" });
+        }
+        
+        res.json({ success: true, plan: updated.plan });
+      } catch (error) {
+        console.error("Admin update plan error:", error);
+        res.status(500).json({ error: "Failed to update user plan" });
+      }
+    });
+  });
+
+  app.patch("/api/admin/users/:userId/role", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const { role } = req.body;
+        
+        if (!['user', 'admin'].includes(role)) {
+          return res.status(400).json({ error: "Invalid role. Must be 'user' or 'admin'" });
+        }
+        
+        // Prevent removing admin from self
+        if (req.session.userId === userId && role !== 'admin') {
+          return res.status(400).json({ error: "Cannot remove admin role from yourself" });
+        }
+        
+        const updated = await storage.updateUserRole(userId, role);
+        if (!updated) {
+          return res.status(404).json({ error: "User not found" });
+        }
+        
+        res.json({ success: true, role: updated.role });
+      } catch (error) {
+        console.error("Admin update role error:", error);
+        res.status(500).json({ error: "Failed to update user role" });
+      }
     });
   });
 
