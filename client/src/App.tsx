@@ -2,7 +2,7 @@ import { Router, Route, Switch, useLocation, Link } from "wouter";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { ThemeProvider, useTheme } from "next-themes";
-import { LayoutDashboard, ShoppingCart, Package, Settings as SettingsIcon, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3 } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Package, Settings as SettingsIcon, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import Dashboard from "@/pages/dashboard";
@@ -13,6 +13,7 @@ import PackingScanner from "@/pages/packing-scanner";
 import ImportCSV from "@/pages/import-csv";
 import Integrations from "@/pages/integrations";
 import Analytics from "@/pages/analytics";
+import Admin from "@/pages/admin";
 import OnboardingTour from "@/components/onboarding-tour";
 import Landing from "@/pages/landing";
 import Login from "@/pages/login";
@@ -230,6 +231,13 @@ function AuthenticatedApp() {
             <NavLink href="/import-csv" icon={Upload} onNavigate={closeSidebar}>Update Status</NavLink>
             <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>Integrations</NavLink>
             <NavLink href="/settings" icon={SettingsIcon} onNavigate={closeSidebar}>Cost Settings</NavLink>
+            
+            {user.role === 'admin' && (
+              <>
+                <div className="my-2 border-t border-border" />
+                <NavLink href="/admin" icon={Shield} onNavigate={closeSidebar}>Admin</NavLink>
+              </>
+            )}
           </nav>
 
           {/* Logout */}
@@ -271,6 +279,7 @@ function AuthenticatedApp() {
               <Route path="/import-csv" component={ImportCSV} />
               <Route path="/integrations" component={Integrations} />
               <Route path="/settings" component={Settings} />
+              <Route path="/admin" component={Admin} />
               <Route component={NotFound} />
             </Switch>
           </div>
