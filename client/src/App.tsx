@@ -1,4 +1,4 @@
-import { Router, Route, Switch, useLocation, Link } from "wouter";
+import { Router, Route, Switch, useLocation, Link, Redirect } from "wouter";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { ThemeProvider, useTheme } from "next-themes";
@@ -17,8 +17,6 @@ import Admin from "@/pages/admin";
 import OnboardingTour from "@/components/onboarding-tour";
 import Landing from "@/pages/landing";
 import Login from "@/pages/login";
-import Signup from "@/pages/signup";
-import ShopifyAuth from "@/pages/shopify-auth";
 import NotFound from "@/pages/not-found";
 import { RefundPolicy, TermsAndConditions, ShippingPolicy, PrivacyPolicy, ContactUs } from "@/pages/policy";
 import { cn } from "@/lib/utils";
@@ -141,11 +139,10 @@ function AuthenticatedApp() {
     );
   }
 
-  const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
+  const handleLogout = () => {
     clearStoreCache(); // Clear cached store data on logout
     queryClient.clear(); // Clear React Query cache
-    window.location.href = "/login";
+    window.location.href = "/api/logout"; // Replit Auth handles logout
   };
 
   // Render based on auth state - Router is handled by parent App component
@@ -153,8 +150,7 @@ function AuthenticatedApp() {
     return (
       <Switch>
         <Route path="/login" component={Login} />
-        <Route path="/signup" component={Signup} />
-        <Route path="/shopify-auth" component={ShopifyAuth} />
+        <Route path="/signup">{() => <Redirect to="/login" />}</Route>
         <Route path="/refund-policy" component={RefundPolicy} />
         <Route path="/terms" component={TermsAndConditions} />
         <Route path="/shipping-policy" component={ShippingPolicy} />
@@ -242,9 +238,17 @@ function AuthenticatedContent({
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center text-white font-semibold text-sm shadow-md">
-              {user.username?.charAt(0).toUpperCase()}
-            </div>
+            {user.profileImageUrl ? (
+              <img 
+                src={user.profileImageUrl} 
+                alt="Profile" 
+                className="h-8 w-8 rounded-full shadow-md"
+              />
+            ) : (
+              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center text-white font-semibold text-sm shadow-md">
+                {(user.firstName || user.email || 'U').charAt(0).toUpperCase()}
+              </div>
+            )}
           </div>
         </header>
 
@@ -314,11 +318,19 @@ function AuthenticatedContent({
           <div className="hidden lg:flex items-center justify-end gap-3 px-6 py-3 border-b border-border bg-background/50 backdrop-blur-sm sticky top-0 z-10">
             <ThemeToggle />
             <div className="flex items-center gap-2 pl-3 border-l border-border">
-              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center text-white font-semibold text-sm shadow-md">
-                {user.username?.charAt(0).toUpperCase()}
-              </div>
+              {user.profileImageUrl ? (
+                <img 
+                  src={user.profileImageUrl} 
+                  alt="Profile" 
+                  className="h-8 w-8 rounded-full shadow-md"
+                />
+              ) : (
+                <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center text-white font-semibold text-sm shadow-md">
+                  {(user.firstName || user.email || 'U').charAt(0).toUpperCase()}
+                </div>
+              )}
               <div className="text-right">
-                <p className="text-sm font-medium">{user.username}</p>
+                <p className="text-sm font-medium">{user.firstName || user.email?.split('@')[0] || 'User'}</p>
                 <p className="text-xs text-muted-foreground">Store Owner</p>
               </div>
             </div>

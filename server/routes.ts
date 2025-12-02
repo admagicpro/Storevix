@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { isAuthenticated } from "./replitAuth";
 import { 
   insertStoreSchema, 
   insertProductSchema, 
@@ -9,7 +10,6 @@ import {
   insertCostSettingsSchema,
   updateCostSettingsSchema,
   insertPackingLogSchema,
-  insertUserSchema
 } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
 import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, validateShopifyCredentials } from "./shopify";
@@ -21,90 +21,80 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   
-  // Auth
-  app.post("/api/auth/signup", async (req, res) => {
-    const result = insertUserSchema.safeParse(req.body);
-    if (!result.success) {
-      return res.status(400).json({ error: fromZodError(result.error).message });
-    }
-    
+  // Replit Auth - Get current user (login/logout handled by /api/login and /api/logout)
+  app.get("/api/auth/user", isAuthenticated, async (req: any, res) => {
     try {
-      const existing = await storage.getUserByUsername(result.data.username);
-      if (existing) {
-        return res.status(400).json({ error: "Username already taken" });
-      }
-
-      const user = await storage.createUser(result.data);
-      req.session.userId = user.id;
-      req.session.username = user.username;
-      res.json({ id: user.id, username: user.username });
-    } catch (error) {
-      console.error("Signup error:", error);
-      res.status(500).json({ error: "Failed to create user: " + String(error) });
-    }
-  });
-
-  app.post("/api/auth/login", async (req, res) => {
-    const { username, password } = req.body;
-    
-    if (!username || !password) {
-      return res.status(400).json({ error: "Username and password required" });
-    }
-
-    try {
-      const user = await storage.getUserByUsername(username);
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
       if (!user) {
-        return res.status(401).json({ error: "Invalid credentials" });
+        return res.status(404).json({ message: "User not found" });
       }
-
-      const valid = await storage.verifyPassword(password, user.password);
-      if (!valid) {
-        return res.status(401).json({ error: "Invalid credentials" });
-      }
-
-      req.session.userId = user.id;
-      req.session.username = user.username;
-      res.json({ id: user.id, username: user.username });
+      
+      const effectivePlan = storage.getEffectivePlan(user);
+      const orderLimit = storage.getUserOrderLimit(effectivePlan);
+      const isOnTrial = storage.isUserOnTrial(user);
+      
+      res.json({ 
+        id: user.id, 
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        profileImageUrl: user.profileImageUrl,
+        role: user.role ?? 'user',
+        tourCompleted: user.tourCompleted ?? false,
+        plan: user.plan ?? 'free',
+        effectivePlan,
+        isOnTrial,
+        trialEndsAt: user.trialEndsAt,
+        subscriptionEndsAt: user.subscriptionEndsAt,
+        monthlyOrderCount: user.monthlyOrderCount ?? 0,
+        orderLimit
+      });
     } catch (error) {
-      console.error("Login error:", error);
-      res.status(500).json({ error: "Login failed: " + String(error) });
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
     }
   });
 
-  app.get("/api/auth/me", async (req, res) => {
-    if (!req.session.userId) {
-      return res.status(401).json({ error: "Not authenticated" });
-    }
-    const user = await storage.getUser(req.session.userId);
-    if (!user) {
-      return res.status(401).json({ error: "User not found" });
-    }
-    
-    const effectivePlan = storage.getEffectivePlan(user);
-    const orderLimit = storage.getUserOrderLimit(effectivePlan);
-    const isOnTrial = storage.isUserOnTrial(user);
-    
-    res.json({ 
-      id: req.session.userId, 
-      username: req.session.username,
-      role: user.role ?? 'user',
-      tourCompleted: user.tourCompleted ?? false,
-      plan: user.plan ?? 'free',
-      effectivePlan,
-      isOnTrial,
-      trialEndsAt: user.trialEndsAt,
-      subscriptionEndsAt: user.subscriptionEndsAt,
-      monthlyOrderCount: user.monthlyOrderCount ?? 0,
-      orderLimit // null means unlimited
-    });
-  });
-
-  app.post("/api/auth/complete-tour", async (req, res) => {
-    if (!req.session.userId) {
-      return res.status(401).json({ error: "Not authenticated" });
-    }
+  // Legacy /api/auth/me endpoint for compatibility
+  app.get("/api/auth/me", isAuthenticated, async (req: any, res) => {
     try {
-      await storage.completeTour(req.session.userId);
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      const effectivePlan = storage.getEffectivePlan(user);
+      const orderLimit = storage.getUserOrderLimit(effectivePlan);
+      const isOnTrial = storage.isUserOnTrial(user);
+      
+      res.json({ 
+        id: user.id, 
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        profileImageUrl: user.profileImageUrl,
+        role: user.role ?? 'user',
+        tourCompleted: user.tourCompleted ?? false,
+        plan: user.plan ?? 'free',
+        effectivePlan,
+        isOnTrial,
+        trialEndsAt: user.trialEndsAt,
+        subscriptionEndsAt: user.subscriptionEndsAt,
+        monthlyOrderCount: user.monthlyOrderCount ?? 0,
+        orderLimit
+      });
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+
+  app.post("/api/auth/complete-tour", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      await storage.completeTour(userId);
       res.json({ success: true });
     } catch (error) {
       console.error("Complete tour error:", error);
@@ -112,22 +102,11 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/auth/logout", (req, res) => {
-    req.session.destroy((err) => {
-      if (err) {
-        return res.status(500).json({ error: "Logout failed" });
-      }
-      res.json({ success: true });
-    });
-  });
-
   // Initialize trial for existing users (call this once for migration)
-  app.post("/api/auth/activate-trial", async (req, res) => {
-    if (!req.session.userId) {
-      return res.status(401).json({ error: "Not authenticated" });
-    }
+  app.post("/api/auth/activate-trial", isAuthenticated, async (req: any, res) => {
     try {
-      const user = await storage.getUser(req.session.userId);
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
@@ -141,7 +120,7 @@ export async function registerRoutes(
       trialEnd.setMonth(trialEnd.getMonth() + 1);
       
       // activateTrial returns false if user already had a trial (even if expired)
-      const activated = await storage.activateTrial(req.session.userId, trialEnd);
+      const activated = await storage.activateTrial(userId, trialEnd);
       
       if (activated) {
         res.json({ success: true, message: "One-month Starter trial activated!", trialEndsAt: trialEnd });
@@ -235,188 +214,30 @@ export async function registerRoutes(
     }
   });
 
-  // Shopify OAuth
-  app.get("/api/auth/shopify", (req, res) => {
-    const shop = req.query.shop as string;
-    
-    if (!shop) {
-      return res.status(400).json({ error: "Shop parameter required" });
-    }
-
-    const redirectUri = `${process.env.APP_URL || "http://localhost:5000"}/api/auth/shopify/callback`;
-    const scopes = "write_products,read_orders,write_orders";
-    const nonce = Math.random().toString(36).substring(7);
-    req.session.shopifyNonce = nonce;
-    req.session.shopifyShop = shop;
-    
-    const shopifyUrl = `https://${shop}/admin/oauth/authorize?client_id=${process.env.SHOPIFY_API_KEY || ""}&scope=${scopes}&redirect_uri=${redirectUri}&state=${nonce}`;
-    
-    // Save session before redirect
-    req.session.save((err) => {
-      if (err) {
-        console.error("Session save error:", err);
-        return res.status(500).json({ error: "Failed to save session" });
-      }
-      res.redirect(shopifyUrl);
-    });
-  });
-
-  app.get("/api/auth/shopify/callback", async (req, res) => {
-    const code = req.query.code as string;
-    const shop = req.query.shop as string;
-    const state = req.query.state as string;
-    
-    if (state !== req.session.shopifyNonce) {
-      return res.status(400).json({ error: "Invalid state" });
-    }
-
-    if (!code || !shop) {
-      return res.status(400).json({ error: "Missing authorization code or shop" });
-    }
-
-    try {
-      const response = await fetch(`https://${shop}/admin/oauth/access_tokens`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          client_id: process.env.SHOPIFY_API_KEY,
-          client_secret: process.env.SHOPIFY_API_SECRET,
-          code,
-        }),
-      });
-
-      const data = await response.json();
-      if (!data.access_token) {
-        return res.status(400).json({ error: "Failed to get access token" });
-      }
-
-      let user = await storage.getUserByUsername(`shopify_${shop}`);
-      if (!user) {
-        user = await storage.createUser({
-          username: `shopify_${shop}`,
-          password: Math.random().toString(36).substring(2, 15),
-        });
-      }
-
-      let store = await storage.getStoreByUserId(user.id);
-      if (!store) {
-        store = await storage.createStore({
-          userId: user.id,
-          name: shop,
-          shopifyUrl: shop,
-          shopifyAccessToken: data.access_token,
-        });
-      } else {
-        await storage.updateStore(store.id, {
-          shopifyUrl: shop,
-          shopifyAccessToken: data.access_token,
-        });
-      }
-
-      req.session.userId = user.id;
-      req.session.username = user.username;
-      res.redirect("/");
-    } catch (error) {
-      console.error("Shopify auth error:", error);
-      res.status(500).json({ error: "Authentication failed" });
-    }
-  });
-
-  // Google OAuth
-  app.get("/api/auth/google", (req, res) => {
-    const redirectUri = `${process.env.APP_URL || "http://localhost:5000"}/api/auth/google/callback`;
-    const scope = "openid profile email";
-    const state = Math.random().toString(36).substring(7);
-    req.session.googleState = state;
-    
-    const googleUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${process.env.GOOGLE_CLIENT_ID || ""}&redirect_uri=${redirectUri}&response_type=code&scope=${scope}&state=${state}`;
-    
-    // Save session before redirect
-    req.session.save((err) => {
-      if (err) {
-        console.error("Session save error:", err);
-        return res.status(500).json({ error: "Failed to save session" });
-      }
-      res.redirect(googleUrl);
-    });
-  });
-
-  app.get("/api/auth/google/callback", async (req, res) => {
-    const { code, state } = req.query;
-    
-    if (state !== req.session.googleState) {
-      return res.status(400).json({ error: "Invalid state" });
-    }
-
-    if (!code) {
-      return res.status(400).json({ error: "Missing authorization code" });
-    }
-
-    try {
-      const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          client_id: process.env.GOOGLE_CLIENT_ID,
-          client_secret: process.env.GOOGLE_CLIENT_SECRET,
-          code,
-          redirect_uri: `${process.env.APP_URL || "http://localhost:5000"}/api/auth/google/callback`,
-          grant_type: "authorization_code",
-        }),
-      });
-
-      const tokenData = await tokenResponse.json();
-      if (!tokenData.access_token) {
-        return res.status(400).json({ error: "Failed to get access token" });
-      }
-
-      const userResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
-        headers: { Authorization: `Bearer ${tokenData.access_token}` },
-      });
-
-      const userData = await userResponse.json();
-      if (!userData.email) {
-        return res.status(400).json({ error: "Could not retrieve email" });
-      }
-
-      let user = await storage.getUserByUsername(`google_${userData.email}`);
-      if (!user) {
-        user = await storage.createUser({
-          username: `google_${userData.email}`,
-          password: Math.random().toString(36).substring(2, 15),
-        });
-      }
-
-      req.session.userId = user.id;
-      req.session.username = user.username;
-      res.redirect("/");
-    } catch (error) {
-      console.error("Google auth error:", error);
-      res.status(500).json({ error: "Authentication failed" });
-    }
-  });
+  // NOTE: Shopify and Google OAuth for login have been removed.
+  // Authentication is now handled by Replit Auth (see /api/login and /api/logout).
+  // Shopify store connection is handled via /api/shopify/connect with access tokens.
 
   // Stores
-  app.get("/api/stores", async (req, res) => {
+  app.get("/api/stores", isAuthenticated, async (req: any, res) => {
     const stores = await storage.getStores();
     res.json(stores);
   });
 
   // Get or create store for current user
-  app.get("/api/stores/my-store", async (req, res) => {
-    if (!req.session.userId) {
-      return res.status(401).json({ error: "Not authenticated" });
-    }
-    
+  app.get("/api/stores/my-store", isAuthenticated, async (req: any, res) => {
     try {
+      const userId = req.user.claims.sub;
+      const userEmail = req.user.claims.email || "User";
+      
       // First try to get existing store for this user
-      let store = await storage.getStoreByUserId(req.session.userId);
+      let store = await storage.getStoreByUserId(userId);
       
       // If no store exists, create one for the user
       if (!store) {
         store = await storage.createStore({
-          userId: req.session.userId,
-          name: `${req.session.username}'s Store`,
+          userId: userId,
+          name: `${userEmail}'s Store`,
         });
       }
       
@@ -427,23 +248,27 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/stores/default", async (req, res) => {
+  app.get("/api/stores/default", isAuthenticated, async (req: any, res) => {
     // Deprecated - use /api/stores/my-store instead
     // Fallback for backwards compatibility
-    if (req.session.userId) {
-      const store = await storage.getStoreByUserId(req.session.userId);
+    try {
+      const userId = req.user.claims.sub;
+      const store = await storage.getStoreByUserId(userId);
       if (store) {
         return res.json(store);
       }
+      const defaultStore = await storage.getDefaultStore();
+      if (!defaultStore) {
+        return res.status(404).json({ error: "No store found" });
+      }
+      res.json(defaultStore);
+    } catch (error) {
+      console.error("Error getting default store:", error);
+      res.status(500).json({ error: "Failed to get store" });
     }
-    const store = await storage.getDefaultStore();
-    if (!store) {
-      return res.status(404).json({ error: "No store found" });
-    }
-    res.json(store);
   });
 
-  app.post("/api/stores", async (req, res) => {
+  app.post("/api/stores", isAuthenticated, async (req: any, res) => {
     const result = insertStoreSchema.safeParse(req.body);
     if (!result.success) {
       return res.status(400).json({ error: fromZodError(result.error).message });
@@ -452,7 +277,7 @@ export async function registerRoutes(
     res.json(store);
   });
 
-  app.patch("/api/stores/:id", async (req, res) => {
+  app.patch("/api/stores/:id", isAuthenticated, async (req: any, res) => {
     const id = parseInt(req.params.id);
     const store = await storage.updateStore(id, req.body);
     if (!store) {
@@ -462,7 +287,7 @@ export async function registerRoutes(
   });
 
   // Shopify Integration
-  app.get("/api/shopify/auth", async (req, res) => {
+  app.get("/api/shopify/auth", isAuthenticated, async (req: any, res) => {
     const storeId = parseInt(req.query.storeId as string);
     const store = await storage.getStore(storeId);
     if (!store) {
@@ -474,7 +299,7 @@ export async function registerRoutes(
     });
   });
 
-  app.post("/api/shopify/connect", async (req, res) => {
+  app.post("/api/shopify/connect", isAuthenticated, async (req: any, res) => {
     try {
       const { storeId, shopifyUrl, accessToken, apiKey, apiSecret } = req.body;
       
@@ -509,7 +334,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/shopify/sync-orders", async (req, res) => {
+  app.post("/api/shopify/sync-orders", isAuthenticated, async (req: any, res) => {
     try {
       const { storeId } = req.body;
       const store = await storage.getStore(storeId);
@@ -721,7 +546,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/shopify/sync-order-single", async (req, res) => {
+  app.post("/api/shopify/sync-order-single", isAuthenticated, async (req: any, res) => {
     try {
       const { storeId, shopifyOrderId } = req.body;
       const store = await storage.getStore(storeId);
@@ -927,7 +752,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/shopify/sync-products", async (req, res) => {
+  app.post("/api/shopify/sync-products", isAuthenticated, async (req: any, res) => {
     try {
       const { storeId } = req.body;
       const store = await storage.getStore(storeId);
@@ -953,7 +778,7 @@ export async function registerRoutes(
   });
 
   // Meta Ads Integration
-  app.get("/api/meta/auth", async (req, res) => {
+  app.get("/api/meta/auth", isAuthenticated, async (req: any, res) => {
     const storeId = parseInt(req.query.storeId as string);
     const store = await storage.getStore(storeId);
     if (!store) {
@@ -965,7 +790,7 @@ export async function registerRoutes(
     });
   });
 
-  app.post("/api/meta/connect", async (req, res) => {
+  app.post("/api/meta/connect", isAuthenticated, async (req: any, res) => {
     try {
       const { storeId, accessToken, adAccountId } = req.body;
       
@@ -991,7 +816,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/meta/ad-accounts", async (req, res) => {
+  app.get("/api/meta/ad-accounts", isAuthenticated, async (req: any, res) => {
     try {
       const accessToken = req.query.accessToken as string;
       if (!accessToken) {
@@ -1006,7 +831,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/meta/sync-spend", async (req, res) => {
+  app.post("/api/meta/sync-spend", isAuthenticated, async (req: any, res) => {
     try {
       const { storeId } = req.body;
       const store = await storage.getStore(storeId);
@@ -1053,7 +878,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/meta/spend", async (req, res) => {
+  app.get("/api/meta/spend", isAuthenticated, async (req: any, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
       const startDate = req.query.startDate ? new Date(req.query.startDate as string) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
@@ -1074,7 +899,7 @@ export async function registerRoutes(
   });
 
   // Meta OAuth Flow
-  app.get("/api/meta/oauth/start", async (req, res) => {
+  app.get("/api/meta/oauth/start", isAuthenticated, async (req: any, res) => {
     try {
       const storeId = req.query.storeId as string;
       if (!storeId) {
@@ -1193,7 +1018,7 @@ export async function registerRoutes(
   });
 
   // Get available ad accounts after OAuth
-  app.get("/api/meta/oauth/ad-accounts", async (req, res) => {
+  app.get("/api/meta/oauth/ad-accounts", isAuthenticated, async (req: any, res) => {
     try {
       const tempToken = req.session.metaTempToken;
       if (!tempToken) {
@@ -1215,7 +1040,7 @@ export async function registerRoutes(
   });
 
   // Complete OAuth by selecting an ad account
-  app.post("/api/meta/oauth/complete", async (req, res) => {
+  app.post("/api/meta/oauth/complete", isAuthenticated, async (req: any, res) => {
     try {
       const { adAccountId, adAccountName } = req.body;
       const storeId = req.session.metaOAuthStoreId;
@@ -1290,7 +1115,7 @@ export async function registerRoutes(
   });
 
   // Get current Meta connection status
-  app.get("/api/meta/connection", async (req, res) => {
+  app.get("/api/meta/connection", isAuthenticated, async (req: any, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
       if (!storeId) {
@@ -1322,7 +1147,7 @@ export async function registerRoutes(
   });
 
   // Disconnect Meta
-  app.delete("/api/meta/connection", async (req, res) => {
+  app.delete("/api/meta/connection", isAuthenticated, async (req: any, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
       if (!storeId) {
@@ -1349,7 +1174,7 @@ export async function registerRoutes(
   });
 
   // Products
-  app.get("/api/products", async (req, res) => {
+  app.get("/api/products", isAuthenticated, async (req: any, res) => {
     const storeId = parseInt(req.query.storeId as string);
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
@@ -1358,7 +1183,7 @@ export async function registerRoutes(
     res.json(products);
   });
 
-  app.get("/api/products/missing-cogs", async (req, res) => {
+  app.get("/api/products/missing-cogs", isAuthenticated, async (req: any, res) => {
     const storeId = parseInt(req.query.storeId as string);
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
@@ -1367,7 +1192,7 @@ export async function registerRoutes(
     res.json(products);
   });
 
-  app.post("/api/products", async (req, res) => {
+  app.post("/api/products", isAuthenticated, async (req: any, res) => {
     const result = insertProductSchema.safeParse(req.body);
     if (!result.success) {
       return res.status(400).json({ error: fromZodError(result.error).message });
@@ -1376,7 +1201,7 @@ export async function registerRoutes(
     res.json(product);
   });
 
-  app.patch("/api/products/:id", async (req, res) => {
+  app.patch("/api/products/:id", isAuthenticated, async (req: any, res) => {
     const id = parseInt(req.params.id);
     const oldProduct = await storage.getProduct(id);
     const product = await storage.updateProduct(id, req.body);
@@ -1458,7 +1283,7 @@ export async function registerRoutes(
   });
 
   // Orders
-  app.get("/api/orders", async (req, res) => {
+  app.get("/api/orders", isAuthenticated, async (req: any, res) => {
     const storeId = parseInt(req.query.storeId as string);
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
@@ -1467,7 +1292,7 @@ export async function registerRoutes(
     res.json(orders);
   });
 
-  app.get("/api/orders/:id", async (req, res) => {
+  app.get("/api/orders/:id", isAuthenticated, async (req: any, res) => {
     const id = parseInt(req.params.id);
     const order = await storage.getOrder(id);
     if (!order) {
@@ -1476,7 +1301,7 @@ export async function registerRoutes(
     res.json(order);
   });
 
-  app.get("/api/orders/by-order-id/:orderId", async (req, res) => {
+  app.get("/api/orders/by-order-id/:orderId", isAuthenticated, async (req: any, res) => {
     const storeId = parseInt(req.query.storeId as string);
     const orderId = req.params.orderId;
     if (!storeId) {
@@ -1489,7 +1314,7 @@ export async function registerRoutes(
     res.json(order);
   });
 
-  app.post("/api/orders", async (req, res) => {
+  app.post("/api/orders", isAuthenticated, async (req: any, res) => {
     const result = insertOrderSchema.safeParse(req.body);
     if (!result.success) {
       return res.status(400).json({ error: fromZodError(result.error).message });
@@ -1498,7 +1323,7 @@ export async function registerRoutes(
     res.json(order);
   });
 
-  app.patch("/api/orders/:id", async (req, res) => {
+  app.patch("/api/orders/:id", isAuthenticated, async (req: any, res) => {
     const id = parseInt(req.params.id);
     const result = updateOrderSchema.safeParse(req.body);
     if (!result.success) {
@@ -1511,7 +1336,7 @@ export async function registerRoutes(
     res.json(order);
   });
 
-  app.delete("/api/orders/demo-data", async (req, res) => {
+  app.delete("/api/orders/demo-data", isAuthenticated, async (req: any, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
       if (!storeId) {
@@ -1525,7 +1350,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/products/demo-data", async (req, res) => {
+  app.delete("/api/products/demo-data", isAuthenticated, async (req: any, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
       if (!storeId) {
@@ -1539,7 +1364,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/orders/bulk-update-status", async (req, res) => {
+  app.post("/api/orders/bulk-update-status", isAuthenticated, async (req: any, res) => {
     try {
       const { updates } = req.body;
       if (!Array.isArray(updates)) {
@@ -1706,7 +1531,7 @@ export async function registerRoutes(
   });
 
   // Cost Settings
-  app.get("/api/cost-settings", async (req, res) => {
+  app.get("/api/cost-settings", isAuthenticated, async (req: any, res) => {
     const storeId = parseInt(req.query.storeId as string);
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
@@ -1734,7 +1559,7 @@ export async function registerRoutes(
     res.json(settings);
   });
 
-  app.post("/api/cost-settings", async (req, res) => {
+  app.post("/api/cost-settings", isAuthenticated, async (req: any, res) => {
     const result = insertCostSettingsSchema.safeParse(req.body);
     if (!result.success) {
       return res.status(400).json({ error: fromZodError(result.error).message });
@@ -1743,7 +1568,7 @@ export async function registerRoutes(
     res.json(settings);
   });
 
-  app.patch("/api/cost-settings", async (req, res) => {
+  app.patch("/api/cost-settings", isAuthenticated, async (req: any, res) => {
     const storeId = parseInt(req.query.storeId as string);
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
@@ -1829,7 +1654,7 @@ export async function registerRoutes(
   });
 
   // Manual sync endpoint - apply current cost settings to all orders
-  app.post("/api/cost-settings/sync", async (req, res) => {
+  app.post("/api/cost-settings/sync", isAuthenticated, async (req: any, res) => {
     const storeId = parseInt(req.query.storeId as string);
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
@@ -1911,13 +1736,13 @@ export async function registerRoutes(
   });
 
   // Packing Logs
-  app.get("/api/packing-logs/:orderId", async (req, res) => {
+  app.get("/api/packing-logs/:orderId", isAuthenticated, async (req: any, res) => {
     const orderId = parseInt(req.params.orderId);
     const logs = await storage.getPackingLogs(orderId);
     res.json(logs);
   });
 
-  app.post("/api/packing-logs", async (req, res) => {
+  app.post("/api/packing-logs", isAuthenticated, async (req: any, res) => {
     const result = insertPackingLogSchema.safeParse(req.body);
     if (!result.success) {
       return res.status(400).json({ error: fromZodError(result.error).message });
@@ -1933,7 +1758,7 @@ export async function registerRoutes(
   // - Cancelled/In Transit/NDR/Created/Manifested: unutilized costs = shipping_cost + ad_cost (sunk costs)
   // Net Profit = Delivered Profit - RTO Loss - Unutilized Costs
   // Delivery Rate = delivered / (delivered + rto) * 100
-  app.get("/api/dashboard/kpis", async (req, res) => {
+  app.get("/api/dashboard/kpis", isAuthenticated, async (req: any, res) => {
     const storeId = parseInt(req.query.storeId as string);
     const startDate = req.query.startDate as string;
     const endDate = req.query.endDate as string;
@@ -2192,12 +2017,13 @@ export async function registerRoutes(
     });
   });
 
-  // Admin middleware helper
+  // Admin middleware helper - uses Replit Auth
   const requireAdmin = async (req: any, res: any, next: () => void) => {
-    if (!req.session.userId) {
+    if (!req.user || !req.user.claims || !req.user.claims.sub) {
       return res.status(401).json({ error: "Not authenticated" });
     }
-    const user = await storage.getUser(req.session.userId);
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
     if (!user || user.role !== 'admin') {
       return res.status(403).json({ error: "Admin access required" });
     }
@@ -2329,13 +2155,14 @@ export async function registerRoutes(
       try {
         const { userId } = req.params;
         const { role } = req.body;
+        const currentUserId = req.user?.claims?.sub;
         
         if (!['user', 'admin'].includes(role)) {
           return res.status(400).json({ error: "Invalid role. Must be 'user' or 'admin'" });
         }
         
         // Prevent removing admin from self
-        if (req.session.userId === userId && role !== 'admin') {
+        if (currentUserId === userId && role !== 'admin') {
           return res.status(400).json({ error: "Cannot remove admin role from yourself" });
         }
         
