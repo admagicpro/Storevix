@@ -2704,6 +2704,9 @@ export async function registerRoutes(
   });
 
   // Return from impersonation - requires active impersonation session with valid admin origin
+  // NOTE: This endpoint intentionally omits requireAdmin because during impersonation,
+  // the current session is logged in as the IMPERSONATED user (not admin).
+  // We validate the stored originalAdminId instead to ensure security.
   app.post("/api/admin/stop-impersonation", async (req, res) => {
     try {
       // Must have an active session
