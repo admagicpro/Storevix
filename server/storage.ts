@@ -27,6 +27,8 @@ import type {
   UpdateMetaConnection,
   AdSpendMonthly,
   InsertAdSpendMonthly,
+  OtpCode,
+  InsertOtpCode,
 } from "@shared/schema";
 
 const sql = neon(process.env.DATABASE_URL!);
@@ -36,7 +38,9 @@ export interface IStorage {
   // Users
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  createUserWithEmail(email: string): Promise<User>;
   completeTour(userId: string): Promise<void>;
   updateUserPlan(userId: string, plan: string, trialEndsAt?: Date): Promise<void>;
   activateTrial(userId: string, trialEndsAt: Date): Promise<boolean>;
@@ -47,6 +51,12 @@ export interface IStorage {
   isUserOnTrial(user: User): boolean;
   getEffectivePlan(user: User): string;
   canCreateOrder(user: User, currentOrderCount: number): { allowed: boolean; reason?: string };
+
+  // OTP Codes
+  createOtpCode(email: string, code: string, expiresAt: Date): Promise<OtpCode>;
+  getValidOtpCode(email: string, code: string): Promise<OtpCode | undefined>;
+  markOtpAsUsed(id: number): Promise<void>;
+  deleteExpiredOtpCodes(): Promise<void>;
 
   // Stores
   getStore(id: number): Promise<Store | undefined>;
@@ -124,17 +134,60 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(schema.users).where(eq(schema.users.email, email));
+    return user;
+  }
+
   async createUser(insertUser: InsertUser): Promise<User> {
-    const hashedPassword = await bcrypt.hash(insertUser.password, 10);
     const [user] = await db.insert(schema.users).values({
       ...insertUser,
-      password: hashedPassword,
+    }).returning();
+    return user;
+  }
+
+  async createUserWithEmail(email: string): Promise<User> {
+    const [user] = await db.insert(schema.users).values({
+      email,
     }).returning();
     return user;
   }
 
   async verifyPassword(password: string, hashedPassword: string): Promise<boolean> {
     return bcrypt.compare(password, hashedPassword);
+  }
+
+  // OTP Codes
+  async createOtpCode(email: string, code: string, expiresAt: Date): Promise<OtpCode> {
+    const [otp] = await db.insert(schema.otpCodes).values({
+      email,
+      code,
+      expiresAt,
+    }).returning();
+    return otp;
+  }
+
+  async getValidOtpCode(email: string, code: string): Promise<OtpCode | undefined> {
+    const [otp] = await db.select()
+      .from(schema.otpCodes)
+      .where(and(
+        eq(schema.otpCodes.email, email),
+        eq(schema.otpCodes.code, code),
+        eq(schema.otpCodes.used, false),
+        gte(schema.otpCodes.expiresAt, new Date())
+      ));
+    return otp;
+  }
+
+  async markOtpAsUsed(id: number): Promise<void> {
+    await db.update(schema.otpCodes)
+      .set({ used: true })
+      .where(eq(schema.otpCodes.id, id));
+  }
+
+  async deleteExpiredOtpCodes(): Promise<void> {
+    await db.delete(schema.otpCodes)
+      .where(lte(schema.otpCodes.expiresAt, new Date()));
   }
 
   async completeTour(userId: string): Promise<void> {

@@ -17,7 +17,6 @@ import Admin from "@/pages/admin";
 import OnboardingTour from "@/components/onboarding-tour";
 import Landing from "@/pages/landing";
 import Login from "@/pages/login";
-import Signup from "@/pages/signup";
 import ShopifyAuth from "@/pages/shopify-auth";
 import NotFound from "@/pages/not-found";
 import { RefundPolicy, TermsAndConditions, ShippingPolicy, PrivacyPolicy, ContactUs } from "@/pages/policy";
@@ -153,7 +152,7 @@ function AuthenticatedApp() {
     return (
       <Switch>
         <Route path="/login" component={Login} />
-        <Route path="/signup" component={Signup} />
+        <Route path="/signup" component={Login} />
         <Route path="/shopify-auth" component={ShopifyAuth} />
         <Route path="/refund-policy" component={RefundPolicy} />
         <Route path="/terms" component={TermsAndConditions} />

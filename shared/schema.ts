@@ -5,8 +5,9 @@ import { z } from "zod";
 
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+  email: text("email").notNull().unique(),
+  username: text("username"), // Optional, kept for backwards compatibility
+  password: text("password"), // Optional, now using OTP auth
   role: text("role").default("user").notNull(), // user, admin
   plan: text("plan").default("free").notNull(), // free, starter, pro
   trialEndsAt: timestamp("trial_ends_at"), // null if no trial or trial ended
@@ -14,6 +15,15 @@ export const users = pgTable("users", {
   monthlyOrderCount: integer("monthly_order_count").default(0).notNull(),
   orderCountResetAt: timestamp("order_count_reset_at").defaultNow().notNull(),
   tourCompleted: boolean("tour_completed").default(false).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const otpCodes = pgTable("otp_codes", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull(),
+  code: text("code").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  used: boolean("used").default(false).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -163,8 +173,13 @@ export const dashboardLayouts = pgTable("dashboard_layouts", {
 }));
 
 export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+  email: true,
+});
+
+export const insertOtpCodeSchema = createInsertSchema(otpCodes).omit({
+  id: true,
+  used: true,
+  createdAt: true,
 });
 
 export const insertStoreSchema = createInsertSchema(stores).omit({
@@ -280,3 +295,6 @@ export type UpdateMetaConnection = z.infer<typeof updateMetaConnectionSchema>;
 
 export type AdSpendMonthly = typeof adSpendMonthly.$inferSelect;
 export type InsertAdSpendMonthly = z.infer<typeof insertAdSpendMonthlySchema>;
+
+export type OtpCode = typeof otpCodes.$inferSelect;
+export type InsertOtpCode = z.infer<typeof insertOtpCodeSchema>;

@@ -3,36 +3,117 @@ import { useLocation, Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, Zap, Mail, TrendingUp, ArrowLeft } from "lucide-react";
+import { AlertCircle, TrendingUp, ArrowLeft, Mail, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+
+type AuthStep = "email" | "otp";
 
 export default function Login() {
   const [, setLocation] = useLocation();
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  const [step, setStep] = useState<AuthStep>("email");
+  const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [countdown, setCountdown] = useState(0);
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const startCountdown = () => {
+    setCountdown(60);
+    const timer = setInterval(() => {
+      setCountdown((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+
+  const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setLoading(true);
 
     try {
-      const res = await fetch("/api/auth/login", {
+      const res = await fetch("/api/auth/send-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ email }),
       });
 
+      const data = await res.json();
+
       if (!res.ok) {
-        const data = await res.json();
-        setError(data.error || "Login failed");
+        setError(data.error || "Failed to send OTP");
         return;
       }
 
-      toast.success("Logged in successfully!");
+      toast.success("Verification code sent to your email!");
+      setStep("otp");
+      startCountdown();
+    } catch (err) {
+      setError("An error occurred. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (otp.length !== 6) return;
+    
+    setError("");
+    setLoading(true);
+
+    try {
+      const res = await fetch("/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code: otp }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error || "Invalid OTP");
+        setOtp("");
+        return;
+      }
+
+      toast.success(data.isNewUser ? "Account created successfully!" : "Logged in successfully!");
       window.location.href = "/";
+    } catch (err) {
+      setError("An error occurred. Please try again.");
+      setOtp("");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (countdown > 0) return;
+    
+    setError("");
+    setLoading(true);
+
+    try {
+      const res = await fetch("/api/auth/send-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error || "Failed to resend OTP");
+        return;
+      }
+
+      toast.success("New verification code sent!");
+      startCountdown();
+      setOtp("");
     } catch (err) {
       setError("An error occurred. Please try again.");
     } finally {
@@ -43,10 +124,20 @@ export default function Login() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-background via-background to-muted/30 p-4">
       <div className="w-full max-w-md">
-        <Link href="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-6">
-          <ArrowLeft className="h-4 w-4" />
-          Back to home
-        </Link>
+        {step === "email" ? (
+          <Link href="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-6">
+            <ArrowLeft className="h-4 w-4" />
+            Back to home
+          </Link>
+        ) : (
+          <button 
+            onClick={() => { setStep("email"); setOtp(""); setError(""); }}
+            className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-6"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Change email
+          </button>
+        )}
         
         <div className="flex items-center gap-3 mb-8">
           <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-primary via-purple-500 to-pink-500 flex items-center justify-center shadow-lg shadow-primary/25">
@@ -57,94 +148,126 @@ export default function Login() {
         
         <Card className="glass-card">
           <CardHeader className="space-y-1 pb-4">
-            <CardTitle className="text-xl font-bold">Welcome back</CardTitle>
-            <CardDescription>Sign in to your account to continue</CardDescription>
+            <CardTitle className="text-xl font-bold">
+              {step === "email" ? "Welcome" : "Enter verification code"}
+            </CardTitle>
+            <CardDescription>
+              {step === "email" 
+                ? "Enter your email to sign in or create an account" 
+                : `We sent a 6-digit code to ${email}`}
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleLogin} className="space-y-4">
-              {error && (
-                <div className="flex items-center gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm">
-                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                  <span>{error}</span>
+            {step === "email" ? (
+              <form onSubmit={handleSendOtp} className="space-y-4">
+                {error && (
+                  <div className="flex items-center gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                    <span>{error}</span>
+                  </div>
+                )}
+                
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Email address</label>
+                  <div className="relative">
+                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      type="email"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                      className="pl-10"
+                      data-testid="input-email"
+                    />
+                  </div>
                 </div>
-              )}
-              
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Username</label>
-                <Input
-                  type="text"
-                  placeholder="Enter username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  required
-                  data-testid="input-username"
-                />
-              </div>
 
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Password</label>
-                <Input
-                  type="password"
-                  placeholder="Enter password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  data-testid="input-password"
-                />
-              </div>
-
-              <Button
-                type="submit"
-                className="w-full"
-                disabled={loading}
-                data-testid="button-login"
-              >
-                {loading ? "Signing in..." : "Sign In"}
-              </Button>
-
-              <div className="relative my-4">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-border"></div>
-                </div>
-                <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
                 <Button
-                  type="button"
-                  variant="outline"
-                  className="gap-2"
-                  onClick={() => window.location.href = "/shopify-auth"}
-                  data-testid="button-shopify-login"
+                  type="submit"
+                  className="w-full"
+                  disabled={loading || !email}
+                  data-testid="button-send-otp"
                 >
-                  <Zap className="w-4 h-4" />
-                  Shopify
+                  {loading ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Sending code...
+                    </>
+                  ) : (
+                    "Continue with Email"
+                  )}
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="gap-2"
-                  onClick={() => window.location.href = "/api/auth/google"}
-                  data-testid="button-google-login"
-                >
-                  <Mail className="w-4 h-4" />
-                  Google
-                </Button>
-              </div>
 
-              <div className="text-center text-sm pt-2">
-                Don't have an account?{" "}
-                <button
-                  type="button"
-                  onClick={() => setLocation("/signup")}
-                  className="text-primary hover:underline font-medium"
+                <p className="text-center text-xs text-muted-foreground pt-2">
+                  We'll send you a verification code to sign in
+                </p>
+              </form>
+            ) : (
+              <div className="space-y-6">
+                {error && (
+                  <div className="flex items-center gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <div className="flex justify-center">
+                  <InputOTP
+                    maxLength={6}
+                    value={otp}
+                    onChange={(value) => {
+                      setOtp(value);
+                      if (value.length === 6) {
+                        setTimeout(() => handleVerifyOtp(), 100);
+                      }
+                    }}
+                    data-testid="input-otp"
+                  >
+                    <InputOTPGroup>
+                      <InputOTPSlot index={0} />
+                      <InputOTPSlot index={1} />
+                      <InputOTPSlot index={2} />
+                      <InputOTPSlot index={3} />
+                      <InputOTPSlot index={4} />
+                      <InputOTPSlot index={5} />
+                    </InputOTPGroup>
+                  </InputOTP>
+                </div>
+
+                <Button
+                  onClick={handleVerifyOtp}
+                  className="w-full"
+                  disabled={loading || otp.length !== 6}
+                  data-testid="button-verify-otp"
                 >
-                  Sign up
-                </button>
+                  {loading ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Verifying...
+                    </>
+                  ) : (
+                    "Verify & Sign In"
+                  )}
+                </Button>
+
+                <div className="text-center text-sm">
+                  <span className="text-muted-foreground">Didn't receive the code? </span>
+                  {countdown > 0 ? (
+                    <span className="text-muted-foreground">Resend in {countdown}s</span>
+                  ) : (
+                    <button
+                      onClick={handleResendOtp}
+                      className="text-primary hover:underline font-medium"
+                      disabled={loading}
+                      data-testid="button-resend-otp"
+                    >
+                      Resend code
+                    </button>
+                  )}
+                </div>
               </div>
-            </form>
+            )}
           </CardContent>
         </Card>
       </div>

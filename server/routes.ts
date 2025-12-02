@@ -11,64 +11,116 @@ import {
   insertPackingLogSchema,
   insertUserSchema
 } from "@shared/schema";
+import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
 import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, validateShopifyCredentials } from "./shopify";
 import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken } from "./meta-ads";
 import { verifyShopifyWebhookSignature } from "./shopify";
+import { sendOtpEmail, generateOtp } from "./email";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
   
-  // Auth
-  app.post("/api/auth/signup", async (req, res) => {
-    const result = insertUserSchema.safeParse(req.body);
+  // Auth - Email OTP based
+  const emailSchema = z.object({
+    email: z.string().email("Invalid email address"),
+  });
+
+  const otpVerifySchema = z.object({
+    email: z.string().email("Invalid email address"),
+    code: z.string().length(6, "OTP must be 6 digits"),
+  });
+
+  // Send OTP to email (for both login and signup)
+  app.post("/api/auth/send-otp", async (req, res) => {
+    const result = emailSchema.safeParse(req.body);
     if (!result.success) {
       return res.status(400).json({ error: fromZodError(result.error).message });
     }
-    
+
+    const { email } = result.data;
+
     try {
-      const existing = await storage.getUserByUsername(result.data.username);
-      if (existing) {
-        return res.status(400).json({ error: "Username already taken" });
+      // Generate OTP
+      const otp = generateOtp();
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+      // Store OTP in database
+      await storage.createOtpCode(email, otp, expiresAt);
+
+      // Send OTP via email
+      const sent = await sendOtpEmail(email, otp);
+      if (!sent) {
+        return res.status(500).json({ error: "Failed to send OTP email. Please check SMTP settings." });
       }
 
-      const user = await storage.createUser(result.data);
-      req.session.userId = user.id;
-      req.session.username = user.username;
-      res.json({ id: user.id, username: user.username });
+      res.json({ success: true, message: "OTP sent to your email" });
     } catch (error) {
-      console.error("Signup error:", error);
-      res.status(500).json({ error: "Failed to create user: " + String(error) });
+      console.error("Send OTP error:", error);
+      res.status(500).json({ error: "Failed to send OTP: " + String(error) });
     }
   });
 
-  app.post("/api/auth/login", async (req, res) => {
-    const { username, password } = req.body;
-    
-    if (!username || !password) {
-      return res.status(400).json({ error: "Username and password required" });
+  // Verify OTP and login/signup
+  app.post("/api/auth/verify-otp", async (req, res) => {
+    const result = otpVerifySchema.safeParse(req.body);
+    if (!result.success) {
+      return res.status(400).json({ error: fromZodError(result.error).message });
     }
+
+    const { email, code } = result.data;
 
     try {
-      const user = await storage.getUserByUsername(username);
+      // Verify OTP
+      const validOtp = await storage.getValidOtpCode(email, code);
+      if (!validOtp) {
+        return res.status(401).json({ error: "Invalid or expired OTP" });
+      }
+
+      // Mark OTP as used
+      await storage.markOtpAsUsed(validOtp.id);
+
+      // Find or create user
+      let user = await storage.getUserByEmail(email);
+      let isNewUser = false;
+
       if (!user) {
-        return res.status(401).json({ error: "Invalid credentials" });
+        // Create new user
+        user = await storage.createUserWithEmail(email);
+        isNewUser = true;
+
+        // Create default store for new user
+        await storage.createStore({
+          userId: user.id,
+          name: "My Store",
+        });
       }
 
-      const valid = await storage.verifyPassword(password, user.password);
-      if (!valid) {
-        return res.status(401).json({ error: "Invalid credentials" });
-      }
-
+      // Set session
       req.session.userId = user.id;
-      req.session.username = user.username;
-      res.json({ id: user.id, username: user.username });
+      req.session.username = user.email;
+
+      res.json({ 
+        success: true, 
+        id: user.id, 
+        email: user.email,
+        isNewUser 
+      });
     } catch (error) {
-      console.error("Login error:", error);
-      res.status(500).json({ error: "Login failed: " + String(error) });
+      console.error("Verify OTP error:", error);
+      res.status(500).json({ error: "Failed to verify OTP: " + String(error) });
     }
+  });
+
+  // Legacy signup/login routes (kept for backwards compatibility but redirect to OTP flow)
+  app.post("/api/auth/signup", async (req, res) => {
+    return res.status(400).json({ error: "Please use email OTP authentication. Go to /login" });
+  });
+
+  app.post("/api/auth/login", async (req, res) => {
+    return res.status(400).json({ error: "Please use email OTP authentication. Go to /login" });
   });
 
   app.get("/api/auth/me", async (req, res) => {
@@ -290,32 +342,9 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Failed to get access token" });
       }
 
-      let user = await storage.getUserByUsername(`shopify_${shop}`);
-      if (!user) {
-        user = await storage.createUser({
-          username: `shopify_${shop}`,
-          password: Math.random().toString(36).substring(2, 15),
-        });
-      }
-
-      let store = await storage.getStoreByUserId(user.id);
-      if (!store) {
-        store = await storage.createStore({
-          userId: user.id,
-          name: shop,
-          shopifyUrl: shop,
-          shopifyAccessToken: data.access_token,
-        });
-      } else {
-        await storage.updateStore(store.id, {
-          shopifyUrl: shop,
-          shopifyAccessToken: data.access_token,
-        });
-      }
-
-      req.session.userId = user.id;
-      req.session.username = user.username;
-      res.redirect("/");
+      // Shopify OAuth is deprecated - redirect to email login
+      // The access token can be added in integrations page after email login
+      res.redirect("/login?info=Please+login+with+email+first,+then+connect+Shopify+in+Integrations");
     } catch (error) {
       console.error("Shopify auth error:", error);
       res.status(500).json({ error: "Authentication failed" });
@@ -379,17 +408,9 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Could not retrieve email" });
       }
 
-      let user = await storage.getUserByUsername(`google_${userData.email}`);
-      if (!user) {
-        user = await storage.createUser({
-          username: `google_${userData.email}`,
-          password: Math.random().toString(36).substring(2, 15),
-        });
-      }
-
-      req.session.userId = user.id;
-      req.session.username = user.username;
-      res.redirect("/");
+      // Google OAuth is deprecated - redirect to email login
+      // User should use email OTP for login
+      res.redirect("/login?info=Please+login+with+email+OTP");
     } catch (error) {
       console.error("Google auth error:", error);
       res.status(500).json({ error: "Authentication failed" });
