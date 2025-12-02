@@ -1,16 +1,27 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Switch } from "@/components/ui/switch";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Users, DollarSign, ShoppingCart, Crown, Sparkles, Search, ChevronDown, ChevronUp, Shield, Store, Calendar, Loader2, ArrowLeft } from "lucide-react";
+import { 
+  Users, DollarSign, ShoppingCart, Crown, Sparkles, Search, 
+  Shield, Store, Calendar, Loader2, ArrowLeft, UserCheck, 
+  Eye, EyeOff, Ticket, Settings, BarChart3, TrendingUp,
+  Plus, Trash2, Edit, LogIn, ChevronDown, X, AlertTriangle
+} from "lucide-react";
 import { useState, useMemo } from "react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from "recharts";
+
+const ADMIN_EMAIL = "osmgrowthfactory@gmail.com";
 
 interface AdminOverview {
   totalUsers: number;
@@ -24,6 +35,7 @@ interface AdminOverview {
 
 interface AdminUser {
   id: string;
+  email?: string;
   username: string;
   role: string;
   plan: string;
@@ -38,22 +50,108 @@ interface AdminUser {
   createdAt: string;
 }
 
+interface Coupon {
+  id: number;
+  code: string;
+  userId: string | null;
+  discountPercent: number;
+  discountType: string;
+  validForPlan: string;
+  maxUses: number;
+  usedCount: number;
+  expiresAt: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+interface UserDiscount {
+  id: number;
+  userId: string;
+  discountPercent: number;
+  reason: string | null;
+  appliedBy: string | null;
+  expiresAt: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+interface PlatformPricing {
+  id: number;
+  pricingModel: string;
+  starterMonthlyPrice: string;
+  proMonthlyPrice: string;
+  basePrice: string;
+  pricePerOrder: string;
+  tier1Limit: number;
+  tier1Price: string;
+  tier2Limit: number;
+  tier2Price: string;
+  tier3Limit: number;
+  tier3Price: string;
+  autoUpgrade: boolean;
+}
+
+interface AdminStats {
+  dailySignups: Array<{ date: string; count: number }>;
+  dailyOrders: Array<{ date: string; count: number }>;
+  monthlyRevenue: Array<{ month: string; revenue: number }>;
+}
+
+async function fetchAdminCheck(): Promise<{ isAdmin: boolean; email?: string }> {
+  const res = await fetch("/api/admin/check");
+  return res.json();
+}
+
 async function fetchAdminOverview(): Promise<AdminOverview> {
   const res = await fetch("/api/admin/overview");
-  if (!res.ok) {
-    if (res.status === 403) throw new Error("Admin access required");
-    throw new Error("Failed to fetch admin overview");
-  }
+  if (!res.ok) throw new Error("Admin access required");
   return res.json();
 }
 
 async function fetchAdminUsers(): Promise<AdminUser[]> {
   const res = await fetch("/api/admin/users");
-  if (!res.ok) {
-    if (res.status === 403) throw new Error("Admin access required");
-    throw new Error("Failed to fetch users");
-  }
+  if (!res.ok) throw new Error("Failed to fetch users");
   return res.json();
+}
+
+async function fetchAdminStats(): Promise<AdminStats> {
+  const res = await fetch("/api/admin/stats");
+  if (!res.ok) throw new Error("Failed to fetch stats");
+  return res.json();
+}
+
+async function fetchCoupons(): Promise<Coupon[]> {
+  const res = await fetch("/api/admin/coupons");
+  if (!res.ok) throw new Error("Failed to fetch coupons");
+  return res.json();
+}
+
+async function fetchUserDiscounts(): Promise<UserDiscount[]> {
+  const res = await fetch("/api/admin/user-discounts");
+  if (!res.ok) throw new Error("Failed to fetch discounts");
+  return res.json();
+}
+
+async function fetchPlatformPricing(): Promise<PlatformPricing> {
+  const res = await fetch("/api/admin/pricing");
+  if (!res.ok) throw new Error("Failed to fetch pricing");
+  return res.json();
+}
+
+async function fetchImpersonationStatus(): Promise<{ impersonating: boolean; originalAdminId?: string }> {
+  const res = await fetch("/api/admin/impersonation-status");
+  return res.json();
+}
+
+async function impersonateUser(userId: string): Promise<any> {
+  const res = await fetch(`/api/admin/impersonate/${userId}`, { method: "POST" });
+  if (!res.ok) throw new Error("Failed to impersonate");
+  return res.json();
+}
+
+async function stopImpersonation(): Promise<void> {
+  const res = await fetch("/api/admin/stop-impersonation", { method: "POST" });
+  if (!res.ok) throw new Error("Failed to stop impersonation");
 }
 
 async function updateUserPlan(userId: string, plan: string): Promise<void> {
@@ -62,7 +160,7 @@ async function updateUserPlan(userId: string, plan: string): Promise<void> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ plan }),
   });
-  if (!res.ok) throw new Error("Failed to update user plan");
+  if (!res.ok) throw new Error("Failed to update plan");
 }
 
 async function updateUserRole(userId: string, role: string): Promise<void> {
@@ -71,12 +169,46 @@ async function updateUserRole(userId: string, role: string): Promise<void> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ role }),
   });
-  if (!res.ok) throw new Error("Failed to update user role");
+  if (!res.ok) throw new Error("Failed to update role");
 }
 
-async function fetchCurrentUser(): Promise<{ role: string }> {
-  const res = await fetch("/api/auth/me");
-  if (!res.ok) throw new Error("Not authenticated");
+async function createCoupon(coupon: Partial<Coupon>): Promise<Coupon> {
+  const res = await fetch("/api/admin/coupons", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(coupon),
+  });
+  if (!res.ok) throw new Error("Failed to create coupon");
+  return res.json();
+}
+
+async function deleteCoupon(id: number): Promise<void> {
+  const res = await fetch(`/api/admin/coupons/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error("Failed to delete coupon");
+}
+
+async function createUserDiscount(discount: Partial<UserDiscount>): Promise<UserDiscount> {
+  const res = await fetch("/api/admin/user-discounts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(discount),
+  });
+  if (!res.ok) throw new Error("Failed to create discount");
+  return res.json();
+}
+
+async function deleteUserDiscount(id: number): Promise<void> {
+  const res = await fetch(`/api/admin/user-discounts/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error("Failed to delete discount");
+}
+
+async function updatePlatformPricing(pricing: Partial<PlatformPricing>): Promise<PlatformPricing> {
+  const res = await fetch("/api/admin/pricing", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(pricing),
+  });
+  if (!res.ok) throw new Error("Failed to update pricing");
   return res.json();
 }
 
@@ -97,17 +229,17 @@ function StatCard({ title, value, subtitle, icon: Icon, color }: {
 }) {
   return (
     <Card className="relative overflow-hidden">
-      <CardContent className="p-6">
+      <CardContent className="p-4">
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-sm font-medium text-muted-foreground">{title}</p>
-            <p className="text-2xl font-bold mt-1">{value}</p>
+            <p className="text-xs font-medium text-muted-foreground">{title}</p>
+            <p className="text-xl font-bold mt-1">{value}</p>
             {subtitle && (
-              <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">{subtitle}</p>
             )}
           </div>
-          <div className={`h-10 w-10 rounded-lg flex items-center justify-center ${color}`}>
-            <Icon className="h-5 w-5 text-white" />
+          <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${color}`}>
+            <Icon className="h-4 w-4 text-white" />
           </div>
         </div>
       </CardContent>
@@ -118,8 +250,8 @@ function StatCard({ title, value, subtitle, icon: Icon, color }: {
 function PlanBadge({ plan, isOnTrial }: { plan: string; isOnTrial: boolean }) {
   if (isOnTrial) {
     return (
-      <Badge variant="outline" className="bg-amber-500/10 text-amber-500 border-amber-500/20">
-        <Sparkles className="h-3 w-3 mr-1" />
+      <Badge variant="outline" className="bg-amber-500/10 text-amber-500 border-amber-500/20 text-[10px]">
+        <Sparkles className="h-2.5 w-2.5 mr-0.5" />
         Trial
       </Badge>
     );
@@ -128,182 +260,204 @@ function PlanBadge({ plan, isOnTrial }: { plan: string; isOnTrial: boolean }) {
   switch (plan) {
     case 'pro':
       return (
-        <Badge variant="outline" className="bg-purple-500/10 text-purple-500 border-purple-500/20">
-          <Crown className="h-3 w-3 mr-1" />
+        <Badge variant="outline" className="bg-purple-500/10 text-purple-500 border-purple-500/20 text-[10px]">
+          <Crown className="h-2.5 w-2.5 mr-0.5" />
           Pro
         </Badge>
       );
     case 'starter':
       return (
-        <Badge variant="outline" className="bg-blue-500/10 text-blue-500 border-blue-500/20">
-          <Sparkles className="h-3 w-3 mr-1" />
+        <Badge variant="outline" className="bg-blue-500/10 text-blue-500 border-blue-500/20 text-[10px]">
           Starter
         </Badge>
       );
     default:
       return (
-        <Badge variant="outline" className="bg-gray-500/10 text-gray-500 border-gray-500/20">
+        <Badge variant="outline" className="bg-gray-500/10 text-gray-500 border-gray-500/20 text-[10px]">
           Free
         </Badge>
       );
   }
 }
 
-function RoleBadge({ role }: { role: string }) {
-  if (role === 'admin') {
-    return (
-      <Badge variant="outline" className="bg-red-500/10 text-red-500 border-red-500/20">
-        <Shield className="h-3 w-3 mr-1" />
-        Admin
-      </Badge>
-    );
-  }
-  return (
-    <Badge variant="outline" className="text-muted-foreground">
-      User
-    </Badge>
-  );
-}
-
 export default function Admin() {
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
+  const [activeTab, setActiveTab] = useState("users");
   const [searchQuery, setSearchQuery] = useState("");
   const [planFilter, setPlanFilter] = useState<string>("all");
-  const [sortField, setSortField] = useState<string>("createdAt");
-  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
   const [editingPlan, setEditingPlan] = useState<string>("");
   const [editingRole, setEditingRole] = useState<string>("");
+  
+  const [showCouponDialog, setShowCouponDialog] = useState(false);
+  const [newCoupon, setNewCoupon] = useState({ code: "", discountPercent: 20, validForPlan: "pro" });
+  
+  const [showDiscountDialog, setShowDiscountDialog] = useState(false);
+  const [discountUserId, setDiscountUserId] = useState("");
+  const [newDiscount, setNewDiscount] = useState({ discountPercent: 20, reason: "" });
+  
+  const [pricingModel, setPricingModel] = useState("fixed");
 
-  const { data: currentUser, isLoading: userLoading } = useQuery({
-    queryKey: ["current-user"],
-    queryFn: fetchCurrentUser,
-    staleTime: 30000,
+  const { data: adminCheck, isLoading: checkLoading } = useQuery({
+    queryKey: ["admin-check"],
+    queryFn: fetchAdminCheck,
   });
 
-  const isAdmin = currentUser?.role === 'admin';
+  const { data: impersonationStatus } = useQuery({
+    queryKey: ["impersonation-status"],
+    queryFn: fetchImpersonationStatus,
+    refetchInterval: 5000,
+  });
 
-  const { data: overview, isLoading: overviewLoading, error: overviewError } = useQuery({
+  const isAdmin = adminCheck?.isAdmin && adminCheck?.email === ADMIN_EMAIL;
+
+  const { data: overview, isLoading: overviewLoading } = useQuery({
     queryKey: ["admin-overview"],
     queryFn: fetchAdminOverview,
     enabled: isAdmin,
   });
 
-  const { data: users, isLoading: usersLoading, error: usersError } = useQuery({
+  const { data: users, isLoading: usersLoading } = useQuery({
     queryKey: ["admin-users"],
     queryFn: fetchAdminUsers,
     enabled: isAdmin,
   });
 
+  const { data: stats } = useQuery({
+    queryKey: ["admin-stats"],
+    queryFn: fetchAdminStats,
+    enabled: isAdmin,
+  });
+
+  const { data: coupons } = useQuery({
+    queryKey: ["admin-coupons"],
+    queryFn: fetchCoupons,
+    enabled: isAdmin,
+  });
+
+  const { data: userDiscounts } = useQuery({
+    queryKey: ["admin-user-discounts"],
+    queryFn: fetchUserDiscounts,
+    enabled: isAdmin,
+  });
+
+  const { data: pricing } = useQuery({
+    queryKey: ["admin-pricing"],
+    queryFn: fetchPlatformPricing,
+    enabled: isAdmin,
+  });
+
   const updatePlanMutation = useMutation({
-    mutationFn: ({ userId, plan }: { userId: string; plan: string }) => 
-      updateUserPlan(userId, plan),
+    mutationFn: ({ userId, plan }: { userId: string; plan: string }) => updateUserPlan(userId, plan),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
       queryClient.invalidateQueries({ queryKey: ["admin-overview"] });
-      toast.success("User plan updated successfully");
+      toast.success("User plan updated");
       setSelectedUser(null);
-    },
-    onError: (error) => {
-      toast.error("Failed to update plan: " + (error as Error).message);
     },
   });
 
   const updateRoleMutation = useMutation({
-    mutationFn: ({ userId, role }: { userId: string; role: string }) => 
-      updateUserRole(userId, role),
+    mutationFn: ({ userId, role }: { userId: string; role: string }) => updateUserRole(userId, role),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
-      toast.success("User role updated successfully");
+      toast.success("User role updated");
       setSelectedUser(null);
-    },
-    onError: (error) => {
-      toast.error("Failed to update role: " + (error as Error).message);
     },
   });
 
-  const filteredAndSortedUsers = useMemo(() => {
+  const impersonateMutation = useMutation({
+    mutationFn: impersonateUser,
+    onSuccess: () => {
+      toast.success("Now viewing as user");
+      queryClient.invalidateQueries({ queryKey: ["impersonation-status"] });
+      setLocation("/dashboard");
+    },
+  });
+
+  const stopImpersonationMutation = useMutation({
+    mutationFn: stopImpersonation,
+    onSuccess: () => {
+      toast.success("Returned to admin");
+      queryClient.invalidateQueries({ queryKey: ["impersonation-status"] });
+    },
+  });
+
+  const createCouponMutation = useMutation({
+    mutationFn: createCoupon,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-coupons"] });
+      toast.success("Coupon created");
+      setShowCouponDialog(false);
+      setNewCoupon({ code: "", discountPercent: 20, validForPlan: "pro" });
+    },
+  });
+
+  const deleteCouponMutation = useMutation({
+    mutationFn: deleteCoupon,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-coupons"] });
+      toast.success("Coupon deleted");
+    },
+  });
+
+  const createDiscountMutation = useMutation({
+    mutationFn: createUserDiscount,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-user-discounts"] });
+      toast.success("Discount applied");
+      setShowDiscountDialog(false);
+      setNewDiscount({ discountPercent: 20, reason: "" });
+    },
+  });
+
+  const deleteDiscountMutation = useMutation({
+    mutationFn: deleteUserDiscount,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-user-discounts"] });
+      toast.success("Discount removed");
+    },
+  });
+
+  const updatePricingMutation = useMutation({
+    mutationFn: updatePlatformPricing,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-pricing"] });
+      toast.success("Pricing updated");
+    },
+  });
+
+  const filteredUsers = useMemo(() => {
     if (!users) return [];
-    
-    let filtered = users.filter((user) => {
-      const matchesSearch = user.username.toLowerCase().includes(searchQuery.toLowerCase());
+    return users.filter(user => {
+      const matchesSearch = !searchQuery || 
+        user.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        user.username?.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesPlan = planFilter === "all" || user.plan === planFilter;
       return matchesSearch && matchesPlan;
     });
-    
-    filtered.sort((a, b) => {
-      let aVal: any, bVal: any;
-      
-      switch (sortField) {
-        case "username":
-          aVal = a.username.toLowerCase();
-          bVal = b.username.toLowerCase();
-          break;
-        case "plan":
-          aVal = a.plan;
-          bVal = b.plan;
-          break;
-        case "totalOrders":
-          aVal = a.totalOrders;
-          bVal = b.totalOrders;
-          break;
-        case "createdAt":
-        default:
-          aVal = new Date(a.createdAt).getTime();
-          bVal = new Date(b.createdAt).getTime();
-          break;
-      }
-      
-      if (sortDirection === "asc") {
-        return aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
-      } else {
-        return aVal > bVal ? -1 : aVal < bVal ? 1 : 0;
-      }
-    });
-    
-    return filtered;
-  }, [users, searchQuery, planFilter, sortField, sortDirection]);
+  }, [users, searchQuery, planFilter]);
 
-  const toggleSort = (field: string) => {
-    if (sortField === field) {
-      setSortDirection(sortDirection === "asc" ? "desc" : "asc");
-    } else {
-      setSortField(field);
-      setSortDirection("desc");
-    }
-  };
-
-  const SortIcon = ({ field }: { field: string }) => {
-    if (sortField !== field) return null;
-    return sortDirection === "asc" ? (
-      <ChevronUp className="h-4 w-4" />
-    ) : (
-      <ChevronDown className="h-4 w-4" />
-    );
-  };
-
-  if (userLoading) {
+  if (checkLoading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      <div className="flex items-center justify-center h-screen">
+        <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
       </div>
     );
   }
 
   if (!isAdmin) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center">
-        <Shield className="h-16 w-16 text-muted-foreground mb-4" />
-        <h1 className="text-2xl font-bold mb-2">Access Denied</h1>
-        <p className="text-muted-foreground mb-4">
-          You don't have permission to access the admin dashboard.
+      <div className="flex flex-col items-center justify-center h-screen gap-4">
+        <AlertTriangle className="h-16 w-16 text-amber-500" />
+        <h1 className="text-2xl font-bold">Access Denied</h1>
+        <p className="text-muted-foreground text-center max-w-md">
+          This page is restricted to administrators only.
+          <br />
+          Only {ADMIN_EMAIL} can access the admin panel.
         </p>
-        <Button 
-          variant="outline" 
-          onClick={() => setLocation("/")}
-          data-testid="button-back-to-dashboard"
-        >
+        <Button onClick={() => setLocation("/dashboard")} className="mt-4">
           <ArrowLeft className="h-4 w-4 mr-2" />
           Back to Dashboard
         </Button>
@@ -311,231 +465,147 @@ export default function Admin() {
     );
   }
 
-  if (overviewError || usersError) {
-    const errorMessage = (overviewError || usersError)?.message;
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center">
-        <h1 className="text-2xl font-bold mb-2">Error Loading Admin Dashboard</h1>
-        <p className="text-muted-foreground">{errorMessage}</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold font-display flex items-center gap-2">
-            <Shield className="h-6 w-6 text-primary" />
-            Admin Dashboard
-          </h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Manage users, monitor MRR, and track platform usage
-          </p>
+    <div className="min-h-screen bg-background p-4 md:p-6">
+      {impersonationStatus?.impersonating && (
+        <div className="fixed top-0 left-0 right-0 z-50 bg-amber-500 text-white p-2 flex items-center justify-center gap-4">
+          <Eye className="h-4 w-4" />
+          <span className="text-sm font-medium">You are viewing as another user</span>
+          <Button 
+            size="sm" 
+            variant="secondary" 
+            onClick={() => stopImpersonationMutation.mutate()}
+            disabled={stopImpersonationMutation.isPending}
+          >
+            Return to Admin
+          </Button>
         </div>
-      </div>
-
-      {overviewLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => (
-            <Card key={i} className="animate-pulse">
-              <CardContent className="p-6">
-                <div className="h-16 bg-muted rounded" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : overview && (
-        <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard
-              title="Monthly Recurring Revenue"
-              value={formatCurrency(overview.mrr)}
-              subtitle="From paid subscriptions"
-              icon={DollarSign}
-              color="bg-gradient-to-br from-green-500 to-emerald-600"
-            />
-            <StatCard
-              title="Total Users"
-              value={overview.totalUsers}
-              subtitle={`${overview.activeTrials} active trials`}
-              icon={Users}
-              color="bg-gradient-to-br from-blue-500 to-indigo-600"
-            />
-            <StatCard
-              title="Paying Customers"
-              value={overview.starterUsers + overview.proUsers}
-              subtitle={`${overview.starterUsers} Starter, ${overview.proUsers} Pro`}
-              icon={Crown}
-              color="bg-gradient-to-br from-purple-500 to-pink-600"
-            />
-            <StatCard
-              title="Total Orders Tracked"
-              value={overview.totalOrders.toLocaleString()}
-              subtitle="Across all stores"
-              icon={ShoppingCart}
-              color="bg-gradient-to-br from-amber-500 to-orange-600"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <Card>
-              <CardContent className="p-4 text-center">
-                <p className="text-2xl font-bold">{overview.freeUsers}</p>
-                <p className="text-sm text-muted-foreground">Free Users</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4 text-center">
-                <p className="text-2xl font-bold text-blue-500">{overview.starterUsers}</p>
-                <p className="text-sm text-muted-foreground">Starter ($19/mo)</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4 text-center">
-                <p className="text-2xl font-bold text-purple-500">{overview.proUsers}</p>
-                <p className="text-sm text-muted-foreground">Pro ($35/mo)</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4 text-center">
-                <p className="text-2xl font-bold text-amber-500">{overview.activeTrials}</p>
-                <p className="text-sm text-muted-foreground">Active Trials</p>
-              </CardContent>
-            </Card>
-          </div>
-        </>
       )}
 
-      <Card>
-        <CardHeader>
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5" />
-              User Management
-            </CardTitle>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search users..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9 w-full sm:w-64"
-                  data-testid="input-search-users"
-                />
-              </div>
-              <Select value={planFilter} onValueChange={setPlanFilter}>
-                <SelectTrigger className="w-full sm:w-32" data-testid="select-plan-filter">
-                  <SelectValue placeholder="All Plans" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Plans</SelectItem>
-                  <SelectItem value="free">Free</SelectItem>
-                  <SelectItem value="starter">Starter</SelectItem>
-                  <SelectItem value="pro">Pro</SelectItem>
-                </SelectContent>
-              </Select>
+      <div className={`max-w-7xl mx-auto ${impersonationStatus?.impersonating ? 'mt-12' : ''}`}>
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-3">
+            <Button variant="ghost" size="icon" onClick={() => setLocation("/dashboard")}>
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <div>
+              <h1 className="text-2xl font-bold flex items-center gap-2">
+                <Shield className="h-6 w-6 text-red-500" />
+                Admin Dashboard
+              </h1>
+              <p className="text-sm text-muted-foreground">Manage users, pricing, and platform settings</p>
             </div>
           </div>
-        </CardHeader>
-        <CardContent>
-          {usersLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
-          ) : (
-            <ScrollArea className="w-full">
-              <div className="min-w-[800px]">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-border">
-                      <th 
-                        className="text-left py-3 px-4 font-medium text-muted-foreground cursor-pointer hover:text-foreground"
-                        onClick={() => toggleSort("username")}
+        </div>
+
+        {/* Overview Stats */}
+        {overview && (
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 mb-6">
+            <StatCard title="Total Users" value={overview.totalUsers} icon={Users} color="bg-blue-500" />
+            <StatCard title="Free" value={overview.freeUsers} icon={Users} color="bg-gray-500" />
+            <StatCard title="Starter" value={overview.starterUsers} subtitle="$19/mo" icon={Sparkles} color="bg-blue-500" />
+            <StatCard title="Pro" value={overview.proUsers} subtitle="$35/mo" icon={Crown} color="bg-purple-500" />
+            <StatCard title="Trials" value={overview.activeTrials} icon={Calendar} color="bg-amber-500" />
+            <StatCard title="MRR" value={formatCurrency(overview.mrr)} icon={DollarSign} color="bg-emerald-500" />
+            <StatCard title="Orders" value={overview.totalOrders.toLocaleString()} icon={ShoppingCart} color="bg-indigo-500" />
+          </div>
+        )}
+
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="grid w-full grid-cols-4 mb-6">
+            <TabsTrigger value="users" className="text-xs">
+              <Users className="h-3.5 w-3.5 mr-1.5" />
+              Users
+            </TabsTrigger>
+            <TabsTrigger value="charts" className="text-xs">
+              <BarChart3 className="h-3.5 w-3.5 mr-1.5" />
+              Charts
+            </TabsTrigger>
+            <TabsTrigger value="coupons" className="text-xs">
+              <Ticket className="h-3.5 w-3.5 mr-1.5" />
+              Coupons
+            </TabsTrigger>
+            <TabsTrigger value="pricing" className="text-xs">
+              <Settings className="h-3.5 w-3.5 mr-1.5" />
+              Pricing
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Users Tab */}
+          <TabsContent value="users">
+            <Card>
+              <CardHeader className="pb-3">
+                <div className="flex flex-col sm:flex-row gap-3 justify-between">
+                  <div className="relative flex-1 max-w-sm">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Search users..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-9"
+                      data-testid="input-search-users"
+                    />
+                  </div>
+                  <Select value={planFilter} onValueChange={setPlanFilter}>
+                    <SelectTrigger className="w-32" data-testid="filter-plan">
+                      <SelectValue placeholder="Filter" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Plans</SelectItem>
+                      <SelectItem value="free">Free</SelectItem>
+                      <SelectItem value="starter">Starter</SelectItem>
+                      <SelectItem value="pro">Pro</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <ScrollArea className="h-[500px]">
+                  <div className="space-y-2">
+                    {filteredUsers.map((user) => (
+                      <div
+                        key={user.id}
+                        className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
+                        data-testid={`user-row-${user.id}`}
                       >
-                        <div className="flex items-center gap-1">
-                          Username
-                          <SortIcon field="username" />
-                        </div>
-                      </th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Role</th>
-                      <th 
-                        className="text-left py-3 px-4 font-medium text-muted-foreground cursor-pointer hover:text-foreground"
-                        onClick={() => toggleSort("plan")}
-                      >
-                        <div className="flex items-center gap-1">
-                          Plan
-                          <SortIcon field="plan" />
-                        </div>
-                      </th>
-                      <th 
-                        className="text-left py-3 px-4 font-medium text-muted-foreground cursor-pointer hover:text-foreground"
-                        onClick={() => toggleSort("totalOrders")}
-                      >
-                        <div className="flex items-center gap-1">
-                          Orders
-                          <SortIcon field="totalOrders" />
-                        </div>
-                      </th>
-                      <th className="text-left py-3 px-4 font-medium text-muted-foreground">Shopify</th>
-                      <th 
-                        className="text-left py-3 px-4 font-medium text-muted-foreground cursor-pointer hover:text-foreground"
-                        onClick={() => toggleSort("createdAt")}
-                      >
-                        <div className="flex items-center gap-1">
-                          Joined
-                          <SortIcon field="createdAt" />
-                        </div>
-                      </th>
-                      <th className="text-right py-3 px-4 font-medium text-muted-foreground">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredAndSortedUsers.map((user) => (
-                      <tr key={user.id} className="border-b border-border hover:bg-muted/50">
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-2">
-                            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center text-white font-semibold text-sm">
-                              {user.username.charAt(0).toUpperCase()}
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="h-9 w-9 rounded-full bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center text-white font-medium text-sm">
+                            {(user.email || user.username || "?")[0].toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-medium text-sm truncate">
+                              {user.email || user.username || "No email"}
+                            </p>
+                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                              <span>{user.totalOrders} orders</span>
+                              <span>•</span>
+                              <span>{format(new Date(user.createdAt), "MMM d, yyyy")}</span>
+                              {user.hasShopifyConnected && (
+                                <>
+                                  <span>•</span>
+                                  <Store className="h-3 w-3 text-emerald-500" />
+                                </>
+                              )}
                             </div>
-                            <span className="font-medium">{user.username}</span>
                           </div>
-                        </td>
-                        <td className="py-3 px-4">
-                          <RoleBadge role={user.role} />
-                        </td>
-                        <td className="py-3 px-4">
+                        </div>
+                        <div className="flex items-center gap-2">
                           <PlanBadge plan={user.plan} isOnTrial={user.isOnTrial} />
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="text-sm">
-                            <span className="font-medium">{user.totalOrders.toLocaleString()}</span>
-                            <span className="text-muted-foreground"> total</span>
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {user.monthlyOrderCount} this month
-                          </div>
-                        </td>
-                        <td className="py-3 px-4">
-                          {user.hasShopifyConnected ? (
-                            <Badge variant="outline" className="bg-green-500/10 text-green-500 border-green-500/20">
-                              <Store className="h-3 w-3 mr-1" />
-                              Connected
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline" className="text-muted-foreground">
-                              Not connected
+                          {user.role === 'admin' && (
+                            <Badge variant="outline" className="bg-red-500/10 text-red-500 border-red-500/20 text-[10px]">
+                              <Shield className="h-2.5 w-2.5 mr-0.5" />
+                              Admin
                             </Badge>
                           )}
-                        </td>
-                        <td className="py-3 px-4 text-sm text-muted-foreground">
-                          <div className="flex items-center gap-1">
-                            <Calendar className="h-3 w-3" />
-                            {format(new Date(user.createdAt), "MMM d, yyyy")}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-right">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => impersonateMutation.mutate(user.id)}
+                            disabled={impersonateMutation.isPending}
+                            data-testid={`btn-impersonate-${user.id}`}
+                          >
+                            <LogIn className="h-3.5 w-3.5" />
+                          </Button>
                           <Button
                             variant="ghost"
                             size="sm"
@@ -544,110 +614,488 @@ export default function Admin() {
                               setEditingPlan(user.plan);
                               setEditingRole(user.role);
                             }}
-                            data-testid={`button-edit-user-${user.id}`}
+                            data-testid={`btn-edit-${user.id}`}
                           >
-                            Edit
+                            <Edit className="h-3.5 w-3.5" />
                           </Button>
-                        </td>
-                      </tr>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setDiscountUserId(user.id);
+                              setShowDiscountDialog(true);
+                            }}
+                            data-testid={`btn-discount-${user.id}`}
+                          >
+                            <Ticket className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </div>
                     ))}
-                    {filteredAndSortedUsers.length === 0 && (
-                      <tr>
-                        <td colSpan={7} className="py-12 text-center text-muted-foreground">
-                          No users found matching your criteria
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </ScrollArea>
-          )}
-        </CardContent>
-      </Card>
+                  </div>
+                </ScrollArea>
+              </CardContent>
+            </Card>
+          </TabsContent>
 
+          {/* Charts Tab */}
+          <TabsContent value="charts">
+            <div className="grid md:grid-cols-2 gap-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <TrendingUp className="h-4 w-4 text-emerald-500" />
+                    Monthly Revenue
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-[250px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={stats?.monthlyRevenue || []}>
+                        <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                        <XAxis dataKey="month" tick={{ fontSize: 10 }} />
+                        <YAxis tick={{ fontSize: 10 }} />
+                        <Tooltip 
+                          formatter={(value: number) => [`$${value}`, "Revenue"]}
+                          contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))" }}
+                        />
+                        <Line type="monotone" dataKey="revenue" stroke="#10b981" strokeWidth={2} dot={false} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <Users className="h-4 w-4 text-blue-500" />
+                    Daily Signups (30 days)
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-[250px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={stats?.dailySignups || []}>
+                        <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                        <XAxis dataKey="date" tick={{ fontSize: 10 }} tickFormatter={(d) => d.slice(5)} />
+                        <YAxis tick={{ fontSize: 10 }} />
+                        <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))" }} />
+                        <Bar dataKey="count" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="md:col-span-2">
+                <CardHeader>
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <ShoppingCart className="h-4 w-4 text-indigo-500" />
+                    Daily Orders (30 days)
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-[250px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={stats?.dailyOrders || []}>
+                        <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                        <XAxis dataKey="date" tick={{ fontSize: 10 }} tickFormatter={(d) => d.slice(5)} />
+                        <YAxis tick={{ fontSize: 10 }} />
+                        <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))" }} />
+                        <Bar dataKey="count" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          {/* Coupons Tab */}
+          <TabsContent value="coupons">
+            <div className="grid lg:grid-cols-2 gap-6">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between">
+                  <CardTitle className="text-sm">Discount Coupons</CardTitle>
+                  <Button size="sm" onClick={() => setShowCouponDialog(true)} data-testid="btn-create-coupon">
+                    <Plus className="h-3.5 w-3.5 mr-1" />
+                    Create
+                  </Button>
+                </CardHeader>
+                <CardContent>
+                  <ScrollArea className="h-[400px]">
+                    <div className="space-y-2">
+                      {coupons?.map((coupon) => (
+                        <div key={coupon.id} className="flex items-center justify-between p-3 rounded-lg border">
+                          <div>
+                            <code className="font-mono font-bold text-sm">{coupon.code}</code>
+                            <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
+                              <span>{coupon.discountPercent}% off</span>
+                              <span>•</span>
+                              <span>{coupon.usedCount}/{coupon.maxUses || "∞"} used</span>
+                              <Badge variant={coupon.isActive ? "default" : "secondary"} className="text-[10px]">
+                                {coupon.isActive ? "Active" : "Inactive"}
+                              </Badge>
+                            </div>
+                          </div>
+                          <Button 
+                            variant="ghost" 
+                            size="icon" 
+                            onClick={() => deleteCouponMutation.mutate(coupon.id)}
+                            data-testid={`btn-delete-coupon-${coupon.id}`}
+                          >
+                            <Trash2 className="h-4 w-4 text-red-500" />
+                          </Button>
+                        </div>
+                      ))}
+                      {(!coupons || coupons.length === 0) && (
+                        <p className="text-center text-muted-foreground py-8">No coupons created yet</p>
+                      )}
+                    </div>
+                  </ScrollArea>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm">User-Specific Discounts</CardTitle>
+                  <CardDescription className="text-xs">Special pricing for individual users</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ScrollArea className="h-[400px]">
+                    <div className="space-y-2">
+                      {userDiscounts?.map((discount) => (
+                        <div key={discount.id} className="flex items-center justify-between p-3 rounded-lg border">
+                          <div>
+                            <p className="font-medium text-sm">{discount.userId.slice(0, 8)}...</p>
+                            <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
+                              <span>{discount.discountPercent}% off</span>
+                              {discount.reason && (
+                                <>
+                                  <span>•</span>
+                                  <span>{discount.reason}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                          <Button 
+                            variant="ghost" 
+                            size="icon" 
+                            onClick={() => deleteDiscountMutation.mutate(discount.id)}
+                          >
+                            <Trash2 className="h-4 w-4 text-red-500" />
+                          </Button>
+                        </div>
+                      ))}
+                      {(!userDiscounts || userDiscounts.length === 0) && (
+                        <p className="text-center text-muted-foreground py-8">No user discounts applied</p>
+                      )}
+                    </div>
+                  </ScrollArea>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          {/* Pricing Tab */}
+          <TabsContent value="pricing">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Settings className="h-4 w-4" />
+                  Platform Pricing Configuration
+                </CardTitle>
+                <CardDescription className="text-xs">Configure how you charge for the platform</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="space-y-4">
+                  <div className="flex items-center gap-4">
+                    <Label className="text-sm font-medium">Pricing Model</Label>
+                    <Select 
+                      value={pricing?.pricingModel || "fixed"} 
+                      onValueChange={(v) => updatePricingMutation.mutate({ pricingModel: v })}
+                    >
+                      <SelectTrigger className="w-48" data-testid="select-pricing-model">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="fixed">Fixed Monthly</SelectItem>
+                        <SelectItem value="usage">Usage Based</SelectItem>
+                        <SelectItem value="tiered">Order Tiers</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {pricing?.pricingModel === "fixed" && (
+                    <div className="grid md:grid-cols-2 gap-4 p-4 border rounded-lg">
+                      <div className="space-y-2">
+                        <Label className="text-xs">Starter Plan ($/month)</Label>
+                        <Input 
+                          type="number" 
+                          value={pricing?.starterMonthlyPrice || "19"}
+                          onChange={(e) => updatePricingMutation.mutate({ starterMonthlyPrice: e.target.value })}
+                          data-testid="input-starter-price"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-xs">Pro Plan ($/month)</Label>
+                        <Input 
+                          type="number" 
+                          value={pricing?.proMonthlyPrice || "35"}
+                          onChange={(e) => updatePricingMutation.mutate({ proMonthlyPrice: e.target.value })}
+                          data-testid="input-pro-price"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {pricing?.pricingModel === "usage" && (
+                    <div className="grid md:grid-cols-2 gap-4 p-4 border rounded-lg">
+                      <div className="space-y-2">
+                        <Label className="text-xs">Base Price ($/month)</Label>
+                        <Input 
+                          type="number" 
+                          value={pricing?.basePrice || "0"}
+                          onChange={(e) => updatePricingMutation.mutate({ basePrice: e.target.value })}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-xs">Price Per Order ($)</Label>
+                        <Input 
+                          type="number" 
+                          step="0.01"
+                          value={pricing?.pricePerOrder || "0"}
+                          onChange={(e) => updatePricingMutation.mutate({ pricePerOrder: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {pricing?.pricingModel === "tiered" && (
+                    <div className="space-y-4 p-4 border rounded-lg">
+                      <div className="grid grid-cols-3 gap-4">
+                        <div className="space-y-2">
+                          <Label className="text-xs">Tier 1 Limit (orders)</Label>
+                          <Input 
+                            type="number" 
+                            value={pricing?.tier1Limit || 500}
+                            onChange={(e) => updatePricingMutation.mutate({ tier1Limit: parseInt(e.target.value) })}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-xs">Tier 1 Price ($)</Label>
+                          <Input 
+                            type="number" 
+                            value={pricing?.tier1Price || "19"}
+                            onChange={(e) => updatePricingMutation.mutate({ tier1Price: e.target.value })}
+                          />
+                        </div>
+                        <div />
+                      </div>
+                      <div className="grid grid-cols-3 gap-4">
+                        <div className="space-y-2">
+                          <Label className="text-xs">Tier 2 Limit (orders)</Label>
+                          <Input 
+                            type="number" 
+                            value={pricing?.tier2Limit || 2000}
+                            onChange={(e) => updatePricingMutation.mutate({ tier2Limit: parseInt(e.target.value) })}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-xs">Tier 2 Price ($)</Label>
+                          <Input 
+                            type="number" 
+                            value={pricing?.tier2Price || "35"}
+                            onChange={(e) => updatePricingMutation.mutate({ tier2Price: e.target.value })}
+                          />
+                        </div>
+                        <div />
+                      </div>
+                      <div className="grid grid-cols-3 gap-4">
+                        <div className="space-y-2">
+                          <Label className="text-xs">Tier 3 Limit (orders)</Label>
+                          <Input 
+                            type="number" 
+                            value={pricing?.tier3Limit || 5000}
+                            onChange={(e) => updatePricingMutation.mutate({ tier3Limit: parseInt(e.target.value) })}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-xs">Tier 3 Price ($)</Label>
+                          <Input 
+                            type="number" 
+                            value={pricing?.tier3Price || "49"}
+                            onChange={(e) => updatePricingMutation.mutate({ tier3Price: e.target.value })}
+                          />
+                        </div>
+                        <div className="flex items-end gap-2 pb-2">
+                          <Switch 
+                            checked={pricing?.autoUpgrade || false}
+                            onCheckedChange={(v) => updatePricingMutation.mutate({ autoUpgrade: v })}
+                          />
+                          <Label className="text-xs">Auto-upgrade</Label>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {/* Edit User Dialog */}
       <Dialog open={!!selectedUser} onOpenChange={() => setSelectedUser(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit User: {selectedUser?.username}</DialogTitle>
+            <DialogTitle>Edit User</DialogTitle>
             <DialogDescription>
-              Update user's plan or role. Changes take effect immediately.
+              {selectedUser?.email || selectedUser?.username}
             </DialogDescription>
           </DialogHeader>
-          
-          {selectedUser && (
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Subscription Plan</label>
-                <Select value={editingPlan} onValueChange={setEditingPlan}>
-                  <SelectTrigger data-testid="select-edit-plan">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="free">Free (500 orders/month)</SelectItem>
-                    <SelectItem value="starter">Starter ($19/month - Unlimited)</SelectItem>
-                    <SelectItem value="pro">Pro ($35/month - Unlimited)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              
-              <div className="space-y-2">
-                <label className="text-sm font-medium">User Role</label>
-                <Select value={editingRole} onValueChange={setEditingRole}>
-                  <SelectTrigger data-testid="select-edit-role">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="user">User</SelectItem>
-                    <SelectItem value="admin">Admin</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              
-              <div className="bg-muted/50 rounded-lg p-3 text-sm">
-                <p className="font-medium mb-1">User Stats</p>
-                <p className="text-muted-foreground">
-                  Total Orders: {selectedUser.totalOrders.toLocaleString()} | 
-                  Monthly: {selectedUser.monthlyOrderCount} | 
-                  Shopify: {selectedUser.hasShopifyConnected ? "Connected" : "Not connected"}
-                </p>
-                {selectedUser.isOnTrial && selectedUser.trialEndsAt && (
-                  <p className="text-amber-500 mt-1">
-                    Trial ends: {format(new Date(selectedUser.trialEndsAt), "MMM d, yyyy")}
-                  </p>
-                )}
-              </div>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Subscription Plan</Label>
+              <Select value={editingPlan} onValueChange={setEditingPlan}>
+                <SelectTrigger data-testid="select-edit-plan">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="free">Free</SelectItem>
+                  <SelectItem value="starter">Starter ($19/mo)</SelectItem>
+                  <SelectItem value="pro">Pro ($35/mo)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-          )}
-          
+            <div className="space-y-2">
+              <Label>Role</Label>
+              <Select value={editingRole} onValueChange={setEditingRole}>
+                <SelectTrigger data-testid="select-edit-role">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="user">User</SelectItem>
+                  <SelectItem value="admin">Admin</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setSelectedUser(null)}>
-              Cancel
-            </Button>
-            <Button
+            <Button variant="outline" onClick={() => setSelectedUser(null)}>Cancel</Button>
+            <Button 
               onClick={() => {
-                if (!selectedUser) return;
-                
-                const planChanged = editingPlan !== selectedUser.plan;
-                const roleChanged = editingRole !== selectedUser.role;
-                
-                if (planChanged) {
-                  updatePlanMutation.mutate({ userId: selectedUser.id, plan: editingPlan });
-                }
-                if (roleChanged) {
-                  updateRoleMutation.mutate({ userId: selectedUser.id, role: editingRole });
-                }
-                if (!planChanged && !roleChanged) {
-                  setSelectedUser(null);
+                if (selectedUser) {
+                  if (editingPlan !== selectedUser.plan) {
+                    updatePlanMutation.mutate({ userId: selectedUser.id, plan: editingPlan });
+                  }
+                  if (editingRole !== selectedUser.role) {
+                    updateRoleMutation.mutate({ userId: selectedUser.id, role: editingRole });
+                  }
                 }
               }}
               disabled={updatePlanMutation.isPending || updateRoleMutation.isPending}
-              data-testid="button-save-user"
+              data-testid="btn-save-user"
             >
-              {(updatePlanMutation.isPending || updateRoleMutation.isPending) && (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              )}
               Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create Coupon Dialog */}
+      <Dialog open={showCouponDialog} onOpenChange={setShowCouponDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create Coupon</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Coupon Code</Label>
+              <Input 
+                placeholder="SUMMER20"
+                value={newCoupon.code}
+                onChange={(e) => setNewCoupon({ ...newCoupon, code: e.target.value.toUpperCase() })}
+                data-testid="input-coupon-code"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Discount Percent</Label>
+              <Input 
+                type="number"
+                value={newCoupon.discountPercent}
+                onChange={(e) => setNewCoupon({ ...newCoupon, discountPercent: parseInt(e.target.value) })}
+                data-testid="input-coupon-discount"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Valid For Plan</Label>
+              <Select 
+                value={newCoupon.validForPlan} 
+                onValueChange={(v) => setNewCoupon({ ...newCoupon, validForPlan: v })}
+              >
+                <SelectTrigger data-testid="select-coupon-plan">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="starter">Starter</SelectItem>
+                  <SelectItem value="pro">Pro</SelectItem>
+                  <SelectItem value="any">Any Plan</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowCouponDialog(false)}>Cancel</Button>
+            <Button 
+              onClick={() => createCouponMutation.mutate(newCoupon)}
+              disabled={!newCoupon.code || createCouponMutation.isPending}
+              data-testid="btn-save-coupon"
+            >
+              Create Coupon
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Apply User Discount Dialog */}
+      <Dialog open={showDiscountDialog} onOpenChange={setShowDiscountDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Apply Special Discount</DialogTitle>
+            <DialogDescription>
+              Give this user a special discount on their subscription
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Discount Percent</Label>
+              <Input 
+                type="number"
+                value={newDiscount.discountPercent}
+                onChange={(e) => setNewDiscount({ ...newDiscount, discountPercent: parseInt(e.target.value) })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Reason (optional)</Label>
+              <Input 
+                placeholder="Early adopter, loyalty, etc."
+                value={newDiscount.reason}
+                onChange={(e) => setNewDiscount({ ...newDiscount, reason: e.target.value })}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDiscountDialog(false)}>Cancel</Button>
+            <Button 
+              onClick={() => createDiscountMutation.mutate({ 
+                userId: discountUserId, 
+                ...newDiscount 
+              })}
+              disabled={createDiscountMutation.isPending}
+            >
+              Apply Discount
             </Button>
           </DialogFooter>
         </DialogContent>

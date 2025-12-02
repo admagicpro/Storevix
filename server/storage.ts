@@ -29,6 +29,13 @@ import type {
   InsertAdSpendMonthly,
   OtpCode,
   InsertOtpCode,
+  Coupon,
+  InsertCoupon,
+  PlatformPricing,
+  InsertPlatformPricing,
+  UpdatePlatformPricing,
+  UserDiscount,
+  InsertUserDiscount,
 } from "@shared/schema";
 
 const sql = neon(process.env.DATABASE_URL!);
@@ -120,6 +127,35 @@ export interface IStorage {
   upsertAdSpendMonthly(data: InsertAdSpendMonthly): Promise<AdSpendMonthly>;
   getAdCostForOrderDate(storeId: number, orderDate: Date, fallbackAdCost: number): Promise<number>;
   computeMonthlyAdSpend(storeId: number): Promise<void>;
+
+  // Admin - Coupons
+  getCoupons(): Promise<Coupon[]>;
+  getCoupon(id: number): Promise<Coupon | undefined>;
+  getCouponByCode(code: string): Promise<Coupon | undefined>;
+  createCoupon(coupon: InsertCoupon): Promise<Coupon>;
+  updateCoupon(id: number, updates: Partial<InsertCoupon>): Promise<Coupon | undefined>;
+  deleteCoupon(id: number): Promise<void>;
+  incrementCouponUsage(id: number): Promise<void>;
+
+  // Admin - Platform Pricing
+  getPlatformPricing(): Promise<PlatformPricing | undefined>;
+  upsertPlatformPricing(pricing: InsertPlatformPricing): Promise<PlatformPricing>;
+  updatePlatformPricing(updates: UpdatePlatformPricing): Promise<PlatformPricing | undefined>;
+
+  // Admin - User Discounts
+  getUserDiscounts(userId: string): Promise<UserDiscount[]>;
+  getAllUserDiscounts(): Promise<UserDiscount[]>;
+  createUserDiscount(discount: InsertUserDiscount): Promise<UserDiscount>;
+  updateUserDiscount(id: number, updates: Partial<InsertUserDiscount>): Promise<UserDiscount | undefined>;
+  deleteUserDiscount(id: number): Promise<void>;
+
+  // Admin - Store Management
+  updateStore(id: number, updates: Partial<Store>): Promise<Store | undefined>;
+  getAdminStats(): Promise<{
+    dailySignups: Array<{ date: string; count: number }>;
+    dailyOrders: Array<{ date: string; count: number }>;
+    monthlyRevenue: Array<{ month: string; revenue: number }>;
+  }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -904,6 +940,160 @@ export class DatabaseStorage implements IStorage {
         adCostPerOrder: adCostPerOrder.toFixed(2),
       });
     }
+  }
+
+  // Admin - Coupons
+  async getCoupons(): Promise<Coupon[]> {
+    return db.select().from(schema.coupons).orderBy(desc(schema.coupons.createdAt));
+  }
+
+  async getCoupon(id: number): Promise<Coupon | undefined> {
+    const [coupon] = await db.select().from(schema.coupons).where(eq(schema.coupons.id, id));
+    return coupon;
+  }
+
+  async getCouponByCode(code: string): Promise<Coupon | undefined> {
+    const [coupon] = await db.select().from(schema.coupons).where(eq(schema.coupons.code, code));
+    return coupon;
+  }
+
+  async createCoupon(coupon: InsertCoupon): Promise<Coupon> {
+    const [created] = await db.insert(schema.coupons).values(coupon).returning();
+    return created;
+  }
+
+  async updateCoupon(id: number, updates: Partial<InsertCoupon>): Promise<Coupon | undefined> {
+    const [updated] = await db.update(schema.coupons)
+      .set(updates)
+      .where(eq(schema.coupons.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteCoupon(id: number): Promise<void> {
+    await db.delete(schema.coupons).where(eq(schema.coupons.id, id));
+  }
+
+  async incrementCouponUsage(id: number): Promise<void> {
+    await db.update(schema.coupons)
+      .set({ usedCount: drizzleSql`${schema.coupons.usedCount} + 1` })
+      .where(eq(schema.coupons.id, id));
+  }
+
+  // Admin - Platform Pricing
+  async getPlatformPricing(): Promise<PlatformPricing | undefined> {
+    const [pricing] = await db.select().from(schema.platformPricing).limit(1);
+    return pricing;
+  }
+
+  async upsertPlatformPricing(pricing: InsertPlatformPricing): Promise<PlatformPricing> {
+    const existing = await this.getPlatformPricing();
+    if (existing) {
+      const [updated] = await db.update(schema.platformPricing)
+        .set({ ...pricing, updatedAt: new Date() })
+        .where(eq(schema.platformPricing.id, existing.id))
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db.insert(schema.platformPricing).values(pricing).returning();
+      return created;
+    }
+  }
+
+  async updatePlatformPricing(updates: UpdatePlatformPricing): Promise<PlatformPricing | undefined> {
+    const existing = await this.getPlatformPricing();
+    if (!existing) return undefined;
+    const [updated] = await db.update(schema.platformPricing)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(schema.platformPricing.id, existing.id))
+      .returning();
+    return updated;
+  }
+
+  // Admin - User Discounts
+  async getUserDiscounts(userId: string): Promise<UserDiscount[]> {
+    return db.select().from(schema.userDiscounts)
+      .where(eq(schema.userDiscounts.userId, userId))
+      .orderBy(desc(schema.userDiscounts.createdAt));
+  }
+
+  async getAllUserDiscounts(): Promise<UserDiscount[]> {
+    return db.select().from(schema.userDiscounts).orderBy(desc(schema.userDiscounts.createdAt));
+  }
+
+  async createUserDiscount(discount: InsertUserDiscount): Promise<UserDiscount> {
+    const [created] = await db.insert(schema.userDiscounts).values(discount).returning();
+    return created;
+  }
+
+  async updateUserDiscount(id: number, updates: Partial<InsertUserDiscount>): Promise<UserDiscount | undefined> {
+    const [updated] = await db.update(schema.userDiscounts)
+      .set(updates)
+      .where(eq(schema.userDiscounts.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteUserDiscount(id: number): Promise<void> {
+    await db.delete(schema.userDiscounts).where(eq(schema.userDiscounts.id, id));
+  }
+
+  // Admin Stats for Charts
+  async getAdminStats(): Promise<{
+    dailySignups: Array<{ date: string; count: number }>;
+    dailyOrders: Array<{ date: string; count: number }>;
+    monthlyRevenue: Array<{ month: string; revenue: number }>;
+  }> {
+    // Get signups per day for last 30 days
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    const users = await db.select().from(schema.users)
+      .where(gte(schema.users.createdAt, thirtyDaysAgo));
+    
+    const signupsByDate: Record<string, number> = {};
+    for (const user of users) {
+      const dateStr = user.createdAt.toISOString().split('T')[0];
+      signupsByDate[dateStr] = (signupsByDate[dateStr] || 0) + 1;
+    }
+
+    // Get orders per day for last 30 days
+    const orders = await db.select().from(schema.orders)
+      .where(gte(schema.orders.createdAt, thirtyDaysAgo));
+    
+    const ordersByDate: Record<string, number> = {};
+    for (const order of orders) {
+      const dateStr = order.createdAt.toISOString().split('T')[0];
+      ordersByDate[dateStr] = (ordersByDate[dateStr] || 0) + 1;
+    }
+
+    // Calculate monthly revenue from subscriptions
+    const allUsers = await this.getAllUsers();
+    const monthlyRevenue: Array<{ month: string; revenue: number }> = [];
+    
+    // Get revenue for last 6 months
+    for (let i = 5; i >= 0; i--) {
+      const date = new Date();
+      date.setMonth(date.getMonth() - i);
+      const monthStr = date.toISOString().slice(0, 7); // YYYY-MM
+      
+      let revenue = 0;
+      for (const user of allUsers) {
+        // Count users who were on paid plan in that month
+        const userCreatedMonth = user.createdAt.toISOString().slice(0, 7);
+        if (userCreatedMonth <= monthStr) {
+          if (user.plan === 'starter') revenue += 19;
+          if (user.plan === 'pro') revenue += 35;
+        }
+      }
+      monthlyRevenue.push({ month: monthStr, revenue });
+    }
+
+    return {
+      dailySignups: Object.entries(signupsByDate).map(([date, count]) => ({ date, count })).sort((a, b) => a.date.localeCompare(b.date)),
+      dailyOrders: Object.entries(ordersByDate).map(([date, count]) => ({ date, count })).sort((a, b) => a.date.localeCompare(b.date)),
+      monthlyRevenue,
+    };
   }
 }
 

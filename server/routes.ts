@@ -9,7 +9,10 @@ import {
   insertCostSettingsSchema,
   updateCostSettingsSchema,
   insertPackingLogSchema,
-  insertUserSchema
+  insertUserSchema,
+  insertCouponSchema,
+  insertUserDiscountSchema,
+  ADMIN_EMAIL
 } from "@shared/schema";
 import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
@@ -2488,17 +2491,28 @@ export async function registerRoutes(
     }
   });
 
-  // Admin middleware helper
+  // Admin middleware helper - ONLY allows specific admin email
   const requireAdmin = async (req: any, res: any, next: () => void) => {
     if (!req.session.userId) {
       return res.status(401).json({ error: "Not authenticated" });
     }
     const user = await storage.getUser(req.session.userId);
-    if (!user || user.role !== 'admin') {
+    // Check both role AND specific admin email
+    if (!user || user.role !== 'admin' || user.email !== ADMIN_EMAIL) {
       return res.status(403).json({ error: "Admin access required" });
     }
     next();
   };
+
+  // Check if current user is admin (for frontend)
+  app.get("/api/admin/check", async (req, res) => {
+    if (!req.session.userId) {
+      return res.json({ isAdmin: false });
+    }
+    const user = await storage.getUser(req.session.userId);
+    const isAdmin = user && user.role === 'admin' && user.email === ADMIN_EMAIL;
+    res.json({ isAdmin, email: user?.email });
+  });
 
   // Admin Routes
   app.get("/api/admin/overview", async (req, res) => {
@@ -2536,6 +2550,7 @@ export async function registerRoutes(
             
             return {
               id: user.id,
+              email: user.email,
               username: user.username,
               role: user.role,
               plan: user.plan,
@@ -2644,6 +2659,292 @@ export async function registerRoutes(
       } catch (error) {
         console.error("Admin update role error:", error);
         res.status(500).json({ error: "Failed to update user role" });
+      }
+    });
+  });
+
+  // Admin Impersonation - Login as any user
+  app.post("/api/admin/impersonate/:userId", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const targetUser = await storage.getUser(userId);
+        
+        if (!targetUser) {
+          return res.status(404).json({ error: "User not found" });
+        }
+        
+        // Store original admin session for return
+        const originalAdminId = req.session.userId;
+        
+        // Set session to target user
+        req.session.userId = targetUser.id;
+        req.session.impersonating = true;
+        req.session.originalAdminId = originalAdminId;
+        
+        req.session.save((err: any) => {
+          if (err) {
+            return res.status(500).json({ error: "Failed to save session" });
+          }
+          res.json({ 
+            success: true, 
+            user: { 
+              id: targetUser.id, 
+              email: targetUser.email,
+              role: targetUser.role,
+              plan: targetUser.plan
+            }
+          });
+        });
+      } catch (error) {
+        console.error("Impersonation error:", error);
+        res.status(500).json({ error: "Failed to impersonate user" });
+      }
+    });
+  });
+
+  // Return from impersonation - requires active impersonation session with valid admin origin
+  app.post("/api/admin/stop-impersonation", async (req, res) => {
+    try {
+      // Must have an active session
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      // Must be actively impersonating
+      if (!req.session.impersonating || !req.session.originalAdminId) {
+        return res.status(400).json({ error: "Not currently impersonating" });
+      }
+      
+      // Verify the original admin is still valid before restoring
+      const originalAdmin = await storage.getUser(req.session.originalAdminId);
+      if (!originalAdmin || originalAdmin.role !== 'admin' || originalAdmin.email !== ADMIN_EMAIL) {
+        return res.status(403).json({ error: "Invalid admin session" });
+      }
+      
+      req.session.userId = req.session.originalAdminId;
+      req.session.impersonating = false;
+      req.session.originalAdminId = undefined;
+      
+      req.session.save((err: any) => {
+        if (err) {
+          return res.status(500).json({ error: "Failed to save session" });
+        }
+        res.json({ success: true });
+      });
+    } catch (error) {
+      console.error("Stop impersonation error:", error);
+      res.status(500).json({ error: "Failed to stop impersonation" });
+    }
+  });
+
+  // Get impersonation status - requires authenticated session
+  app.get("/api/admin/impersonation-status", async (req, res) => {
+    // Must have an active session
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+    res.json({
+      impersonating: !!req.session.impersonating,
+      originalAdminId: req.session.originalAdminId
+    });
+  });
+
+  // Admin - Update user's Shopify store details
+  app.patch("/api/admin/users/:userId/store", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const { shopifyUrl, shopifyAccessToken, shopifyApiKey, shopifyApiSecret } = req.body;
+        
+        const store = await storage.getStoreByUserId(userId);
+        if (!store) {
+          return res.status(404).json({ error: "Store not found for user" });
+        }
+        
+        const updated = await storage.updateStore(store.id, {
+          shopifyUrl,
+          shopifyAccessToken,
+          shopifyApiKey,
+          shopifyApiSecret,
+        });
+        
+        res.json({ success: true, store: updated });
+      } catch (error) {
+        console.error("Update store error:", error);
+        res.status(500).json({ error: "Failed to update store" });
+      }
+    });
+  });
+
+  // Admin - Get store details for a user
+  app.get("/api/admin/users/:userId/store", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const store = await storage.getStoreByUserId(userId);
+        
+        if (!store) {
+          return res.json({ store: null });
+        }
+        
+        // Mask sensitive data
+        res.json({
+          store: {
+            id: store.id,
+            name: store.name,
+            shopifyUrl: store.shopifyUrl,
+            hasAccessToken: !!store.shopifyAccessToken,
+            accessTokenPreview: store.shopifyAccessToken ? 
+              `${store.shopifyAccessToken.substring(0, 8)}...${store.shopifyAccessToken.slice(-4)}` : null,
+            hasApiKey: !!store.shopifyApiKey,
+            hasApiSecret: !!store.shopifyApiSecret,
+          }
+        });
+      } catch (error) {
+        console.error("Get store error:", error);
+        res.status(500).json({ error: "Failed to get store" });
+      }
+    });
+  });
+
+  // Admin - Coupons
+  app.get("/api/admin/coupons", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const coupons = await storage.getCoupons();
+        res.json(coupons);
+      } catch (error) {
+        console.error("Get coupons error:", error);
+        res.status(500).json({ error: "Failed to get coupons" });
+      }
+    });
+  });
+
+  app.post("/api/admin/coupons", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const coupon = await storage.createCoupon(req.body);
+        res.json(coupon);
+      } catch (error) {
+        console.error("Create coupon error:", error);
+        res.status(500).json({ error: "Failed to create coupon" });
+      }
+    });
+  });
+
+  app.patch("/api/admin/coupons/:id", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const id = parseInt(req.params.id);
+        const updated = await storage.updateCoupon(id, req.body);
+        if (!updated) {
+          return res.status(404).json({ error: "Coupon not found" });
+        }
+        res.json(updated);
+      } catch (error) {
+        console.error("Update coupon error:", error);
+        res.status(500).json({ error: "Failed to update coupon" });
+      }
+    });
+  });
+
+  app.delete("/api/admin/coupons/:id", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const id = parseInt(req.params.id);
+        await storage.deleteCoupon(id);
+        res.json({ success: true });
+      } catch (error) {
+        console.error("Delete coupon error:", error);
+        res.status(500).json({ error: "Failed to delete coupon" });
+      }
+    });
+  });
+
+  // Admin - User Discounts
+  app.get("/api/admin/user-discounts", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const discounts = await storage.getAllUserDiscounts();
+        res.json(discounts);
+      } catch (error) {
+        console.error("Get discounts error:", error);
+        res.status(500).json({ error: "Failed to get discounts" });
+      }
+    });
+  });
+
+  app.post("/api/admin/user-discounts", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const discount = await storage.createUserDiscount({
+          ...req.body,
+          appliedBy: req.session.userId,
+        });
+        res.json(discount);
+      } catch (error) {
+        console.error("Create discount error:", error);
+        res.status(500).json({ error: "Failed to create discount" });
+      }
+    });
+  });
+
+  app.delete("/api/admin/user-discounts/:id", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const id = parseInt(req.params.id);
+        await storage.deleteUserDiscount(id);
+        res.json({ success: true });
+      } catch (error) {
+        console.error("Delete discount error:", error);
+        res.status(500).json({ error: "Failed to delete discount" });
+      }
+    });
+  });
+
+  // Admin - Platform Pricing
+  app.get("/api/admin/pricing", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        let pricing = await storage.getPlatformPricing();
+        if (!pricing) {
+          // Create default pricing
+          pricing = await storage.upsertPlatformPricing({
+            pricingModel: "fixed",
+            starterMonthlyPrice: "19",
+            proMonthlyPrice: "35",
+          });
+        }
+        res.json(pricing);
+      } catch (error) {
+        console.error("Get pricing error:", error);
+        res.status(500).json({ error: "Failed to get pricing" });
+      }
+    });
+  });
+
+  app.patch("/api/admin/pricing", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const updated = await storage.updatePlatformPricing(req.body);
+        res.json(updated);
+      } catch (error) {
+        console.error("Update pricing error:", error);
+        res.status(500).json({ error: "Failed to update pricing" });
+      }
+    });
+  });
+
+  // Admin - Stats for Charts
+  app.get("/api/admin/stats", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const stats = await storage.getAdminStats();
+        res.json(stats);
+      } catch (error) {
+        console.error("Get stats error:", error);
+        res.status(500).json({ error: "Failed to get stats" });
       }
     });
   });

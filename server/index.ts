@@ -24,6 +24,8 @@ declare module "express-session" {
     metaTempTokenExpiry?: number;
     metaUserId?: string;
     metaUserName?: string;
+    impersonating?: boolean;
+    originalAdminId?: string;
   }
 }
 

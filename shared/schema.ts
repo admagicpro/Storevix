@@ -172,6 +172,49 @@ export const dashboardLayouts = pgTable("dashboard_layouts", {
   storeLayoutIdx: uniqueIndex("store_layout_idx").on(table.storeId),
 }));
 
+export const coupons = pgTable("coupons", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  userId: varchar("user_id").references(() => users.id),
+  discountPercent: integer("discount_percent").notNull(),
+  discountType: text("discount_type").default("percentage").notNull(),
+  validForPlan: text("valid_for_plan").default("pro"),
+  maxUses: integer("max_uses").default(1),
+  usedCount: integer("used_count").default(0).notNull(),
+  expiresAt: timestamp("expires_at"),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const platformPricing = pgTable("platform_pricing", {
+  id: serial("id").primaryKey(),
+  pricingModel: text("pricing_model").default("fixed").notNull(),
+  starterMonthlyPrice: numeric("starter_monthly_price", { precision: 10, scale: 2 }).default("19"),
+  proMonthlyPrice: numeric("pro_monthly_price", { precision: 10, scale: 2 }).default("35"),
+  basePrice: numeric("base_price", { precision: 10, scale: 2 }).default("0"),
+  pricePerOrder: numeric("price_per_order", { precision: 10, scale: 4 }).default("0"),
+  tier1Limit: integer("tier1_limit").default(500),
+  tier1Price: numeric("tier1_price", { precision: 10, scale: 2 }).default("19"),
+  tier2Limit: integer("tier2_limit").default(2000),
+  tier2Price: numeric("tier2_price", { precision: 10, scale: 2 }).default("35"),
+  tier3Limit: integer("tier3_limit").default(5000),
+  tier3Price: numeric("tier3_price", { precision: 10, scale: 2 }).default("49"),
+  autoUpgrade: boolean("auto_upgrade").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const userDiscounts = pgTable("user_discounts", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  discountPercent: integer("discount_percent").notNull(),
+  reason: text("reason"),
+  appliedBy: varchar("applied_by").references(() => users.id),
+  expiresAt: timestamp("expires_at"),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export const insertUserSchema = createInsertSchema(users).pick({
   email: true,
 });
@@ -298,3 +341,38 @@ export type InsertAdSpendMonthly = z.infer<typeof insertAdSpendMonthlySchema>;
 
 export type OtpCode = typeof otpCodes.$inferSelect;
 export type InsertOtpCode = z.infer<typeof insertOtpCodeSchema>;
+
+export const insertCouponSchema = createInsertSchema(coupons).omit({
+  id: true,
+  usedCount: true,
+  createdAt: true,
+});
+
+export const insertPlatformPricingSchema = createInsertSchema(platformPricing).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const updatePlatformPricingSchema = createInsertSchema(platformPricing).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).partial();
+
+export const insertUserDiscountSchema = createInsertSchema(userDiscounts).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type Coupon = typeof coupons.$inferSelect;
+export type InsertCoupon = z.infer<typeof insertCouponSchema>;
+
+export type PlatformPricing = typeof platformPricing.$inferSelect;
+export type InsertPlatformPricing = z.infer<typeof insertPlatformPricingSchema>;
+export type UpdatePlatformPricing = z.infer<typeof updatePlatformPricingSchema>;
+
+export type UserDiscount = typeof userDiscounts.$inferSelect;
+export type InsertUserDiscount = z.infer<typeof insertUserDiscountSchema>;
+
+export const ADMIN_EMAIL = "osmgrowthfactory@gmail.com";
