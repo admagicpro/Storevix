@@ -2497,6 +2497,83 @@ export async function registerRoutes(
     }
   });
 
+  // Admin-only OTP authentication endpoints
+  // These only work for the hardcoded admin email
+  app.post("/api/admin/auth/send-otp", async (req, res) => {
+    const result = emailSchema.safeParse(req.body);
+    if (!result.success) {
+      return res.status(400).json({ error: fromZodError(result.error).message });
+    }
+
+    const { email } = result.data;
+
+    // Only allow the admin email
+    if (email !== ADMIN_EMAIL) {
+      return res.status(403).json({ error: "This email is not authorized for admin access" });
+    }
+
+    try {
+      const otp = generateOtp();
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+      await storage.createOtpCode(email, otp, expiresAt);
+
+      const sent = await sendOtpEmail(email, otp);
+      if (!sent) {
+        return res.status(500).json({ error: "Failed to send OTP email" });
+      }
+
+      res.json({ success: true, message: "Admin OTP sent to your email" });
+    } catch (error) {
+      console.error("Admin send OTP error:", error);
+      res.status(500).json({ error: "Failed to send OTP" });
+    }
+  });
+
+  app.post("/api/admin/auth/verify-otp", async (req, res) => {
+    const result = otpVerifySchema.safeParse(req.body);
+    if (!result.success) {
+      return res.status(400).json({ error: fromZodError(result.error).message });
+    }
+
+    const { email, code } = result.data;
+
+    // Only allow the admin email
+    if (email !== ADMIN_EMAIL) {
+      return res.status(403).json({ error: "This email is not authorized for admin access" });
+    }
+
+    try {
+      const validOtp = await storage.getValidOtpCode(email, code);
+      if (!validOtp) {
+        return res.status(401).json({ error: "Invalid or expired OTP" });
+      }
+
+      await storage.markOtpAsUsed(validOtp.id);
+
+      let user = await storage.getUserByEmail(email);
+
+      if (!user) {
+        user = await storage.createUserWithEmail(email);
+        await storage.createStore({ userId: user.id, name: "Admin Store" });
+      }
+
+      // Ensure admin role is set
+      if (user.role !== 'admin') {
+        await storage.updateUserRole(user.id, 'admin');
+        user = { ...user, role: 'admin' };
+      }
+
+      req.session.userId = user.id;
+      req.session.username = user.email;
+
+      res.json({ success: true, id: user.id, email: user.email });
+    } catch (error) {
+      console.error("Admin verify OTP error:", error);
+      res.status(500).json({ error: "Failed to verify OTP" });
+    }
+  });
+
   // Admin middleware helper - ONLY allows specific admin email
   const requireAdmin = async (req: any, res: any, next: () => void) => {
     if (!req.session.userId) {

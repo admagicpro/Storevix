@@ -14,6 +14,7 @@ import ImportCSV from "@/pages/import-csv";
 import Integrations from "@/pages/integrations";
 import Analytics from "@/pages/analytics";
 import Admin from "@/pages/admin";
+import AdminLogin from "@/pages/admin-login";
 import OnboardingTour from "@/components/onboarding-tour";
 import Landing from "@/pages/landing";
 import Login from "@/pages/login";
@@ -157,6 +158,7 @@ function AuthenticatedApp() {
       <Switch>
         <Route path="/login" component={Login} />
         <Route path="/signup" component={Login} />
+        <Route path="/admin-login" component={AdminLogin} />
         <Route path="/shopify-auth" component={ShopifyAuth} />
         <Route path="/refund-policy" component={RefundPolicy} />
         <Route path="/terms" component={TermsAndConditions} />
