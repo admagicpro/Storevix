@@ -2575,12 +2575,18 @@ export async function registerRoutes(
   });
 
   // Admin middleware helper - ONLY allows specific admin email
+  // Blocks access when impersonating for security
   const requireAdmin = async (req: any, res: any, next: () => void) => {
     if (!req.session.userId) {
       return res.status(401).json({ error: "Not authenticated" });
     }
+    
+    // Block admin access while impersonating
+    if (req.session.impersonating) {
+      return res.status(403).json({ error: "Return to admin to access this page" });
+    }
+    
     const user = await storage.getUser(req.session.userId);
-    // Check both role AND specific admin email
     if (!user || user.role !== 'admin' || user.email !== ADMIN_EMAIL) {
       return res.status(403).json({ error: "Admin access required" });
     }

@@ -13,7 +13,7 @@ import {
   Users, DollarSign, ShoppingCart, Crown, Sparkles, Search, 
   Shield, Store, Calendar, Loader2, ArrowLeft, UserCheck, 
   Eye, EyeOff, Ticket, Settings, BarChart3, TrendingUp,
-  Plus, Trash2, Edit, LogIn, ChevronDown, X, AlertTriangle
+  Plus, Trash2, Edit, LogIn, ChevronDown, X, AlertTriangle, User
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import { format } from "date-fns";
@@ -310,7 +310,8 @@ export default function Admin() {
     refetchInterval: 5000,
   });
 
-  const isAdmin = adminCheck?.isAdmin && adminCheck?.email === ADMIN_EMAIL;
+  const isAdmin = !!(adminCheck?.isAdmin && adminCheck?.email === ADMIN_EMAIL);
+  const isImpersonating = !!(impersonationStatus?.impersonating && impersonationStatus?.originalAdminId);
 
   const { data: overview, isLoading: overviewLoading } = useQuery({
     queryKey: ["admin-overview"],
@@ -448,6 +449,29 @@ export default function Admin() {
   }
 
   if (!isAdmin) {
+    // Show different message when impersonating
+    if (isImpersonating) {
+      return (
+        <div className="flex flex-col items-center justify-center h-screen gap-4">
+          <User className="h-16 w-16 text-blue-500" />
+          <h1 className="text-2xl font-bold">Viewing as User</h1>
+          <p className="text-muted-foreground text-center max-w-md">
+            You are currently viewing the app as another user.
+            <br />
+            Return to admin to access the admin panel.
+          </p>
+          <Button 
+            onClick={() => stopImpersonationMutation.mutate()}
+            disabled={stopImpersonationMutation.isPending}
+            className="mt-4 bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600"
+          >
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            Return to Admin
+          </Button>
+        </div>
+      );
+    }
+    
     return (
       <div className="flex flex-col items-center justify-center h-screen gap-4">
         <AlertTriangle className="h-16 w-16 text-amber-500" />

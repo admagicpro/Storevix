@@ -334,6 +334,7 @@ function AuthenticatedContent({
           <div className="p-2 sm:p-4 lg:p-6 max-w-7xl mx-auto">
             <Switch>
               <Route path="/" component={Dashboard} />
+              <Route path="/dashboard" component={Dashboard} />
               <Route path="/analytics" component={Analytics} />
               <Route path="/orders" component={Orders} />
               <Route path="/products" component={Products} />
