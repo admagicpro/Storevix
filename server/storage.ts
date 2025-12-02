@@ -6,7 +6,6 @@ import * as bcrypt from "bcryptjs";
 import type {
   User,
   InsertUser,
-  UpsertUser,
   Store,
   InsertStore,
   Product,
@@ -36,9 +35,8 @@ const db = drizzle(sql, { schema });
 export interface IStorage {
   // Users
   getUser(id: string): Promise<User | undefined>;
-  getUserByEmail(email: string): Promise<User | undefined>;
+  getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
-  upsertUser(user: UpsertUser): Promise<User>;
   completeTour(userId: string): Promise<void>;
   updateUserPlan(userId: string, plan: string, trialEndsAt?: Date): Promise<void>;
   activateTrial(userId: string, trialEndsAt: Date): Promise<boolean>;
@@ -121,42 +119,17 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async getUserByEmail(email: string): Promise<User | undefined> {
-    const [user] = await db.select().from(schema.users).where(eq(schema.users.email, email));
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(schema.users).where(eq(schema.users.username, username));
     return user;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const [user] = await db.insert(schema.users).values(insertUser).returning();
-    return user;
-  }
-
-  async upsertUser(userData: UpsertUser): Promise<User> {
-    // Set defaults for new users during initial insert
-    const userWithDefaults = {
-      ...userData,
-      role: 'user',
-      plan: 'free',
-      monthlyOrderCount: 0,
-      tourCompleted: false,
-      orderCountResetAt: new Date(),
-    };
-    
-    const [user] = await db
-      .insert(schema.users)
-      .values(userWithDefaults)
-      .onConflictDoUpdate({
-        target: schema.users.id,
-        set: {
-          // Only update profile fields on subsequent logins, preserve role/plan/etc
-          email: userData.email,
-          firstName: userData.firstName,
-          lastName: userData.lastName,
-          profileImageUrl: userData.profileImageUrl,
-          updatedAt: new Date(),
-        },
-      })
-      .returning();
+    const hashedPassword = await bcrypt.hash(insertUser.password, 10);
+    const [user] = await db.insert(schema.users).values({
+      ...insertUser,
+      password: hashedPassword,
+    }).returning();
     return user;
   }
 

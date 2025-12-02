@@ -103,7 +103,7 @@ export default function Landing() {
               <Link href="/login">
                 <Button variant="ghost" className="hidden sm:flex" data-testid="login-link">Login</Button>
               </Link>
-              <Link href="/login">
+              <Link href="/signup">
                 <Button className="gap-2 bg-gradient-to-r from-primary to-purple-600 hover:from-primary/90 hover:to-purple-600/90 shadow-lg shadow-primary/25" data-testid="signup-link">
                   Start Free <ArrowRight className="h-4 w-4" />
                 </Button>
@@ -166,7 +166,7 @@ export default function Landing() {
               transition={{ duration: 0.5, delay: 0.3 }}
               className="flex flex-col sm:flex-row items-center justify-center gap-4"
             >
-              <Link href="/login">
+              <Link href="/signup">
                 <Button size="lg" className="gap-2 text-lg px-8 h-14 bg-gradient-to-r from-primary to-purple-600 hover:from-primary/90 hover:to-purple-600/90 shadow-xl shadow-primary/25 rounded-xl" data-testid="hero-cta">
                   Start Free Trial <ArrowRight className="h-5 w-5" />
                 </Button>
@@ -515,7 +515,7 @@ export default function Landing() {
                   "Email support"
                 ],
                 cta: "Start Free",
-                href: "/login",
+                href: "/signup",
                 highlight: false
               },
               {
@@ -532,7 +532,7 @@ export default function Landing() {
                   "Priority support"
                 ],
                 cta: "Start Free Trial",
-                href: "/login?plan=starter",
+                href: "/signup?plan=starter",
                 highlight: false
               },
               {
@@ -549,7 +549,7 @@ export default function Landing() {
                   "Dedicated support"
                 ],
                 cta: "Start Free Trial",
-                href: "/login?plan=pro",
+                href: "/signup?plan=pro",
                 highlight: true
               }
             ].map((plan, i) => (
@@ -616,7 +616,7 @@ export default function Landing() {
                 By then, it's too late to fix problems.
               </p>
               
-              <Link href="/login">
+              <Link href="/signup">
                 <Button size="lg" className="gap-2 text-lg px-8 h-14 bg-white text-primary hover:bg-white/90 rounded-xl shadow-xl" data-testid="bottom-cta">
                   Get Started Free <ArrowRight className="h-5 w-5" />
                 </Button>

@@ -1,15 +1,23 @@
 import express, { type Request, Response, NextFunction } from "express";
+import session from "express-session";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 import { startSyncService } from "./sync-service";
-import { setupAuth } from "./replitAuth";
 
 const app = express();
 const httpServer = createServer(app);
 
+// Trust proxy for Replit (needed for secure cookies behind reverse proxy)
+app.set("trust proxy", 1);
+
 declare module "express-session" {
   interface SessionData {
+    userId: string;
+    username: string;
+    shopifyNonce?: string;
+    shopifyShop?: string;
+    googleState?: string;
     metaOAuthStoreId?: number;
     metaOAuthState?: string;
     metaTempToken?: string;
@@ -34,6 +42,20 @@ app.use(
 );
 
 app.use(express.urlencoded({ extended: false }));
+
+app.use(
+  session({
+    secret: process.env.SESSION_SECRET || "your-secret-key",
+    resave: true,
+    saveUninitialized: true,
+    cookie: { 
+      secure: process.env.NODE_ENV === "production",
+      httpOnly: true,
+      sameSite: "lax",
+      maxAge: 1000 * 60 * 60 * 24 * 7 
+    },
+  }),
+);
 
 export function log(message: string, source = "express") {
   const formattedTime = new Date().toLocaleTimeString("en-US", {
@@ -73,9 +95,6 @@ app.use((req, res, next) => {
 });
 
 (async () => {
-  // Setup Replit Auth before routes
-  await setupAuth(app);
-  
   await registerRoutes(httpServer, app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {

@@ -1,26 +1,12 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, serial, integer, timestamp, json, jsonb, numeric, uniqueIndex, boolean, index } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, serial, integer, timestamp, json, numeric, uniqueIndex, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-// Session storage table for Replit Auth
-export const sessions = pgTable(
-  "sessions",
-  {
-    sid: varchar("sid").primaryKey(),
-    sess: jsonb("sess").notNull(),
-    expire: timestamp("expire").notNull(),
-  },
-  (table) => [index("IDX_session_expire").on(table.expire)],
-);
-
-// User storage table - compatible with Replit Auth
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  email: varchar("email").unique(),
-  firstName: varchar("first_name"),
-  lastName: varchar("last_name"),
-  profileImageUrl: varchar("profile_image_url"),
+  username: text("username").notNull().unique(),
+  password: text("password").notNull(),
   role: text("role").default("user").notNull(), // user, admin
   plan: text("plan").default("free").notNull(), // free, starter, pro
   trialEndsAt: timestamp("trial_ends_at"), // null if no trial or trial ended
@@ -29,7 +15,6 @@ export const users = pgTable("users", {
   orderCountResetAt: timestamp("order_count_reset_at").defaultNow().notNull(),
   tourCompleted: boolean("tour_completed").default(false).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 export const stores = pgTable("stores", {
@@ -177,17 +162,9 @@ export const dashboardLayouts = pgTable("dashboard_layouts", {
   storeLayoutIdx: uniqueIndex("store_layout_idx").on(table.storeId),
 }));
 
-export const insertUserSchema = createInsertSchema(users).omit({
-  createdAt: true,
-  updatedAt: true,
-});
-
-export const upsertUserSchema = createInsertSchema(users).pick({
-  id: true,
-  email: true,
-  firstName: true,
-  lastName: true,
-  profileImageUrl: true,
+export const insertUserSchema = createInsertSchema(users).pick({
+  username: true,
+  password: true,
 });
 
 export const insertStoreSchema = createInsertSchema(stores).omit({
@@ -251,7 +228,6 @@ export const insertDashboardLayoutSchema = createInsertSchema(dashboardLayouts).
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
-export type UpsertUser = z.infer<typeof upsertUserSchema>;
 
 export type Store = typeof stores.$inferSelect;
 export type InsertStore = z.infer<typeof insertStoreSchema>;
