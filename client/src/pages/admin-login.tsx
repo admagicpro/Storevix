@@ -59,8 +59,9 @@ export default function AdminLogin() {
     }
   };
 
-  const handleVerifyOtp = async () => {
-    if (otp.length !== 6) return;
+  const handleVerifyOtp = async (code?: string) => {
+    const otpCode = code || otp;
+    if (otpCode.length !== 6) return;
     
     setError("");
     setLoading(true);
@@ -69,7 +70,7 @@ export default function AdminLogin() {
       const res = await fetch("/api/admin/auth/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, code: otp }),
+        body: JSON.stringify({ email, code: otpCode }),
       });
 
       const data = await res.json();
@@ -221,7 +222,7 @@ export default function AdminLogin() {
                     onChange={(value) => {
                       setOtp(value);
                       if (value.length === 6) {
-                        setTimeout(() => handleVerifyOtp(), 100);
+                        setTimeout(() => handleVerifyOtp(value), 100);
                       }
                     }}
                     data-testid="input-admin-otp"
