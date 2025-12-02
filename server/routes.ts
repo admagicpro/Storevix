@@ -2213,6 +2213,281 @@ export async function registerRoutes(
     });
   });
 
+  // Analytics Suggestions API - actionable ad targeting recommendations
+  app.get("/api/analytics/suggestions", async (req, res) => {
+    const storeIdStr = req.query.storeId as string;
+    const startDate = req.query.startDate as string;
+    const endDate = req.query.endDate as string;
+    const status = req.query.status as string;
+    
+    if (!storeIdStr) {
+      return res.status(400).json({ error: "Store ID is required" });
+    }
+    
+    const storeId = parseInt(storeIdStr, 10);
+    
+    try {
+      let orders = await storage.getOrders(storeId);
+      
+      // Apply date filters
+      if (startDate) {
+        const start = new Date(startDate);
+        orders = orders.filter(o => new Date(o.orderDate) >= start);
+      }
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        orders = orders.filter(o => new Date(o.orderDate) <= end);
+      }
+      
+      // Apply status filter
+      if (status && status !== 'all') {
+        orders = orders.filter(o => o.status.toLowerCase() === status.toLowerCase());
+      }
+      
+      // Only consider finalized orders (delivered + RTO) for suggestions
+      const finalizedOrders = orders.filter(o => 
+        ['delivered', 'rto'].includes(o.status.toLowerCase())
+      );
+      
+      // Build product-state combination map
+      const productStateMap = new Map<string, Map<string, { 
+        delivered: number; 
+        rto: number; 
+        total: number;
+        profit: number;
+        loss: number;
+      }>>();
+      
+      // Also track overall product stats
+      const productStatsMap = new Map<string, { 
+        name: string; 
+        image: string; 
+        delivered: number; 
+        rto: number; 
+        total: number;
+        profit: number;
+        loss: number;
+      }>();
+      
+      // Track state stats
+      const stateStatsMap = new Map<string, { 
+        delivered: number; 
+        rto: number; 
+        total: number;
+        profit: number;
+        loss: number;
+      }>();
+      
+      finalizedOrders.forEach((o: any) => {
+        // Get state
+        let state = o.customerState || '';
+        if (!state) {
+          const customer = o.customer || '';
+          const stateMatch = customer.match(/(?:,\s*)([A-Za-z\s]+)(?:\s*-?\s*\d{6})?$/);
+          state = stateMatch ? stateMatch[1].trim() : 'Unknown';
+        }
+        if (state.length < 2) state = 'Unknown';
+        
+        const items = o.items || [];
+        const itemCount = items.length || 1;
+        const orderProfit = o.status.toLowerCase() === 'delivered' 
+          ? (Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost)) / itemCount
+          : 0;
+        const orderLoss = o.status.toLowerCase() === 'rto'
+          ? (Number(o.shippingCost) + Number(o.adCost)) / itemCount
+          : 0;
+        
+        // Update state stats
+        const stateStats = stateStatsMap.get(state) || { delivered: 0, rto: 0, total: 0, profit: 0, loss: 0 };
+        if (o.status.toLowerCase() === 'delivered') {
+          stateStats.delivered += 1;
+          stateStats.profit += orderProfit * itemCount;
+        } else {
+          stateStats.rto += 1;
+          stateStats.loss += orderLoss * itemCount;
+        }
+        stateStats.total += 1;
+        stateStatsMap.set(state, stateStats);
+        
+        items.forEach((item: any) => {
+          const productId = item.productId || item.name || 'Unknown';
+          const productName = item.name || 'Unknown Product';
+          const productImage = item.image || '';
+          
+          // Update overall product stats
+          const productStats = productStatsMap.get(productId) || { name: productName, image: productImage, delivered: 0, rto: 0, total: 0, profit: 0, loss: 0 };
+          if (o.status.toLowerCase() === 'delivered') {
+            productStats.delivered += 1;
+            productStats.profit += orderProfit;
+          } else {
+            productStats.rto += 1;
+            productStats.loss += orderLoss;
+          }
+          productStats.total += 1;
+          if (!productStats.image && productImage) productStats.image = productImage;
+          productStatsMap.set(productId, productStats);
+          
+          // Update product-state combination
+          if (!productStateMap.has(productId)) {
+            productStateMap.set(productId, new Map());
+          }
+          const stateMap = productStateMap.get(productId)!;
+          const current = stateMap.get(state) || { delivered: 0, rto: 0, total: 0, profit: 0, loss: 0 };
+          
+          if (o.status.toLowerCase() === 'delivered') {
+            current.delivered += 1;
+            current.profit += orderProfit;
+          } else {
+            current.rto += 1;
+            current.loss += orderLoss;
+          }
+          current.total += 1;
+          stateMap.set(state, current);
+        });
+      });
+      
+      // Generate suggestions
+      const suggestions: Array<{
+        type: 'scale' | 'avoid' | 'opportunity' | 'state_insight';
+        priority: 'high' | 'medium' | 'low';
+        productId?: string;
+        productName?: string;
+        productImage?: string;
+        state?: string;
+        deliveryRate: number;
+        totalOrders: number;
+        message: string;
+        action: string;
+      }> = [];
+      
+      // 1. Find best performing products in their best states (SCALE recommendations)
+      productStateMap.forEach((stateMap, productId) => {
+        const productStats = productStatsMap.get(productId);
+        if (!productStats || productStats.total < 3) return; // Need minimum 3 orders
+        
+        const productDeliveryRate = productStats.total > 0 
+          ? (productStats.delivered / productStats.total) * 100 : 0;
+        
+        // Find best state for this product
+        let bestState = '';
+        let bestStateRate = 0;
+        let bestStateOrders = 0;
+        
+        stateMap.forEach((data, state) => {
+          if (data.total >= 2) { // Minimum 2 orders in state
+            const stateRate = data.total > 0 ? (data.delivered / data.total) * 100 : 0;
+            if (stateRate > bestStateRate || (stateRate === bestStateRate && data.total > bestStateOrders)) {
+              bestState = state;
+              bestStateRate = stateRate;
+              bestStateOrders = data.total;
+            }
+          }
+        });
+        
+        if (bestState && bestStateRate >= 70 && productDeliveryRate >= 60) {
+          suggestions.push({
+            type: 'scale',
+            priority: bestStateRate >= 85 ? 'high' : 'medium',
+            productId,
+            productName: productStats.name,
+            productImage: productStats.image,
+            state: bestState,
+            deliveryRate: Math.round(bestStateRate),
+            totalOrders: bestStateOrders,
+            message: `${productStats.name} is performing great with ${Math.round(bestStateRate)}% delivery rate in ${bestState}`,
+            action: `Scale your ads for this product in ${bestState} to maximize profits`
+          });
+        }
+        
+        // Find worst state for this product (AVOID recommendations)
+        let worstState = '';
+        let worstStateRate = 100;
+        let worstStateOrders = 0;
+        
+        stateMap.forEach((data, state) => {
+          if (data.total >= 3) { // Need minimum 3 orders to judge
+            const stateRate = data.total > 0 ? (data.delivered / data.total) * 100 : 0;
+            if (stateRate < worstStateRate) {
+              worstState = state;
+              worstStateRate = stateRate;
+              worstStateOrders = data.total;
+            }
+          }
+        });
+        
+        if (worstState && worstStateRate < 50 && worstStateOrders >= 3) {
+          suggestions.push({
+            type: 'avoid',
+            priority: worstStateRate < 30 ? 'high' : 'medium',
+            productId,
+            productName: productStats.name,
+            productImage: productStats.image,
+            state: worstState,
+            deliveryRate: Math.round(worstStateRate),
+            totalOrders: worstStateOrders,
+            message: `${productStats.name} has only ${Math.round(worstStateRate)}% delivery rate in ${worstState}`,
+            action: `Consider reducing ad spend for this product in ${worstState} or exclude this region`
+          });
+        }
+      });
+      
+      // 2. Find overall good states (STATE INSIGHTS)
+      stateStatsMap.forEach((stats, state) => {
+        if (stats.total < 5) return; // Need minimum 5 orders
+        
+        const deliveryRate = (stats.delivered / stats.total) * 100;
+        
+        if (deliveryRate >= 70) {
+          suggestions.push({
+            type: 'state_insight',
+            priority: deliveryRate >= 85 ? 'high' : 'medium',
+            state,
+            deliveryRate: Math.round(deliveryRate),
+            totalOrders: stats.total,
+            message: `${state} has ${Math.round(deliveryRate)}% overall delivery rate across ${stats.total} orders`,
+            action: `Great region for ad targeting - consider increasing budget for ${state}`
+          });
+        } else if (deliveryRate < 45) {
+          suggestions.push({
+            type: 'avoid',
+            priority: 'medium',
+            state,
+            deliveryRate: Math.round(deliveryRate),
+            totalOrders: stats.total,
+            message: `${state} has only ${Math.round(deliveryRate)}% delivery rate with ${stats.rto} RTOs`,
+            action: `Consider excluding ${state} from your targeting or investigate delivery issues`
+          });
+        }
+      });
+      
+      // Sort suggestions: high priority first, then by delivery rate
+      suggestions.sort((a, b) => {
+        const priorityOrder = { high: 0, medium: 1, low: 2 };
+        if (priorityOrder[a.priority] !== priorityOrder[b.priority]) {
+          return priorityOrder[a.priority] - priorityOrder[b.priority];
+        }
+        // For scale, higher rate is better; for avoid, lower rate is worse
+        if (a.type === 'scale' && b.type === 'scale') {
+          return b.deliveryRate - a.deliveryRate;
+        }
+        return a.deliveryRate - b.deliveryRate;
+      });
+      
+      // Return top 15 suggestions
+      res.json({
+        suggestions: suggestions.slice(0, 15),
+        totalProducts: productStatsMap.size,
+        totalStates: stateStatsMap.size,
+        totalOrders: finalizedOrders.length
+      });
+      
+    } catch (error) {
+      console.error("Suggestions error:", error);
+      res.status(500).json({ error: "Failed to generate suggestions" });
+    }
+  });
+
   // Admin middleware helper
   const requireAdmin = async (req: any, res: any, next: () => void) => {
     if (!req.session.userId) {
