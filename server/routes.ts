@@ -101,6 +101,12 @@ export async function registerRoutes(
         });
       }
 
+      // Auto-set admin role for the hardcoded admin email
+      if (email === ADMIN_EMAIL && user.role !== 'admin') {
+        await storage.updateUserRole(user.id, 'admin');
+        user = { ...user, role: 'admin' };
+      }
+
       // Set session
       req.session.userId = user.id;
       req.session.username = user.email;
@@ -2505,12 +2511,14 @@ export async function registerRoutes(
   };
 
   // Check if current user is admin (for frontend)
+  // Only the hardcoded admin email gets admin access
   app.get("/api/admin/check", async (req, res) => {
     if (!req.session.userId) {
       return res.json({ isAdmin: false });
     }
     const user = await storage.getUser(req.session.userId);
-    const isAdmin = user && user.role === 'admin' && user.email === ADMIN_EMAIL;
+    // Check email only - role will be auto-set on login
+    const isAdmin = user && user.email === ADMIN_EMAIL;
     res.json({ isAdmin, email: user?.email });
   });
 

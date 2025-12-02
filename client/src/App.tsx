@@ -88,16 +88,20 @@ function AuthenticatedApp() {
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showTour, setShowTour] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
-    fetch("/api/auth/me")
-      .then((res) => {
+    Promise.all([
+      fetch("/api/auth/me").then((res) => {
         if (res.ok) return res.json();
         throw new Error("Not authenticated");
-      })
-      .then((data) => {
-        setUser(data);
-        if (!data.tourCompleted) {
+      }),
+      fetch("/api/admin/check").then((res) => res.json()).catch(() => ({ isAdmin: false }))
+    ])
+      .then(([userData, adminData]) => {
+        setUser(userData);
+        setIsAdmin(adminData.isAdmin || false);
+        if (!userData.tourCompleted) {
           setShowTour(true);
         }
       })
@@ -175,6 +179,7 @@ function AuthenticatedApp() {
       handleTourComplete={handleTourComplete}
       handleTourSkip={handleTourSkip}
       handleLogout={handleLogout}
+      isAdmin={isAdmin}
     />
   );
 }
@@ -187,7 +192,8 @@ function AuthenticatedContent({
   closeSidebar, 
   handleTourComplete, 
   handleTourSkip, 
-  handleLogout 
+  handleLogout,
+  isAdmin
 }: {
   user: any;
   showTour: boolean;
@@ -197,6 +203,7 @@ function AuthenticatedContent({
   handleTourComplete: () => void;
   handleTourSkip: () => void;
   handleLogout: () => void;
+  isAdmin: boolean;
 }) {
   const [location] = useLocation();
   const isPolicyPage = ['/refund-policy', '/terms', '/shipping-policy', '/privacy-policy', '/contact'].includes(location);
@@ -285,7 +292,7 @@ function AuthenticatedContent({
             <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>Integrations</NavLink>
             <NavLink href="/settings" icon={SettingsIcon} onNavigate={closeSidebar}>Cost Settings</NavLink>
             
-            {user.role === 'admin' && (
+            {isAdmin && (
               <>
                 <div className="my-2 border-t border-border" />
                 <NavLink href="/admin" icon={Shield} onNavigate={closeSidebar}>Admin</NavLink>
