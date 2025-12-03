@@ -5,13 +5,28 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ShoppingCart, AlertCircle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
+import { ShoppingCart, AlertCircle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLocation } from "wouter";
+import { motion, AnimatePresence } from "framer-motion";
+
+interface SyncStatus {
+  storeId: number;
+  status: 'idle' | 'fetching' | 'syncing' | 'completed' | 'error';
+  totalOrders: number;
+  processedOrders: number;
+  newOrders: number;
+  updatedOrders: number;
+  message: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  error?: string;
+}
 
 export default function Integrations() {
   const { storeId } = useStoreId();
@@ -22,10 +37,73 @@ export default function Integrations() {
   const [apiKey, setApiKey] = useState("");
   const [apiSecret, setApiSecret] = useState("");
   
+  // Sync status state
+  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
+  const eventSourceRef = useRef<EventSource | null>(null);
+  
   // Meta OAuth state
   const [showAdAccountDialog, setShowAdAccountDialog] = useState(false);
   const [selectedAdAccount, setSelectedAdAccount] = useState("");
   const [isStartingOAuth, setIsStartingOAuth] = useState(false);
+  
+  // Subscribe to SSE for live sync updates
+  const subscribeSyncUpdates = useCallback(() => {
+    // Don't connect if no store ID
+    if (!storeId) return;
+    
+    // Close any existing connection before opening new one
+    if (eventSourceRef.current) {
+      eventSourceRef.current.close();
+      eventSourceRef.current = null;
+    }
+    
+    console.log('[sync] Subscribing to SSE updates for store:', storeId);
+    const eventSource = new EventSource(`/api/shopify/sync-stream?storeId=${storeId}`);
+    eventSourceRef.current = eventSource;
+    
+    eventSource.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data) as SyncStatus;
+        console.log('[sync] SSE update:', data.status, data.message);
+        setSyncStatus(data);
+        
+        if (data.status === 'completed') {
+          queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+          queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+          toast.success(`Synced ${data.newOrders} new orders, updated ${data.updatedOrders} existing orders`);
+          setTimeout(() => {
+            eventSource.close();
+            eventSourceRef.current = null;
+            // Clear sync status after a delay
+            setTimeout(() => setSyncStatus(null), 3000);
+          }, 2000);
+        } else if (data.status === 'error') {
+          toast.error(data.error || 'Sync failed');
+          eventSource.close();
+          eventSourceRef.current = null;
+          setSyncStatus(null);
+        }
+      } catch (e) {
+        console.error('Failed to parse sync status:', e);
+      }
+    };
+    
+    eventSource.onerror = (err) => {
+      console.error('[sync] SSE error:', err);
+      eventSource.close();
+      eventSourceRef.current = null;
+    };
+  }, [storeId, queryClient]);
+  
+  // Cleanup SSE on unmount
+  useEffect(() => {
+    return () => {
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+        eventSourceRef.current = null;
+      }
+    };
+  }, []);
 
   // Handle OAuth callback
   useEffect(() => {
@@ -98,11 +176,16 @@ export default function Integrations() {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["shopifyAuth", storeId] });
-      toast.success(data.message || "Shopify integration connected successfully!");
+      toast.success(data.message || "Shopify connected! Starting auto-sync...");
       setShopifyUrl("");
       setAccessToken("");
       setApiKey("");
       setApiSecret("");
+      
+      // Auto-start sync after successful connection
+      setTimeout(() => {
+        syncMutation.mutate();
+      }, 500);
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to connect Shopify integration");
@@ -111,6 +194,9 @@ export default function Integrations() {
 
   const syncMutation = useMutation({
     mutationFn: async () => {
+      // Subscribe to SSE updates before starting sync
+      subscribeSyncUpdates();
+      
       const res = await fetch("/api/shopify/sync-orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -123,9 +209,7 @@ export default function Integrations() {
       return res.json();
     },
     onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
-      toast.success(data.message);
+      // SSE will handle the success notification and cache invalidation
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to sync orders");
@@ -283,6 +367,61 @@ export default function Integrations() {
               </div>
             </div>
           )}
+          
+          {/* Live Sync Progress */}
+          <AnimatePresence>
+            {syncStatus && (syncStatus.status === 'fetching' || syncStatus.status === 'syncing' || syncStatus.status === 'completed') && (
+              <motion.div
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900 rounded-lg p-3 space-y-2"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    {syncStatus.status === 'completed' ? (
+                      <CheckCircle className="w-4 h-4 text-green-600" />
+                    ) : (
+                      <motion.div
+                        animate={{ rotate: 360 }}
+                        transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                      >
+                        <RefreshCw className="w-4 h-4 text-blue-600" />
+                      </motion.div>
+                    )}
+                    <span className="text-xs font-medium text-blue-800 dark:text-blue-200">
+                      {syncStatus.message}
+                    </span>
+                  </div>
+                  {syncStatus.status !== 'completed' && (
+                    <span className="text-[10px] text-blue-600 dark:text-blue-400">
+                      {syncStatus.processedOrders} / {syncStatus.totalOrders}
+                    </span>
+                  )}
+                </div>
+                
+                {syncStatus.totalOrders > 0 && (
+                  <Progress 
+                    value={(syncStatus.processedOrders / syncStatus.totalOrders) * 100} 
+                    className="h-1.5"
+                  />
+                )}
+                
+                {syncStatus.status === 'completed' && (
+                  <div className="flex items-center gap-3 text-[10px] text-green-700 dark:text-green-300">
+                    <div className="flex items-center gap-1">
+                      <Package className="w-3 h-3" />
+                      <span>{syncStatus.newOrders} new</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <RefreshCw className="w-3 h-3" />
+                      <span>{syncStatus.updatedOrders} updated</span>
+                    </div>
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           <div className="grid gap-2">
             <div className="grid gap-1">
@@ -345,12 +484,12 @@ export default function Integrations() {
                 variant="outline"
                 size="sm"
                 onClick={() => syncMutation.mutate()}
-                disabled={syncMutation.isPending}
+                disabled={syncMutation.isPending || (syncStatus && syncStatus.status !== 'idle' && syncStatus.status !== 'completed' && syncStatus.status !== 'error')}
                 className="gap-1 h-6 text-[10px] px-2"
                 data-testid="button-sync"
               >
-                <RefreshCw className={`w-3 h-3 ${syncMutation.isPending ? "animate-spin" : ""}`} />
-                {syncMutation.isPending ? "Syncing" : "Sync"}
+                <RefreshCw className={`w-3 h-3 ${(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "animate-spin" : ""}`} />
+                {(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "Syncing..." : "Sync"}
               </Button>
             )}
           </div>

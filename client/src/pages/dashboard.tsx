@@ -183,13 +183,13 @@ export default function Dashboard() {
   
   const { data: kpiData, isLoading: kpiLoading } = useQuery({
     queryKey: ["kpis", storeId, dateRange ? format(dateRange.from, 'yyyy-MM-dd') : 'all', dateRange ? format(dateRange.to, 'yyyy-MM-dd') : 'all'],
-    queryFn: () => dateRange ? fetchKPIs(storeId, format(dateRange.from, 'yyyy-MM-dd'), format(dateRange.to, 'yyyy-MM-dd')) : fetchKPIs(storeId, '1970-01-01', '2099-12-31'),
+    queryFn: () => dateRange ? fetchKPIs(storeId!, format(dateRange.from, 'yyyy-MM-dd'), format(dateRange.to, 'yyyy-MM-dd')) : fetchKPIs(storeId!, '1970-01-01', '2099-12-31'),
     enabled: !!storeId,
   });
 
   const { data: orders = [] } = useQuery({
     queryKey: ["orders", storeId],
-    queryFn: () => fetchOrders(storeId),
+    queryFn: () => fetchOrders(storeId!),
     enabled: !!storeId,
   });
 
@@ -419,16 +419,25 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* Clickable KPI Cards - Shopify Style */}
-      <div className="grid gap-2 grid-cols-2 lg:grid-cols-4">
+      {/* Main KPI Cards - 5 cards matching Shopify metrics */}
+      <div className="grid gap-2 grid-cols-2 lg:grid-cols-5">
         <ClickableKPICard
           metric="revenue"
           title="Total Revenue"
-          value={formatIndianNumber(Number(kpiData.totalSales || kpiData.revenue))}
+          value={formatIndianNumber(Number(kpiData.grossSales || kpiData.totalSales || 0))}
           isSelected={selectedMetric === 'revenue'}
           onClick={() => setSelectedMetric('revenue')}
           color="#6366f1"
           icon={ShoppingCart}
+        />
+        <ClickableKPICard
+          metric="revenue"
+          title="Net Revenue"
+          value={formatIndianNumber(Number(kpiData.netSales || kpiData.netRevenue || 0))}
+          isSelected={false}
+          onClick={() => setSelectedMetric('revenue')}
+          color="#8b5cf6"
+          icon={TrendingUp}
         />
         <ClickableKPICard
           metric="profit"
@@ -458,9 +467,45 @@ export default function Dashboard() {
           value={formatIndianNumber(Number(kpiData.aov))}
           isSelected={selectedMetric === 'aov'}
           onClick={() => setSelectedMetric('aov')}
-          color="#8b5cf6"
+          color="#f59e0b"
           icon={TrendingUp}
         />
+      </div>
+
+      {/* Run Rate Cards */}
+      <div className="grid gap-2 grid-cols-2">
+        <Card className="bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 border-0 shadow-sm">
+          <CardContent className="p-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">Daily Orders Run Rate</p>
+                <p className="text-xl font-bold text-emerald-700 dark:text-emerald-300">
+                  {(kpiData.dailyOrdersRunRate || 0).toFixed(1)}
+                  <span className="text-sm font-normal text-emerald-600/70 dark:text-emerald-400/70 ml-1">orders/day</span>
+                </p>
+              </div>
+              <div className="p-2 rounded-full bg-emerald-100 dark:bg-emerald-800/30">
+                <Truck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-violet-50 to-purple-50 dark:from-violet-900/20 dark:to-purple-900/20 border-0 shadow-sm">
+          <CardContent className="p-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-violet-600 dark:text-violet-400 font-medium">Daily Sales Run Rate</p>
+                <p className="text-xl font-bold text-violet-700 dark:text-violet-300">
+                  {formatIndianNumber(kpiData.dailySalesRunRate || 0)}
+                  <span className="text-sm font-normal text-violet-600/70 dark:text-violet-400/70 ml-1">/day</span>
+                </p>
+              </div>
+              <div className="p-2 rounded-full bg-violet-100 dark:bg-violet-800/30">
+                <ShoppingCart className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Conservative Mode Info Banner */}

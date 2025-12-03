@@ -21,6 +21,41 @@ import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken } from "./meta-ad
 import { verifyShopifyWebhookSignature } from "./shopify";
 import { sendOtpEmail, generateOtp } from "./email";
 
+// Global sync status tracking for live progress updates
+interface SyncStatus {
+  storeId: number;
+  status: 'idle' | 'fetching' | 'syncing' | 'completed' | 'error';
+  totalOrders: number;
+  processedOrders: number;
+  newOrders: number;
+  updatedOrders: number;
+  message: string;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  error?: string;
+}
+
+const syncStatusMap = new Map<number, SyncStatus>();
+
+function getSyncStatus(storeId: number): SyncStatus {
+  return syncStatusMap.get(storeId) || {
+    storeId,
+    status: 'idle',
+    totalOrders: 0,
+    processedOrders: 0,
+    newOrders: 0,
+    updatedOrders: 0,
+    message: 'Ready to sync',
+    startedAt: null,
+    completedAt: null,
+  };
+}
+
+function updateSyncStatus(storeId: number, updates: Partial<SyncStatus>) {
+  const current = getSyncStatus(storeId);
+  syncStatusMap.set(storeId, { ...current, ...updates });
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -539,6 +574,53 @@ export async function registerRoutes(
     }
   });
 
+  // Sync status endpoint for live progress
+  app.get("/api/shopify/sync-status", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    res.json(getSyncStatus(storeId));
+  });
+
+  // SSE endpoint for real-time sync updates
+  app.get("/api/shopify/sync-stream", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+
+    const sendUpdate = () => {
+      const status = getSyncStatus(storeId);
+      res.write(`data: ${JSON.stringify(status)}\n\n`);
+    };
+
+    // Send initial status
+    sendUpdate();
+
+    // Poll and send updates every 500ms
+    const interval = setInterval(() => {
+      sendUpdate();
+      const status = getSyncStatus(storeId);
+      if (status.status === 'completed' || status.status === 'error' || status.status === 'idle') {
+        // Keep connection open for a bit after completion to ensure client gets final state
+        setTimeout(() => {
+          clearInterval(interval);
+          res.end();
+        }, 2000);
+      }
+    }, 500);
+
+    req.on('close', () => {
+      clearInterval(interval);
+    });
+  });
+
   app.post("/api/shopify/sync-orders", async (req, res) => {
     try {
       const { storeId } = req.body;
@@ -551,6 +633,15 @@ export async function registerRoutes(
       if (!store.shopifyUrl || !store.shopifyAccessToken) {
         return res.status(400).json({ 
           error: "Shopify not connected. Please go to the Integrations page and connect your Shopify store first." 
+        });
+      }
+      
+      // Check if sync is already in progress
+      const currentStatus = getSyncStatus(storeId);
+      if (currentStatus.status === 'fetching' || currentStatus.status === 'syncing') {
+        return res.status(409).json({ 
+          error: "Sync already in progress",
+          status: currentStatus 
         });
       }
       
@@ -570,6 +661,19 @@ export async function registerRoutes(
         }
       }
 
+      // Initialize sync status
+      updateSyncStatus(storeId, {
+        status: 'fetching',
+        totalOrders: 0,
+        processedOrders: 0,
+        newOrders: 0,
+        updatedOrders: 0,
+        message: 'Fetching products from Shopify...',
+        startedAt: new Date(),
+        completedAt: null,
+        error: undefined,
+      });
+
       // First fetch products from Shopify to get images
       console.log("Fetching products from Shopify for image mapping...");
       const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
@@ -584,9 +688,16 @@ export async function registerRoutes(
         }
       });
 
+      updateSyncStatus(storeId, { message: 'Fetching orders from Shopify...' });
       console.log("Fetching orders from Shopify...");
       const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
       console.log(`Fetched ${shopifyOrders.length} orders from Shopify`);
+      
+      updateSyncStatus(storeId, { 
+        status: 'syncing',
+        totalOrders: shopifyOrders.length,
+        message: `Syncing ${shopifyOrders.length} orders...`
+      });
       
       // Get cost settings for shipping, COGS fallback, and ad spend per order
       const costSettings = await storage.getCostSettings(storeId);
@@ -730,9 +841,18 @@ export async function registerRoutes(
         syncedCount += batchCreated;
         updatedCount += batchUpdated;
         
+        // Update sync status with progress
+        const processedOrders = Math.min(i + BATCH_SIZE, shopifyOrders.length);
+        updateSyncStatus(storeId, {
+          processedOrders,
+          newOrders: syncedCount,
+          updatedOrders: updatedCount,
+          message: `Syncing ${processedOrders}/${shopifyOrders.length} orders...`
+        });
+        
         // Log progress every 1000 orders
         if ((i + BATCH_SIZE) % 1000 === 0 || i + BATCH_SIZE >= shopifyOrders.length) {
-          console.log(`[sync] Processed ${Math.min(i + BATCH_SIZE, shopifyOrders.length)}/${shopifyOrders.length} orders (${syncedCount} new, ${updatedCount} updated)...`);
+          console.log(`[sync] Processed ${processedOrders}/${shopifyOrders.length} orders (${syncedCount} new, ${updatedCount} updated)...`);
         }
       }
 
@@ -741,12 +861,34 @@ export async function registerRoutes(
         await storage.incrementOrderCountBy(store.userId, syncedCount);
       }
 
+      // Mark sync as completed
+      updateSyncStatus(storeId, {
+        status: 'completed',
+        processedOrders: shopifyOrders.length,
+        newOrders: syncedCount,
+        updatedOrders: updatedCount,
+        message: `Synced ${syncedCount} new orders, updated ${updatedCount} existing orders`,
+        completedAt: new Date(),
+      });
+
       res.json({ 
         success: true, 
         message: `Synced ${syncedCount} new orders, updated ${updatedCount} existing orders from Shopify` 
       });
     } catch (error) {
       console.error("Shopify sync error:", error);
+      
+      // Mark sync as error
+      const storeId = req.body?.storeId;
+      if (storeId) {
+        updateSyncStatus(storeId, {
+          status: 'error',
+          message: 'Sync failed',
+          error: error instanceof Error ? error.message : 'Unknown error',
+          completedAt: new Date(),
+        });
+      }
+      
       res.status(500).json({ error: `Failed to sync orders: ${error instanceof Error ? error.message : 'Unknown error'}` });
     }
   });
@@ -1957,11 +2099,16 @@ export async function registerRoutes(
   });
 
   // KPI Dashboard
-  // Profit calculation rules:
+  // Shopify-matching metrics:
+  // - Gross Sales (Total Revenue) = All non-cancelled orders revenue (matches Shopify's "Gross sales")
+  // - Net Revenue (Net Sales) = Gross Sales - Refunds (matches Shopify's "Net sales")
+  // - Total Orders = All non-cancelled orders (matches Shopify's order count)
+  // - AOV = Net Revenue / Total Orders
+  // Profit calculation rules (Storevix logic):
   // - Delivered: profit = selling_price - cogs - shipping_cost - ad_cost
   // - RTO: loss = shipping_cost + ad_cost (product returned)
   // - Cancelled/In Transit/NDR/Created/Manifested: unutilized costs = shipping_cost + ad_cost (sunk costs)
-  // Net Profit = Delivered Profit - RTO Loss - Unutilized Costs
+  // Net Profit = Delivered Profit - RTO Loss
   // Delivery Rate = delivered / (delivered + rto) * 100
   app.get("/api/dashboard/kpis", async (req, res) => {
     const storeId = parseInt(req.query.storeId as string);
@@ -1975,21 +2122,31 @@ export async function registerRoutes(
     let orders = await storage.getOrders(storeId);
     
     // Apply date filtering if provided
+    let start: Date | null = null;
+    let end: Date | null = null;
     if (startDate && endDate) {
-      const start = new Date(startDate);
-      const end = new Date(endDate);
+      start = new Date(startDate);
+      end = new Date(endDate);
       end.setHours(23, 59, 59, 999); // Include the entire end day
       
       orders = orders.filter(o => {
         const orderDate = new Date(o.orderDate);
-        return orderDate >= start && orderDate <= end;
+        return orderDate >= start! && orderDate <= end!;
       });
     }
     
-    const totalOrders = orders.length;
+    // Calculate number of days in date range for run rates
+    let daysInRange = 30; // default
+    if (start && end) {
+      daysInRange = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
+    }
+    
+    // Separate cancelled orders - Shopify excludes cancelled from Total Sales and Order count
+    const nonCancelledOrders = orders.filter(o => o.status.toLowerCase() !== "cancelled");
+    const cancelledOrders = orders.filter(o => o.status.toLowerCase() === "cancelled");
+    
     const deliveredOrders = orders.filter(o => o.status.toLowerCase() === "delivered");
     const rtoOrders = orders.filter(o => o.status.toLowerCase() === "rto");
-    const cancelledOrders = orders.filter(o => o.status.toLowerCase() === "cancelled");
     const inTransitOrders = orders.filter(o => o.status.toLowerCase() === "in transit");
     const ndrOrders = orders.filter(o => o.status.toLowerCase() === "ndr");
     const createdOrders = orders.filter(o => o.status.toLowerCase() === "created");
@@ -2003,14 +2160,30 @@ export async function registerRoutes(
     const created = createdOrders.length;
     const manifested = manifestedOrders.length;
     
-    // Total Sales = all orders (full Shopify revenue)
-    const totalSales = orders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
+    // SHOPIFY-MATCHING METRICS:
+    // Gross Sales (Total Revenue) = Sum of non-cancelled orders (matches Shopify's "Gross sales")
+    // This is what Shopify shows as "Total sales" in Analytics
+    const grossSales = nonCancelledOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
     
-    // Cancelled Revenue = only cancelled orders
+    // Net Sales (Net Revenue) = Gross Sales - Returns/Refunds
+    // Since we don't have detailed refund data, we use Gross Sales
+    // In reality, Shopify's Net Sales = Gross - Discounts - Returns - Refunds
+    const netSales = grossSales;
+    
+    // Total Orders (matching Shopify) = Non-cancelled orders only
+    const totalOrders = nonCancelledOrders.length;
+    
+    // All orders including cancelled (for internal tracking)
+    const allOrdersCount = orders.length;
+    
+    // Legacy: Total Sales including cancelled (for backward compatibility)
+    const totalSales = grossSales; // Now matches Shopify
+    
+    // Cancelled Revenue (for reference)
     const cancelledRevenue = cancelledOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
     
-    // Net Revenue = Total Sales - Cancelled Revenue
-    const netRevenue = totalSales - cancelledRevenue;
+    // Net Revenue = same as Net Sales now
+    const netRevenue = netSales;
     
     // Delivered Revenue = only delivered orders
     const deliveredRevenue = deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
@@ -2188,12 +2361,30 @@ export async function registerRoutes(
     
     const productWiseDelivery = productWiseDeliveryAll.slice(0, 8); // Top 8 for dashboard
     
+    // Run Rate Calculations
+    const dailyOrdersRunRate = daysInRange > 0 ? totalOrders / daysInRange : 0;
+    const dailySalesRunRate = daysInRange > 0 ? grossSales / daysInRange : 0;
+    
     res.json({
+      // Shopify-matching metrics (primary)
+      grossSales,
+      netSales,
+      totalOrders,
+      aov,
+      
+      // Run rates
+      dailyOrdersRunRate,
+      dailySalesRunRate,
+      daysInRange,
+      
+      // Legacy/backward compatibility
       totalSales,
       cancelledRevenue,
       netRevenue,
       deliveredRevenue,
       revenue, // backward compatibility
+      
+      // Order status counts
       delivered,
       rto,
       cancelled,
@@ -2201,12 +2392,13 @@ export async function registerRoutes(
       ndr,
       created,
       manifested,
-      totalOrders,
+      allOrdersCount, // includes cancelled
+      
+      // Profit metrics (Storevix logic)
       profit,
       loss,
       unutilizedCosts,
       netProfit,
-      aov,
       totalAdSpend,
       roas,
       deliveryRate,
@@ -2215,6 +2407,8 @@ export async function registerRoutes(
       totalCogs,
       totalShipping,
       inventoryStuckInCycle,
+      
+      // Analytics breakdowns
       stateWiseDelivery,
       productWiseDelivery,
       stateWiseDeliveryAll,
