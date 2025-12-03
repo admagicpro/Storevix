@@ -226,11 +226,24 @@ export default function Dashboard() {
       // Exclude cancelled orders for all Shopify-matching metrics
       const nonCancelledOrders = dayOrders.filter((o: any) => o.status.toLowerCase() !== 'cancelled');
       
-      // Total Revenue (Gross Sales) = all non-cancelled orders
-      const dayRevenue = nonCancelledOrders.reduce((acc: number, o: any) => acc + Number(o.sellingPrice || 0), 0);
+      // Total Revenue (Gross Sales) = subtotal_price + total_discounts (line items BEFORE discounts)
+      // Using Shopify's exact formula
+      const dayRevenue = nonCancelledOrders.reduce((acc: number, o: any) => {
+        const subtotal = Number(o.subtotalPrice || o.sellingPrice || 0);
+        const discounts = Number(o.totalDiscounts || 0);
+        // Gross = subtotal + discounts (subtotal is AFTER discount, add back discounts for gross)
+        return acc + subtotal + discounts;
+      }, 0);
       
-      // Net Revenue (Total Sales) = Gross Sales (same for now, will differ if we have discounts/refunds)
-      const dayNetRevenue = dayRevenue;
+      // Net Revenue (Total Sales) = subtotal_price + tax + shipping - refunds
+      // This is the final customer payment amount
+      const dayNetRevenue = nonCancelledOrders.reduce((acc: number, o: any) => {
+        const subtotal = Number(o.subtotalPrice || o.sellingPrice || 0);
+        const refunds = Number(o.totalRefunds || 0);
+        const tax = Number(o.totalTax || 0);
+        const shipping = Number(o.totalShippingPrice || o.shippingCost || 0);
+        return acc + (subtotal - refunds + tax + shipping);
+      }, 0);
       
       // Orders count = non-cancelled only (matches Shopify)
       const dayOrderCount = nonCancelledOrders.length;
