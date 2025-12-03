@@ -77,6 +77,12 @@ export const orders = pgTable("orders", {
   adCost: numeric("ad_cost", { precision: 10, scale: 2 }).notNull(),
   profit: numeric("profit", { precision: 10, scale: 2 }).notNull(),
   paymentMethod: text("payment_method").notNull(),
+  // Shopify financial fields for accurate analytics (matching Shopify exactly)
+  subtotalPrice: numeric("subtotal_price", { precision: 12, scale: 2 }).default("0"), // Line items total after discounts
+  totalDiscounts: numeric("total_discounts", { precision: 12, scale: 2 }).default("0"), // Total discount amount
+  totalTax: numeric("total_tax", { precision: 12, scale: 2 }).default("0"), // Total tax amount
+  totalShippingPrice: numeric("total_shipping_price", { precision: 12, scale: 2 }).default("0"), // Total shipping
+  totalRefunds: numeric("total_refunds", { precision: 12, scale: 2 }).default("0"), // Total refunded amount
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (table) => ({

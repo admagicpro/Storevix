@@ -645,21 +645,9 @@ export async function registerRoutes(
         });
       }
       
-      // Check user's order limit before syncing
-      if (store.userId) {
-        const user = await storage.getUser(store.userId);
-        if (user) {
-          const canCreate = storage.canCreateOrder(user, user.monthlyOrderCount || 0);
-          if (!canCreate.allowed) {
-            return res.status(403).json({ 
-              error: "Order limit reached", 
-              message: canCreate.reason,
-              currentCount: user.monthlyOrderCount,
-              plan: storage.getEffectivePlan(user)
-            });
-          }
-        }
-      }
+      // NOTE: Order limits do NOT apply to syncing historical orders from Shopify
+      // Syncing is just importing existing data, not creating new orders
+      // The limit only applies to manually created orders or new orders in the current month
 
       // Initialize sync status
       updateSyncStatus(storeId, {
@@ -2160,15 +2148,41 @@ export async function registerRoutes(
     const created = createdOrders.length;
     const manifested = manifestedOrders.length;
     
-    // SHOPIFY-MATCHING METRICS:
-    // Gross Sales (Total Revenue) = Sum of non-cancelled orders (matches Shopify's "Gross sales")
-    // This is what Shopify shows as "Total sales" in Analytics
-    const grossSales = nonCancelledOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
+    // SHOPIFY-MATCHING METRICS (using exact Shopify financial fields):
+    // 
+    // Shopify's Formulas:
+    // - Gross Sales = subtotal_price + total_discounts (line items BEFORE discounts)
+    // - Net Sales = Gross Sales - Discounts - Returns = subtotal_price - totalRefunds
+    // - Total Sales = Net Sales + Shipping + Taxes
+    //
+    // Total Orders = All non-cancelled orders (matches Shopify's order count)
     
-    // Net Sales (Net Revenue) = Gross Sales - Returns/Refunds
-    // Since we don't have detailed refund data, we use Gross Sales
-    // In reality, Shopify's Net Sales = Gross - Discounts - Returns - Refunds
-    const netSales = grossSales;
+    // Gross Sales (Total Revenue) = Line items total BEFORE discounts
+    // Formula: subtotal_price + total_discounts (to reverse the discount and get original line items price)
+    const grossSales = nonCancelledOrders.reduce((acc, o) => {
+      const subtotal = Number(o.subtotalPrice || o.sellingPrice || 0);
+      const discounts = Number(o.totalDiscounts || 0);
+      // Gross = subtotal + discounts (because subtotal is AFTER discount, so we add discounts back)
+      return acc + subtotal + discounts;
+    }, 0);
+    
+    // Net Sales = Gross Sales - Discounts - Returns/Refunds
+    // Formula: subtotal_price - totalRefunds (subtotal is already after discounts)
+    const netSales = nonCancelledOrders.reduce((acc, o) => {
+      const subtotal = Number(o.subtotalPrice || o.sellingPrice || 0);
+      const refunds = Number(o.totalRefunds || 0);
+      return acc + subtotal - refunds;
+    }, 0);
+    
+    // Total Sales = Net Sales + Shipping + Taxes
+    // This is the final amount (what customer pays after everything)
+    const totalSalesShopify = nonCancelledOrders.reduce((acc, o) => {
+      const subtotal = Number(o.subtotalPrice || o.sellingPrice || 0);
+      const refunds = Number(o.totalRefunds || 0);
+      const tax = Number(o.totalTax || 0);
+      const shipping = Number(o.totalShippingPrice || o.shippingCost || 0);
+      return acc + (subtotal - refunds + tax + shipping);
+    }, 0);
     
     // Total Orders (matching Shopify) = Non-cancelled orders only
     const totalOrders = nonCancelledOrders.length;
@@ -2176,14 +2190,14 @@ export async function registerRoutes(
     // All orders including cancelled (for internal tracking)
     const allOrdersCount = orders.length;
     
-    // Legacy: Total Sales including cancelled (for backward compatibility)
-    const totalSales = grossSales; // Now matches Shopify
+    // Legacy: Total Sales (now using Shopify's formula)
+    const totalSales = totalSalesShopify;
     
     // Cancelled Revenue (for reference)
     const cancelledRevenue = cancelledOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
     
-    // Net Revenue = same as Net Sales now
-    const netRevenue = netSales;
+    // Net Revenue = Total Sales (Shopify's final customer amount)
+    const netRevenue = totalSalesShopify;
     
     // Delivered Revenue = only delivered orders
     const deliveredRevenue = deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);

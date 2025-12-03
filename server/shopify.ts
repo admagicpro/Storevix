@@ -405,10 +405,38 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     };
   });
 
-  const sellingPrice = parseFloat(order.total_price);
+  const sellingPrice = parseFloat(order.total_price || "0");
   const shippingCost = parseFloat(order.shipping_lines?.[0]?.price || "0");
   const adCost = 0;
   const cogs = (sellingPrice * 0.3).toFixed(2);
+  
+  // Shopify Financial Fields for Accurate Analytics
+  // subtotal_price = line items total AFTER discounts (what customer pays for items)
+  const subtotalPrice = parseFloat(order.subtotal_price || "0");
+  
+  // total_discounts = total discount amount applied
+  const totalDiscounts = parseFloat(order.total_discounts || "0");
+  
+  // total_tax = total tax amount
+  const totalTax = parseFloat(order.total_tax || "0");
+  
+  // total_shipping_price = shipping cost (from shipping_lines or shipping_price_set)
+  const totalShippingPrice = order.shipping_lines?.reduce((sum: number, line: any) => 
+    sum + parseFloat(line.price || "0"), 0) || 0;
+  
+  // Calculate total refunds from refunds array
+  let totalRefunds = 0;
+  if (order.refunds && Array.isArray(order.refunds)) {
+    for (const refund of order.refunds) {
+      if (refund.transactions && Array.isArray(refund.transactions)) {
+        for (const transaction of refund.transactions) {
+          if (transaction.kind === "refund") {
+            totalRefunds += parseFloat(transaction.amount || "0");
+          }
+        }
+      }
+    }
+  }
   
   // Map Shopify fulfillment status to our status
   // Shopify tracking mapping:
@@ -582,5 +610,11 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     profit: profit.toFixed(2),
     paymentMethod: isCOD ? "Cash on Delivery (COD)" : paymentMethod,
     statusFromCsv: "false",
+    // Shopify Financial Fields (for accurate analytics matching Shopify dashboard)
+    subtotalPrice: subtotalPrice.toString(),
+    totalDiscounts: totalDiscounts.toString(),
+    totalTax: totalTax.toString(),
+    totalShippingPrice: totalShippingPrice.toString(),
+    totalRefunds: totalRefunds.toString(),
   };
 }
