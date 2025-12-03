@@ -227,21 +227,28 @@ export default function Dashboard() {
       const nonCancelledOrders = dayOrders.filter((o: any) => o.status.toLowerCase() !== 'cancelled');
       
       // Total Revenue (Gross Sales) = subtotal_price + total_discounts (line items BEFORE discounts)
-      // Using Shopify's exact formula
+      // Using Shopify's exact formula with fallback to sellingPrice for old orders
       const dayRevenue = nonCancelledOrders.reduce((acc: number, o: any) => {
-        const subtotal = Number(o.subtotalPrice || o.sellingPrice || 0);
+        const subtotalVal = Number(o.subtotalPrice || 0);
+        const sellingVal = Number(o.sellingPrice || 0);
+        // Use subtotalPrice if > 0, otherwise fall back to sellingPrice
+        const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
         const discounts = Number(o.totalDiscounts || 0);
         // Gross = subtotal + discounts (subtotal is AFTER discount, add back discounts for gross)
         return acc + subtotal + discounts;
       }, 0);
       
       // Net Revenue (Total Sales) = subtotal_price + tax + shipping - refunds
-      // This is the final customer payment amount
+      // This is the final customer payment amount with fallback for old orders
       const dayNetRevenue = nonCancelledOrders.reduce((acc: number, o: any) => {
-        const subtotal = Number(o.subtotalPrice || o.sellingPrice || 0);
+        const subtotalVal = Number(o.subtotalPrice || 0);
+        const sellingVal = Number(o.sellingPrice || 0);
+        const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
         const refunds = Number(o.totalRefunds || 0);
         const tax = Number(o.totalTax || 0);
-        const shipping = Number(o.totalShippingPrice || o.shippingCost || 0);
+        const shippingVal = Number(o.totalShippingPrice || 0);
+        const shippingCostVal = Number(o.shippingCost || 0);
+        const shipping = shippingVal > 0 ? shippingVal : shippingCostVal;
         return acc + (subtotal - refunds + tax + shipping);
       }, 0);
       

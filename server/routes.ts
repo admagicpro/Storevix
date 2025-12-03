@@ -2159,8 +2159,12 @@ export async function registerRoutes(
     
     // Gross Sales (Total Revenue) = Line items total BEFORE discounts
     // Formula: subtotal_price + total_discounts (to reverse the discount and get original line items price)
+    // Fallback: Use sellingPrice if subtotalPrice is 0 or not set (for orders synced before this update)
     const grossSales = nonCancelledOrders.reduce((acc, o) => {
-      const subtotal = Number(o.subtotalPrice || o.sellingPrice || 0);
+      const subtotalVal = Number(o.subtotalPrice || 0);
+      const sellingVal = Number(o.sellingPrice || 0);
+      // Use subtotalPrice if > 0, otherwise fall back to sellingPrice
+      const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
       const discounts = Number(o.totalDiscounts || 0);
       // Gross = subtotal + discounts (because subtotal is AFTER discount, so we add discounts back)
       return acc + subtotal + discounts;
@@ -2169,7 +2173,9 @@ export async function registerRoutes(
     // Net Sales = Gross Sales - Discounts - Returns/Refunds
     // Formula: subtotal_price - totalRefunds (subtotal is already after discounts)
     const netSales = nonCancelledOrders.reduce((acc, o) => {
-      const subtotal = Number(o.subtotalPrice || o.sellingPrice || 0);
+      const subtotalVal = Number(o.subtotalPrice || 0);
+      const sellingVal = Number(o.sellingPrice || 0);
+      const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
       const refunds = Number(o.totalRefunds || 0);
       return acc + subtotal - refunds;
     }, 0);
@@ -2177,10 +2183,14 @@ export async function registerRoutes(
     // Total Sales = Net Sales + Shipping + Taxes
     // This is the final amount (what customer pays after everything)
     const totalSalesShopify = nonCancelledOrders.reduce((acc, o) => {
-      const subtotal = Number(o.subtotalPrice || o.sellingPrice || 0);
+      const subtotalVal = Number(o.subtotalPrice || 0);
+      const sellingVal = Number(o.sellingPrice || 0);
+      const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
       const refunds = Number(o.totalRefunds || 0);
       const tax = Number(o.totalTax || 0);
-      const shipping = Number(o.totalShippingPrice || o.shippingCost || 0);
+      const shippingVal = Number(o.totalShippingPrice || 0);
+      const shippingCostVal = Number(o.shippingCost || 0);
+      const shipping = shippingVal > 0 ? shippingVal : shippingCostVal;
       return acc + (subtotal - refunds + tax + shipping);
     }, 0);
     
