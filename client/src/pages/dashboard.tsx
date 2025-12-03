@@ -18,7 +18,7 @@ import { DateRange } from "react-day-picker";
 import { formatIndianNumber } from "@/lib/formatters";
 
 type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'thisMonth' | 'lastMonth' | 'last12months' | 'custom' | 'all';
-type MetricType = 'revenue' | 'profit' | 'orders' | 'aov' | 'rtoLoss' | 'deliveryRate';
+type MetricType = 'revenue' | 'netRevenue' | 'profit' | 'orders' | 'aov' | 'rtoLoss' | 'deliveryRate';
 
 const datePresets: { value: DatePreset; label: string }[] = [
   { value: 'today', label: 'Today' },
@@ -74,6 +74,12 @@ const metricConfig: Record<MetricType, { label: string; color: string; gradientI
     label: 'Total Revenue', 
     color: '#8b5cf6', 
     gradientId: 'colorRevenue',
+    format: (v) => `₹${v.toLocaleString('en-IN')}`
+  },
+  netRevenue: { 
+    label: 'Net Revenue', 
+    color: '#6366f1', 
+    gradientId: 'colorNetRevenue',
     format: (v) => `₹${v.toLocaleString('en-IN')}`
   },
   profit: { 
@@ -171,7 +177,7 @@ export default function Dashboard() {
   const [datePreset, setDatePreset] = useState<DatePreset>('last30days');
   const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>();
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const [selectedMetric, setSelectedMetric] = useState<MetricType>('revenue');
+  const [selectedMetric, setSelectedMetric] = useState<MetricType>('netRevenue');
   const [conservativeMode, setConservativeMode] = useState(false);
   
   const dateRange = useMemo(() => {
@@ -217,17 +223,26 @@ export default function Dashboard() {
       const rtoOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'rto');
       const cancelledOrders = dayOrders.filter((o: any) => o.status.toLowerCase() === 'cancelled');
       
-      const dayRevenue = dayOrders.reduce((acc: number, o: any) => acc + Number(o.sellingPrice || 0), 0);
-      const dayCancelledRevenue = cancelledOrders.reduce((acc: number, o: any) => acc + Number(o.sellingPrice || 0), 0);
-      const dayNetRevenue = dayRevenue - dayCancelledRevenue;
+      // Exclude cancelled orders for all Shopify-matching metrics
+      const nonCancelledOrders = dayOrders.filter((o: any) => o.status.toLowerCase() !== 'cancelled');
+      
+      // Total Revenue (Gross Sales) = all non-cancelled orders
+      const dayRevenue = nonCancelledOrders.reduce((acc: number, o: any) => acc + Number(o.sellingPrice || 0), 0);
+      
+      // Net Revenue (Total Sales) = Gross Sales (same for now, will differ if we have discounts/refunds)
+      const dayNetRevenue = dayRevenue;
+      
+      // Orders count = non-cancelled only (matches Shopify)
+      const dayOrderCount = nonCancelledOrders.length;
+      
       const dayProfit = deliveredOrders.reduce((acc: number, o: any) => {
         return acc + (Number(o.sellingPrice || 0) - Number(o.cogs || 0) - Number(o.shippingCost || 0) - Number(o.adCost || 0));
       }, 0);
       const dayLoss = rtoOrders.reduce((acc: number, o: any) => {
         return acc + Number(o.shippingCost || 0) + Number(o.adCost || 0);
       }, 0);
-      const dayAOV = dayOrders.length > 0 
-        ? dayNetRevenue / dayOrders.length 
+      const dayAOV = dayOrderCount > 0 
+        ? dayNetRevenue / dayOrderCount 
         : 0;
       const dayDeliveryRate = (deliveredOrders.length + rtoOrders.length) > 0
         ? (deliveredOrders.length / (deliveredOrders.length + rtoOrders.length)) * 100
@@ -236,8 +251,9 @@ export default function Dashboard() {
       return {
         date: format(date, 'dd MMM'),
         revenue: dayRevenue,
+        netRevenue: dayNetRevenue,
         profit: dayProfit,
-        orders: dayOrders.length,
+        orders: dayOrderCount,
         aov: dayAOV,
         rtoLoss: dayLoss,
         deliveryRate: dayDeliveryRate
@@ -427,16 +443,16 @@ export default function Dashboard() {
           value={formatIndianNumber(Number(kpiData.grossSales || kpiData.totalSales || 0))}
           isSelected={selectedMetric === 'revenue'}
           onClick={() => setSelectedMetric('revenue')}
-          color="#6366f1"
+          color="#8b5cf6"
           icon={ShoppingCart}
         />
         <ClickableKPICard
-          metric="revenue"
+          metric="netRevenue"
           title="Net Revenue"
           value={formatIndianNumber(Number(kpiData.netSales || kpiData.netRevenue || 0))}
-          isSelected={false}
-          onClick={() => setSelectedMetric('revenue')}
-          color="#8b5cf6"
+          isSelected={selectedMetric === 'netRevenue'}
+          onClick={() => setSelectedMetric('netRevenue')}
+          color="#6366f1"
           icon={TrendingUp}
         />
         <ClickableKPICard
@@ -458,7 +474,7 @@ export default function Dashboard() {
           value={kpiData.totalOrders?.toString() || '0'}
           isSelected={selectedMetric === 'orders'}
           onClick={() => setSelectedMetric('orders')}
-          color="#0ea5e9"
+          color="#3b82f6"
           icon={Package}
         />
         <ClickableKPICard
