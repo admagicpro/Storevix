@@ -401,63 +401,86 @@ Analyze the given product and provide HIGHLY SPECIFIC, ACTIONABLE targeting reco
 Your response must be based on:
 1. The product details provided
 2. Real India ecommerce benchmarks (provided)
-3. Actual Meta Ads interest categories (provided)
-4. Indian consumer behavior patterns
+3. Actual Meta Ads interest categories that EXIST in Meta Ads Manager
+4. Indian consumer behavior patterns and purchasing psychology
 
-DO NOT give generic advice. Every recommendation must be specific and immediately usable in Meta Ads Manager or Google Ads.
+CRITICAL RULES:
+- All interests MUST be real Meta Ads interests that exist in Ads Manager (not made-up categories)
+- All locations must be specific Indian cities/states
+- Budget recommendations must be in INR with realistic amounts
+- Age groups must follow Meta's format: 18-24, 25-34, 35-44, 45-54, 55-64, 65+
+- Provide EXACT numbers, not ranges where possible
 
 Provide your analysis in this JSON structure:
 {
-  "productSummary": "Brief 1-2 line product description",
+  "productSummary": "Brief 1-2 line product description highlighting key selling points",
   "productCategory": "Detected category",
-  "pricePoint": "Budget/Mid-range/Premium based on Indian market",
+  "pricePoint": "Budget (under ₹500) / Mid-range (₹500-2000) / Premium (₹2000+)",
   
   "demographics": {
-    "primaryAge": "e.g., 25-34",
+    "primaryAge": "e.g., 25-34 (must be exact Meta age bracket)",
     "secondaryAge": "e.g., 18-24",
-    "gender": "Male/Female/Both",
+    "gender": "Male/Female/All",
     "genderSplit": { "male": 40, "female": 60 },
-    "reasoning": "Why this demographic"
+    "incomeLevel": "Low/Middle/Upper-Middle/High",
+    "occupations": ["Working Professionals", "Students", "Homemakers", etc.],
+    "devicePreference": "Mobile-first / Desktop / Both",
+    "languages": ["Hindi", "English", "Regional languages if applicable"],
+    "reasoning": "Detailed explanation of why this demographic with specific data points"
   },
   
   "interests": {
-    "primary": ["Exact Meta Ads interest 1", "Interest 2", "Interest 3"],
-    "secondary": ["Interest 4", "Interest 5"],
-    "behaviors": ["Engaged Shoppers", "Online Buyers", etc.],
-    "exclusions": ["Interests to exclude"]
+    "primary": ["EXACT Meta Ads interest names that exist - minimum 5"],
+    "secondary": ["Additional interests for expansion - minimum 5"],
+    "behaviors": ["Engaged Shoppers", "Online Buyers", "Mobile payment users", etc.],
+    "exclusions": ["Interests to EXCLUDE to avoid wasted spend"],
+    "lookalikeBase": "Description of ideal customer for lookalike creation",
+    "customAudienceIdeas": ["Website visitors", "Video viewers", "Engagement audience"]
   },
   
   "locations": {
-    "tier1Cities": ["Mumbai", "Delhi", etc. - which to target],
-    "tier2Cities": ["Jaipur", "Lucknow", etc. - which to target],
-    "bestStates": ["Maharashtra", "Karnataka", etc.],
-    "statesToAvoid": ["States with high RTO for this product"],
-    "reasoning": "Why these locations"
+    "tier1Cities": ["Specific cities to target with expected performance"],
+    "tier2Cities": ["Tier 2 cities with good potential"],
+    "bestStates": ["States with highest delivery rates for this category"],
+    "statesToAvoid": ["States with high RTO risk - specific names"],
+    "pincodeStrategy": "Target metros only / Expand to tier 2 / Nationwide",
+    "radiusTargeting": "Recommended radius around metros (km)",
+    "reasoning": "Why these locations based on category performance data"
   },
   
   "adStrategy": {
     "recommendedBudget": {
-      "daily": "Amount in INR",
-      "testing": "Amount for testing phase",
-      "scaling": "Amount for scaling"
+      "daily": "₹XXX - exact amount in INR",
+      "testing": "₹XXX for 7-day testing phase",
+      "scaling": "₹XXX when scaling profitable ads"
     },
-    "expectedCPA": "Cost per acquisition estimate",
-    "expectedCTR": "Click-through rate estimate",
-    "bestDays": ["Friday", "Saturday"],
+    "expectedCPA": "₹XXX expected cost per purchase",
+    "expectedCTR": "X.X% expected click-through rate",
+    "expectedCPC": "₹XX expected cost per click",
+    "expectedROAS": "X.X expected return on ad spend",
+    "bestDays": ["Specific days with highest conversion"],
     "bestHours": [10, 11, 20, 21],
-    "creativeAngles": ["Angle 1", "Angle 2", "Angle 3"],
-    "copyHooks": ["Hook 1", "Hook 2", "Hook 3"],
-    "paymentStrategy": "COD focus / Prepaid push / Mixed"
+    "worstHours": [2, 3, 4, 5],
+    "campaignStructure": {
+      "testingCampaign": "How to structure testing campaign",
+      "scalingCampaign": "How to structure scaling campaign"
+    },
+    "biddingStrategy": "Lowest cost / Cost cap / Bid cap with recommended amounts",
+    "creativeAngles": ["Specific angle 1 with example", "Angle 2", "Angle 3", "Angle 4", "Angle 5"],
+    "copyHooks": ["Specific hook 1 in Hindi/English", "Hook 2", "Hook 3", "Hook 4", "Hook 5"],
+    "paymentStrategy": "COD focus / Prepaid incentive / Mixed approach with reasoning",
+    "adFormats": ["Recommended ad formats: Carousel, Video, Static, Collection"]
   },
   
   "competitorInsights": {
-    "marketSaturation": "Low/Medium/High",
-    "pricingPosition": "Competitive/Premium/Budget",
-    "differentiators": ["What makes this stand out"]
+    "marketSaturation": "Low/Medium/High with explanation",
+    "pricingPosition": "Where this price stands vs competitors",
+    "differentiators": ["Unique selling points to highlight"],
+    "competitorWeaknesses": ["Gaps in competitor offerings to exploit"]
   },
   
-  "warnings": ["Any red flags or cautions"],
-  "quickWins": ["Immediate actionable tips"]
+  "warnings": ["Red flags, risks, and things to watch out for"],
+  "quickWins": ["Immediate actionable tips for quick results - minimum 5"]
 }`;
 
 export interface ProductResearchResult {
@@ -469,6 +492,10 @@ export interface ProductResearchResult {
     secondaryAge: string;
     gender: string;
     genderSplit: { male: number; female: number };
+    incomeLevel: string;
+    occupations: string[];
+    devicePreference: string;
+    languages: string[];
     reasoning: string;
   };
   interests: {
@@ -476,12 +503,16 @@ export interface ProductResearchResult {
     secondary: string[];
     behaviors: string[];
     exclusions: string[];
+    lookalikeBase: string;
+    customAudienceIdeas: string[];
   };
   locations: {
     tier1Cities: string[];
     tier2Cities: string[];
     bestStates: string[];
     statesToAvoid: string[];
+    pincodeStrategy: string;
+    radiusTargeting: string;
     reasoning: string;
   };
   adStrategy: {
@@ -492,16 +523,26 @@ export interface ProductResearchResult {
     };
     expectedCPA: string;
     expectedCTR: string;
+    expectedCPC: string;
+    expectedROAS: string;
     bestDays: string[];
     bestHours: number[];
+    worstHours: number[];
+    campaignStructure: {
+      testingCampaign: string;
+      scalingCampaign: string;
+    };
+    biddingStrategy: string;
     creativeAngles: string[];
     copyHooks: string[];
     paymentStrategy: string;
+    adFormats: string[];
   };
   competitorInsights: {
     marketSaturation: string;
     pricingPosition: string;
     differentiators: string[];
+    competitorWeaknesses: string[];
   };
   warnings: string[];
   quickWins: string[];
@@ -599,7 +640,7 @@ INDIAN CONSUMER DEMOGRAPHICS:
             pricePoint: { type: "string" },
             demographics: {
               type: "object",
-              required: ["primaryAge", "secondaryAge", "gender", "genderSplit", "reasoning"],
+              required: ["primaryAge", "secondaryAge", "gender", "genderSplit", "incomeLevel", "occupations", "devicePreference", "languages", "reasoning"],
               properties: {
                 primaryAge: { type: "string" },
                 secondaryAge: { type: "string" },
@@ -612,33 +653,41 @@ INDIAN CONSUMER DEMOGRAPHICS:
                     female: { type: "number" }
                   }
                 },
+                incomeLevel: { type: "string" },
+                occupations: { type: "array", items: { type: "string" } },
+                devicePreference: { type: "string" },
+                languages: { type: "array", items: { type: "string" } },
                 reasoning: { type: "string" }
               }
             },
             interests: {
               type: "object",
-              required: ["primary", "secondary", "behaviors", "exclusions"],
+              required: ["primary", "secondary", "behaviors", "exclusions", "lookalikeBase", "customAudienceIdeas"],
               properties: {
                 primary: { type: "array", items: { type: "string" } },
                 secondary: { type: "array", items: { type: "string" } },
                 behaviors: { type: "array", items: { type: "string" } },
-                exclusions: { type: "array", items: { type: "string" } }
+                exclusions: { type: "array", items: { type: "string" } },
+                lookalikeBase: { type: "string" },
+                customAudienceIdeas: { type: "array", items: { type: "string" } }
               }
             },
             locations: {
               type: "object",
-              required: ["tier1Cities", "tier2Cities", "bestStates", "statesToAvoid", "reasoning"],
+              required: ["tier1Cities", "tier2Cities", "bestStates", "statesToAvoid", "pincodeStrategy", "radiusTargeting", "reasoning"],
               properties: {
                 tier1Cities: { type: "array", items: { type: "string" } },
                 tier2Cities: { type: "array", items: { type: "string" } },
                 bestStates: { type: "array", items: { type: "string" } },
                 statesToAvoid: { type: "array", items: { type: "string" } },
+                pincodeStrategy: { type: "string" },
+                radiusTargeting: { type: "string" },
                 reasoning: { type: "string" }
               }
             },
             adStrategy: {
               type: "object",
-              required: ["recommendedBudget", "expectedCPA", "expectedCTR", "bestDays", "bestHours", "creativeAngles", "copyHooks", "paymentStrategy"],
+              required: ["recommendedBudget", "expectedCPA", "expectedCTR", "expectedCPC", "expectedROAS", "bestDays", "bestHours", "worstHours", "campaignStructure", "biddingStrategy", "creativeAngles", "copyHooks", "paymentStrategy", "adFormats"],
               properties: {
                 recommendedBudget: {
                   type: "object",
@@ -651,20 +700,34 @@ INDIAN CONSUMER DEMOGRAPHICS:
                 },
                 expectedCPA: { type: "string" },
                 expectedCTR: { type: "string" },
+                expectedCPC: { type: "string" },
+                expectedROAS: { type: "string" },
                 bestDays: { type: "array", items: { type: "string" } },
                 bestHours: { type: "array", items: { type: "number" } },
+                worstHours: { type: "array", items: { type: "number" } },
+                campaignStructure: {
+                  type: "object",
+                  required: ["testingCampaign", "scalingCampaign"],
+                  properties: {
+                    testingCampaign: { type: "string" },
+                    scalingCampaign: { type: "string" }
+                  }
+                },
+                biddingStrategy: { type: "string" },
                 creativeAngles: { type: "array", items: { type: "string" } },
                 copyHooks: { type: "array", items: { type: "string" } },
-                paymentStrategy: { type: "string" }
+                paymentStrategy: { type: "string" },
+                adFormats: { type: "array", items: { type: "string" } }
               }
             },
             competitorInsights: {
               type: "object",
-              required: ["marketSaturation", "pricingPosition", "differentiators"],
+              required: ["marketSaturation", "pricingPosition", "differentiators", "competitorWeaknesses"],
               properties: {
                 marketSaturation: { type: "string" },
                 pricingPosition: { type: "string" },
-                differentiators: { type: "array", items: { type: "string" } }
+                differentiators: { type: "array", items: { type: "string" } },
+                competitorWeaknesses: { type: "array", items: { type: "string" } }
               }
             },
             warnings: { type: "array", items: { type: "string" } },
@@ -693,19 +756,27 @@ INDIAN CONSUMER DEMOGRAPHICS:
             male: result.demographics?.genderSplit?.male ?? 50,
             female: result.demographics?.genderSplit?.female ?? 50
           },
+          incomeLevel: result.demographics?.incomeLevel || "Middle",
+          occupations: result.demographics?.occupations || ["Working Professionals"],
+          devicePreference: result.demographics?.devicePreference || "Mobile-first",
+          languages: result.demographics?.languages || ["Hindi", "English"],
           reasoning: result.demographics?.reasoning || "Based on product category"
         },
         interests: {
           primary: result.interests?.primary || [],
           secondary: result.interests?.secondary || [],
           behaviors: result.interests?.behaviors || [],
-          exclusions: result.interests?.exclusions || []
+          exclusions: result.interests?.exclusions || [],
+          lookalikeBase: result.interests?.lookalikeBase || "Purchasers of similar products",
+          customAudienceIdeas: result.interests?.customAudienceIdeas || ["Website visitors", "Video viewers"]
         },
         locations: {
           tier1Cities: result.locations?.tier1Cities || ["Mumbai", "Delhi", "Bangalore"],
           tier2Cities: result.locations?.tier2Cities || ["Jaipur", "Lucknow", "Chandigarh"],
           bestStates: result.locations?.bestStates || ["Maharashtra", "Karnataka", "Delhi NCR"],
           statesToAvoid: result.locations?.statesToAvoid || [],
+          pincodeStrategy: result.locations?.pincodeStrategy || "Start with metros, expand to tier 2",
+          radiusTargeting: result.locations?.radiusTargeting || "25km around metro cities",
           reasoning: result.locations?.reasoning || "Based on category benchmarks"
         },
         adStrategy: {
@@ -716,16 +787,26 @@ INDIAN CONSUMER DEMOGRAPHICS:
           },
           expectedCPA: result.adStrategy?.expectedCPA || "₹150-300",
           expectedCTR: result.adStrategy?.expectedCTR || "1.5-2.5%",
+          expectedCPC: result.adStrategy?.expectedCPC || "₹5-15",
+          expectedROAS: result.adStrategy?.expectedROAS || "2.5-4x",
           bestDays: result.adStrategy?.bestDays || ["Friday", "Saturday", "Sunday"],
           bestHours: result.adStrategy?.bestHours || [10, 11, 20, 21],
+          worstHours: result.adStrategy?.worstHours || [2, 3, 4, 5],
+          campaignStructure: {
+            testingCampaign: result.adStrategy?.campaignStructure?.testingCampaign || "CBO with 3-5 ad sets testing different interests",
+            scalingCampaign: result.adStrategy?.campaignStructure?.scalingCampaign || "ABO with horizontal scaling on winning ad sets"
+          },
+          biddingStrategy: result.adStrategy?.biddingStrategy || "Lowest cost for testing, Cost cap for scaling",
           creativeAngles: result.adStrategy?.creativeAngles || [],
           copyHooks: result.adStrategy?.copyHooks || [],
-          paymentStrategy: result.adStrategy?.paymentStrategy || "Mixed COD and Prepaid"
+          paymentStrategy: result.adStrategy?.paymentStrategy || "Mixed COD and Prepaid",
+          adFormats: result.adStrategy?.adFormats || ["Video", "Carousel", "Static Image"]
         },
         competitorInsights: {
           marketSaturation: result.competitorInsights?.marketSaturation || "Medium",
           pricingPosition: result.competitorInsights?.pricingPosition || "Competitive",
-          differentiators: result.competitorInsights?.differentiators || []
+          differentiators: result.competitorInsights?.differentiators || [],
+          competitorWeaknesses: result.competitorInsights?.competitorWeaknesses || []
         },
         warnings: result.warnings || [],
         quickWins: result.quickWins || []

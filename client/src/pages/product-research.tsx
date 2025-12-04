@@ -33,7 +33,9 @@ import {
   CreditCard,
   TrendingDown,
   Star,
-  Info
+  Info,
+  Navigation,
+  Layers
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStoreId } from "@/lib/store";
@@ -57,6 +59,10 @@ interface ProductResearchResult {
       secondaryAge: string;
       gender: string;
       genderSplit: { male: number; female: number };
+      incomeLevel?: string;
+      occupations?: string[];
+      devicePreference?: string;
+      languages?: string[];
       reasoning: string;
     };
     interests: {
@@ -64,12 +70,16 @@ interface ProductResearchResult {
       secondary: string[];
       behaviors: string[];
       exclusions: string[];
+      lookalikeBase?: string;
+      customAudienceIdeas?: string[];
     };
     locations: {
       tier1Cities: string[];
       tier2Cities: string[];
       bestStates: string[];
       statesToAvoid: string[];
+      pincodeStrategy?: string;
+      radiusTargeting?: string;
       reasoning: string;
     };
     adStrategy: {
@@ -80,16 +90,26 @@ interface ProductResearchResult {
       };
       expectedCPA: string;
       expectedCTR: string;
+      expectedCPC?: string;
+      expectedROAS?: string;
       bestDays: string[];
       bestHours: number[];
+      worstHours?: number[];
+      campaignStructure?: {
+        testingCampaign: string;
+        scalingCampaign: string;
+      };
+      biddingStrategy?: string;
       creativeAngles: string[];
       copyHooks: string[];
       paymentStrategy: string;
+      adFormats?: string[];
     };
     competitorInsights: {
       marketSaturation: string;
       pricingPosition: string;
       differentiators: string[];
+      competitorWeaknesses?: string[];
     };
     warnings: string[];
     quickWins: string[];
@@ -143,36 +163,51 @@ export default function ProductResearch() {
     primaryAge: 'N/A', 
     secondaryAge: 'N/A', 
     gender: 'N/A', 
-    genderSplit: { male: 50, female: 50 }, 
+    genderSplit: { male: 50, female: 50 },
+    incomeLevel: 'N/A',
+    occupations: [],
+    devicePreference: 'N/A',
+    languages: [],
     reasoning: 'No data available' 
   };
   const interests = analysis?.interests || { 
     primary: [], 
     secondary: [], 
     behaviors: [], 
-    exclusions: [] 
+    exclusions: [],
+    lookalikeBase: 'N/A',
+    customAudienceIdeas: []
   };
   const locations = analysis?.locations || { 
     tier1Cities: [], 
     tier2Cities: [], 
     bestStates: [], 
-    statesToAvoid: [], 
+    statesToAvoid: [],
+    pincodeStrategy: 'N/A',
+    radiusTargeting: 'N/A',
     reasoning: 'No data available' 
   };
   const adStrategy = analysis?.adStrategy || { 
     recommendedBudget: { daily: 'N/A', testing: 'N/A', scaling: 'N/A' },
     expectedCPA: 'N/A',
     expectedCTR: 'N/A',
+    expectedCPC: 'N/A',
+    expectedROAS: 'N/A',
     bestDays: [],
     bestHours: [],
+    worstHours: [],
+    campaignStructure: { testingCampaign: 'N/A', scalingCampaign: 'N/A' },
+    biddingStrategy: 'N/A',
     creativeAngles: [],
     copyHooks: [],
-    paymentStrategy: 'N/A'
+    paymentStrategy: 'N/A',
+    adFormats: []
   };
   const competitorInsights = analysis?.competitorInsights || {
     marketSaturation: 'N/A',
     pricingPosition: 'N/A',
-    differentiators: []
+    differentiators: [],
+    competitorWeaknesses: []
   };
   const quickWins = analysis?.quickWins || [];
   const warnings = analysis?.warnings || [];
@@ -398,31 +433,25 @@ export default function ProductResearch() {
             </ScrollArea>
 
             <TabsContent value="demographics" className="mt-4">
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 <Card>
                   <CardHeader>
                     <CardTitle className="text-base flex items-center gap-2">
-                      <Users className="h-5 w-5" />
-                      Target Audience
+                      <Users className="h-5 w-5 text-blue-500" />
+                      Age Targeting
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <div>
                       <p className="text-sm text-muted-foreground mb-2">Primary Age Group</p>
-                      <Badge className="text-lg px-4 py-1" data-testid="text-primary-age">
+                      <Badge className="text-lg px-4 py-2 bg-blue-500" data-testid="text-primary-age">
                         {demographics.primaryAge}
                       </Badge>
                     </div>
                     <div>
                       <p className="text-sm text-muted-foreground mb-2">Secondary Age Group</p>
-                      <Badge variant="outline" className="text-base px-3">
+                      <Badge variant="outline" className="text-base px-3 py-1">
                         {demographics.secondaryAge}
-                      </Badge>
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground mb-2">Target Gender</p>
-                      <Badge variant="secondary" className="text-base px-3" data-testid="text-gender">
-                        {demographics.gender}
                       </Badge>
                     </div>
                   </CardContent>
@@ -435,23 +464,99 @@ export default function ProductResearch() {
                   <CardContent className="space-y-4">
                     <div>
                       <div className="flex justify-between text-sm mb-1">
-                        <span>Male</span>
+                        <span className="flex items-center gap-1">👨 Male</span>
                         <span className="font-medium">{demographics.genderSplit.male}%</span>
                       </div>
                       <Progress value={demographics.genderSplit.male} className="h-3" />
                     </div>
                     <div>
                       <div className="flex justify-between text-sm mb-1">
-                        <span>Female</span>
+                        <span className="flex items-center gap-1">👩 Female</span>
                         <span className="font-medium">{demographics.genderSplit.female}%</span>
                       </div>
                       <Progress value={demographics.genderSplit.female} className="h-3 [&>div]:bg-pink-500" />
                     </div>
-                    <div className="pt-2 border-t">
-                      <p className="text-sm text-muted-foreground">
-                        {demographics.reasoning}
-                      </p>
+                    <div className="pt-2">
+                      <Badge variant="secondary" className="text-sm" data-testid="text-gender">
+                        Target: {demographics.gender}
+                      </Badge>
                     </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <CreditCard className="h-5 w-5 text-green-500" />
+                      Income & Lifestyle
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div>
+                      <p className="text-sm text-muted-foreground mb-1">Income Level</p>
+                      <Badge className="bg-green-500/10 text-green-600 border-green-500/20">
+                        {demographics.incomeLevel || 'Middle'}
+                      </Badge>
+                    </div>
+                    <div>
+                      <p className="text-sm text-muted-foreground mb-1">Device Preference</p>
+                      <Badge variant="outline" className="gap-1">
+                        <Smartphone className="h-3 w-3" />
+                        {demographics.devicePreference || 'Mobile-first'}
+                      </Badge>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Building2 className="h-5 w-5 text-purple-500" />
+                      Target Occupations
+                    </CardTitle>
+                    <CardDescription>Focus your ads on these professions</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex flex-wrap gap-2">
+                      {(demographics.occupations || []).map((occupation: string, i: number) => (
+                        <Badge key={i} className="bg-purple-500/10 text-purple-600 border-purple-500/20">
+                          {occupation}
+                        </Badge>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Globe className="h-5 w-5 text-orange-500" />
+                      Language Targeting
+                    </CardTitle>
+                    <CardDescription>Create ads in these languages</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex flex-wrap gap-2">
+                      {(demographics.languages || []).map((lang: string, i: number) => (
+                        <Badge key={i} className="bg-orange-500/10 text-orange-600 border-orange-500/20">
+                          {lang}
+                        </Badge>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="md:col-span-2 lg:col-span-1">
+                  <CardHeader>
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Info className="h-5 w-5 text-cyan-500" />
+                      Targeting Rationale
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-sm text-muted-foreground leading-relaxed">
+                      {demographics.reasoning}
+                    </p>
                   </CardContent>
                 </Card>
               </div>
@@ -554,6 +659,31 @@ export default function ProductResearch() {
                     </div>
                   </CardContent>
                 </Card>
+
+                <Card className="md:col-span-2">
+                  <CardHeader>
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Star className="h-5 w-5 text-yellow-500" />
+                      Lookalike Audience Strategy
+                    </CardTitle>
+                    <CardDescription>Create lookalikes based on this description</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <p className="text-sm bg-muted/50 p-3 rounded-lg border-l-2 border-yellow-500">
+                      {interests.lookalikeBase || 'Purchasers of similar products'}
+                    </p>
+                    <div>
+                      <p className="text-sm text-muted-foreground mb-2">Custom Audience Ideas:</p>
+                      <div className="flex flex-wrap gap-2">
+                        {(interests.customAudienceIdeas || []).map((idea: string, i: number) => (
+                          <Badge key={i} className="bg-yellow-500/10 text-yellow-600 border-yellow-500/20">
+                            {idea}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
               </div>
             </TabsContent>
 
@@ -634,6 +764,29 @@ export default function ProductResearch() {
                   </CardContent>
                 </Card>
 
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Navigation className="h-5 w-5 text-indigo-500" />
+                      Advanced Location Targeting
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div>
+                      <p className="text-sm text-muted-foreground mb-1">Pincode Strategy</p>
+                      <p className="text-sm bg-indigo-500/10 p-2 rounded border-l-2 border-indigo-500">
+                        {locations.pincodeStrategy || 'Start with metros, expand to tier 2'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-muted-foreground mb-1">Radius Targeting</p>
+                      <p className="text-sm bg-cyan-500/10 p-2 rounded border-l-2 border-cyan-500">
+                        {locations.radiusTargeting || '25km around metro cities'}
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+
                 <Card className="md:col-span-2">
                   <CardContent className="pt-6">
                     <p className="text-sm text-muted-foreground">
@@ -656,11 +809,19 @@ export default function ProductResearch() {
                   <CardContent className="space-y-3">
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Expected CPA</span>
-                      <span className="font-semibold">{adStrategy.expectedCPA}</span>
+                      <span className="font-semibold text-green-600">{adStrategy.expectedCPA}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Expected CTR</span>
-                      <span className="font-semibold">{adStrategy.expectedCTR}</span>
+                      <span className="font-semibold text-blue-600">{adStrategy.expectedCTR}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Expected CPC</span>
+                      <span className="font-semibold text-purple-600">{adStrategy.expectedCPC || 'N/A'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Expected ROAS</span>
+                      <span className="font-semibold text-orange-600">{adStrategy.expectedROAS || 'N/A'}</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -687,16 +848,77 @@ export default function ProductResearch() {
                   <CardHeader>
                     <CardTitle className="text-base flex items-center gap-2">
                       <Clock className="h-5 w-5 text-purple-500" />
-                      Best Hours
+                      Timing Strategy
                     </CardTitle>
                   </CardHeader>
-                  <CardContent>
-                    <div className="flex flex-wrap gap-2">
-                      {adStrategy.bestHours.map((hour, i) => (
-                        <Badge key={i} variant="outline">
-                          {hour}:00
-                        </Badge>
-                      ))}
+                  <CardContent className="space-y-3">
+                    <div>
+                      <p className="text-xs text-muted-foreground mb-1">Best Hours</p>
+                      <div className="flex flex-wrap gap-1">
+                        {adStrategy.bestHours.map((hour, i) => (
+                          <Badge key={i} className="bg-green-500/10 text-green-600 border-green-500/20 text-xs">
+                            {hour}:00
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground mb-1">Avoid These Hours</p>
+                      <div className="flex flex-wrap gap-1">
+                        {(adStrategy.worstHours || []).map((hour: number, i: number) => (
+                          <Badge key={i} className="bg-red-500/10 text-red-600 border-red-500/20 text-xs">
+                            {hour}:00
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Layers className="h-5 w-5 text-indigo-500" />
+                      Campaign Structure
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div>
+                      <p className="text-xs text-muted-foreground mb-1">Testing Campaign</p>
+                      <p className="text-sm bg-muted/50 p-2 rounded">
+                        {adStrategy.campaignStructure?.testingCampaign || 'CBO with 3-5 ad sets'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground mb-1">Scaling Campaign</p>
+                      <p className="text-sm bg-muted/50 p-2 rounded">
+                        {adStrategy.campaignStructure?.scalingCampaign || 'ABO with horizontal scaling'}
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Zap className="h-5 w-5 text-yellow-500" />
+                      Bidding & Formats
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div>
+                      <p className="text-xs text-muted-foreground mb-1">Bidding Strategy</p>
+                      <p className="text-sm">{adStrategy.biddingStrategy || 'Lowest cost for testing'}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground mb-1">Recommended Ad Formats</p>
+                      <div className="flex flex-wrap gap-1">
+                        {(adStrategy.adFormats || []).map((format: string, i: number) => (
+                          <Badge key={i} variant="outline" className="text-xs">
+                            {format}
+                          </Badge>
+                        ))}
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
@@ -709,34 +931,48 @@ export default function ProductResearch() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-sm">{adStrategy.paymentStrategy}</p>
+                    <p className="text-sm bg-orange-500/10 p-2 rounded border-l-2 border-orange-500">
+                      {adStrategy.paymentStrategy}
+                    </p>
                   </CardContent>
                 </Card>
 
                 <Card className="md:col-span-2">
                   <CardHeader>
-                    <CardTitle className="text-base">Market Insights</CardTitle>
+                    <CardTitle className="text-base">Market & Competitor Insights</CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-3">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Market Saturation</span>
-                      <Badge variant={
-                        competitorInsights.marketSaturation === "Low" ? "default" :
-                        competitorInsights.marketSaturation === "Medium" ? "secondary" : "destructive"
-                      }>
-                        {competitorInsights.marketSaturation}
-                      </Badge>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Pricing Position</span>
-                      <Badge variant="outline">{competitorInsights.pricingPosition}</Badge>
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <p className="text-sm text-muted-foreground mb-1">Market Saturation</p>
+                        <Badge variant={
+                          competitorInsights.marketSaturation === "Low" ? "default" :
+                          competitorInsights.marketSaturation === "Medium" ? "secondary" : "destructive"
+                        }>
+                          {competitorInsights.marketSaturation}
+                        </Badge>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground mb-1">Pricing Position</p>
+                        <Badge variant="outline">{competitorInsights.pricingPosition}</Badge>
+                      </div>
                     </div>
                     <div className="pt-2 border-t">
                       <p className="text-sm text-muted-foreground mb-2">Differentiators:</p>
                       <div className="flex flex-wrap gap-1">
                         {competitorInsights.differentiators.map((diff, i) => (
-                          <Badge key={i} variant="secondary" className="text-xs">
+                          <Badge key={i} className="bg-green-500/10 text-green-600 border-green-500/20 text-xs">
                             {diff}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="pt-2 border-t">
+                      <p className="text-sm text-muted-foreground mb-2">Competitor Weaknesses to Exploit:</p>
+                      <div className="flex flex-wrap gap-1">
+                        {(competitorInsights.competitorWeaknesses || []).map((weakness: string, i: number) => (
+                          <Badge key={i} className="bg-red-500/10 text-red-600 border-red-500/20 text-xs">
+                            {weakness}
                           </Badge>
                         ))}
                       </div>
