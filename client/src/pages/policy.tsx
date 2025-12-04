@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { ArrowLeft, Mail, Phone, MapPin } from "lucide-react";
+import { ArrowLeft, Mail, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 function PolicyLayout({ title, children }: { title: string; children: React.ReactNode }) {
@@ -89,7 +89,7 @@ export function RefundPolicy() {
       <section className="mb-8">
         <h2 className="text-xl font-semibold mb-4">3. How to Request a Refund</h2>
         <p className="mb-4">
-          To request a refund, please contact our support team at <a href="mailto:support@storevix.com" className="text-primary hover:underline">support@storevix.com</a> with:
+          To request a refund, please contact our support team at <a href="mailto:osmgrowthfactory@gmail.com" className="text-primary hover:underline">osmgrowthfactory@gmail.com</a> with:
         </p>
         <ul className="list-disc pl-6 space-y-2 mb-4">
           <li>Your registered email address</li>
@@ -111,7 +111,7 @@ export function RefundPolicy() {
       <section>
         <h2 className="text-xl font-semibold mb-4">5. Contact Us</h2>
         <p>
-          For any questions about our cancellation and refund policy, please contact us at <a href="mailto:support@storevix.com" className="text-primary hover:underline">support@storevix.com</a>
+          For any questions about our cancellation and refund policy, please contact us at <a href="mailto:osmgrowthfactory@gmail.com" className="text-primary hover:underline">osmgrowthfactory@gmail.com</a>
         </p>
       </section>
     </PolicyLayout>
@@ -213,7 +213,7 @@ export function TermsAndConditions() {
       <section>
         <h2 className="text-xl font-semibold mb-4">10. Contact</h2>
         <p>
-          For questions about these Terms, contact us at <a href="mailto:legal@storevix.com" className="text-primary hover:underline">legal@storevix.com</a>
+          For questions about these Terms, contact us at <a href="mailto:osmgrowthfactory@gmail.com" className="text-primary hover:underline">osmgrowthfactory@gmail.com</a>
         </p>
       </section>
     </PolicyLayout>
@@ -262,7 +262,7 @@ export function ShippingPolicy() {
       <section>
         <h2 className="text-xl font-semibold mb-4">Support</h2>
         <p>
-          For any access issues or technical support, please contact us at <a href="mailto:support@storevix.com" className="text-primary hover:underline">support@storevix.com</a>
+          For any access issues or technical support, please contact us at <a href="mailto:osmgrowthfactory@gmail.com" className="text-primary hover:underline">osmgrowthfactory@gmail.com</a>
         </p>
       </section>
     </PolicyLayout>
@@ -345,7 +345,7 @@ export function PrivacyPolicy() {
       <section>
         <h2 className="text-xl font-semibold mb-4">8. Contact Us</h2>
         <p>
-          For privacy-related inquiries, contact our Data Protection Officer at <a href="mailto:privacy@storevix.com" className="text-primary hover:underline">privacy@storevix.com</a>
+          For privacy-related inquiries, contact us at <a href="mailto:osmgrowthfactory@gmail.com" className="text-primary hover:underline">osmgrowthfactory@gmail.com</a>
         </p>
       </section>
     </PolicyLayout>
@@ -366,66 +366,31 @@ export function ContactUs() {
           </div>
           <h3 className="font-semibold text-lg mb-2">Email Support</h3>
           <p className="text-muted-foreground mb-3">For general inquiries and support</p>
-          <a href="mailto:support@storevix.com" className="text-primary hover:underline font-medium" data-testid="email-support">
-            support@storevix.com
+          <a href="mailto:osmgrowthfactory@gmail.com" className="text-primary hover:underline font-medium" data-testid="email-support">
+            osmgrowthfactory@gmail.com
           </a>
         </div>
 
-        <div className="p-6 rounded-xl border border-border bg-card">
-          <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
-            <Phone className="h-6 w-6 text-primary" />
-          </div>
-          <h3 className="font-semibold text-lg mb-2">Phone Support</h3>
-          <p className="text-muted-foreground mb-3">Monday to Friday, 10 AM - 6 PM IST</p>
-          <a href="tel:+919876543210" className="text-primary hover:underline font-medium" data-testid="phone-support">
-            +91 98765 43210
-          </a>
-        </div>
-      </div>
-
-      <section className="mb-8">
         <div className="p-6 rounded-xl border border-border bg-card">
           <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
             <MapPin className="h-6 w-6 text-primary" />
           </div>
           <h3 className="font-semibold text-lg mb-2">Business Address</h3>
           <address className="text-muted-foreground not-italic" data-testid="business-address">
-            Storevix Technologies Pvt. Ltd.<br />
-            123 Tech Park, Sector 5<br />
-            Mumbai, Maharashtra 400001<br />
+            4th Floor, Kalp Business Centre,<br />
+            City Light Rd, opp. Pantaloons,<br />
+            Sarjan Society, City Light Town,<br />
+            Athwa, Surat, Gujarat 395007<br />
             India
           </address>
         </div>
-      </section>
+      </div>
 
       <section className="mb-8">
         <h2 className="text-xl font-semibold mb-4">Response Times</h2>
         <ul className="list-disc pl-6 space-y-2">
           <li><strong>Email:</strong> Within 24 hours on business days</li>
-          <li><strong>Phone:</strong> Immediate during business hours</li>
           <li><strong>Critical Issues:</strong> Priority support for Pro plan subscribers</li>
-        </ul>
-      </section>
-
-      <section>
-        <h2 className="text-xl font-semibold mb-4">Specific Inquiries</h2>
-        <ul className="space-y-3">
-          <li>
-            <strong>Sales & Pricing:</strong>{" "}
-            <a href="mailto:sales@storevix.com" className="text-primary hover:underline">sales@storevix.com</a>
-          </li>
-          <li>
-            <strong>Technical Support:</strong>{" "}
-            <a href="mailto:support@storevix.com" className="text-primary hover:underline">support@storevix.com</a>
-          </li>
-          <li>
-            <strong>Partnerships:</strong>{" "}
-            <a href="mailto:partners@storevix.com" className="text-primary hover:underline">partners@storevix.com</a>
-          </li>
-          <li>
-            <strong>Legal & Compliance:</strong>{" "}
-            <a href="mailto:legal@storevix.com" className="text-primary hover:underline">legal@storevix.com</a>
-          </li>
         </ul>
       </section>
     </PolicyLayout>
