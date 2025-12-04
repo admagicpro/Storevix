@@ -7,13 +7,15 @@ import {
   PackageCheck, 
   Settings, 
   Tag,
-  Store
+  Store,
+  Sparkles
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/" },
   { icon: ShoppingBag, label: "Orders", href: "/orders" },
+  { icon: Sparkles, label: "AI Targeting", href: "/targeting-intelligence" },
   { icon: Link2, label: "Integrations", href: "/integrations" },
   { icon: FileInput, label: "Update Status", href: "/import-csv" },
   { icon: PackageCheck, label: "Packing Scanner", href: "/packing-scanner" },
