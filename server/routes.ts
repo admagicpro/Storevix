@@ -3261,5 +3261,276 @@ export async function registerRoutes(
     });
   });
 
+  // AI Targeting Intelligence API
+  app.get("/api/targeting-intelligence", async (req, res) => {
+    const storeIdStr = req.query.storeId as string;
+    
+    if (!storeIdStr) {
+      return res.status(400).json({ error: "Store ID is required" });
+    }
+    
+    const storeId = parseInt(storeIdStr, 10);
+    
+    try {
+      // Import Gemini service dynamically
+      const { generateTargetingIntelligence, OrderData } = await import("./gemini");
+      
+      // Fetch all orders for the store
+      const orders = await storage.getOrders(storeId);
+      
+      // Filter to finalized orders only (delivered + RTO)
+      const finalizedOrders = orders.filter(o => 
+        ['delivered', 'rto'].includes(o.status.toLowerCase())
+      );
+      
+      const deliveredOrders = orders.filter(o => o.status.toLowerCase() === 'delivered');
+      const rtoOrders = orders.filter(o => o.status.toLowerCase() === 'rto');
+      const cancelledOrders = orders.filter(o => o.status.toLowerCase() === 'cancelled');
+      
+      // Calculate region stats
+      const regionMap = new Map<string, {
+        orders: number;
+        delivered: number;
+        rto: number;
+        profit: number;
+        revenue: number;
+      }>();
+      
+      finalizedOrders.forEach(order => {
+        const region = order.customerState || 'Unknown';
+        const current = regionMap.get(region) || { orders: 0, delivered: 0, rto: 0, profit: 0, revenue: 0 };
+        current.orders++;
+        
+        if (order.status.toLowerCase() === 'delivered') {
+          current.delivered++;
+          current.profit += Number(order.profit || 0);
+          current.revenue += Number(order.sellingPrice || 0);
+        } else if (order.status.toLowerCase() === 'rto') {
+          current.rto++;
+        }
+        
+        regionMap.set(region, current);
+      });
+      
+      const regionStats = Array.from(regionMap.entries())
+        .map(([region, data]) => ({
+          region,
+          orders: data.orders,
+          delivered: data.delivered,
+          rto: data.rto,
+          deliveryRate: data.orders > 0 ? (data.delivered / data.orders) * 100 : 0,
+          profit: data.profit,
+          avgOrderValue: data.delivered > 0 ? data.revenue / data.delivered : 0
+        }))
+        .sort((a, b) => b.deliveryRate - a.deliveryRate);
+      
+      // Calculate hourly stats
+      const hourlyMap = new Map<number, { orders: number; delivered: number; rto: number }>();
+      for (let i = 0; i < 24; i++) {
+        hourlyMap.set(i, { orders: 0, delivered: 0, rto: 0 });
+      }
+      
+      finalizedOrders.forEach(order => {
+        const hour = new Date(order.orderDate).getHours();
+        const current = hourlyMap.get(hour)!;
+        current.orders++;
+        if (order.status.toLowerCase() === 'delivered') {
+          current.delivered++;
+        } else if (order.status.toLowerCase() === 'rto') {
+          current.rto++;
+        }
+      });
+      
+      const hourlyStats = Array.from(hourlyMap.entries())
+        .map(([hour, data]) => ({ hour, ...data }))
+        .sort((a, b) => a.hour - b.hour);
+      
+      // Calculate product stats
+      const productMap = new Map<string, { 
+        productName: string; 
+        orders: number; 
+        delivered: number; 
+        rto: number; 
+        revenue: number 
+      }>();
+      
+      finalizedOrders.forEach(order => {
+        const items = order.items as any[];
+        items.forEach(item => {
+          const productId = item.productId || item.name;
+          const current = productMap.get(productId) || { 
+            productName: item.name, 
+            orders: 0, 
+            delivered: 0, 
+            rto: 0, 
+            revenue: 0 
+          };
+          current.orders++;
+          if (order.status.toLowerCase() === 'delivered') {
+            current.delivered++;
+            current.revenue += Number(order.sellingPrice || 0) / items.length;
+          } else if (order.status.toLowerCase() === 'rto') {
+            current.rto++;
+          }
+          productMap.set(productId, current);
+        });
+      });
+      
+      const productStats = Array.from(productMap.values())
+        .sort((a, b) => b.orders - a.orders)
+        .slice(0, 20);
+      
+      // Calculate payment method stats
+      const codOrders = finalizedOrders.filter(o => 
+        o.paymentMethod?.toLowerCase().includes('cod') || 
+        o.paymentMethod?.toLowerCase().includes('cash')
+      );
+      const prepaidOrders = finalizedOrders.filter(o => 
+        !o.paymentMethod?.toLowerCase().includes('cod') && 
+        !o.paymentMethod?.toLowerCase().includes('cash')
+      );
+      
+      const codDelivered = codOrders.filter(o => o.status.toLowerCase() === 'delivered').length;
+      const prepaidDelivered = prepaidOrders.filter(o => o.status.toLowerCase() === 'delivered').length;
+      
+      const totalRevenue = deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice || 0), 0);
+      const totalProfit = deliveredOrders.reduce((acc, o) => acc + Number(o.profit || 0), 0);
+      const avgOrderValue = deliveredOrders.length > 0 ? totalRevenue / deliveredOrders.length : 0;
+      const deliveryRate = finalizedOrders.length > 0 
+        ? (deliveredOrders.length / finalizedOrders.length) * 100 
+        : 0;
+      
+      const orderData: OrderData = {
+        totalOrders: orders.length,
+        deliveredOrders: deliveredOrders.length,
+        rtoOrders: rtoOrders.length,
+        cancelledOrders: cancelledOrders.length,
+        totalRevenue,
+        totalProfit,
+        deliveryRate,
+        avgOrderValue,
+        regionStats,
+        hourlyStats,
+        productStats,
+        paymentMethodStats: {
+          cod: codOrders.length,
+          prepaid: prepaidOrders.length,
+          codDeliveryRate: codOrders.length > 0 ? (codDelivered / codOrders.length) * 100 : 0,
+          prepaidDeliveryRate: prepaidOrders.length > 0 ? (prepaidDelivered / prepaidOrders.length) * 100 : 0
+        }
+      };
+      
+      // Generate AI recommendations
+      const intelligence = await generateTargetingIntelligence(orderData);
+      
+      res.json({
+        success: true,
+        data: intelligence,
+        stats: {
+          totalOrders: orders.length,
+          analyzedOrders: finalizedOrders.length,
+          regions: regionStats.length,
+          products: productStats.length
+        }
+      });
+    } catch (error: any) {
+      console.error("Targeting intelligence error:", error);
+      res.status(500).json({ 
+        error: "Failed to generate targeting intelligence",
+        message: error.message 
+      });
+    }
+  });
+
+  // Quick AI Insights for Dashboard
+  app.get("/api/quick-insights", async (req, res) => {
+    const storeIdStr = req.query.storeId as string;
+    
+    if (!storeIdStr) {
+      return res.status(400).json({ error: "Store ID is required" });
+    }
+    
+    const storeId = parseInt(storeIdStr, 10);
+    
+    try {
+      const { generateQuickInsights, OrderData } = await import("./gemini");
+      
+      const orders = await storage.getOrders(storeId);
+      const finalizedOrders = orders.filter(o => 
+        ['delivered', 'rto'].includes(o.status.toLowerCase())
+      );
+      const deliveredOrders = orders.filter(o => o.status.toLowerCase() === 'delivered');
+      const rtoOrders = orders.filter(o => o.status.toLowerCase() === 'rto');
+      
+      // Simple region stats for quick insights
+      const regionMap = new Map<string, { delivered: number; rto: number }>();
+      finalizedOrders.forEach(order => {
+        const region = order.customerState || 'Unknown';
+        const current = regionMap.get(region) || { delivered: 0, rto: 0 };
+        if (order.status.toLowerCase() === 'delivered') current.delivered++;
+        else current.rto++;
+        regionMap.set(region, current);
+      });
+      
+      const regionStats = Array.from(regionMap.entries())
+        .map(([region, data]) => ({
+          region,
+          orders: data.delivered + data.rto,
+          delivered: data.delivered,
+          rto: data.rto,
+          deliveryRate: (data.delivered + data.rto) > 0 
+            ? (data.delivered / (data.delivered + data.rto)) * 100 
+            : 0,
+          profit: 0,
+          avgOrderValue: 0
+        }))
+        .sort((a, b) => b.deliveryRate - a.deliveryRate);
+      
+      // COD vs Prepaid
+      const codOrders = finalizedOrders.filter(o => 
+        o.paymentMethod?.toLowerCase().includes('cod') || 
+        o.paymentMethod?.toLowerCase().includes('cash')
+      );
+      const prepaidOrders = finalizedOrders.filter(o => 
+        !o.paymentMethod?.toLowerCase().includes('cod') && 
+        !o.paymentMethod?.toLowerCase().includes('cash')
+      );
+      
+      const codDelivered = codOrders.filter(o => o.status.toLowerCase() === 'delivered').length;
+      const prepaidDelivered = prepaidOrders.filter(o => o.status.toLowerCase() === 'delivered').length;
+      
+      const orderData: OrderData = {
+        totalOrders: orders.length,
+        deliveredOrders: deliveredOrders.length,
+        rtoOrders: rtoOrders.length,
+        cancelledOrders: orders.filter(o => o.status.toLowerCase() === 'cancelled').length,
+        totalRevenue: deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice || 0), 0),
+        totalProfit: deliveredOrders.reduce((acc, o) => acc + Number(o.profit || 0), 0),
+        deliveryRate: finalizedOrders.length > 0 
+          ? (deliveredOrders.length / finalizedOrders.length) * 100 
+          : 0,
+        avgOrderValue: deliveredOrders.length > 0 
+          ? deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice || 0), 0) / deliveredOrders.length 
+          : 0,
+        regionStats,
+        hourlyStats: [],
+        productStats: [],
+        paymentMethodStats: {
+          cod: codOrders.length,
+          prepaid: prepaidOrders.length,
+          codDeliveryRate: codOrders.length > 0 ? (codDelivered / codOrders.length) * 100 : 0,
+          prepaidDeliveryRate: prepaidOrders.length > 0 ? (prepaidDelivered / prepaidOrders.length) * 100 : 0
+        }
+      };
+      
+      const insights = await generateQuickInsights(orderData);
+      
+      res.json({ success: true, insights });
+    } catch (error: any) {
+      console.error("Quick insights error:", error);
+      res.status(500).json({ error: "Failed to generate insights", message: error.message });
+    }
+  });
+
   return httpServer;
 }
