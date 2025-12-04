@@ -586,24 +586,27 @@ INDIAN CONSUMER DEMOGRAPHICS:
 `;
 
     const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
+      model: "gemini-2.0-flash",
       config: {
         systemInstruction: PRODUCT_RESEARCH_PROMPT,
         responseMimeType: "application/json",
         responseSchema: {
           type: "object",
+          required: ["productSummary", "productCategory", "pricePoint", "demographics", "interests", "locations", "adStrategy", "competitorInsights", "warnings", "quickWins"],
           properties: {
             productSummary: { type: "string" },
             productCategory: { type: "string" },
             pricePoint: { type: "string" },
             demographics: {
               type: "object",
+              required: ["primaryAge", "secondaryAge", "gender", "genderSplit", "reasoning"],
               properties: {
                 primaryAge: { type: "string" },
                 secondaryAge: { type: "string" },
                 gender: { type: "string" },
                 genderSplit: {
                   type: "object",
+                  required: ["male", "female"],
                   properties: {
                     male: { type: "number" },
                     female: { type: "number" }
@@ -614,6 +617,7 @@ INDIAN CONSUMER DEMOGRAPHICS:
             },
             interests: {
               type: "object",
+              required: ["primary", "secondary", "behaviors", "exclusions"],
               properties: {
                 primary: { type: "array", items: { type: "string" } },
                 secondary: { type: "array", items: { type: "string" } },
@@ -623,6 +627,7 @@ INDIAN CONSUMER DEMOGRAPHICS:
             },
             locations: {
               type: "object",
+              required: ["tier1Cities", "tier2Cities", "bestStates", "statesToAvoid", "reasoning"],
               properties: {
                 tier1Cities: { type: "array", items: { type: "string" } },
                 tier2Cities: { type: "array", items: { type: "string" } },
@@ -633,9 +638,11 @@ INDIAN CONSUMER DEMOGRAPHICS:
             },
             adStrategy: {
               type: "object",
+              required: ["recommendedBudget", "expectedCPA", "expectedCTR", "bestDays", "bestHours", "creativeAngles", "copyHooks", "paymentStrategy"],
               properties: {
                 recommendedBudget: {
                   type: "object",
+                  required: ["daily", "testing", "scaling"],
                   properties: {
                     daily: { type: "string" },
                     testing: { type: "string" },
@@ -653,6 +660,7 @@ INDIAN CONSUMER DEMOGRAPHICS:
             },
             competitorInsights: {
               type: "object",
+              required: ["marketSaturation", "pricingPosition", "differentiators"],
               properties: {
                 marketSaturation: { type: "string" },
                 pricingPosition: { type: "string" },
@@ -670,7 +678,58 @@ INDIAN CONSUMER DEMOGRAPHICS:
     const rawJson = response.text;
     
     if (rawJson) {
-      return JSON.parse(rawJson);
+      const result = JSON.parse(rawJson);
+      
+      // Ensure all required fields have defaults if missing
+      return {
+        productSummary: result.productSummary || "Product analysis",
+        productCategory: result.productCategory || "General",
+        pricePoint: result.pricePoint || "Mid-range",
+        demographics: {
+          primaryAge: result.demographics?.primaryAge || "25-34",
+          secondaryAge: result.demographics?.secondaryAge || "18-24",
+          gender: result.demographics?.gender || "Both",
+          genderSplit: {
+            male: result.demographics?.genderSplit?.male ?? 50,
+            female: result.demographics?.genderSplit?.female ?? 50
+          },
+          reasoning: result.demographics?.reasoning || "Based on product category"
+        },
+        interests: {
+          primary: result.interests?.primary || [],
+          secondary: result.interests?.secondary || [],
+          behaviors: result.interests?.behaviors || [],
+          exclusions: result.interests?.exclusions || []
+        },
+        locations: {
+          tier1Cities: result.locations?.tier1Cities || ["Mumbai", "Delhi", "Bangalore"],
+          tier2Cities: result.locations?.tier2Cities || ["Jaipur", "Lucknow", "Chandigarh"],
+          bestStates: result.locations?.bestStates || ["Maharashtra", "Karnataka", "Delhi NCR"],
+          statesToAvoid: result.locations?.statesToAvoid || [],
+          reasoning: result.locations?.reasoning || "Based on category benchmarks"
+        },
+        adStrategy: {
+          recommendedBudget: {
+            daily: result.adStrategy?.recommendedBudget?.daily || "₹500-1000",
+            testing: result.adStrategy?.recommendedBudget?.testing || "₹2000-5000",
+            scaling: result.adStrategy?.recommendedBudget?.scaling || "₹10,000+"
+          },
+          expectedCPA: result.adStrategy?.expectedCPA || "₹150-300",
+          expectedCTR: result.adStrategy?.expectedCTR || "1.5-2.5%",
+          bestDays: result.adStrategy?.bestDays || ["Friday", "Saturday", "Sunday"],
+          bestHours: result.adStrategy?.bestHours || [10, 11, 20, 21],
+          creativeAngles: result.adStrategy?.creativeAngles || [],
+          copyHooks: result.adStrategy?.copyHooks || [],
+          paymentStrategy: result.adStrategy?.paymentStrategy || "Mixed COD and Prepaid"
+        },
+        competitorInsights: {
+          marketSaturation: result.competitorInsights?.marketSaturation || "Medium",
+          pricingPosition: result.competitorInsights?.pricingPosition || "Competitive",
+          differentiators: result.competitorInsights?.differentiators || []
+        },
+        warnings: result.warnings || [],
+        quickWins: result.quickWins || []
+      };
     } else {
       throw new Error("Empty response from Gemini");
     }
