@@ -16,27 +16,52 @@ import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMo
 import { useState, useMemo, useEffect, useRef } from "react";
 import { DateRange } from "react-day-picker";
 import { formatIndianNumber } from "@/lib/formatters";
-import { motion, useSpring, useTransform } from "framer-motion";
+import { motion } from "framer-motion";
 
 type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'thisMonth' | 'lastMonth' | 'last12months' | 'custom' | 'all';
 type MetricType = 'revenue' | 'netRevenue' | 'profit' | 'orders' | 'aov' | 'rtoLoss' | 'deliveryRate';
 
 function AnimatedNumber({ value, formatter }: { value: number; formatter?: (n: number) => string }) {
-  const spring = useSpring(value, { 
-    stiffness: 100, 
-    damping: 30,
-    mass: 0.8
-  });
-  
-  const display = useTransform(spring, (current) => 
-    formatter ? formatter(Math.round(current)) : Math.round(current).toString()
-  );
+  const [displayValue, setDisplayValue] = useState(value);
+  const previousValueRef = useRef(value);
   
   useEffect(() => {
-    spring.set(value);
-  }, [spring, value]);
+    const startValue = previousValueRef.current;
+    const endValue = value;
+    
+    if (startValue === endValue) return;
+    
+    const duration = 800;
+    const startTime = performance.now();
+    let animationFrame: number;
+    
+    const animate = (currentTime: number) => {
+      const elapsed = currentTime - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      
+      const easeOutQuart = 1 - Math.pow(1 - progress, 4);
+      const current = startValue + (endValue - startValue) * easeOutQuart;
+      
+      setDisplayValue(current);
+      
+      if (progress < 1) {
+        animationFrame = requestAnimationFrame(animate);
+      } else {
+        previousValueRef.current = endValue;
+      }
+    };
+    
+    animationFrame = requestAnimationFrame(animate);
+    
+    return () => {
+      if (animationFrame) {
+        cancelAnimationFrame(animationFrame);
+      }
+    };
+  }, [value]);
   
-  return <motion.span>{display}</motion.span>;
+  const formatted = formatter ? formatter(Math.round(displayValue)) : Math.round(displayValue).toString();
+  return <>{formatted}</>;
 }
 
 const datePresets: { value: DatePreset; label: string }[] = [
