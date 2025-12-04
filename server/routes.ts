@@ -3616,5 +3616,37 @@ export async function registerRoutes(
     }
   });
 
+  // Generate Ad Creatives API - Create marketing images using AI
+  app.post("/api/generate-ad-creatives", async (req, res) => {
+    const { productTitle, productImage, copyHooks, category, price } = req.body;
+    
+    if (!productTitle) {
+      return res.status(400).json({ error: "Product title is required" });
+    }
+
+    try {
+      const { generateAdCreatives } = await import("./creative-generator");
+      
+      const creatives = await generateAdCreatives({
+        productTitle,
+        productImage: productImage || '',
+        copyHooks: copyHooks || [],
+        category: category || 'Fashion',
+        price: price || ''
+      });
+      
+      res.json({
+        success: true,
+        creatives
+      });
+    } catch (error: any) {
+      console.error("Creative generation error:", error);
+      res.status(500).json({ 
+        error: "Failed to generate creatives",
+        message: error.message 
+      });
+    }
+  });
+
   return httpServer;
 }
