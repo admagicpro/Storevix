@@ -3648,10 +3648,65 @@ export async function registerRoutes(
     }
   });
 
+  // Proxy external images and convert to base64 for SVG embedding
+  app.get("/api/proxy-image", async (req, res) => {
+    try {
+      const imageUrl = req.query.url as string;
+      if (!imageUrl) {
+        return res.status(400).json({ error: "Image URL is required" });
+      }
+      
+      const response = await fetch(imageUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; ImageProxy/1.0)'
+        }
+      });
+      
+      if (!response.ok) {
+        throw new Error(`Failed to fetch image: ${response.status}`);
+      }
+      
+      const contentType = response.headers.get('content-type') || 'image/jpeg';
+      const buffer = await response.arrayBuffer();
+      const base64 = Buffer.from(buffer).toString('base64');
+      
+      res.json({ 
+        success: true, 
+        dataUri: `data:${contentType};base64,${base64}` 
+      });
+    } catch (error: any) {
+      console.error("Image proxy error:", error.message);
+      res.status(500).json({ error: "Failed to fetch image" });
+    }
+  });
+
   // Serve dynamic SVG creatives
   app.get("/api/creative-svg", async (req, res) => {
     try {
       const { generateCreativeSvg } = await import("./creative-generator");
+      
+      let productImageDataUri = '';
+      const productImageUrl = req.query.productImage as string;
+      
+      // Fetch and convert product image to base64 for embedding
+      if (productImageUrl) {
+        try {
+          const imageResponse = await fetch(productImageUrl, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (compatible; ImageProxy/1.0)'
+            }
+          });
+          
+          if (imageResponse.ok) {
+            const contentType = imageResponse.headers.get('content-type') || 'image/jpeg';
+            const buffer = await imageResponse.arrayBuffer();
+            const base64 = Buffer.from(buffer).toString('base64');
+            productImageDataUri = `data:${contentType};base64,${base64}`;
+          }
+        } catch (imgError) {
+          console.error("Failed to fetch product image:", imgError);
+        }
+      }
       
       const svg = generateCreativeSvg({
         type: (req.query.type as string) || 'Ad',
@@ -3660,7 +3715,7 @@ export async function registerRoutes(
         subheadline: (req.query.subheadline as string) || 'Amazing quality',
         cta: (req.query.cta as string) || 'Shop Now',
         price: (req.query.price as string) || '',
-        productImage: (req.query.productImage as string) || '',
+        productImage: productImageDataUri,
         bgColor: (req.query.bgColor as string) || '#1a1a2e',
         accentColor: (req.query.accentColor as string) || '#e94560',
         textColor: (req.query.textColor as string) || '#ffffff'
