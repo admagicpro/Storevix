@@ -27,7 +27,11 @@ import {
   Calendar,
   Copy,
   ExternalLink,
-  Package
+  Package,
+  Image,
+  Download,
+  RefreshCw,
+  Wand2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStoreId } from "@/lib/store";
@@ -91,10 +95,20 @@ interface ProductResearchResult {
   hasStoreData: boolean;
 }
 
+interface GeneratedCreative {
+  id: string;
+  type: string;
+  dimensions: string;
+  imageUrl: string;
+  headline: string;
+  subheadline: string;
+}
+
 export default function ProductResearch() {
   const { storeId } = useStoreId();
   const [url, setUrl] = useState("");
   const [activeTab, setActiveTab] = useState("demographics");
+  const [generatedCreatives, setGeneratedCreatives] = useState<GeneratedCreative[]>([]);
 
   const researchMutation = useMutation({
     mutationFn: async (productUrl: string) => {
@@ -127,6 +141,65 @@ export default function ProductResearch() {
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
     toast.success("Copied to clipboard!");
+  };
+
+  // Creative generation mutation
+  const creativeMutation = useMutation({
+    mutationFn: async (data: { 
+      productTitle: string; 
+      productImage: string; 
+      copyHooks: string[]; 
+      category: string;
+      price: string;
+    }) => {
+      const res = await fetch('/api/generate-ad-creatives', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.message || 'Failed to generate creatives');
+      }
+      return res.json() as Promise<{ success: boolean; creatives: GeneratedCreative[] }>;
+    },
+    onSuccess: (data) => {
+      setGeneratedCreatives(data.creatives);
+      toast.success('Creatives generated successfully!');
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
+    }
+  });
+
+  const handleGenerateCreatives = () => {
+    if (!result?.product) return;
+    
+    creativeMutation.mutate({
+      productTitle: result.product.title,
+      productImage: result.product.images?.[0] || '',
+      copyHooks: adStrategy.copyHooks || [],
+      category: analysis?.productCategory || 'Fashion',
+      price: result.product.price
+    });
+  };
+
+  const downloadImage = async (imageUrl: string, filename: string) => {
+    try {
+      const response = await fetch(imageUrl);
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      toast.success('Image downloaded!');
+    } catch (error) {
+      toast.error('Failed to download image');
+    }
   };
 
   const result = researchMutation.data as ProductResearchResult | undefined;
@@ -387,6 +460,10 @@ export default function ProductResearch() {
                 <TabsTrigger value="creative" className="gap-2 data-[state=active]:bg-background">
                   <Sparkles className="h-4 w-4" />
                   <span className="hidden sm:inline">Creative</span>
+                </TabsTrigger>
+                <TabsTrigger value="ai-creatives" className="gap-2 data-[state=active]:bg-background">
+                  <Wand2 className="h-4 w-4" />
+                  <span className="hidden sm:inline">AI Creatives</span>
                 </TabsTrigger>
               </TabsList>
             </ScrollArea>
@@ -798,6 +875,117 @@ export default function ProductResearch() {
                     </ul>
                   </CardContent>
                 </Card>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="ai-creatives" className="mt-4">
+              <div className="space-y-6">
+                <Card className="bg-gradient-to-br from-purple-500/5 to-pink-500/5 border-purple-500/20">
+                  <CardHeader>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <CardTitle className="text-base flex items-center gap-2">
+                          <Wand2 className="h-5 w-5 text-purple-500" />
+                          AI Creative Generator
+                        </CardTitle>
+                        <CardDescription>
+                          Generate marketing creatives optimized for Meta & Google Ads
+                        </CardDescription>
+                      </div>
+                      <Button
+                        onClick={handleGenerateCreatives}
+                        disabled={creativeMutation.isPending}
+                        className="gap-2 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
+                        data-testid="button-generate-creatives"
+                      >
+                        {creativeMutation.isPending ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Generating...
+                          </>
+                        ) : (
+                          <>
+                            <Wand2 className="h-4 w-4" />
+                            Generate Creatives
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </CardHeader>
+                  {creativeMutation.isPending && (
+                    <CardContent>
+                      <div className="flex flex-col items-center py-8">
+                        <div className="relative">
+                          <div className="absolute inset-0 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full blur-xl opacity-30 animate-pulse" />
+                          <div className="relative bg-gradient-to-br from-purple-500 to-pink-500 p-4 rounded-full">
+                            <Image className="h-8 w-8 text-white animate-pulse" />
+                          </div>
+                        </div>
+                        <p className="text-muted-foreground mt-4">Creating your ad creatives...</p>
+                        <Progress value={50} className="w-48 mt-2 h-2" />
+                      </div>
+                    </CardContent>
+                  )}
+                </Card>
+
+                {generatedCreatives.length > 0 && (
+                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {generatedCreatives.map((creative) => (
+                      <Card key={creative.id} className="overflow-hidden group">
+                        <div className="relative aspect-square bg-muted">
+                          <img
+                            src={creative.imageUrl}
+                            alt={creative.type}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              e.currentTarget.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect fill="%23334155" width="100" height="100"/><text x="50%" y="50%" fill="%23fff" text-anchor="middle" dominant-baseline="middle" font-size="12">Preview</text></svg>';
+                            }}
+                          />
+                          <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="gap-1"
+                              onClick={() => downloadImage(creative.imageUrl, `${creative.type.replace(/\s+/g, '-').toLowerCase()}-${creative.id}.png`)}
+                              data-testid={`button-download-${creative.id}`}
+                            >
+                              <Download className="h-4 w-4" />
+                              Download
+                            </Button>
+                          </div>
+                          <Badge className="absolute top-2 right-2 bg-black/50 text-white border-0">
+                            {creative.dimensions}
+                          </Badge>
+                        </div>
+                        <CardContent className="p-3">
+                          <p className="font-medium text-sm">{creative.type}</p>
+                          <p className="text-xs text-muted-foreground line-clamp-2 mt-1">
+                            {creative.headline}
+                          </p>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+
+                {!creativeMutation.isPending && generatedCreatives.length === 0 && (
+                  <Card className="border-dashed">
+                    <CardContent className="flex flex-col items-center py-12">
+                      <div className="p-4 bg-purple-500/10 rounded-full mb-4">
+                        <Image className="h-8 w-8 text-purple-500" />
+                      </div>
+                      <h3 className="text-lg font-semibold mb-2">Generate Ad Creatives</h3>
+                      <p className="text-muted-foreground text-center max-w-md mb-4">
+                        Click the button above to generate AI-powered marketing creatives for Facebook, Instagram, and Google Ads.
+                      </p>
+                      <div className="flex flex-wrap gap-2 justify-center">
+                        <Badge variant="outline">Story (1080x1920)</Badge>
+                        <Badge variant="outline">Feed (1080x1080)</Badge>
+                        <Badge variant="outline">Carousel (1080x1080)</Badge>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
               </div>
             </TabsContent>
           </Tabs>
