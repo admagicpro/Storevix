@@ -690,8 +690,7 @@ export default function Dashboard() {
                 <p className="text-xs text-violet-600 dark:text-violet-400 font-medium">Daily Sales Run Rate</p>
                 <div className="flex items-end gap-1.5">
                   <p className="text-xl font-bold text-violet-700 dark:text-violet-300">
-                    ₹<AnimatedNumber value={kpiData.dailySalesRunRate || 0} formatter={formatIndianNumber} />
-                    <span className="text-sm font-normal text-violet-600/70 dark:text-violet-400/70 ml-1">/day</span>
+                    ₹<AnimatedNumber value={kpiData.dailySalesRunRate || 0} formatter={(n) => formatIndianNumber(n)} /><span className="text-sm font-normal text-violet-600/70 dark:text-violet-400/70 ml-1">/day</span>
                   </p>
                   {typeof kpiData.comparisons?.dailySalesRunRateChange === 'number' && (
                     <motion.span 
@@ -722,7 +721,7 @@ export default function Dashboard() {
                 <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">Pipeline Investment</p>
                 <div className="flex items-end gap-1.5">
                   <p className="text-xl font-bold text-amber-700 dark:text-amber-300">
-                    ₹<AnimatedNumber value={kpiData.pipelineInvestment || 0} formatter={formatIndianNumber} />
+                    ₹<AnimatedNumber value={kpiData.pipelineInvestment || 0} formatter={(n) => formatIndianNumber(n)} />
                   </p>
                   {typeof kpiData.comparisons?.pipelineInvestmentChange === 'number' && (
                     <motion.span 

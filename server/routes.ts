@@ -2173,37 +2173,34 @@ export async function registerRoutes(
     const created = createdOrders.length;
     const manifested = manifestedOrders.length;
     
-    // SHOPIFY-MATCHING METRICS (using exact Shopify financial fields):
-    // 
-    // Shopify's Formulas:
-    // - Gross Sales = subtotal_price + total_discounts (line items BEFORE discounts)
-    // - Net Sales = Gross Sales - Discounts - Returns = subtotal_price - totalRefunds
-    // - Total Sales = Net Sales + Shipping + Taxes
+    // REVENUE METRICS:
+    // - Gross Revenue = Total of ALL orders (including cancelled)
+    // - Net Revenue = All orders sales - Cancelled orders sales
     //
-    // Total Orders = All non-cancelled orders (matches Shopify's order count)
+    // Total Orders = All non-cancelled orders
     
-    // Gross Sales (Total Revenue) = Line items total BEFORE discounts
-    // Formula: subtotal_price + total_discounts (to reverse the discount and get original line items price)
-    // Fallback: Use sellingPrice if subtotalPrice is 0 or not set (for orders synced before this update)
-    const grossSales = nonCancelledOrders.reduce((acc, o) => {
+    // Gross Revenue (Total Revenue) = Sum of ALL orders including cancelled
+    // This represents total order value created
+    const grossSales = orders.reduce((acc, o) => {
       const subtotalVal = Number(o.subtotalPrice || 0);
       const sellingVal = Number(o.sellingPrice || 0);
-      // Use subtotalPrice if > 0, otherwise fall back to sellingPrice
       const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
       const discounts = Number(o.totalDiscounts || 0);
-      // Gross = subtotal + discounts (because subtotal is AFTER discount, so we add discounts back)
       return acc + subtotal + discounts;
     }, 0);
     
-    // Net Sales = Gross Sales - Discounts - Returns/Refunds
-    // Formula: subtotal_price - totalRefunds (subtotal is already after discounts)
-    const netSales = nonCancelledOrders.reduce((acc, o) => {
+    // Cancelled Revenue (sum of cancelled orders)
+    const cancelledRevenuCalc = cancelledOrders.reduce((acc, o) => {
       const subtotalVal = Number(o.subtotalPrice || 0);
       const sellingVal = Number(o.sellingPrice || 0);
       const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
-      const refunds = Number(o.totalRefunds || 0);
-      return acc + subtotal - refunds;
+      const discounts = Number(o.totalDiscounts || 0);
+      return acc + subtotal + discounts;
     }, 0);
+    
+    // Net Sales = Gross Revenue - Cancelled Revenue
+    // This is actual revenue from active (non-cancelled) orders
+    const netSales = grossSales - cancelledRevenuCalc;
     
     // Total Sales = Net Sales + Shipping + Taxes
     // This is the final amount (what customer pays after everything)
@@ -2434,25 +2431,33 @@ export async function registerRoutes(
     if (previousOrders.length > 0) {
       // Previous period calculations
       const prevNonCancelled = previousOrders.filter(o => o.status.toLowerCase() !== "cancelled");
+      const prevCancelled = previousOrders.filter(o => o.status.toLowerCase() === "cancelled");
       const prevDelivered = previousOrders.filter(o => o.status.toLowerCase() === "delivered");
       const prevRto = previousOrders.filter(o => o.status.toLowerCase() === "rto");
       const prevIncomplete = previousOrders.filter(o => 
         ['in transit', 'ndr', 'created', 'manifested'].includes(o.status.toLowerCase())
       );
       
-      // Previous Gross Sales
-      const prevGrossSales = prevNonCancelled.reduce((acc, o) => {
-        const subtotal = Number(o.subtotalPrice || o.sellingPrice || 0);
+      // Previous Gross Sales (ALL orders including cancelled)
+      const prevGrossSales = previousOrders.reduce((acc, o) => {
+        const subtotalVal = Number(o.subtotalPrice || 0);
+        const sellingVal = Number(o.sellingPrice || 0);
+        const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
         const discounts = Number(o.totalDiscounts || 0);
         return acc + subtotal + discounts;
       }, 0);
       
-      // Previous Net Sales
-      const prevNetSales = prevNonCancelled.reduce((acc, o) => {
-        const subtotal = Number(o.subtotalPrice || o.sellingPrice || 0);
-        const refunds = Number(o.totalRefunds || 0);
-        return acc + subtotal - refunds;
+      // Previous Cancelled Revenue
+      const prevCancelledRevenue = prevCancelled.reduce((acc, o) => {
+        const subtotalVal = Number(o.subtotalPrice || 0);
+        const sellingVal = Number(o.sellingPrice || 0);
+        const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
+        const discounts = Number(o.totalDiscounts || 0);
+        return acc + subtotal + discounts;
       }, 0);
+      
+      // Previous Net Sales = Gross - Cancelled
+      const prevNetSales = prevGrossSales - prevCancelledRevenue;
       
       // Previous Total Orders
       const prevTotalOrders = prevNonCancelled.length;
