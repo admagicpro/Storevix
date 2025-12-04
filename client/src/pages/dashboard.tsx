@@ -15,7 +15,7 @@ import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMonth } from "date-fns";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { DateRange } from "react-day-picker";
-import { formatIndianNumber } from "@/lib/formatters";
+import { formatIndianNumber, formatIndianNumberNoSymbol } from "@/lib/formatters";
 import { motion } from "framer-motion";
 
 type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'thisMonth' | 'lastMonth' | 'last12months' | 'custom' | 'all';
@@ -200,7 +200,7 @@ function ClickableKPICard({ metric, title, value, prefix = '', suffix = '', deci
           {prefix}
           <AnimatedNumber 
             value={value} 
-            formatter={(n) => decimals > 0 ? n.toFixed(decimals) : formatIndianNumber(n)}
+            formatter={(n) => decimals > 0 ? n.toFixed(decimals) : formatIndianNumberNoSymbol(n)}
           />
           {suffix}
         </h3>
@@ -689,7 +689,7 @@ export default function Dashboard() {
                 <p className="text-xs text-violet-600 dark:text-violet-400 font-medium">Daily Sales Run Rate</p>
                 <div className="flex items-baseline gap-2">
                   <p className="text-xl font-bold text-violet-700 dark:text-violet-300">
-                    ₹<AnimatedNumber value={kpiData.dailySalesRunRate || 0} formatter={(n) => formatIndianNumber(n)} /><span className="text-sm font-normal text-violet-600/70 dark:text-violet-400/70 ml-1">/day</span>
+                    ₹<AnimatedNumber value={kpiData.dailySalesRunRate || 0} formatter={(n) => formatIndianNumberNoSymbol(n)} /><span className="text-sm font-normal text-violet-600/70 dark:text-violet-400/70 ml-1">/day</span>
                   </p>
                   {typeof kpiData.comparisons?.dailySalesRunRateChange === 'number' && (
                     <motion.span 
@@ -720,7 +720,7 @@ export default function Dashboard() {
                 <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">Pipeline Investment</p>
                 <div className="flex items-baseline gap-2">
                   <p className="text-xl font-bold text-amber-700 dark:text-amber-300">
-                    ₹<AnimatedNumber value={kpiData.pipelineInvestment || 0} formatter={(n) => formatIndianNumber(n)} />
+                    ₹<AnimatedNumber value={kpiData.pipelineInvestment || 0} formatter={(n) => formatIndianNumberNoSymbol(n)} />
                   </p>
                   {typeof kpiData.comparisons?.pipelineInvestmentChange === 'number' && (
                     <motion.span 
