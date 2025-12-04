@@ -279,7 +279,12 @@ export default function ProductResearch() {
                   </p>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <Badge className="bg-green-500/10 text-green-600 border-green-500/20">
-                      ₹{Number(result.product.price).toLocaleString('en-IN')}
+                      ₹{(() => {
+                        const price = Number(result.product.price);
+                        // If price > 100000, it's likely in paise (smallest unit), divide by 100
+                        const displayPrice = price > 100000 ? price / 100 : price;
+                        return displayPrice.toLocaleString('en-IN');
+                      })()}
                     </Badge>
                     <Badge variant="outline">{analysis.pricePoint}</Badge>
                     {result.product.brand && (
