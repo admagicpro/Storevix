@@ -204,7 +204,7 @@ function ClickableKPICard({ metric, title, value, prefix = '', suffix = '', deci
           />
           {suffix}
         </h3>
-        {change !== undefined && change !== null && (
+        {typeof change === 'number' && (
           <motion.span 
             initial={{ opacity: 0, y: -5 }}
             animate={{ opacity: 1, y: 0 }}
@@ -661,7 +661,7 @@ export default function Dashboard() {
                     <AnimatedNumber value={kpiData.dailyOrdersRunRate || 0} formatter={(n) => n.toFixed(1)} />
                     <span className="text-sm font-normal text-emerald-600/70 dark:text-emerald-400/70 ml-1">orders/day</span>
                   </p>
-                  {kpiData.comparisons?.dailyOrdersRunRateChange !== null && kpiData.comparisons?.dailyOrdersRunRateChange !== undefined && (
+                  {typeof kpiData.comparisons?.dailyOrdersRunRateChange === 'number' && (
                     <motion.span 
                       initial={{ opacity: 0, y: -5 }}
                       animate={{ opacity: 1, y: 0 }}
@@ -693,7 +693,7 @@ export default function Dashboard() {
                     ₹<AnimatedNumber value={kpiData.dailySalesRunRate || 0} formatter={formatIndianNumber} />
                     <span className="text-sm font-normal text-violet-600/70 dark:text-violet-400/70 ml-1">/day</span>
                   </p>
-                  {kpiData.comparisons?.dailySalesRunRateChange !== null && kpiData.comparisons?.dailySalesRunRateChange !== undefined && (
+                  {typeof kpiData.comparisons?.dailySalesRunRateChange === 'number' && (
                     <motion.span 
                       initial={{ opacity: 0, y: -5 }}
                       animate={{ opacity: 1, y: 0 }}
@@ -724,7 +724,7 @@ export default function Dashboard() {
                   <p className="text-xl font-bold text-amber-700 dark:text-amber-300">
                     ₹<AnimatedNumber value={kpiData.pipelineInvestment || 0} formatter={formatIndianNumber} />
                   </p>
-                  {kpiData.comparisons?.pipelineInvestmentChange !== null && kpiData.comparisons?.pipelineInvestmentChange !== undefined && (
+                  {typeof kpiData.comparisons?.pipelineInvestmentChange === 'number' && (
                     <motion.span 
                       initial={{ opacity: 0, y: -5 }}
                       animate={{ opacity: 1, y: 0 }}
