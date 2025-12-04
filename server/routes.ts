@@ -2124,9 +2124,16 @@ export async function registerRoutes(
     }
     
     // Calculate number of days in date range for run rates
-    let daysInRange = 30; // default
+    let daysInRange = 30; // default fallback
     if (start && end) {
+      // Date filter applied - use the filtered range
       daysInRange = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
+    } else if (orders.length > 0) {
+      // "All time" mode - calculate from actual order history
+      const orderDates = orders.map(o => new Date(o.orderDate).getTime());
+      const firstOrderTime = Math.min(...orderDates);
+      const lastOrderTime = Math.max(...orderDates);
+      daysInRange = Math.max(1, Math.ceil((lastOrderTime - firstOrderTime) / (1000 * 60 * 60 * 24)));
     }
     
     // Separate cancelled orders - Shopify excludes cancelled from Total Sales and Order count
