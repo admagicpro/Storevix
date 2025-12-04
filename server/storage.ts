@@ -483,6 +483,12 @@ export class DatabaseStorage implements IStorage {
           adCost: order.adCost,
           profit: order.profit,
           statusFromCsv: order.statusFromCsv,
+          // Shopify financial fields for accurate analytics
+          subtotalPrice: (order as any).subtotalPrice,
+          totalDiscounts: (order as any).totalDiscounts,
+          totalTax: (order as any).totalTax,
+          totalShippingPrice: (order as any).totalShippingPrice,
+          totalRefunds: (order as any).totalRefunds,
           updatedAt: new Date(),
         }
       })
