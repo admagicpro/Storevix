@@ -13,12 +13,31 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchKPIs, fetchOrders } from "@/lib/api";
 import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMonth } from "date-fns";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { DateRange } from "react-day-picker";
 import { formatIndianNumber } from "@/lib/formatters";
+import { motion, useSpring, useTransform } from "framer-motion";
 
 type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'thisMonth' | 'lastMonth' | 'last12months' | 'custom' | 'all';
 type MetricType = 'revenue' | 'netRevenue' | 'profit' | 'orders' | 'aov' | 'rtoLoss' | 'deliveryRate';
+
+function AnimatedNumber({ value, formatter }: { value: number; formatter?: (n: number) => string }) {
+  const spring = useSpring(value, { 
+    stiffness: 100, 
+    damping: 30,
+    mass: 0.8
+  });
+  
+  const display = useTransform(spring, (current) => 
+    formatter ? formatter(Math.round(current)) : Math.round(current).toString()
+  );
+  
+  useEffect(() => {
+    spring.set(value);
+  }, [spring, value]);
+  
+  return <motion.span>{display}</motion.span>;
+}
 
 const datePresets: { value: DatePreset; label: string }[] = [
   { value: 'today', label: 'Today' },
@@ -117,7 +136,10 @@ const metricConfig: Record<MetricType, { label: string; color: string; gradientI
 interface ClickableKPICardProps {
   metric: MetricType;
   title: string;
-  value: string;
+  value: number;
+  prefix?: string;
+  suffix?: string;
+  decimals?: number;
   change?: number;
   isSelected: boolean;
   onClick: () => void;
@@ -125,7 +147,7 @@ interface ClickableKPICardProps {
   icon: LucideIcon;
 }
 
-function ClickableKPICard({ metric, title, value, change, isSelected, onClick, color, icon: Icon }: ClickableKPICardProps) {
+function ClickableKPICard({ metric, title, value, prefix = '', suffix = '', decimals = 0, change, isSelected, onClick, color, icon: Icon }: ClickableKPICardProps) {
   return (
     <button
       onClick={onClick}
@@ -150,16 +172,26 @@ function ClickableKPICard({ metric, title, value, change, isSelected, onClick, c
       </div>
       <div className="flex items-end gap-1.5">
         <h3 className="text-lg font-bold tracking-tight" style={{ color }}>
-          {value}
+          {prefix}
+          <AnimatedNumber 
+            value={value} 
+            formatter={(n) => decimals > 0 ? n.toFixed(decimals) : formatIndianNumber(n)}
+          />
+          {suffix}
         </h3>
         {change !== undefined && (
-          <span className={cn(
-            "text-[10px] font-semibold flex items-center gap-0.5 mb-0.5",
-            change >= 0 ? "text-emerald-600" : "text-rose-600"
-          )}>
+          <motion.span 
+            initial={{ opacity: 0, y: -5 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.3, duration: 0.3 }}
+            className={cn(
+              "text-[10px] font-semibold flex items-center gap-0.5 mb-0.5",
+              change >= 0 ? "text-emerald-600" : "text-rose-600"
+            )}
+          >
             {change >= 0 ? <TrendingUp className="h-2.5 w-2.5" /> : <TrendingDown className="h-2.5 w-2.5" />}
             {change >= 0 ? '+' : ''}{change.toFixed(1)}%
-          </span>
+          </motion.span>
         )}
       </div>
       {isSelected && (
@@ -536,7 +568,8 @@ export default function Dashboard() {
         <ClickableKPICard
           metric="revenue"
           title="Total Revenue"
-          value={formatIndianNumber(Number(kpiData.grossSales || kpiData.totalSales || 0))}
+          value={Number(kpiData.grossSales || kpiData.totalSales || 0)}
+          prefix="₹"
           change={kpiData.comparisons?.grossSalesChange}
           isSelected={selectedMetric === 'revenue'}
           onClick={() => setSelectedMetric('revenue')}
@@ -546,7 +579,8 @@ export default function Dashboard() {
         <ClickableKPICard
           metric="netRevenue"
           title="Net Revenue"
-          value={formatIndianNumber(Number(kpiData.netSales || kpiData.netRevenue || 0))}
+          value={Number(kpiData.netSales || kpiData.netRevenue || 0)}
+          prefix="₹"
           change={kpiData.comparisons?.netSalesChange}
           isSelected={selectedMetric === 'netRevenue'}
           onClick={() => setSelectedMetric('netRevenue')}
@@ -556,11 +590,11 @@ export default function Dashboard() {
         <ClickableKPICard
           metric="profit"
           title={conservativeMode ? "Conservative Profit" : "Net Profit"}
-          value={formatIndianNumber(
-            conservativeMode 
-              ? Number(kpiData.netProfit) - Number(kpiData.unutilizedCosts || 0)
-              : Number(kpiData.netProfit)
-          )}
+          value={conservativeMode 
+            ? Number(kpiData.netProfit) - Number(kpiData.unutilizedCosts || 0)
+            : Number(kpiData.netProfit)
+          }
+          prefix="₹"
           change={kpiData.comparisons?.netProfitChange}
           isSelected={selectedMetric === 'profit'}
           onClick={() => setSelectedMetric('profit')}
@@ -570,7 +604,7 @@ export default function Dashboard() {
         <ClickableKPICard
           metric="orders"
           title="Orders"
-          value={kpiData.totalOrders?.toString() || '0'}
+          value={Number(kpiData.totalOrders || 0)}
           change={kpiData.comparisons?.totalOrdersChange}
           isSelected={selectedMetric === 'orders'}
           onClick={() => setSelectedMetric('orders')}
@@ -580,7 +614,8 @@ export default function Dashboard() {
         <ClickableKPICard
           metric="aov"
           title="Avg Order Value"
-          value={formatIndianNumber(Number(kpiData.aov))}
+          value={Number(kpiData.aov || 0)}
+          prefix="₹"
           change={kpiData.comparisons?.aovChange}
           isSelected={selectedMetric === 'aov'}
           onClick={() => setSelectedMetric('aov')}
@@ -598,17 +633,22 @@ export default function Dashboard() {
                 <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">Daily Orders Run Rate</p>
                 <div className="flex items-end gap-1.5">
                   <p className="text-xl font-bold text-emerald-700 dark:text-emerald-300">
-                    {(kpiData.dailyOrdersRunRate || 0).toFixed(1)}
+                    <AnimatedNumber value={kpiData.dailyOrdersRunRate || 0} formatter={(n) => n.toFixed(1)} />
                     <span className="text-sm font-normal text-emerald-600/70 dark:text-emerald-400/70 ml-1">orders/day</span>
                   </p>
                   {kpiData.comparisons?.dailyOrdersRunRateChange !== null && kpiData.comparisons?.dailyOrdersRunRateChange !== undefined && (
-                    <span className={cn(
-                      "text-[10px] font-semibold flex items-center gap-0.5 mb-1",
-                      kpiData.comparisons.dailyOrdersRunRateChange >= 0 ? "text-emerald-600" : "text-rose-600"
-                    )}>
+                    <motion.span 
+                      initial={{ opacity: 0, y: -5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.3, duration: 0.3 }}
+                      className={cn(
+                        "text-[10px] font-semibold flex items-center gap-0.5 mb-1",
+                        kpiData.comparisons.dailyOrdersRunRateChange >= 0 ? "text-emerald-600" : "text-rose-600"
+                      )}
+                    >
                       {kpiData.comparisons.dailyOrdersRunRateChange >= 0 ? <TrendingUp className="h-2.5 w-2.5" /> : <TrendingDown className="h-2.5 w-2.5" />}
                       {kpiData.comparisons.dailyOrdersRunRateChange >= 0 ? '+' : ''}{kpiData.comparisons.dailyOrdersRunRateChange.toFixed(1)}%
-                    </span>
+                    </motion.span>
                   )}
                 </div>
               </div>
@@ -625,17 +665,22 @@ export default function Dashboard() {
                 <p className="text-xs text-violet-600 dark:text-violet-400 font-medium">Daily Sales Run Rate</p>
                 <div className="flex items-end gap-1.5">
                   <p className="text-xl font-bold text-violet-700 dark:text-violet-300">
-                    {formatIndianNumber(kpiData.dailySalesRunRate || 0)}
+                    ₹<AnimatedNumber value={kpiData.dailySalesRunRate || 0} formatter={formatIndianNumber} />
                     <span className="text-sm font-normal text-violet-600/70 dark:text-violet-400/70 ml-1">/day</span>
                   </p>
                   {kpiData.comparisons?.dailySalesRunRateChange !== null && kpiData.comparisons?.dailySalesRunRateChange !== undefined && (
-                    <span className={cn(
-                      "text-[10px] font-semibold flex items-center gap-0.5 mb-1",
-                      kpiData.comparisons.dailySalesRunRateChange >= 0 ? "text-emerald-600" : "text-rose-600"
-                    )}>
+                    <motion.span 
+                      initial={{ opacity: 0, y: -5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.3, duration: 0.3 }}
+                      className={cn(
+                        "text-[10px] font-semibold flex items-center gap-0.5 mb-1",
+                        kpiData.comparisons.dailySalesRunRateChange >= 0 ? "text-emerald-600" : "text-rose-600"
+                      )}
+                    >
                       {kpiData.comparisons.dailySalesRunRateChange >= 0 ? <TrendingUp className="h-2.5 w-2.5" /> : <TrendingDown className="h-2.5 w-2.5" />}
                       {kpiData.comparisons.dailySalesRunRateChange >= 0 ? '+' : ''}{kpiData.comparisons.dailySalesRunRateChange.toFixed(1)}%
-                    </span>
+                    </motion.span>
                   )}
                 </div>
               </div>
@@ -652,20 +697,25 @@ export default function Dashboard() {
                 <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">Pipeline Investment</p>
                 <div className="flex items-end gap-1.5">
                   <p className="text-xl font-bold text-amber-700 dark:text-amber-300">
-                    {formatIndianNumber(kpiData.pipelineInvestment || 0)}
+                    ₹<AnimatedNumber value={kpiData.pipelineInvestment || 0} formatter={formatIndianNumber} />
                   </p>
                   {kpiData.comparisons?.pipelineInvestmentChange !== null && kpiData.comparisons?.pipelineInvestmentChange !== undefined && (
-                    <span className={cn(
-                      "text-[10px] font-semibold flex items-center gap-0.5 mb-1",
-                      kpiData.comparisons.pipelineInvestmentChange >= 0 ? "text-rose-600" : "text-emerald-600"
-                    )}>
+                    <motion.span 
+                      initial={{ opacity: 0, y: -5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.3, duration: 0.3 }}
+                      className={cn(
+                        "text-[10px] font-semibold flex items-center gap-0.5 mb-1",
+                        kpiData.comparisons.pipelineInvestmentChange >= 0 ? "text-rose-600" : "text-emerald-600"
+                      )}
+                    >
                       {kpiData.comparisons.pipelineInvestmentChange >= 0 ? <TrendingUp className="h-2.5 w-2.5" /> : <TrendingDown className="h-2.5 w-2.5" />}
                       {kpiData.comparisons.pipelineInvestmentChange >= 0 ? '+' : ''}{kpiData.comparisons.pipelineInvestmentChange.toFixed(1)}%
-                    </span>
+                    </motion.span>
                   )}
                 </div>
                 <p className="text-[10px] text-amber-600/70 dark:text-amber-400/70 mt-0.5">
-                  {(kpiData.inTransit || 0) + (kpiData.ndr || 0) + (kpiData.created || 0) + (kpiData.manifested || 0)} orders pending
+                  <AnimatedNumber value={(kpiData.inTransit || 0) + (kpiData.ndr || 0) + (kpiData.created || 0) + (kpiData.manifested || 0)} formatter={(n) => n.toString()} /> orders pending
                 </p>
               </div>
               <div className="p-2 rounded-full bg-amber-100 dark:bg-amber-800/30">
