@@ -3532,5 +3532,89 @@ export async function registerRoutes(
     }
   });
 
+  // Product Research API - Analyze any product URL for targeting
+  app.post("/api/product-research", async (req, res) => {
+    const { url } = req.body;
+    const storeIdStr = req.query.storeId as string;
+    
+    if (!url) {
+      return res.status(400).json({ error: "Product URL is required" });
+    }
+
+    try {
+      const { scrapeProductUrl, analyzeProductForTargeting } = await import("./product-research");
+      
+      // Scrape the product URL
+      const productData = await scrapeProductUrl(url);
+      
+      // Get store data for cross-referencing if storeId provided
+      let storeData = undefined;
+      if (storeIdStr) {
+        const storeId = parseInt(storeIdStr, 10);
+        const orders = await storage.getOrders(storeId);
+        const finalizedOrders = orders.filter(o => 
+          ['delivered', 'rto'].includes(o.status.toLowerCase())
+        );
+        
+        // Calculate state stats from store's orders
+        const stateMap = new Map<string, { delivered: number; rto: number }>();
+        finalizedOrders.forEach(order => {
+          const state = order.customerState || 'Unknown';
+          const current = stateMap.get(state) || { delivered: 0, rto: 0 };
+          if (order.status.toLowerCase() === 'delivered') current.delivered++;
+          else current.rto++;
+          stateMap.set(state, current);
+        });
+        
+        const stateStats = Array.from(stateMap.entries())
+          .map(([state, data]) => ({
+            state,
+            total: data.delivered + data.rto,
+            deliveryRate: (data.delivered + data.rto) > 0 
+              ? (data.delivered / (data.delivered + data.rto)) * 100 
+              : 0
+          }))
+          .filter(s => s.total >= 5)
+          .sort((a, b) => b.deliveryRate - a.deliveryRate);
+        
+        const deliveredOrders = orders.filter(o => o.status.toLowerCase() === 'delivered');
+        
+        storeData = {
+          topStates: stateStats.slice(0, 5).map(s => s.state),
+          worstStates: stateStats.slice(-5).reverse().map(s => s.state),
+          avgDeliveryRate: finalizedOrders.length > 0 
+            ? (deliveredOrders.length / finalizedOrders.length) * 100 
+            : 0,
+          avgOrderValue: deliveredOrders.length > 0
+            ? deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice || 0), 0) / deliveredOrders.length
+            : 0
+        };
+      }
+      
+      // Analyze with Gemini AI
+      const analysis = await analyzeProductForTargeting(productData, storeData);
+      
+      res.json({
+        success: true,
+        product: {
+          title: productData.title,
+          description: productData.description,
+          price: productData.price,
+          category: productData.category,
+          brand: productData.brand,
+          images: productData.images
+        },
+        analysis,
+        hasStoreData: !!storeData
+      });
+    } catch (error: any) {
+      console.error("Product research error:", error);
+      res.status(500).json({ 
+        error: "Failed to analyze product",
+        message: error.message 
+      });
+    }
+  });
+
   return httpServer;
 }

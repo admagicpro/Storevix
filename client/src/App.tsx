@@ -2,7 +2,7 @@ import { Router, Route, Switch, useLocation, Link } from "wouter";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { ThemeProvider, useTheme } from "next-themes";
-import { LayoutDashboard, ShoppingCart, Package, Settings as SettingsIcon, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, Sparkles } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Package, Settings as SettingsIcon, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, Sparkles, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import Dashboard from "@/pages/dashboard";
@@ -14,6 +14,7 @@ import ImportCSV from "@/pages/import-csv";
 import Integrations from "@/pages/integrations";
 import Analytics from "@/pages/analytics";
 import TargetingIntelligence from "@/pages/targeting-intelligence";
+import ProductResearch from "@/pages/product-research";
 import Admin from "@/pages/admin";
 import AdminLogin from "@/pages/admin-login";
 import OnboardingTour from "@/components/onboarding-tour";
@@ -289,6 +290,7 @@ function AuthenticatedContent({
             <NavLink href="/" icon={LayoutDashboard} onNavigate={closeSidebar}>Dashboard</NavLink>
             <NavLink href="/analytics" icon={BarChart3} onNavigate={closeSidebar}>Analytics</NavLink>
             <NavLink href="/targeting-intelligence" icon={Sparkles} onNavigate={closeSidebar}>AI Targeting</NavLink>
+            <NavLink href="/product-research" icon={Search} onNavigate={closeSidebar}>Product Research</NavLink>
             <NavLink href="/orders" icon={ShoppingCart} onNavigate={closeSidebar}>Orders</NavLink>
             <NavLink href="/products" icon={Package} onNavigate={closeSidebar}>Product Cost</NavLink>
             <NavLink href="/packing-scanner" icon={QrCode} onNavigate={closeSidebar}>Packing Scanner</NavLink>
@@ -339,6 +341,7 @@ function AuthenticatedContent({
               <Route path="/dashboard" component={Dashboard} />
               <Route path="/analytics" component={Analytics} />
               <Route path="/targeting-intelligence" component={TargetingIntelligence} />
+              <Route path="/product-research" component={ProductResearch} />
               <Route path="/orders" component={Orders} />
               <Route path="/products" component={Products} />
               <Route path="/packing-scanner" component={PackingScanner} />
