@@ -649,7 +649,7 @@ export default function Landing() {
               <Link href="/contact" className="hover:text-foreground transition-colors" data-testid="footer-contact">Contact Us</Link>
             </div>
             <p className="text-sm text-muted-foreground text-center">
-              &copy; {new Date().getFullYear()} Storevix Technologies Pvt. Ltd. Built with love for Indian D2C brands.
+              &copy; {new Date().getFullYear()} Storevix. Built with love for Indian D2C brands.
             </p>
           </div>
         </div>
