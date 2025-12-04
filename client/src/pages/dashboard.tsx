@@ -204,7 +204,7 @@ function ClickableKPICard({ metric, title, value, prefix = '', suffix = '', deci
           />
           {suffix}
         </h3>
-        {change !== undefined && (
+        {change !== undefined && change !== null && (
           <motion.span 
             initial={{ opacity: 0, y: -5 }}
             animate={{ opacity: 1, y: 0 }}
