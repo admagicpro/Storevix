@@ -867,23 +867,7 @@ export default function Dashboard() {
       </div>
 
       {/* Quick Action Cards */}
-      <div className="grid gap-2 grid-cols-2 lg:grid-cols-4">
-        <div className="p-3 rounded-lg bg-gradient-to-br from-amber-50 via-orange-50 to-amber-100 dark:from-amber-900/40 dark:via-orange-900/30 dark:to-amber-800/40 border border-amber-200/60 dark:border-amber-700/40">
-          <div className="flex items-center gap-1.5 mb-1">
-            <Clock className="h-3 w-3 text-amber-600 dark:text-amber-400" />
-            <span className="text-xs font-medium text-amber-700 dark:text-amber-300">Pipeline Costs</span>
-          </div>
-          <p className="text-base font-bold text-amber-900 dark:text-amber-100">{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}</p>
-          <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">Ads+Shipping of incomplete</p>
-        </div>
-        <div className="p-3 rounded-lg bg-gradient-to-br from-cyan-50 via-teal-50 to-cyan-100 dark:from-cyan-900/40 dark:via-teal-900/30 dark:to-cyan-800/40 border border-cyan-200/60 dark:border-cyan-700/40">
-          <div className="flex items-center gap-1.5 mb-1">
-            <Package className="h-3 w-3 text-cyan-600 dark:text-cyan-400" />
-            <span className="text-xs font-medium text-cyan-700 dark:text-cyan-300">Inventory Stuck</span>
-          </div>
-          <p className="text-base font-bold text-cyan-900 dark:text-cyan-100">{formatIndianNumber(Number(kpiData.inventoryStuckInCycle || 0))}</p>
-          <p className="text-[10px] text-cyan-600 dark:text-cyan-400 mt-0.5">COGS in transit orders</p>
-        </div>
+      <div className="grid gap-2 grid-cols-2">
         <div className="p-3 rounded-lg bg-gradient-to-br from-purple-50 via-fuchsia-50 to-purple-100 dark:from-purple-900/40 dark:via-fuchsia-900/30 dark:to-purple-800/40 border border-purple-200/60 dark:border-purple-700/40">
           <div className="flex items-center gap-1.5 mb-1">
             <TrendingUp className="h-3 w-3 text-purple-600 dark:text-purple-400" />
