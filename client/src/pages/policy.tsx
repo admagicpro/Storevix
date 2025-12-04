@@ -110,8 +110,11 @@ export function RefundPolicy() {
 
       <section>
         <h2 className="text-xl font-semibold mb-4">5. Contact Us</h2>
-        <p>
+        <p className="mb-2">
           For any questions about our cancellation and refund policy, please contact us at <a href="mailto:osmgrowthfactory@gmail.com" className="text-primary hover:underline">osmgrowthfactory@gmail.com</a>
+        </p>
+        <p className="text-muted-foreground text-sm">
+          <strong>Legal Entity:</strong> DROPZO TECHNOLOGIES
         </p>
       </section>
     </PolicyLayout>
@@ -205,8 +208,11 @@ export function TermsAndConditions() {
 
       <section className="mb-8">
         <h2 className="text-xl font-semibold mb-4">9. Governing Law</h2>
-        <p>
-          These terms shall be governed by and construed in accordance with the laws of India. Any disputes shall be subject to the exclusive jurisdiction of the courts in Mumbai, Maharashtra.
+        <p className="mb-4">
+          These terms shall be governed by and construed in accordance with the laws of India. Any disputes shall be subject to the exclusive jurisdiction of the courts in Surat, Gujarat.
+        </p>
+        <p className="text-muted-foreground">
+          <strong>Legal Entity:</strong> DROPZO TECHNOLOGIES, registered in India
         </p>
       </section>
 
@@ -344,8 +350,11 @@ export function PrivacyPolicy() {
 
       <section>
         <h2 className="text-xl font-semibold mb-4">8. Contact Us</h2>
-        <p>
+        <p className="mb-2">
           For privacy-related inquiries, contact us at <a href="mailto:osmgrowthfactory@gmail.com" className="text-primary hover:underline">osmgrowthfactory@gmail.com</a>
+        </p>
+        <p className="text-muted-foreground text-sm">
+          <strong>Legal Entity:</strong> DROPZO TECHNOLOGIES
         </p>
       </section>
     </PolicyLayout>
@@ -377,6 +386,7 @@ export function ContactUs() {
           </div>
           <h3 className="font-semibold text-lg mb-2">Business Address</h3>
           <address className="text-muted-foreground not-italic" data-testid="business-address">
+            <strong>DROPZO TECHNOLOGIES</strong><br />
             4th Floor, Kalp Business Centre,<br />
             City Light Rd, opp. Pantaloons,<br />
             Sarjan Society, City Light Town,<br />
@@ -385,6 +395,16 @@ export function ContactUs() {
           </address>
         </div>
       </div>
+
+      <section className="mb-8">
+        <h2 className="text-xl font-semibold mb-4">Company Information</h2>
+        <p className="text-muted-foreground mb-2">
+          <strong>Legal Entity:</strong> DROPZO TECHNOLOGIES
+        </p>
+        <p className="text-muted-foreground">
+          <strong>Brand Name:</strong> Storevix
+        </p>
+      </section>
 
       <section className="mb-8">
         <h2 className="text-xl font-semibold mb-4">Response Times</h2>
