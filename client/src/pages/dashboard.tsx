@@ -584,8 +584,8 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* Run Rate Cards */}
-      <div className="grid gap-2 grid-cols-2">
+      {/* Run Rate & Pipeline Cards */}
+      <div className="grid gap-2 grid-cols-2 lg:grid-cols-3">
         <Card className="bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 border-0 shadow-sm">
           <CardContent className="p-3">
             <div className="flex items-center justify-between">
@@ -614,6 +614,24 @@ export default function Dashboard() {
               </div>
               <div className="p-2 rounded-full bg-violet-100 dark:bg-violet-800/30">
                 <ShoppingCart className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-900/20 dark:to-orange-900/20 border-0 shadow-sm">
+          <CardContent className="p-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">Pipeline Investment</p>
+                <p className="text-xl font-bold text-amber-700 dark:text-amber-300">
+                  {formatIndianNumber(kpiData.pipelineInvestment || 0)}
+                </p>
+                <p className="text-[10px] text-amber-600/70 dark:text-amber-400/70 mt-0.5">
+                  {(kpiData.inTransit || 0) + (kpiData.ndr || 0) + (kpiData.created || 0) + (kpiData.manifested || 0)} orders pending
+                </p>
+              </div>
+              <div className="p-2 rounded-full bg-amber-100 dark:bg-amber-800/30">
+                <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
               </div>
             </div>
           </CardContent>
