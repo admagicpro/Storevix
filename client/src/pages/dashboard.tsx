@@ -180,6 +180,63 @@ export default function Dashboard() {
   const [selectedMetric, setSelectedMetric] = useState<MetricType>('netRevenue');
   const [conservativeMode, setConservativeMode] = useState(false);
   
+  // Flight-booking style date picker state
+  const [tempStartDate, setTempStartDate] = useState<Date | undefined>();
+  const [tempEndDate, setTempEndDate] = useState<Date | undefined>();
+  
+  // Flight-booking style date selection handler
+  const handleDateClick = (date: Date | undefined) => {
+    if (!date) return;
+    
+    // If no start date, this becomes the start date
+    if (!tempStartDate) {
+      setTempStartDate(date);
+      setTempEndDate(undefined);
+      return;
+    }
+    
+    // If start date exists but no end date
+    if (tempStartDate && !tempEndDate) {
+      // If clicked date is before start date, reset and make it the new start date
+      if (date < tempStartDate) {
+        setTempStartDate(date);
+        setTempEndDate(undefined);
+      } else {
+        // If clicked date is after or same as start date, make it the end date
+        setTempEndDate(date);
+      }
+      return;
+    }
+    
+    // If both dates exist, reset and start over with the new date
+    if (tempStartDate && tempEndDate) {
+      setTempStartDate(date);
+      setTempEndDate(undefined);
+    }
+  };
+  
+  // Reset temp dates when calendar opens
+  const handleCalendarOpenChange = (open: boolean) => {
+    setCalendarOpen(open);
+    if (open) {
+      // Reset temp dates when opening calendar
+      setTempStartDate(undefined);
+      setTempEndDate(undefined);
+    }
+  };
+  
+  // Apply the selected date range
+  const handleApplyDateRange = () => {
+    if (tempStartDate && tempEndDate) {
+      setCustomDateRange({ from: tempStartDate, to: tempEndDate });
+      setDatePreset('custom');
+      setCalendarOpen(false);
+      // Reset temp dates
+      setTempStartDate(undefined);
+      setTempEndDate(undefined);
+    }
+  };
+  
   const dateRange = useMemo(() => {
     if (datePreset === 'custom' && customDateRange?.from && customDateRange?.to) {
       return { from: customDateRange.from, to: customDateRange.to };
@@ -304,8 +361,8 @@ export default function Dashboard() {
           <p className="text-xs text-muted-foreground">Track your store's performance</p>
         </div>
         
-        {/* Shopify-style Date Picker */}
-        <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+        {/* Flight-booking style Date Picker */}
+        <Popover open={calendarOpen} onOpenChange={handleCalendarOpenChange}>
           <PopoverTrigger asChild>
             <Button 
               variant="outline" 
@@ -349,37 +406,47 @@ export default function Dashboard() {
               
               {/* Right side - Calendar */}
               <div className="p-3">
-                {/* Date inputs */}
+                {/* Date inputs showing temp selection */}
                 <div className="flex items-center gap-2 mb-3">
                   <div className="flex-1">
                     <Input
                       type="text"
-                      value={customDateRange?.from ? format(customDateRange.from, 'MMM d, yyyy') : (dateRange ? format(dateRange.from, 'MMM d, yyyy') : '')}
+                      value={tempStartDate ? format(tempStartDate, 'MMM d, yyyy') : ''}
                       readOnly
-                      className="text-xs h-7 bg-muted/30"
-                      placeholder="Start"
+                      className={cn(
+                        "text-xs h-7 transition-all duration-200",
+                        tempStartDate ? "bg-primary/10 border-primary/40 font-medium" : "bg-muted/30"
+                      )}
+                      placeholder="Select start date"
                     />
                   </div>
                   <ArrowRight className="h-3 w-3 text-muted-foreground flex-shrink-0" />
                   <div className="flex-1">
                     <Input
                       type="text"
-                      value={customDateRange?.to ? format(customDateRange.to, 'MMM d, yyyy') : (dateRange ? format(dateRange.to, 'MMM d, yyyy') : '')}
+                      value={tempEndDate ? format(tempEndDate, 'MMM d, yyyy') : ''}
                       readOnly
-                      className="text-xs h-7 bg-muted/30"
-                      placeholder="End"
+                      className={cn(
+                        "text-xs h-7 transition-all duration-200",
+                        tempEndDate ? "bg-primary/10 border-primary/40 font-medium" : "bg-muted/30"
+                      )}
+                      placeholder="Select end date"
                     />
                   </div>
                 </div>
                 
-                {/* Two-month calendar */}
+                {/* Two-month calendar with flight-booking style selection */}
                 <Calendar
                   mode="range"
-                  selected={customDateRange || (dateRange ? { from: dateRange.from, to: dateRange.to } : undefined)}
+                  selected={tempStartDate && tempEndDate ? { from: tempStartDate, to: tempEndDate } : tempStartDate ? { from: tempStartDate, to: tempStartDate } : undefined}
                   onSelect={(range) => {
-                    setCustomDateRange(range);
-                    if (range?.from && range?.to) {
-                      setDatePreset('custom');
+                    // Handle single date click in flight-booking style
+                    if (range?.from && !range?.to) {
+                      handleDateClick(range.from);
+                    } else if (range?.from && range?.to && range.from.getTime() === range.to.getTime()) {
+                      handleDateClick(range.from);
+                    } else if (range?.to) {
+                      handleDateClick(range.to);
                     }
                   }}
                   numberOfMonths={2}
@@ -391,7 +458,7 @@ export default function Dashboard() {
                     caption: "flex justify-center pt-0.5 relative items-center",
                     caption_label: "text-xs font-medium",
                     nav: "space-x-1 flex items-center",
-                    nav_button: "h-6 w-6 bg-transparent p-0 opacity-50 hover:opacity-100 hover:bg-muted rounded",
+                    nav_button: "h-6 w-6 bg-transparent p-0 opacity-50 hover:opacity-100 hover:bg-muted rounded transition-all",
                     nav_button_previous: "absolute left-0",
                     nav_button_next: "absolute right-0",
                     table: "w-full border-collapse",
@@ -399,39 +466,48 @@ export default function Dashboard() {
                     head_cell: "text-muted-foreground rounded w-7 font-normal text-[10px]",
                     row: "flex w-full mt-1",
                     cell: "h-7 w-7 text-center text-xs p-0 relative",
-                    day: "h-7 w-7 p-0 font-normal text-xs hover:bg-muted rounded transition-colors",
+                    day: "h-7 w-7 p-0 font-normal text-xs hover:bg-muted rounded transition-all duration-200 hover:scale-105",
                     day_range_end: "day-range-end",
-                    day_selected: "bg-primary text-primary-foreground hover:bg-primary",
-                    day_today: "bg-accent text-accent-foreground font-medium",
+                    day_selected: "bg-primary text-primary-foreground hover:bg-primary scale-105 shadow-sm",
+                    day_today: "bg-accent text-accent-foreground font-medium ring-1 ring-primary/30",
                     day_outside: "text-muted-foreground opacity-50",
-                    day_disabled: "text-muted-foreground opacity-50",
-                    day_range_middle: "aria-selected:bg-primary/20",
+                    day_disabled: "text-muted-foreground opacity-30 cursor-not-allowed",
+                    day_range_middle: "aria-selected:bg-primary/20 aria-selected:text-foreground",
                     day_hidden: "invisible",
                   }}
                 />
                 
                 {/* Footer with buttons */}
-                <div className="flex items-center justify-end gap-2 mt-3 pt-3 border-t border-border">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs px-3"
-                    onClick={() => setCalendarOpen(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="h-7 text-xs px-3"
-                    onClick={() => {
-                      if (customDateRange?.from && customDateRange?.to) {
-                        setDatePreset('custom');
-                      }
-                      setCalendarOpen(false);
-                    }}
-                  >
-                    Apply
-                  </Button>
+                <div className="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-border">
+                  <p className="text-[10px] text-muted-foreground">
+                    {!tempStartDate && "Select start date"}
+                    {tempStartDate && !tempEndDate && "Select end date"}
+                    {tempStartDate && tempEndDate && "Click Apply to confirm"}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 text-xs px-3"
+                      onClick={() => setCalendarOpen(false)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      size="sm"
+                      className={cn(
+                        "h-7 text-xs px-3 transition-all duration-200",
+                        tempStartDate && tempEndDate 
+                          ? "bg-primary hover:bg-primary/90 scale-100" 
+                          : "opacity-50 cursor-not-allowed scale-95"
+                      )}
+                      disabled={!tempStartDate || !tempEndDate}
+                      onClick={handleApplyDateRange}
+                      data-testid="button-apply-dates"
+                    >
+                      Apply
+                    </Button>
+                  </div>
                 </div>
               </div>
             </div>
