@@ -3648,5 +3648,32 @@ export async function registerRoutes(
     }
   });
 
+  // Serve dynamic SVG creatives
+  app.get("/api/creative-svg", async (req, res) => {
+    try {
+      const { generateCreativeSvg } = await import("./creative-generator");
+      
+      const svg = generateCreativeSvg({
+        type: (req.query.type as string) || 'Ad',
+        dimensions: (req.query.dimensions as string) || '1080x1080',
+        headline: (req.query.headline as string) || 'Your Product',
+        subheadline: (req.query.subheadline as string) || 'Amazing quality',
+        cta: (req.query.cta as string) || 'Shop Now',
+        price: (req.query.price as string) || '',
+        productImage: (req.query.productImage as string) || '',
+        bgColor: (req.query.bgColor as string) || '#1a1a2e',
+        accentColor: (req.query.accentColor as string) || '#e94560',
+        textColor: (req.query.textColor as string) || '#ffffff'
+      });
+      
+      res.setHeader('Content-Type', 'image/svg+xml');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(svg);
+    } catch (error: any) {
+      console.error("SVG generation error:", error);
+      res.status(500).send('Error generating creative');
+    }
+  });
+
   return httpServer;
 }

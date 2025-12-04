@@ -184,21 +184,58 @@ export default function ProductResearch() {
     });
   };
 
-  const downloadImage = async (imageUrl: string, filename: string) => {
+  const downloadImage = async (imageUrl: string, filename: string, dimensions: string) => {
     try {
+      const [width, height] = dimensions.split('x').map(Number);
+      
       const response = await fetch(imageUrl);
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-      toast.success('Image downloaded!');
+      const svgText = await response.text();
+      
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      
+      if (!ctx) {
+        throw new Error('Could not get canvas context');
+      }
+      
+      const img = new window.Image();
+      const svgBlob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      
+      img.onload = () => {
+        ctx.drawImage(img, 0, 0, width, height);
+        URL.revokeObjectURL(svgUrl);
+        
+        canvas.toBlob((blob) => {
+          if (blob) {
+            const pngUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = pngUrl;
+            a.download = filename.replace('.svg', '.png');
+            document.body.appendChild(a);
+            a.click();
+            URL.revokeObjectURL(pngUrl);
+            document.body.removeChild(a);
+            toast.success('Creative downloaded as PNG!');
+          }
+        }, 'image/png');
+      };
+      
+      img.onerror = () => {
+        const a = document.createElement('a');
+        a.href = imageUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        toast.success('Creative downloaded!');
+      };
+      
+      img.src = svgUrl;
     } catch (error) {
-      toast.error('Failed to download image');
+      toast.error('Failed to download creative');
     }
   };
 
@@ -946,7 +983,7 @@ export default function ProductResearch() {
                               size="sm"
                               variant="secondary"
                               className="gap-1"
-                              onClick={() => downloadImage(creative.imageUrl, `${creative.type.replace(/\s+/g, '-').toLowerCase()}-${creative.id}.png`)}
+                              onClick={() => downloadImage(creative.imageUrl, `${creative.type.replace(/\s+/g, '-').toLowerCase()}-${creative.id}.png`, creative.dimensions)}
                               data-testid={`button-download-${creative.id}`}
                             >
                               <Download className="h-4 w-4" />
