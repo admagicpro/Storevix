@@ -3273,7 +3273,7 @@ export async function registerRoutes(
     
     try {
       // Import Gemini service dynamically
-      const { generateTargetingIntelligence, OrderData } = await import("./gemini");
+      const { generateTargetingIntelligence } = await import("./gemini");
       
       // Fetch all orders for the store
       const orders = await storage.getOrders(storeId);
@@ -3400,7 +3400,7 @@ export async function registerRoutes(
         ? (deliveredOrders.length / finalizedOrders.length) * 100 
         : 0;
       
-      const orderData: OrderData = {
+      const orderData = {
         totalOrders: orders.length,
         deliveredOrders: deliveredOrders.length,
         rtoOrders: rtoOrders.length,
@@ -3453,7 +3453,7 @@ export async function registerRoutes(
     const storeId = parseInt(storeIdStr, 10);
     
     try {
-      const { generateQuickInsights, OrderData } = await import("./gemini");
+      const { generateQuickInsights } = await import("./gemini");
       
       const orders = await storage.getOrders(storeId);
       const finalizedOrders = orders.filter(o => 
@@ -3499,7 +3499,7 @@ export async function registerRoutes(
       const codDelivered = codOrders.filter(o => o.status.toLowerCase() === 'delivered').length;
       const prepaidDelivered = prepaidOrders.filter(o => o.status.toLowerCase() === 'delivered').length;
       
-      const orderData: OrderData = {
+      const orderData = {
         totalOrders: orders.length,
         deliveredOrders: deliveredOrders.length,
         rtoOrders: rtoOrders.length,
@@ -3513,8 +3513,8 @@ export async function registerRoutes(
           ? deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice || 0), 0) / deliveredOrders.length 
           : 0,
         regionStats,
-        hourlyStats: [],
-        productStats: [],
+        hourlyStats: [] as any[],
+        productStats: [] as any[],
         paymentMethodStats: {
           cod: codOrders.length,
           prepaid: prepaidOrders.length,
