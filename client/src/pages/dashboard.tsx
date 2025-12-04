@@ -537,6 +537,7 @@ export default function Dashboard() {
           metric="revenue"
           title="Total Revenue"
           value={formatIndianNumber(Number(kpiData.grossSales || kpiData.totalSales || 0))}
+          change={kpiData.comparisons?.grossSalesChange}
           isSelected={selectedMetric === 'revenue'}
           onClick={() => setSelectedMetric('revenue')}
           color="#8b5cf6"
@@ -546,6 +547,7 @@ export default function Dashboard() {
           metric="netRevenue"
           title="Net Revenue"
           value={formatIndianNumber(Number(kpiData.netSales || kpiData.netRevenue || 0))}
+          change={kpiData.comparisons?.netSalesChange}
           isSelected={selectedMetric === 'netRevenue'}
           onClick={() => setSelectedMetric('netRevenue')}
           color="#6366f1"
@@ -559,6 +561,7 @@ export default function Dashboard() {
               ? Number(kpiData.netProfit) - Number(kpiData.unutilizedCosts || 0)
               : Number(kpiData.netProfit)
           )}
+          change={kpiData.comparisons?.netProfitChange}
           isSelected={selectedMetric === 'profit'}
           onClick={() => setSelectedMetric('profit')}
           color={conservativeMode ? "#f59e0b" : "#10b981"}
@@ -568,6 +571,7 @@ export default function Dashboard() {
           metric="orders"
           title="Orders"
           value={kpiData.totalOrders?.toString() || '0'}
+          change={kpiData.comparisons?.totalOrdersChange}
           isSelected={selectedMetric === 'orders'}
           onClick={() => setSelectedMetric('orders')}
           color="#3b82f6"
@@ -577,6 +581,7 @@ export default function Dashboard() {
           metric="aov"
           title="Avg Order Value"
           value={formatIndianNumber(Number(kpiData.aov))}
+          change={kpiData.comparisons?.aovChange}
           isSelected={selectedMetric === 'aov'}
           onClick={() => setSelectedMetric('aov')}
           color="#f59e0b"
@@ -589,12 +594,23 @@ export default function Dashboard() {
         <Card className="bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 border-0 shadow-sm">
           <CardContent className="p-3">
             <div className="flex items-center justify-between">
-              <div>
+              <div className="flex-1">
                 <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">Daily Orders Run Rate</p>
-                <p className="text-xl font-bold text-emerald-700 dark:text-emerald-300">
-                  {(kpiData.dailyOrdersRunRate || 0).toFixed(1)}
-                  <span className="text-sm font-normal text-emerald-600/70 dark:text-emerald-400/70 ml-1">orders/day</span>
-                </p>
+                <div className="flex items-end gap-1.5">
+                  <p className="text-xl font-bold text-emerald-700 dark:text-emerald-300">
+                    {(kpiData.dailyOrdersRunRate || 0).toFixed(1)}
+                    <span className="text-sm font-normal text-emerald-600/70 dark:text-emerald-400/70 ml-1">orders/day</span>
+                  </p>
+                  {kpiData.comparisons?.dailyOrdersRunRateChange !== null && kpiData.comparisons?.dailyOrdersRunRateChange !== undefined && (
+                    <span className={cn(
+                      "text-[10px] font-semibold flex items-center gap-0.5 mb-1",
+                      kpiData.comparisons.dailyOrdersRunRateChange >= 0 ? "text-emerald-600" : "text-rose-600"
+                    )}>
+                      {kpiData.comparisons.dailyOrdersRunRateChange >= 0 ? <TrendingUp className="h-2.5 w-2.5" /> : <TrendingDown className="h-2.5 w-2.5" />}
+                      {kpiData.comparisons.dailyOrdersRunRateChange >= 0 ? '+' : ''}{kpiData.comparisons.dailyOrdersRunRateChange.toFixed(1)}%
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="p-2 rounded-full bg-emerald-100 dark:bg-emerald-800/30">
                 <Truck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
@@ -605,12 +621,23 @@ export default function Dashboard() {
         <Card className="bg-gradient-to-br from-violet-50 to-purple-50 dark:from-violet-900/20 dark:to-purple-900/20 border-0 shadow-sm">
           <CardContent className="p-3">
             <div className="flex items-center justify-between">
-              <div>
+              <div className="flex-1">
                 <p className="text-xs text-violet-600 dark:text-violet-400 font-medium">Daily Sales Run Rate</p>
-                <p className="text-xl font-bold text-violet-700 dark:text-violet-300">
-                  {formatIndianNumber(kpiData.dailySalesRunRate || 0)}
-                  <span className="text-sm font-normal text-violet-600/70 dark:text-violet-400/70 ml-1">/day</span>
-                </p>
+                <div className="flex items-end gap-1.5">
+                  <p className="text-xl font-bold text-violet-700 dark:text-violet-300">
+                    {formatIndianNumber(kpiData.dailySalesRunRate || 0)}
+                    <span className="text-sm font-normal text-violet-600/70 dark:text-violet-400/70 ml-1">/day</span>
+                  </p>
+                  {kpiData.comparisons?.dailySalesRunRateChange !== null && kpiData.comparisons?.dailySalesRunRateChange !== undefined && (
+                    <span className={cn(
+                      "text-[10px] font-semibold flex items-center gap-0.5 mb-1",
+                      kpiData.comparisons.dailySalesRunRateChange >= 0 ? "text-emerald-600" : "text-rose-600"
+                    )}>
+                      {kpiData.comparisons.dailySalesRunRateChange >= 0 ? <TrendingUp className="h-2.5 w-2.5" /> : <TrendingDown className="h-2.5 w-2.5" />}
+                      {kpiData.comparisons.dailySalesRunRateChange >= 0 ? '+' : ''}{kpiData.comparisons.dailySalesRunRateChange.toFixed(1)}%
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="p-2 rounded-full bg-violet-100 dark:bg-violet-800/30">
                 <ShoppingCart className="h-4 w-4 text-violet-600 dark:text-violet-400" />
@@ -621,11 +648,22 @@ export default function Dashboard() {
         <Card className="bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-900/20 dark:to-orange-900/20 border-0 shadow-sm">
           <CardContent className="p-3">
             <div className="flex items-center justify-between">
-              <div>
+              <div className="flex-1">
                 <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">Pipeline Investment</p>
-                <p className="text-xl font-bold text-amber-700 dark:text-amber-300">
-                  {formatIndianNumber(kpiData.pipelineInvestment || 0)}
-                </p>
+                <div className="flex items-end gap-1.5">
+                  <p className="text-xl font-bold text-amber-700 dark:text-amber-300">
+                    {formatIndianNumber(kpiData.pipelineInvestment || 0)}
+                  </p>
+                  {kpiData.comparisons?.pipelineInvestmentChange !== null && kpiData.comparisons?.pipelineInvestmentChange !== undefined && (
+                    <span className={cn(
+                      "text-[10px] font-semibold flex items-center gap-0.5 mb-1",
+                      kpiData.comparisons.pipelineInvestmentChange >= 0 ? "text-rose-600" : "text-emerald-600"
+                    )}>
+                      {kpiData.comparisons.pipelineInvestmentChange >= 0 ? <TrendingUp className="h-2.5 w-2.5" /> : <TrendingDown className="h-2.5 w-2.5" />}
+                      {kpiData.comparisons.pipelineInvestmentChange >= 0 ? '+' : ''}{kpiData.comparisons.pipelineInvestmentChange.toFixed(1)}%
+                    </span>
+                  )}
+                </div>
                 <p className="text-[10px] text-amber-600/70 dark:text-amber-400/70 mt-0.5">
                   {(kpiData.inTransit || 0) + (kpiData.ndr || 0) + (kpiData.created || 0) + (kpiData.manifested || 0)} orders pending
                 </p>
