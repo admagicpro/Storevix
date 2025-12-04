@@ -749,6 +749,92 @@ export default function Dashboard() {
         </Card>
       </div>
 
+      {/* Profit Breakdown Section */}
+      <Card className="bg-gradient-to-br from-slate-50 to-gray-50 dark:from-slate-900/50 dark:to-gray-900/50 border border-slate-200 dark:border-slate-700">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300">Profit Breakdown</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {/* Gross Sales */}
+          <div className="flex items-center justify-between py-2 border-b border-slate-200 dark:border-slate-700">
+            <div className="flex items-center gap-2">
+              <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
+              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Gross Revenue</span>
+              <span className="text-xs text-muted-foreground">(All orders)</span>
+            </div>
+            <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              ₹<AnimatedNumber value={Number(kpiData.grossSales || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+            </span>
+          </div>
+
+          {/* Minus Cancelled Revenue */}
+          <div className="flex items-center justify-between py-2 pl-4 border-b border-slate-200 dark:border-slate-700">
+            <div className="flex items-center gap-2">
+              <span className="text-rose-600 dark:text-rose-400 font-bold">−</span>
+              <span className="text-sm text-slate-600 dark:text-slate-400">Cancelled Revenue</span>
+            </div>
+            <span className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+              ₹<AnimatedNumber value={Number(kpiData.cancelledRevenue || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+            </span>
+          </div>
+
+          {/* Equals Net Revenue */}
+          <div className="flex items-center justify-between py-2 bg-blue-50 dark:bg-blue-900/20 px-3 rounded-md border border-blue-200 dark:border-blue-800">
+            <div className="flex items-center gap-2">
+              <span className="text-blue-600 dark:text-blue-400 font-bold">=</span>
+              <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">Net Revenue</span>
+            </div>
+            <span className="text-sm font-bold text-blue-700 dark:text-blue-300">
+              ₹<AnimatedNumber value={Number(kpiData.netSales || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+            </span>
+          </div>
+
+          {/* Minus COGS */}
+          <div className="flex items-center justify-between py-2 pl-4 border-b border-slate-200 dark:border-slate-700">
+            <div className="flex items-center gap-2">
+              <span className="text-rose-600 dark:text-rose-400 font-bold">−</span>
+              <span className="text-sm text-slate-600 dark:text-slate-400">COGS (Delivered)</span>
+            </div>
+            <span className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+              ₹<AnimatedNumber value={Number(kpiData.totalCogs || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+            </span>
+          </div>
+
+          {/* Minus Shipping */}
+          <div className="flex items-center justify-between py-2 pl-4 border-b border-slate-200 dark:border-slate-700">
+            <div className="flex items-center gap-2">
+              <span className="text-rose-600 dark:text-rose-400 font-bold">−</span>
+              <span className="text-sm text-slate-600 dark:text-slate-400">Shipping Cost</span>
+            </div>
+            <span className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+              ₹<AnimatedNumber value={Number(kpiData.totalShipping || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+            </span>
+          </div>
+
+          {/* Minus Ad Spend */}
+          <div className="flex items-center justify-between py-2 pl-4 border-b border-slate-200 dark:border-slate-700">
+            <div className="flex items-center gap-2">
+              <span className="text-rose-600 dark:text-rose-400 font-bold">−</span>
+              <span className="text-sm text-slate-600 dark:text-slate-400">Ad Spend</span>
+            </div>
+            <span className="text-sm font-semibold text-rose-600 dark:text-rose-400">
+              ₹<AnimatedNumber value={Number(kpiData.totalAdSpend || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+            </span>
+          </div>
+
+          {/* Equals Net Profit */}
+          <div className="flex items-center justify-between py-3 bg-emerald-50 dark:bg-emerald-900/20 px-3 rounded-md border-2 border-emerald-500 dark:border-emerald-600">
+            <div className="flex items-center gap-2">
+              <span className="text-emerald-600 dark:text-emerald-400 font-bold text-lg">=</span>
+              <span className="text-base font-bold text-emerald-700 dark:text-emerald-300">Net Profit</span>
+            </div>
+            <span className="text-base font-bold text-emerald-700 dark:text-emerald-300">
+              ₹<AnimatedNumber value={Number(kpiData.netProfit || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Conservative Mode Info Banner */}
       {conservativeMode && (
         <div className="flex items-center gap-2 p-2 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
