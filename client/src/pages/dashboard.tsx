@@ -195,7 +195,7 @@ function ClickableKPICard({ metric, title, value, prefix = '', suffix = '', deci
           <Icon className="h-3 w-3" style={{ color }} />
         </div>
       </div>
-      <div className="flex items-end gap-1.5">
+      <div className="flex items-baseline gap-2">
         <h3 className="text-lg font-bold tracking-tight" style={{ color }}>
           {prefix}
           <AnimatedNumber 
@@ -210,7 +210,7 @@ function ClickableKPICard({ metric, title, value, prefix = '', suffix = '', deci
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.3, duration: 0.3 }}
             className={cn(
-              "text-[10px] font-semibold flex items-center gap-0.5 mb-0.5",
+              "text-[10px] font-semibold flex items-center gap-0.5",
               change >= 0 ? "text-emerald-600" : "text-rose-600"
             )}
           >
@@ -656,10 +656,9 @@ export default function Dashboard() {
             <div className="flex items-center justify-between">
               <div className="flex-1">
                 <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">Daily Orders Run Rate</p>
-                <div className="flex items-end gap-1.5">
+                <div className="flex items-baseline gap-2">
                   <p className="text-xl font-bold text-emerald-700 dark:text-emerald-300">
-                    <AnimatedNumber value={kpiData.dailyOrdersRunRate || 0} formatter={(n) => n.toFixed(1)} />
-                    <span className="text-sm font-normal text-emerald-600/70 dark:text-emerald-400/70 ml-1">orders/day</span>
+                    <AnimatedNumber value={kpiData.dailyOrdersRunRate || 0} formatter={(n) => n.toFixed(1)} /><span className="text-sm font-normal text-emerald-600/70 dark:text-emerald-400/70 ml-1">orders/day</span>
                   </p>
                   {typeof kpiData.comparisons?.dailyOrdersRunRateChange === 'number' && (
                     <motion.span 
@@ -667,7 +666,7 @@ export default function Dashboard() {
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.3, duration: 0.3 }}
                       className={cn(
-                        "text-[10px] font-semibold flex items-center gap-0.5 mb-1",
+                        "text-[10px] font-semibold flex items-center gap-0.5",
                         kpiData.comparisons.dailyOrdersRunRateChange >= 0 ? "text-emerald-600" : "text-rose-600"
                       )}
                     >
@@ -688,7 +687,7 @@ export default function Dashboard() {
             <div className="flex items-center justify-between">
               <div className="flex-1">
                 <p className="text-xs text-violet-600 dark:text-violet-400 font-medium">Daily Sales Run Rate</p>
-                <div className="flex items-end gap-1.5">
+                <div className="flex items-baseline gap-2">
                   <p className="text-xl font-bold text-violet-700 dark:text-violet-300">
                     ₹<AnimatedNumber value={kpiData.dailySalesRunRate || 0} formatter={(n) => formatIndianNumber(n)} /><span className="text-sm font-normal text-violet-600/70 dark:text-violet-400/70 ml-1">/day</span>
                   </p>
@@ -698,7 +697,7 @@ export default function Dashboard() {
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.3, duration: 0.3 }}
                       className={cn(
-                        "text-[10px] font-semibold flex items-center gap-0.5 mb-1",
+                        "text-[10px] font-semibold flex items-center gap-0.5",
                         kpiData.comparisons.dailySalesRunRateChange >= 0 ? "text-emerald-600" : "text-rose-600"
                       )}
                     >
@@ -719,7 +718,7 @@ export default function Dashboard() {
             <div className="flex items-center justify-between">
               <div className="flex-1">
                 <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">Pipeline Investment</p>
-                <div className="flex items-end gap-1.5">
+                <div className="flex items-baseline gap-2">
                   <p className="text-xl font-bold text-amber-700 dark:text-amber-300">
                     ₹<AnimatedNumber value={kpiData.pipelineInvestment || 0} formatter={(n) => formatIndianNumber(n)} />
                   </p>
@@ -729,7 +728,7 @@ export default function Dashboard() {
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.3, duration: 0.3 }}
                       className={cn(
-                        "text-[10px] font-semibold flex items-center gap-0.5 mb-1",
+                        "text-[10px] font-semibold flex items-center gap-0.5",
                         kpiData.comparisons.pipelineInvestmentChange >= 0 ? "text-rose-600" : "text-emerald-600"
                       )}
                     >
