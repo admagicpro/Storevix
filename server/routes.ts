@@ -2107,19 +2107,37 @@ export async function registerRoutes(
       return res.status(400).json({ error: "storeId is required" });
     }
     
-    let orders = await storage.getOrders(storeId);
+    const allOrders = await storage.getOrders(storeId);
     
     // Apply date filtering if provided
     let start: Date | null = null;
     let end: Date | null = null;
+    let orders = allOrders;
+    
     if (startDate && endDate) {
       start = new Date(startDate);
       end = new Date(endDate);
       end.setHours(23, 59, 59, 999); // Include the entire end day
       
-      orders = orders.filter(o => {
+      orders = allOrders.filter(o => {
         const orderDate = new Date(o.orderDate);
         return orderDate >= start! && orderDate <= end!;
+      });
+    }
+    
+    // Calculate previous period for comparison (same duration, shifted back)
+    let previousOrders: any[] = [];
+    if (start && end) {
+      const rangeDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+      const prevEnd = new Date(start);
+      prevEnd.setMilliseconds(-1); // End of previous period
+      const prevStart = new Date(prevEnd);
+      prevStart.setDate(prevStart.getDate() - rangeDays + 1);
+      prevStart.setHours(0, 0, 0, 0);
+      
+      previousOrders = allOrders.filter(o => {
+        const orderDate = new Date(o.orderDate);
+        return orderDate >= prevStart && orderDate <= prevEnd;
       });
     }
     
@@ -2406,6 +2424,79 @@ export async function registerRoutes(
     const dailyOrdersRunRate = daysInRange > 0 ? totalOrders / daysInRange : 0;
     const dailySalesRunRate = daysInRange > 0 ? grossSales / daysInRange : 0;
     
+    // Calculate previous period metrics for comparison
+    const calculateChange = (current: number, previous: number): number | null => {
+      if (!previous || previous === 0) return null;
+      return ((current - previous) / previous) * 100;
+    };
+    
+    let comparisons: any = {};
+    if (previousOrders.length > 0) {
+      // Previous period calculations
+      const prevNonCancelled = previousOrders.filter(o => o.status.toLowerCase() !== "cancelled");
+      const prevDelivered = previousOrders.filter(o => o.status.toLowerCase() === "delivered");
+      const prevRto = previousOrders.filter(o => o.status.toLowerCase() === "rto");
+      const prevIncomplete = previousOrders.filter(o => 
+        ['in transit', 'ndr', 'created', 'manifested'].includes(o.status.toLowerCase())
+      );
+      
+      // Previous Gross Sales
+      const prevGrossSales = prevNonCancelled.reduce((acc, o) => {
+        const subtotal = Number(o.subtotalPrice || o.sellingPrice || 0);
+        const discounts = Number(o.totalDiscounts || 0);
+        return acc + subtotal + discounts;
+      }, 0);
+      
+      // Previous Net Sales
+      const prevNetSales = prevNonCancelled.reduce((acc, o) => {
+        const subtotal = Number(o.subtotalPrice || o.sellingPrice || 0);
+        const refunds = Number(o.totalRefunds || 0);
+        return acc + subtotal - refunds;
+      }, 0);
+      
+      // Previous Total Orders
+      const prevTotalOrders = prevNonCancelled.length;
+      
+      // Previous AOV
+      const prevAov = prevTotalOrders > 0 ? prevNetSales / prevTotalOrders : 0;
+      
+      // Previous Profit
+      const prevProfit = prevDelivered.reduce((acc, o) => {
+        return acc + (Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost));
+      }, 0);
+      
+      // Previous Loss
+      const prevLoss = prevRto.reduce((acc, o) => {
+        return acc + Number(o.shippingCost) + Number(o.adCost);
+      }, 0);
+      
+      // Previous Net Profit
+      const prevNetProfit = prevProfit - prevLoss;
+      
+      // Previous Delivery Rate
+      const prevDeliveryDenom = prevDelivered.length + prevRto.length;
+      const prevDeliveryRate = prevDeliveryDenom > 0 ? (prevDelivered.length / prevDeliveryDenom) * 100 : 0;
+      
+      // Previous Pipeline Investment
+      const prevPipelineInvestment = prevIncomplete.reduce((acc, o) => {
+        return acc + Number(o.cogs || 0) + Number(o.shippingCost || 0) + Number(o.adCost || 0);
+      }, 0);
+      
+      // Calculate all comparisons
+      comparisons = {
+        grossSalesChange: calculateChange(grossSales, prevGrossSales),
+        netSalesChange: calculateChange(netSales, prevNetSales),
+        totalOrdersChange: calculateChange(totalOrders, prevTotalOrders),
+        aovChange: calculateChange(aov, prevAov),
+        profitChange: calculateChange(profit, prevProfit),
+        netProfitChange: calculateChange(netProfit, prevNetProfit),
+        deliveryRateChange: calculateChange(deliveryRate, prevDeliveryRate),
+        pipelineInvestmentChange: calculateChange(pipelineInvestment, prevPipelineInvestment),
+        dailyOrdersRunRateChange: calculateChange(dailyOrdersRunRate, prevTotalOrders > 0 ? prevTotalOrders / daysInRange : 0),
+        dailySalesRunRateChange: calculateChange(dailySalesRunRate, prevGrossSales > 0 ? prevGrossSales / daysInRange : 0),
+      };
+    }
+    
     res.json({
       // Shopify-matching metrics (primary)
       grossSales,
@@ -2455,6 +2546,9 @@ export async function registerRoutes(
       productWiseDelivery,
       stateWiseDeliveryAll,
       productWiseDeliveryAll,
+      
+      // Comparisons with previous period
+      comparisons,
     });
   });
 
