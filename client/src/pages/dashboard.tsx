@@ -589,10 +589,10 @@ export default function Dashboard() {
       </div>
 
       {/* Main KPI Cards - 5 cards matching Shopify metrics */}
-      <div className="grid gap-2 grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <ClickableKPICard
           metric="revenue"
-          title="Total Revenue"
+          title="Gross Revenue"
           value={Number(kpiData.grossSales || kpiData.totalSales || 0)}
           prefix="₹"
           change={kpiData.comparisons?.grossSalesChange}
@@ -650,7 +650,7 @@ export default function Dashboard() {
       </div>
 
       {/* Run Rate & Pipeline Cards */}
-      <div className="grid gap-2 grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
         <Card className="bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 border-0 shadow-sm">
           <CardContent className="p-3">
             <div className="flex items-center justify-between">
