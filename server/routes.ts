@@ -2265,6 +2265,16 @@ export async function registerRoutes(
     
     const unutilizedCosts = createdUnused + cancelledUnused + otherUnused;
     
+    // Pipeline Investment: COGS + Shipping + Ad Cost for incomplete orders
+    // Incomplete orders = In Transit + NDR + Created + Manifested (not yet Delivered or RTO)
+    const incompleteOrders = [...inTransitOrders, ...ndrOrders, ...createdOrders, ...manifestedOrders];
+    const pipelineInvestment = incompleteOrders.reduce((acc, o) => {
+      const cogs = Number(o.cogs || 0);
+      const shippingCost = Number(o.shippingCost || 0);
+      const adCost = Number(o.adCost || 0);
+      return acc + cogs + shippingCost + adCost;
+    }, 0);
+    
     // Average Order Value (AOV) - Net Revenue / Total Orders
     const aov = totalOrders > 0 ? netRevenue / totalOrders : 0;
     
@@ -2429,6 +2439,7 @@ export async function registerRoutes(
       profit,
       loss,
       unutilizedCosts,
+      pipelineInvestment,
       netProfit,
       totalAdSpend,
       roas,
