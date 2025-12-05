@@ -2097,10 +2097,11 @@ export async function registerRoutes(
     }
   });
 
-  // Complete OAuth by selecting an ad account
+  // Complete OAuth by selecting ad accounts (supports multiple)
   app.post("/api/meta/oauth/complete", async (req, res) => {
     try {
-      const { adAccountId, adAccountName } = req.body;
+      // Support both single account (legacy) and multiple accounts (new)
+      const { accounts, adAccountId, adAccountName } = req.body;
       const storeId = req.session.metaOAuthStoreId;
       const tempToken = req.session.metaTempToken;
       const tokenExpiry = req.session.metaTempTokenExpiry;
@@ -2111,51 +2112,63 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Session expired. Please start OAuth flow again." });
       }
 
-      if (!adAccountId) {
-        return res.status(400).json({ error: "Ad account ID is required" });
+      // Build list of accounts to connect
+      let accountsToConnect: Array<{ adAccountId: string; adAccountName: string }> = [];
+      
+      if (accounts && Array.isArray(accounts) && accounts.length > 0) {
+        accountsToConnect = accounts;
+      } else if (adAccountId) {
+        // Legacy single account support
+        accountsToConnect = [{ adAccountId, adAccountName: adAccountName || adAccountId }];
+      } else {
+        return res.status(400).json({ error: "At least one ad account is required" });
       }
 
-      // Validate the selected ad account is from the user's available accounts
+      // Validate all selected accounts are from the user's available accounts
       const { getMetaAdAccounts } = await import("./meta-ads");
       const availableAccounts = await getMetaAdAccounts(tempToken);
-      const isValidAccount = availableAccounts.some((acc: any) => acc.id === adAccountId);
+      const availableIds = new Set(availableAccounts.map((acc: any) => acc.id));
       
-      if (!isValidAccount) {
-        return res.status(400).json({ error: "Invalid ad account selection" });
+      const invalidAccounts = accountsToConnect.filter(acc => !availableIds.has(acc.adAccountId));
+      if (invalidAccounts.length > 0) {
+        return res.status(400).json({ error: `Invalid ad account selection: ${invalidAccounts.map(a => a.adAccountId).join(', ')}` });
       }
 
-      // Check if connection already exists
-      const existingConnection = await storage.getMetaConnection(storeId);
+      // Get existing connections for this store
+      const existingConnections = await storage.getMetaConnections(storeId);
+      const existingAccountIds = new Set(existingConnections?.map(c => c.adAccountId) || []);
 
-      if (existingConnection) {
-        // Update existing connection
-        await storage.updateMetaConnection(storeId, {
-          metaUserId,
-          metaUserName,
-          adAccountId,
-          adAccountName,
-          accessToken: tempToken,
-          tokenExpiresAt: tokenExpiry ? new Date(tokenExpiry) : null,
-          status: "active",
-        });
-      } else {
-        // Create new connection
-        await storage.createMetaConnection({
-          storeId,
-          metaUserId: metaUserId || "",
-          metaUserName: metaUserName || "",
-          adAccountId,
-          adAccountName,
-          accessToken: tempToken,
-          tokenExpiresAt: tokenExpiry ? new Date(tokenExpiry) : null,
-          status: "active",
-        });
+      // Create or update connections for each selected account
+      for (const account of accountsToConnect) {
+        if (existingAccountIds.has(account.adAccountId)) {
+          // Update existing connection
+          await storage.updateMetaConnectionByAdAccount(storeId, account.adAccountId, {
+            metaUserId,
+            metaUserName,
+            accessToken: tempToken,
+            tokenExpiresAt: tokenExpiry ? new Date(tokenExpiry) : null,
+            status: "active",
+          });
+        } else {
+          // Create new connection
+          await storage.createMetaConnection({
+            storeId,
+            metaUserId: metaUserId || "",
+            metaUserName: metaUserName || "",
+            adAccountId: account.adAccountId,
+            adAccountName: account.adAccountName,
+            accessToken: tempToken,
+            tokenExpiresAt: tokenExpiry ? new Date(tokenExpiry) : null,
+            status: "active",
+          });
+        }
       }
 
-      // Also update the store's legacy fields for backward compatibility
+      // Also update the store's legacy fields for backward compatibility (use first account)
+      const primaryAccount = accountsToConnect[0];
       await storage.updateStore(storeId, {
         metaAccessToken: tempToken,
-        metaAdAccountId: adAccountId,
+        metaAdAccountId: primaryAccount.adAccountId,
       });
 
       // Clean up session
@@ -2165,16 +2178,22 @@ export async function registerRoutes(
       delete req.session.metaUserName;
       delete req.session.metaOAuthStoreId;
 
-      // Trigger full historical sync immediately (in background)
-      // This imports ALL ad spend data (up to 37 months) on first connection
+      // Trigger full historical sync for each account (in background)
       const { syncFullMetaHistory } = await import("./sync-service");
-      syncFullMetaHistory(storeId, adAccountId).then(result => {
-        console.log(`[oauth] Full history sync completed for account ${adAccountId}: ${result.totalDays} days, ₹${result.totalSpend.toFixed(2)}`);
-      }).catch(err => {
-        console.error(`[oauth] Full history sync failed for account ${adAccountId}:`, err);
-      });
+      for (const account of accountsToConnect) {
+        syncFullMetaHistory(storeId, account.adAccountId).then(result => {
+          console.log(`[oauth] Full history sync completed for account ${account.adAccountId}: ${result.totalDays} days, ₹${result.totalSpend.toFixed(2)}`);
+        }).catch(err => {
+          console.error(`[oauth] Full history sync failed for account ${account.adAccountId}:`, err);
+        });
+      }
 
-      res.json({ success: true, message: "Meta Ads connected successfully. Syncing all historical data..." });
+      const count = accountsToConnect.length;
+      res.json({ 
+        success: true, 
+        message: `${count} Meta Ads account${count > 1 ? 's' : ''} connected successfully. Syncing all historical data...`,
+        connectedAccounts: count
+      });
     } catch (error) {
       console.error("Meta OAuth complete error:", error);
       res.status(500).json({ error: "Failed to complete Meta connection" });
