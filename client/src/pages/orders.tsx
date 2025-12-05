@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Search, RefreshCw, ShoppingCart, Loader2, ChevronLeft, ChevronRight, Calendar as CalendarIcon, ExternalLink, X, Info } from "lucide-react";
+import { Search, RefreshCw, ShoppingCart, Loader2, ChevronLeft, ChevronRight, Calendar as CalendarIcon, ExternalLink, X, Info, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchOrders, fetchProducts } from "@/lib/api";
@@ -20,6 +20,14 @@ import { DateRange } from "react-day-picker";
 import { formatIndianNumber } from "@/lib/formatters";
 
 type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'thisMonth' | 'lastMonth' | 'custom' | 'all';
+
+type SortField = 'orderNumber' | 'orderDate' | 'status' | 'sellingPrice' | 'cogs' | 'profit';
+type SortDirection = 'asc' | 'desc';
+
+interface SortConfig {
+  field: SortField;
+  direction: SortDirection;
+}
 
 function getDateRange(preset: DatePreset): { from: Date; to: Date } | null {
   if (preset === 'all') return null;
@@ -56,6 +64,7 @@ export default function Orders() {
   const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>();
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [zoomedImage, setZoomedImage] = useState<{url: string; name: string} | null>(null);
+  const [sortConfig, setSortConfig] = useState<SortConfig>({ field: 'orderDate', direction: 'desc' });
 
   const { data: orders = [], isLoading } = useQuery({
     queryKey: ["orders", storeId],
@@ -161,11 +170,73 @@ export default function Orders() {
     },
   });
 
-  const filteredOrders = enrichedOrders.filter((order: any) => {
-    const matchesStatus = statusFilter === "all" || order.status.toLowerCase() === statusFilter;
-    const matchesSearch = order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesStatus && matchesSearch;
-  });
+  // Handle column sorting
+  const handleSort = (field: SortField) => {
+    setSortConfig(prev => ({
+      field,
+      direction: prev.field === field && prev.direction === 'desc' ? 'asc' : 'desc'
+    }));
+  };
+
+  // Get sort icon for a column
+  const getSortIcon = (field: SortField) => {
+    if (sortConfig.field !== field) {
+      return <ArrowUpDown className="h-3 w-3 text-muted-foreground/50" />;
+    }
+    return sortConfig.direction === 'asc' 
+      ? <ArrowUp className="h-3 w-3 text-primary" />
+      : <ArrowDown className="h-3 w-3 text-primary" />;
+  };
+
+  // Calculate profit/loss for sorting
+  const getOrderProfitValue = (order: any) => {
+    const status = order.status.toLowerCase();
+    const shippingCost = Number(order.shippingCost);
+    const adCost = Number(order.adCost);
+    
+    if (status === 'delivered') {
+      return Number(order.profit);
+    }
+    if (status === 'rto') {
+      return -(shippingCost + adCost);
+    }
+    if (status === 'cancelled') {
+      return -adCost;
+    }
+    if (['in transit', 'ndr', 'created', 'manifested'].includes(status)) {
+      return -(shippingCost + adCost);
+    }
+    return 0;
+  };
+
+  const filteredOrders = enrichedOrders
+    .filter((order: any) => {
+      const matchesStatus = statusFilter === "all" || order.status.toLowerCase() === statusFilter;
+      const matchesSearch = order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase());
+      return matchesStatus && matchesSearch;
+    })
+    .sort((a: any, b: any) => {
+      const direction = sortConfig.direction === 'asc' ? 1 : -1;
+      
+      switch (sortConfig.field) {
+        case 'orderNumber':
+          return direction * a.orderNumber.localeCompare(b.orderNumber, undefined, { numeric: true });
+        case 'orderDate':
+          return direction * (new Date(a.orderDate).getTime() - new Date(b.orderDate).getTime());
+        case 'status':
+          return direction * a.status.localeCompare(b.status);
+        case 'sellingPrice':
+          return direction * (Number(a.sellingPrice) - Number(b.sellingPrice));
+        case 'cogs':
+          const aCogs = Number(a.cogs) + Number(a.shippingCost) + Number(a.adCost);
+          const bCogs = Number(b.cogs) + Number(b.shippingCost) + Number(b.adCost);
+          return direction * (aCogs - bCogs);
+        case 'profit':
+          return direction * (getOrderProfitValue(a) - getOrderProfitValue(b));
+        default:
+          return 0;
+      }
+    });
 
   // Pagination
   const totalPages = Math.ceil(filteredOrders.length / itemsPerPage);
@@ -210,10 +281,10 @@ export default function Orders() {
     return 'badge-info';
   };
 
-  // Reset to page 1 when filters or items per page change
+  // Reset to page 1 when filters, sorting, or items per page change
   useEffect(() => {
     setCurrentPage(1);
-  }, [statusFilter, searchQuery, itemsPerPage, datePreset, customDateRange]);
+  }, [statusFilter, searchQuery, itemsPerPage, datePreset, customDateRange, sortConfig]);
 
   const handlePresetChange = (value: string) => {
     if (value === 'custom') {
@@ -404,13 +475,67 @@ export default function Orders() {
           <Table className="text-xs">
             <TableHeader>
               <TableRow className="text-[10px]">
-                <TableHead className="font-semibold py-1.5 px-2">Order</TableHead>
+                <TableHead 
+                  className="font-semibold py-1.5 px-2 cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  onClick={() => handleSort('orderNumber')}
+                  data-testid="sort-order"
+                >
+                  <div className="flex items-center gap-1">
+                    Order
+                    {getSortIcon('orderNumber')}
+                  </div>
+                </TableHead>
                 <TableHead className="font-semibold py-1.5 px-2">Products</TableHead>
-                <TableHead className="font-semibold py-1.5 px-2 hidden sm:table-cell">Date</TableHead>
-                <TableHead className="font-semibold py-1.5 px-2">Status</TableHead>
-                <TableHead className="text-right font-semibold py-1.5 px-2">Revenue</TableHead>
-                <TableHead className="text-right font-semibold py-1.5 px-2 hidden md:table-cell">Costs</TableHead>
-                <TableHead className="text-right font-semibold py-1.5 px-2">Profit</TableHead>
+                <TableHead 
+                  className="font-semibold py-1.5 px-2 hidden sm:table-cell cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  onClick={() => handleSort('orderDate')}
+                  data-testid="sort-date"
+                >
+                  <div className="flex items-center gap-1">
+                    Date
+                    {getSortIcon('orderDate')}
+                  </div>
+                </TableHead>
+                <TableHead 
+                  className="font-semibold py-1.5 px-2 cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  onClick={() => handleSort('status')}
+                  data-testid="sort-status"
+                >
+                  <div className="flex items-center gap-1">
+                    Status
+                    {getSortIcon('status')}
+                  </div>
+                </TableHead>
+                <TableHead 
+                  className="text-right font-semibold py-1.5 px-2 cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  onClick={() => handleSort('sellingPrice')}
+                  data-testid="sort-revenue"
+                >
+                  <div className="flex items-center justify-end gap-1">
+                    Revenue
+                    {getSortIcon('sellingPrice')}
+                  </div>
+                </TableHead>
+                <TableHead 
+                  className="text-right font-semibold py-1.5 px-2 hidden md:table-cell cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  onClick={() => handleSort('cogs')}
+                  data-testid="sort-costs"
+                >
+                  <div className="flex items-center justify-end gap-1">
+                    Costs
+                    {getSortIcon('cogs')}
+                  </div>
+                </TableHead>
+                <TableHead 
+                  className="text-right font-semibold py-1.5 px-2 cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  onClick={() => handleSort('profit')}
+                  data-testid="sort-profit"
+                >
+                  <div className="flex items-center justify-end gap-1">
+                    Profit
+                    {getSortIcon('profit')}
+                  </div>
+                </TableHead>
                 <TableHead className="font-semibold py-1.5 px-2 hidden lg:table-cell">Action</TableHead>
               </TableRow>
             </TableHeader>

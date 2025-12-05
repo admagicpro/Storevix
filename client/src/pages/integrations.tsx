@@ -411,208 +411,274 @@ export default function Integrations() {
         <p className="text-xs text-muted-foreground mt-1">Connect external services.</p>
       </div>
 
-      <Card>
+      <Card className={isConnected && !isShopifyEditing ? "bg-muted/30" : ""}>
         <CardHeader className="py-3 px-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <ShoppingCart className="w-4 h-4 text-blue-600" />
+              <div className={`rounded-lg p-1.5 ${isConnected ? "bg-gradient-to-br from-emerald-500 to-emerald-600" : "bg-gradient-to-br from-blue-500 to-blue-600"}`}>
+                <ShoppingCart className="w-4 h-4 text-white" />
+              </div>
               <div>
                 <CardTitle className="text-sm">Shopify</CardTitle>
-                <CardDescription className="text-[10px]">Import orders and products</CardDescription>
+                <CardDescription className="text-[10px]">
+                  {isConnected && !isShopifyEditing ? shopifyAuth?.shopifyUrl : "Import orders and products"}
+                </CardDescription>
               </div>
             </div>
-            {isLoading ? (
-              <Loader className="w-4 h-4 animate-spin text-muted-foreground" />
-            ) : (
-              <Badge variant={isConnected ? "secondary" : "outline"} className={`text-[10px] px-1.5 py-0.5 ${isConnected ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-400" : ""}`}>
-                {isConnected ? <><CheckCircle className="w-2.5 h-2.5 mr-0.5" /> Connected</> : "Not Connected"}
-              </Badge>
-            )}
+            <div className="flex items-center gap-2">
+              {isLoading ? (
+                <Loader className="w-4 h-4 animate-spin text-muted-foreground" />
+              ) : (
+                <Badge variant={isConnected ? "secondary" : "outline"} className={`text-[10px] px-1.5 py-0.5 ${isConnected ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:text-emerald-400" : ""}`}>
+                  {isConnected ? <><CheckCircle className="w-2.5 h-2.5 mr-0.5" /> Connected</> : "Not Connected"}
+                </Badge>
+              )}
+              {isConnected && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setIsShopifyEditing(!isShopifyEditing)}
+                  className="h-6 px-2 text-[10px] gap-1"
+                  data-testid="button-toggle-shopify-edit"
+                >
+                  {isShopifyEditing ? (
+                    <>
+                      <X className="w-3 h-3" />
+                      Close
+                    </>
+                  ) : (
+                    <>
+                      <Edit className="w-3 h-3" />
+                      Edit
+                    </>
+                  )}
+                </Button>
+              )}
+            </div>
           </div>
         </CardHeader>
-        <Separator />
-        <CardContent className="pt-4 space-y-3 px-4">
-          {!isConnected && (
-            <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-lg p-2.5 flex gap-2">
-              <AlertCircle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
-              <div className="text-[10px] text-amber-800 dark:text-amber-200">
-                <p className="font-medium mb-1">Shopify not connected yet</p>
-                <p className="mb-2">You need to connect your Shopify store before you can sync orders.</p>
-                <p className="font-medium mb-1">How to get credentials:</p>
-                <ol className="list-decimal list-inside space-y-0.5 ml-1">
-                  <li>Shopify Admin → Apps → Develop apps</li>
-                  <li>Create app, configure Admin API scopes</li>
-                  <li>Install the app and copy the Access Token</li>
-                </ol>
-                <div className="mt-1 p-1.5 bg-amber-100 dark:bg-amber-900/40 rounded text-[9px] font-mono">
-                  Required scopes: read_orders, read_products, read_fulfillments
-                </div>
-              </div>
-            </div>
-          )}
-          
-          {isConnected && (
-            <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900 rounded-lg p-2.5 flex gap-2">
-              <CheckCircle className="w-3.5 h-3.5 text-green-600 flex-shrink-0 mt-0.5" />
-              <div className="text-[10px] text-green-800 dark:text-green-200">
-                <p className="font-medium">Auto-sync enabled</p>
-                <p className="mt-0.5">Connected: <span className="font-mono">{shopifyAuth?.shopifyUrl}</span></p>
-              </div>
-            </div>
-          )}
-          
-          {/* Live Sync Progress */}
-          <AnimatePresence>
-            {syncStatus && (syncStatus.status === 'fetching' || syncStatus.status === 'syncing' || syncStatus.status === 'completed') && (
-              <motion.div
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900 rounded-lg p-3 space-y-2"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    {syncStatus.status === 'completed' ? (
-                      <CheckCircle className="w-4 h-4 text-green-600" />
-                    ) : (
-                      <motion.div
-                        animate={{ rotate: 360 }}
-                        transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                      >
-                        <RefreshCw className="w-4 h-4 text-blue-600" />
-                      </motion.div>
-                    )}
-                    <span className="text-xs font-medium text-blue-800 dark:text-blue-200">
-                      {syncStatus.message}
-                    </span>
+        
+        <AnimatePresence>
+          {(!isConnected || isShopifyEditing) && (
+            <motion.div
+              initial={isConnected ? { height: 0, opacity: 0 } : false}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="overflow-hidden"
+            >
+              <Separator />
+              <CardContent className="pt-4 space-y-3 px-4">
+                {!isConnected && (
+                  <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-lg p-2.5 flex gap-2">
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
+                    <div className="text-[10px] text-amber-800 dark:text-amber-200">
+                      <p className="font-medium mb-1">Shopify not connected yet</p>
+                      <p className="mb-2">You need to connect your Shopify store before you can sync orders.</p>
+                      <p className="font-medium mb-1">How to get credentials:</p>
+                      <ol className="list-decimal list-inside space-y-0.5 ml-1">
+                        <li>Shopify Admin → Apps → Develop apps</li>
+                        <li>Create app, configure Admin API scopes</li>
+                        <li>Install the app and copy the Access Token</li>
+                      </ol>
+                      <div className="mt-1 p-1.5 bg-amber-100 dark:bg-amber-900/40 rounded text-[9px] font-mono">
+                        Required scopes: read_orders, read_products, read_fulfillments
+                      </div>
+                    </div>
                   </div>
-                  {syncStatus.status !== 'completed' && (
-                    <span className="text-[10px] text-blue-600 dark:text-blue-400">
-                      {syncStatus.processedOrders} / {syncStatus.totalOrders}
-                    </span>
+                )}
+                
+                {isConnected && isShopifyEditing && (
+                  <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900 rounded-lg p-2.5 flex gap-2">
+                    <CheckCircle className="w-3.5 h-3.5 text-green-600 flex-shrink-0 mt-0.5" />
+                    <div className="text-[10px] text-green-800 dark:text-green-200">
+                      <p className="font-medium">Auto-sync enabled</p>
+                      <p className="mt-0.5">Connected: <span className="font-mono">{shopifyAuth?.shopifyUrl}</span></p>
+                    </div>
+                  </div>
+                )}
+                
+                {/* Live Sync Progress */}
+                <AnimatePresence>
+                  {syncStatus && (syncStatus.status === 'fetching' || syncStatus.status === 'syncing' || syncStatus.status === 'completed') && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10 }}
+                      className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900 rounded-lg p-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          {syncStatus.status === 'completed' ? (
+                            <CheckCircle className="w-4 h-4 text-green-600" />
+                          ) : (
+                            <motion.div
+                              animate={{ rotate: 360 }}
+                              transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                            >
+                              <RefreshCw className="w-4 h-4 text-blue-600" />
+                            </motion.div>
+                          )}
+                          <span className="text-xs font-medium text-blue-800 dark:text-blue-200">
+                            {syncStatus.message}
+                          </span>
+                        </div>
+                        {syncStatus.status !== 'completed' && (
+                          <span className="text-[10px] text-blue-600 dark:text-blue-400">
+                            {syncStatus.processedOrders} / {syncStatus.totalOrders}
+                          </span>
+                        )}
+                      </div>
+                      
+                      {syncStatus.totalOrders > 0 && (
+                        <Progress 
+                          value={(syncStatus.processedOrders / syncStatus.totalOrders) * 100} 
+                          className="h-1.5"
+                        />
+                      )}
+                      
+                      {syncStatus.status === 'completed' && (
+                        <div className="flex items-center gap-3 text-[10px] text-green-700 dark:text-green-300">
+                          <div className="flex items-center gap-1">
+                            <Package className="w-3 h-3" />
+                            <span>{syncStatus.newOrders} new</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <RefreshCw className="w-3 h-3" />
+                            <span>{syncStatus.updatedOrders} updated</span>
+                          </div>
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                <div className="grid gap-2">
+                  <div className="grid gap-1">
+                    <Label htmlFor="shopify-url" className="text-xs">Store URL</Label>
+                    <Input
+                      id="shopify-url"
+                      placeholder="mystore.myshopify.com"
+                      value={shopifyUrl}
+                      onChange={(e) => setShopifyUrl(e.target.value)}
+                      data-testid="input-shopify-url"
+                      className="h-7 text-xs"
+                    />
+                  </div>
+
+                  <div className="grid gap-1">
+                    <Label htmlFor="access-token" className="text-xs">Access Token</Label>
+                    <Input
+                      id="access-token"
+                      type="password"
+                      placeholder="••••••••••••"
+                      value={accessToken}
+                      onChange={(e) => setAccessToken(e.target.value)}
+                      data-testid="input-access-token"
+                      className="h-7 text-xs"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="grid gap-1">
+                      <Label htmlFor="api-key" className="text-xs">API Key</Label>
+                      <Input
+                        id="api-key"
+                        type="password"
+                        placeholder="••••••••"
+                        value={apiKey}
+                        onChange={(e) => setApiKey(e.target.value)}
+                        data-testid="input-api-key"
+                        className="h-7 text-xs"
+                      />
+                    </div>
+                    <div className="grid gap-1">
+                      <Label htmlFor="api-secret" className="text-xs">API Secret</Label>
+                      <Input
+                        id="api-secret"
+                        type="password"
+                        placeholder="••••••••"
+                        value={apiSecret}
+                        onChange={(e) => setApiSecret(e.target.value)}
+                        data-testid="input-api-secret"
+                        className="h-7 text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+              <CardFooter className="bg-muted/50 px-4 py-2 flex justify-between flex-wrap gap-2">
+                <div>
+                  {isConnected && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => syncMutation.mutate()}
+                      disabled={syncMutation.isPending || !!(syncStatus && syncStatus.status !== 'idle' && syncStatus.status !== 'completed' && syncStatus.status !== 'error')}
+                      className="gap-1 h-6 text-[10px] px-2"
+                      data-testid="button-sync"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "animate-spin" : ""}`} />
+                      {(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "Syncing..." : "Sync"}
+                    </Button>
                   )}
                 </div>
-                
-                {syncStatus.totalOrders > 0 && (
-                  <Progress 
-                    value={(syncStatus.processedOrders / syncStatus.totalOrders) * 100} 
-                    className="h-1.5"
-                  />
-                )}
-                
-                {syncStatus.status === 'completed' && (
-                  <div className="flex items-center gap-3 text-[10px] text-green-700 dark:text-green-300">
-                    <div className="flex items-center gap-1">
-                      <Package className="w-3 h-3" />
-                      <span>{syncStatus.newOrders} new</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <RefreshCw className="w-3 h-3" />
-                      <span>{syncStatus.updatedOrders} updated</span>
-                    </div>
-                  </div>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          <div className="grid gap-2">
-            <div className="grid gap-1">
-              <Label htmlFor="shopify-url" className="text-xs">Store URL</Label>
-              <Input
-                id="shopify-url"
-                placeholder="mystore.myshopify.com"
-                value={shopifyUrl}
-                onChange={(e) => setShopifyUrl(e.target.value)}
-                data-testid="input-shopify-url"
-                className="h-7 text-xs"
-              />
-            </div>
-
-            <div className="grid gap-1">
-              <Label htmlFor="access-token" className="text-xs">Access Token</Label>
-              <Input
-                id="access-token"
-                type="password"
-                placeholder="••••••••••••"
-                value={accessToken}
-                onChange={(e) => setAccessToken(e.target.value)}
-                data-testid="input-access-token"
-                className="h-7 text-xs"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div className="grid gap-1">
-                <Label htmlFor="api-key" className="text-xs">API Key</Label>
-                <Input
-                  id="api-key"
-                  type="password"
-                  placeholder="••••••••"
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  data-testid="input-api-key"
-                  className="h-7 text-xs"
-                />
-              </div>
-              <div className="grid gap-1">
-                <Label htmlFor="api-secret" className="text-xs">API Secret</Label>
-                <Input
-                  id="api-secret"
-                  type="password"
-                  placeholder="••••••••"
-                  value={apiSecret}
-                  onChange={(e) => setApiSecret(e.target.value)}
-                  data-testid="input-api-secret"
-                  className="h-7 text-xs"
-                />
-              </div>
-            </div>
-          </div>
-        </CardContent>
-        <CardFooter className="bg-muted/50 px-4 py-2 flex justify-between flex-wrap gap-2">
-          <div>
-            {isConnected && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => syncMutation.mutate()}
-                disabled={syncMutation.isPending || !!(syncStatus && syncStatus.status !== 'idle' && syncStatus.status !== 'completed' && syncStatus.status !== 'error')}
-                className="gap-1 h-6 text-[10px] px-2"
-                data-testid="button-sync"
-              >
-                <RefreshCw className={`w-3 h-3 ${(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "animate-spin" : ""}`} />
-                {(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "Syncing..." : "Sync"}
-              </Button>
-            )}
-          </div>
-          <div className="flex gap-2">
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setShopifyUrl("");
+                      setAccessToken("");
+                      setApiKey("");
+                      setApiSecret("");
+                      if (isShopifyEditing) setIsShopifyEditing(false);
+                    }}
+                    disabled={connectMutation.isPending}
+                    data-testid="button-cancel"
+                    className="h-6 text-[10px] px-2"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      connectMutation.mutate();
+                      if (isShopifyEditing) setIsShopifyEditing(false);
+                    }}
+                    disabled={!shopifyUrl || !accessToken || !apiKey || !apiSecret || connectMutation.isPending}
+                    data-testid="button-connect"
+                    className="h-6 text-[10px] px-2"
+                  >
+                    {connectMutation.isPending ? "..." : isConnected ? "Update" : "Connect"}
+                  </Button>
+                </div>
+              </CardFooter>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        
+        {/* Collapsed state sync button */}
+        {isConnected && !isShopifyEditing && (
+          <CardFooter className="bg-muted/30 px-4 py-2 flex justify-between">
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                setShopifyUrl("");
-                setAccessToken("");
-                setApiKey("");
-                setApiSecret("");
-              }}
-              disabled={connectMutation.isPending}
-              data-testid="button-cancel"
-              className="h-6 text-[10px] px-2"
+              onClick={() => syncMutation.mutate()}
+              disabled={syncMutation.isPending || !!(syncStatus && syncStatus.status !== 'idle' && syncStatus.status !== 'completed' && syncStatus.status !== 'error')}
+              className="gap-1 h-6 text-[10px] px-2"
+              data-testid="button-sync-collapsed"
             >
-              Cancel
+              <RefreshCw className={`w-3 h-3 ${(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "animate-spin" : ""}`} />
+              {(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "Syncing..." : "Sync Now"}
             </Button>
-            <Button
-              size="sm"
-              onClick={() => connectMutation.mutate()}
-              disabled={!shopifyUrl || !accessToken || !apiKey || !apiSecret || connectMutation.isPending}
-              data-testid="button-connect"
-              className="h-6 text-[10px] px-2"
-            >
-              {connectMutation.isPending ? "..." : isConnected ? "Update" : "Connect"}
-            </Button>
-          </div>
-        </CardFooter>
+            {syncStatus?.status === 'completed' && (
+              <span className="text-[9px] text-muted-foreground">
+                {syncStatus.newOrders} new, {syncStatus.updatedOrders} updated
+              </span>
+            )}
+          </CardFooter>
+        )}
       </Card>
 
       {/* Meta Ads Integration */}
