@@ -762,171 +762,170 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Profit Breakdown Section */}
-      <Card className="bg-gradient-to-br from-slate-50 to-gray-50 dark:from-slate-900/50 dark:to-gray-900/50 border border-slate-200 dark:border-slate-700">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300">Profit Breakdown</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          {/* Gross Sales */}
-          <div className="flex items-center justify-between py-2 border-b border-slate-200 dark:border-slate-700">
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
-              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Gross Revenue</span>
-              <span className="text-xs text-muted-foreground">(All orders)</span>
+      {/* Profit Breakdown & Chart - Side by Side */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        {/* Profit Breakdown Section */}
+        <Card className="bg-gradient-to-br from-slate-50 to-gray-50 dark:from-slate-900/50 dark:to-gray-900/50 border border-slate-200 dark:border-slate-700">
+          <CardHeader className="pb-2 pt-3">
+            <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300">Profit Breakdown</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1.5 pb-3">
+            {/* Gross Sales */}
+            <div className="flex items-center justify-between py-1.5 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
+                <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Gross Revenue</span>
+              </div>
+              <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                ₹<AnimatedNumber value={Number(kpiData.grossSales || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+              </span>
             </div>
-            <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              ₹<AnimatedNumber value={Number(kpiData.grossSales || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-            </span>
-          </div>
 
-          {/* Minus Cancelled Revenue */}
-          <div className="flex items-center justify-between py-2 pl-4 border-b border-slate-200 dark:border-slate-700">
-            <div className="flex items-center gap-2">
-              <span className="text-rose-600 dark:text-rose-400 font-bold">−</span>
-              <span className="text-sm text-slate-600 dark:text-slate-400">Cancelled Revenue</span>
+            {/* Minus Cancelled Revenue */}
+            <div className="flex items-center justify-between py-1.5 pl-3 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-2">
+                <span className="text-rose-600 dark:text-rose-400 font-bold text-xs">−</span>
+                <span className="text-xs text-slate-600 dark:text-slate-400">Cancelled Revenue</span>
+              </div>
+              <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                ₹<AnimatedNumber value={Number(kpiData.cancelledRevenue || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+              </span>
             </div>
-            <span className="text-sm font-semibold text-rose-600 dark:text-rose-400">
-              ₹<AnimatedNumber value={Number(kpiData.cancelledRevenue || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-            </span>
-          </div>
 
-          {/* Equals Net Revenue */}
-          <div className="flex items-center justify-between py-2 bg-blue-50 dark:bg-blue-900/20 px-3 rounded-md border border-blue-200 dark:border-blue-800">
-            <div className="flex items-center gap-2">
-              <span className="text-blue-600 dark:text-blue-400 font-bold">=</span>
-              <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">Net Revenue</span>
+            {/* Equals Net Revenue */}
+            <div className="flex items-center justify-between py-1.5 bg-blue-50 dark:bg-blue-900/20 px-2 rounded-md border border-blue-200 dark:border-blue-800">
+              <div className="flex items-center gap-2">
+                <span className="text-blue-600 dark:text-blue-400 font-bold text-xs">=</span>
+                <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">Net Revenue</span>
+              </div>
+              <span className="text-xs font-bold text-blue-700 dark:text-blue-300">
+                ₹<AnimatedNumber value={Number(kpiData.netSales || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+              </span>
             </div>
-            <span className="text-sm font-bold text-blue-700 dark:text-blue-300">
-              ₹<AnimatedNumber value={Number(kpiData.netSales || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-            </span>
-          </div>
 
-          {/* Minus COGS */}
-          <div className="flex items-center justify-between py-2 pl-4 border-b border-slate-200 dark:border-slate-700">
-            <div className="flex items-center gap-2">
-              <span className="text-rose-600 dark:text-rose-400 font-bold">−</span>
-              <span className="text-sm text-slate-600 dark:text-slate-400">COGS (Delivered)</span>
+            {/* Minus COGS */}
+            <div className="flex items-center justify-between py-1.5 pl-3 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-2">
+                <span className="text-rose-600 dark:text-rose-400 font-bold text-xs">−</span>
+                <span className="text-xs text-slate-600 dark:text-slate-400">COGS (Delivered)</span>
+              </div>
+              <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                ₹<AnimatedNumber value={Number(kpiData.totalCogs || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+              </span>
             </div>
-            <span className="text-sm font-semibold text-rose-600 dark:text-rose-400">
-              ₹<AnimatedNumber value={Number(kpiData.totalCogs || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-            </span>
-          </div>
 
-          {/* Minus Shipping */}
-          <div className="flex items-center justify-between py-2 pl-4 border-b border-slate-200 dark:border-slate-700">
-            <div className="flex items-center gap-2">
-              <span className="text-rose-600 dark:text-rose-400 font-bold">−</span>
-              <span className="text-sm text-slate-600 dark:text-slate-400">Shipping Cost</span>
+            {/* Minus Shipping */}
+            <div className="flex items-center justify-between py-1.5 pl-3 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-2">
+                <span className="text-rose-600 dark:text-rose-400 font-bold text-xs">−</span>
+                <span className="text-xs text-slate-600 dark:text-slate-400">Shipping Cost</span>
+              </div>
+              <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                ₹<AnimatedNumber value={Number(kpiData.totalShipping || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+              </span>
             </div>
-            <span className="text-sm font-semibold text-rose-600 dark:text-rose-400">
-              ₹<AnimatedNumber value={Number(kpiData.totalShipping || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-            </span>
-          </div>
 
-          {/* Minus Ad Spend */}
-          <div className="flex items-center justify-between py-2 pl-4 border-b border-slate-200 dark:border-slate-700">
-            <div className="flex items-center gap-2">
-              <span className="text-rose-600 dark:text-rose-400 font-bold">−</span>
-              <span className="text-sm text-slate-600 dark:text-slate-400">Ad Spend</span>
+            {/* Minus Ad Spend */}
+            <div className="flex items-center justify-between py-1.5 pl-3 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-2">
+                <span className="text-rose-600 dark:text-rose-400 font-bold text-xs">−</span>
+                <span className="text-xs text-slate-600 dark:text-slate-400">Ad Spend</span>
+              </div>
+              <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                ₹<AnimatedNumber value={Number(kpiData.totalAdSpend || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+              </span>
             </div>
-            <span className="text-sm font-semibold text-rose-600 dark:text-rose-400">
-              ₹<AnimatedNumber value={Number(kpiData.totalAdSpend || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-            </span>
-          </div>
 
-          {/* Equals Net Profit */}
-          <div className="flex items-center justify-between py-3 bg-emerald-50 dark:bg-emerald-900/20 px-3 rounded-md border-2 border-emerald-500 dark:border-emerald-600">
-            <div className="flex items-center gap-2">
-              <span className="text-emerald-600 dark:text-emerald-400 font-bold text-lg">=</span>
-              <span className="text-base font-bold text-emerald-700 dark:text-emerald-300">Net Profit</span>
+            {/* Equals Net Profit */}
+            <div className="flex items-center justify-between py-2 bg-emerald-50 dark:bg-emerald-900/20 px-2 rounded-md border-2 border-emerald-500 dark:border-emerald-600">
+              <div className="flex items-center gap-2">
+                <span className="text-emerald-600 dark:text-emerald-400 font-bold">=</span>
+                <span className="text-sm font-bold text-emerald-700 dark:text-emerald-300">Net Profit</span>
+              </div>
+              <span className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                ₹<AnimatedNumber value={Number(kpiData.netProfit || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+              </span>
             </div>
-            <span className="text-base font-bold text-emerald-700 dark:text-emerald-300">
-              ₹<AnimatedNumber value={Number(kpiData.netProfit || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-            </span>
-          </div>
-        </CardContent>
-      </Card>
+            
+            {/* Conservative Mode Info */}
+            {conservativeMode && (
+              <div className="flex items-center gap-2 p-1.5 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 mt-2">
+                <Shield className="h-3 w-3 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+                <span className="text-[10px] text-amber-600 dark:text-amber-400">
+                  Pipeline costs ({formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}) deducted
+                </span>
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-      {/* Conservative Mode Info Banner */}
-      {conservativeMode && (
-        <div className="flex items-center gap-2 p-2 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
-          <Shield className="h-4 w-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-          <div className="text-xs">
-            <span className="font-medium text-amber-700 dark:text-amber-300">Conservative Mode: </span>
-            <span className="text-amber-600 dark:text-amber-400">
-              Pipeline costs ({formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}) deducted.
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Main Chart Area - Shows Selected Metric */}
-      <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
-        <CardContent className="pt-4 pb-3">
-          <div className="flex items-center justify-between mb-2">
-            <div>
-              <h3 className="text-sm font-semibold" style={{ color: config.color }}>{config.label}</h3>
-              <p className="text-xs text-muted-foreground">
-                {dateRange ? `${format(dateRange.from, 'MMM d')} - ${format(dateRange.to, 'MMM d, yyyy')}` : 'All Time'}
-              </p>
+        {/* Main Chart Area - Shows Selected Metric */}
+        <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
+          <CardContent className="pt-3 pb-3">
+            <div className="flex items-center justify-between mb-2">
+              <div>
+                <h3 className="text-sm font-semibold" style={{ color: config.color }}>{config.label}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {dateRange ? `${format(dateRange.from, 'MMM d')} - ${format(dateRange.to, 'MMM d, yyyy')}` : 'All Time'}
+                </p>
+              </div>
             </div>
-          </div>
-          <div className="h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartData}>
-                <defs>
-                  <linearGradient id={config.gradientId} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={config.color} stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor={config.color} stopOpacity={0.05}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                <XAxis 
-                  dataKey="date" 
-                  stroke="hsl(var(--muted-foreground))" 
-                  fontSize={11} 
-                  tickLine={false} 
-                  axisLine={false}
-                  tick={{ fill: 'hsl(var(--muted-foreground))' }}
-                />
-                <YAxis 
-                  stroke="hsl(var(--muted-foreground))" 
-                  fontSize={11} 
-                  tickLine={false} 
-                  axisLine={false} 
-                  tickFormatter={(value) => {
-                    if (selectedMetric === 'deliveryRate') return `${value}%`;
-                    if (selectedMetric === 'orders') return value.toString();
-                    return `₹${(value/1000).toFixed(0)}k`;
-                  }}
-                  tick={{ fill: 'hsl(var(--muted-foreground))' }}
-                />
-                <Tooltip 
-                  contentStyle={{ 
-                    backgroundColor: 'hsl(var(--card))', 
-                    borderColor: 'hsl(var(--border))', 
-                    borderRadius: '12px',
-                    boxShadow: '0 10px 40px rgba(0,0,0,0.15)'
-                  }}
-                  labelStyle={{ color: 'hsl(var(--foreground))', fontWeight: 600, marginBottom: 4 }}
-                  formatter={(value: number) => [config.format(value), config.label]}
-                />
-                <Area 
-                  type="monotone" 
-                  dataKey={selectedMetric}
-                  stroke={config.color}
-                  strokeWidth={3}
-                  fillOpacity={1} 
-                  fill={`url(#${config.gradientId})`}
-                  dot={false}
-                  activeDot={{ r: 6, strokeWidth: 2, fill: 'white', stroke: config.color }}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </CardContent>
-      </Card>
+            <div className="h-[260px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData}>
+                  <defs>
+                    <linearGradient id={config.gradientId} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={config.color} stopOpacity={0.3}/>
+                      <stop offset="95%" stopColor={config.color} stopOpacity={0.05}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                  <XAxis 
+                    dataKey="date" 
+                    stroke="hsl(var(--muted-foreground))" 
+                    fontSize={10} 
+                    tickLine={false} 
+                    axisLine={false}
+                    tick={{ fill: 'hsl(var(--muted-foreground))' }}
+                  />
+                  <YAxis 
+                    stroke="hsl(var(--muted-foreground))" 
+                    fontSize={10} 
+                    tickLine={false} 
+                    axisLine={false} 
+                    tickFormatter={(value) => {
+                      if (selectedMetric === 'deliveryRate') return `${value}%`;
+                      if (selectedMetric === 'orders') return value.toString();
+                      return `₹${(value/1000).toFixed(0)}k`;
+                    }}
+                    tick={{ fill: 'hsl(var(--muted-foreground))' }}
+                  />
+                  <Tooltip 
+                    contentStyle={{ 
+                      backgroundColor: 'hsl(var(--card))', 
+                      borderColor: 'hsl(var(--border))', 
+                      borderRadius: '12px',
+                      boxShadow: '0 10px 40px rgba(0,0,0,0.15)'
+                    }}
+                    labelStyle={{ color: 'hsl(var(--foreground))', fontWeight: 600, marginBottom: 4 }}
+                    formatter={(value: number) => [config.format(value), config.label]}
+                  />
+                  <Area 
+                    type="monotone" 
+                    dataKey={selectedMetric}
+                    stroke={config.color}
+                    strokeWidth={3}
+                    fillOpacity={1} 
+                    fill={`url(#${config.gradientId})`}
+                    dot={false}
+                    activeDot={{ r: 6, strokeWidth: 2, fill: 'white', stroke: config.color }}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Bottom Section - Order Status & Quick Stats */}
       <div className="grid gap-3 grid-cols-1 lg:grid-cols-3">
