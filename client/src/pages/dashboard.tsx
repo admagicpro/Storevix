@@ -21,7 +21,7 @@ import { motion } from "framer-motion";
 type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'thisMonth' | 'lastMonth' | 'last12months' | 'custom' | 'all';
 type MetricType = 'revenue' | 'netRevenue' | 'profit' | 'orders' | 'aov' | 'rtoLoss' | 'deliveryRate';
 
-function AnimatedNumber({ value, formatter }: { value: number; formatter?: (n: number) => string }) {
+function AnimatedNumber({ value, formatter, decimals = 0 }: { value: number; formatter?: (n: number) => string; decimals?: number }) {
   const [displayValue, setDisplayValue] = useState(value);
   const previousValueRef = useRef(value);
   
@@ -60,7 +60,10 @@ function AnimatedNumber({ value, formatter }: { value: number; formatter?: (n: n
     };
   }, [value]);
   
-  const formatted = formatter ? formatter(Math.round(displayValue)) : Math.round(displayValue).toString();
+  const roundedValue = decimals > 0 
+    ? Number(displayValue.toFixed(decimals)) 
+    : Math.round(displayValue);
+  const formatted = formatter ? formatter(roundedValue) : roundedValue.toString();
   return <>{formatted}</>;
 }
 
@@ -1063,23 +1066,70 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Quick Action Cards */}
+      {/* ROAS & Ad Spend Cards */}
       <div className="grid gap-2 grid-cols-2">
+        {/* ROAS Card with comparison */}
         <div className="p-3 rounded-lg bg-gradient-to-br from-purple-50 via-fuchsia-50 to-purple-100 dark:from-purple-900/40 dark:via-fuchsia-900/30 dark:to-purple-800/40 border border-purple-200/60 dark:border-purple-700/40">
-          <div className="flex items-center gap-1.5 mb-1">
-            <TrendingUp className="h-3 w-3 text-purple-600 dark:text-purple-400" />
-            <span className="text-xs font-medium text-purple-700 dark:text-purple-300">ROAS</span>
+          <div className="flex items-center justify-between mb-1">
+            <div className="flex items-center gap-1.5">
+              <TrendingUp className="h-3 w-3 text-purple-600 dark:text-purple-400" />
+              <span className="text-xs font-medium text-purple-700 dark:text-purple-300">ROAS</span>
+            </div>
+            {/* ROAS Change Indicator */}
+            {Number(kpiData.prevRoas) > 0 && (
+              <div className={cn(
+                "flex items-center gap-0.5 text-[9px] font-medium px-1 py-0.5 rounded",
+                Number(kpiData.roas) >= Number(kpiData.prevRoas)
+                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400"
+                  : "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-400"
+              )}>
+                {Number(kpiData.roas) >= Number(kpiData.prevRoas) 
+                  ? <TrendingUp className="h-2.5 w-2.5" />
+                  : <TrendingDown className="h-2.5 w-2.5" />
+                }
+                {Math.abs(((Number(kpiData.roas) - Number(kpiData.prevRoas)) / Number(kpiData.prevRoas)) * 100).toFixed(0)}%
+              </div>
+            )}
           </div>
-          <p className="text-base font-bold text-purple-900 dark:text-purple-100">{(Number(kpiData.roas) || 0).toFixed(2)}x</p>
-          <p className="text-[10px] text-purple-600 dark:text-purple-400 mt-0.5">Return on ad spend</p>
+          <p className="text-base font-bold text-purple-900 dark:text-purple-100">
+            <AnimatedNumber value={Number(kpiData.roas) || 0} decimals={2} formatter={(n) => n.toFixed(2)} />x
+          </p>
+          <p className="text-[10px] text-purple-600 dark:text-purple-400 mt-0.5">
+            {Number(kpiData.actualMetaAdSpend) > 0 ? "From Meta Ads" : "Return on ad spend"}
+          </p>
         </div>
-        <div className="p-3 rounded-lg bg-gradient-to-br from-emerald-50 via-green-50 to-emerald-100 dark:from-emerald-900/40 dark:via-green-900/30 dark:to-emerald-800/40 border border-emerald-200/60 dark:border-emerald-700/40">
-          <div className="flex items-center gap-1.5 mb-1">
-            <ShoppingCart className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
-            <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Total Ad Spend</span>
+        
+        {/* Total Ad Spend Card with comparison */}
+        <div className="p-3 rounded-lg bg-gradient-to-br from-blue-50 via-indigo-50 to-blue-100 dark:from-blue-900/40 dark:via-indigo-900/30 dark:to-blue-800/40 border border-blue-200/60 dark:border-blue-700/40">
+          <div className="flex items-center justify-between mb-1">
+            <div className="flex items-center gap-1.5">
+              <svg className="h-3 w-3 text-blue-600 dark:text-blue-400" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+              </svg>
+              <span className="text-xs font-medium text-blue-700 dark:text-blue-300">Meta Ad Spend</span>
+            </div>
+            {/* Ad Spend Change Indicator */}
+            {Number(kpiData.prevActualMetaAdSpend) > 0 && (
+              <div className={cn(
+                "flex items-center gap-0.5 text-[9px] font-medium px-1 py-0.5 rounded",
+                Number(kpiData.actualMetaAdSpend) <= Number(kpiData.prevActualMetaAdSpend)
+                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400"
+                  : "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400"
+              )}>
+                {Number(kpiData.actualMetaAdSpend) <= Number(kpiData.prevActualMetaAdSpend) 
+                  ? <TrendingDown className="h-2.5 w-2.5" />
+                  : <TrendingUp className="h-2.5 w-2.5" />
+                }
+                {Math.abs(((Number(kpiData.actualMetaAdSpend) - Number(kpiData.prevActualMetaAdSpend)) / Number(kpiData.prevActualMetaAdSpend)) * 100).toFixed(0)}%
+              </div>
+            )}
           </div>
-          <p className="text-base font-bold text-emerald-900 dark:text-emerald-100">{formatIndianNumber(Number(kpiData.totalAdSpend))}</p>
-          <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5">Marketing investment</p>
+          <p className="text-base font-bold text-blue-900 dark:text-blue-100">
+            <AnimatedNumber value={Number(kpiData.totalAdSpend) || 0} formatter={formatIndianNumber} />
+          </p>
+          <p className="text-[10px] text-blue-600 dark:text-blue-400 mt-0.5">
+            {Number(kpiData.actualMetaAdSpend) > 0 ? "Synced from Facebook" : "From cost settings"}
+          </p>
         </div>
       </div>
 

@@ -2569,11 +2569,45 @@ export async function registerRoutes(
     // Average Order Value (AOV) - Net Revenue / Total Orders
     const aov = totalOrders > 0 ? netRevenue / totalOrders : 0;
     
-    // Total Ad Spend from delivered orders only (for accurate ROAS)
-    const totalAdSpend = deliveredOrders.reduce((acc, o) => acc + Number(o.adCost), 0);
+    // ACTUAL Meta Ad Spend from ad_spend table (synced from connected Meta accounts)
+    // This is the real ad spend from Facebook, not the distributed per-order cost
+    let actualMetaAdSpend = 0;
+    let prevActualMetaAdSpend = 0;
     
-    // ROAS (Return on Ad Spend) - Revenue / Ad Spend (from delivered orders only)
-    const roas = totalAdSpend > 0 ? revenue / totalAdSpend : 0;
+    if (start && end) {
+      // Fetch actual Meta spend for the selected date range
+      actualMetaAdSpend = await storage.getTotalAdSpend(storeId, start, end);
+      
+      // Fetch previous period's Meta spend for comparison
+      const rangeDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+      const prevEnd = new Date(start);
+      prevEnd.setMilliseconds(-1);
+      const prevStart = new Date(prevEnd);
+      prevStart.setDate(prevStart.getDate() - rangeDays + 1);
+      prevStart.setHours(0, 0, 0, 0);
+      prevActualMetaAdSpend = await storage.getTotalAdSpend(storeId, prevStart, prevEnd);
+    } else {
+      // All time - get all ad spend
+      const allTimeStart = new Date('2020-01-01');
+      const allTimeEnd = new Date();
+      actualMetaAdSpend = await storage.getTotalAdSpend(storeId, allTimeStart, allTimeEnd);
+    }
+    
+    // Use actual Meta spend if available, otherwise fall back to per-order calculated spend
+    const orderBasedAdSpend = deliveredOrders.reduce((acc, o) => acc + Number(o.adCost), 0);
+    const totalAdSpend = actualMetaAdSpend > 0 ? actualMetaAdSpend : orderBasedAdSpend;
+    
+    // ROAS (Return on Ad Spend) - Net Revenue / Actual Meta Spend
+    // Using Net Revenue (total order value from non-cancelled orders) for accurate ROAS
+    const roas = totalAdSpend > 0 ? netRevenue / totalAdSpend : 0;
+    const prevRoas = prevActualMetaAdSpend > 0 ? (previousOrders.reduce((acc, o) => {
+      if (o.status.toLowerCase() !== 'cancelled') {
+        const subtotalVal = Number(o.subtotalPrice || 0);
+        const sellingVal = Number(o.sellingPrice || 0);
+        return acc + (subtotalVal > 0 ? subtotalVal : sellingVal);
+      }
+      return acc;
+    }, 0) / prevActualMetaAdSpend) : 0;
     
     // Total ad spend including RTO (for loss calculations)
     const countedOrders = [...deliveredOrders, ...rtoOrders];
@@ -2814,7 +2848,10 @@ export async function registerRoutes(
       pipelineInvestment,
       netProfit,
       totalAdSpend,
+      actualMetaAdSpend,  // Real Meta spend from connected accounts
+      prevActualMetaAdSpend,  // Previous period Meta spend for comparison
       roas,
+      prevRoas,  // Previous period ROAS for comparison
       deliveryRate,
       profitPerDelivered,
       profitPerOrder,
