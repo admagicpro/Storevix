@@ -1412,30 +1412,51 @@ export async function registerRoutes(
     try {
       const { code, state, error: oauthError, error_description } = req.query;
 
+      // Helper to send error via popup or redirect
+      const sendPopupError = (errorMsg: string) => {
+        return res.send(`
+          <!DOCTYPE html>
+          <html>
+            <head><title>OAuth Error</title></head>
+            <body>
+              <script>
+                if (window.opener) {
+                  window.opener.postMessage({ type: 'META_OAUTH_ERROR', error: '${errorMsg.replace(/'/g, "\\'")}' }, '*');
+                  window.close();
+                } else {
+                  window.location.href = '/integrations?error=${encodeURIComponent(errorMsg)}';
+                }
+              </script>
+              <p>Authentication failed. If this window doesn't close, <a href="/integrations">click here</a>.</p>
+            </body>
+          </html>
+        `);
+      };
+
       if (oauthError) {
         console.error("Meta OAuth error:", oauthError, error_description);
-        return res.redirect(`/integrations?error=${encodeURIComponent(error_description as string || 'OAuth failed')}`);
+        return sendPopupError(error_description as string || 'OAuth failed');
       }
 
       if (!code || !state) {
-        return res.redirect("/integrations?error=Missing authorization code");
+        return sendPopupError("Missing authorization code");
       }
 
       // Verify state for CSRF protection
       if (state !== req.session.metaOAuthState) {
-        return res.redirect("/integrations?error=Invalid state parameter");
+        return sendPopupError("Invalid state parameter");
       }
 
       const storeId = req.session.metaOAuthStoreId;
       if (!storeId) {
-        return res.redirect("/integrations?error=Session expired, please try again");
+        return sendPopupError("Session expired, please try again");
       }
 
       const appId = process.env.META_APP_ID;
       const appSecret = process.env.META_APP_SECRET;
 
       if (!appId || !appSecret) {
-        return res.redirect("/integrations?error=Meta App not configured");
+        return sendPopupError("Meta App not configured");
       }
 
       const protocol = req.headers['x-forwarded-proto'] || 'https';
@@ -1477,15 +1498,64 @@ export async function registerRoutes(
       // Clean up OAuth state
       delete req.session.metaOAuthState;
 
-      // Redirect to integrations page with success and account selection needed
+      // Send HTML that posts message to parent window (for popup OAuth flow)
       if (adAccounts.length === 0) {
-        return res.redirect("/integrations?error=No ad accounts found for this Facebook account");
+        return res.send(`
+          <!DOCTYPE html>
+          <html>
+            <head><title>OAuth Complete</title></head>
+            <body>
+              <script>
+                if (window.opener) {
+                  window.opener.postMessage({ type: 'META_OAUTH_ERROR', error: 'No ad accounts found for this Facebook account' }, '*');
+                  window.close();
+                } else {
+                  window.location.href = '/integrations?error=No ad accounts found for this Facebook account';
+                }
+              </script>
+              <p>Completing authentication... If this window doesn't close, <a href="/integrations?error=No ad accounts found">click here</a>.</p>
+            </body>
+          </html>
+        `);
       }
 
-      res.redirect(`/integrations?meta_oauth_success=true&accounts=${adAccounts.length}`);
+      res.send(`
+        <!DOCTYPE html>
+        <html>
+          <head><title>OAuth Complete</title></head>
+          <body>
+            <script>
+              if (window.opener) {
+                window.opener.postMessage({ type: 'META_OAUTH_SUCCESS', accounts: ${adAccounts.length} }, '*');
+                window.close();
+              } else {
+                window.location.href = '/integrations?meta_oauth_success=true&accounts=${adAccounts.length}';
+              }
+            </script>
+            <p>Completing authentication... If this window doesn't close, <a href="/integrations?meta_oauth_success=true">click here</a>.</p>
+          </body>
+        </html>
+      `);
     } catch (error) {
       console.error("Meta OAuth callback error:", error);
-      res.redirect(`/integrations?error=${encodeURIComponent(error instanceof Error ? error.message : 'OAuth callback failed')}`);
+      const errorMsg = error instanceof Error ? error.message : 'OAuth callback failed';
+      res.send(`
+        <!DOCTYPE html>
+        <html>
+          <head><title>OAuth Error</title></head>
+          <body>
+            <script>
+              if (window.opener) {
+                window.opener.postMessage({ type: 'META_OAUTH_ERROR', error: '${errorMsg.replace(/'/g, "\\'")}' }, '*');
+                window.close();
+              } else {
+                window.location.href = '/integrations?error=${encodeURIComponent(errorMsg)}';
+              }
+            </script>
+            <p>Authentication failed. If this window doesn't close, <a href="/integrations">click here</a>.</p>
+          </body>
+        </html>
+      `);
     }
   });
 

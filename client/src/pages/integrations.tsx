@@ -216,7 +216,7 @@ export default function Integrations() {
     },
   });
 
-  // Start Meta OAuth flow
+  // Start Meta OAuth flow in popup window
   const startMetaOAuth = async () => {
     setIsStartingOAuth(true);
     try {
@@ -226,13 +226,56 @@ export default function Integrations() {
         throw new Error(error.error || "Failed to start OAuth");
       }
       const data = await res.json();
-      // Redirect to Facebook OAuth
-      window.location.href = data.authUrl;
+      
+      // Open OAuth in popup window (Facebook blocks iframe OAuth)
+      const width = 600;
+      const height = 700;
+      const left = window.screenX + (window.outerWidth - width) / 2;
+      const top = window.screenY + (window.outerHeight - height) / 2;
+      
+      const popup = window.open(
+        data.authUrl,
+        'meta_oauth_popup',
+        `width=${width},height=${height},left=${left},top=${top},scrollbars=yes,resizable=yes`
+      );
+      
+      if (!popup) {
+        toast.error("Popup blocked! Please allow popups for this site and try again.");
+        setIsStartingOAuth(false);
+        return;
+      }
+      
+      // Poll to check if popup was closed without completing OAuth
+      const pollTimer = setInterval(() => {
+        if (popup.closed) {
+          clearInterval(pollTimer);
+          setIsStartingOAuth(false);
+        }
+      }, 500);
+      
     } catch (error: any) {
       toast.error(error.message || "Failed to start Meta OAuth");
       setIsStartingOAuth(false);
     }
   };
+  
+  // Listen for OAuth popup messages
+  useEffect(() => {
+    const handleOAuthMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'META_OAUTH_SUCCESS') {
+        setIsStartingOAuth(false);
+        setShowAdAccountDialog(true);
+        queryClient.invalidateQueries({ queryKey: ["oauthAdAccounts"] });
+        toast.success("Facebook connected! Now select an ad account.");
+      } else if (event.data?.type === 'META_OAUTH_ERROR') {
+        setIsStartingOAuth(false);
+        toast.error(event.data.error || "Facebook OAuth failed");
+      }
+    };
+    
+    window.addEventListener('message', handleOAuthMessage);
+    return () => window.removeEventListener('message', handleOAuthMessage);
+  }, [queryClient]);
 
   // Complete OAuth by selecting an ad account
   const completeOAuthMutation = useMutation({
