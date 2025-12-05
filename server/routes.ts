@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
+import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
 import { 
   insertStoreSchema, 
@@ -19,6 +20,19 @@ import { fromZodError } from "zod-validation-error";
 import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, validateShopifyCredentials, verifyShopifyWebhookSignature, registerShopifyWebhooks, getShopifyWebhooks } from "./shopify";
 import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken } from "./meta-ads";
 import { sendOtpEmail, generateOtp } from "./email";
+
+// WebSocket clients for real-time notifications
+const wsClients = new Set<WebSocket>();
+
+// Broadcast notification to all connected clients
+export function broadcastNotification(type: string, data: any) {
+  const message = JSON.stringify({ type, data, timestamp: Date.now() });
+  wsClients.forEach(client => {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(message);
+    }
+  });
+}
 
 // Global sync status tracking for live progress updates
 interface SyncStatus {
@@ -59,6 +73,27 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  
+  // Set up WebSocket server for real-time notifications
+  const wss = new WebSocketServer({ server: httpServer, path: "/ws" });
+  
+  wss.on("connection", (ws) => {
+    console.log("[ws] Client connected");
+    wsClients.add(ws);
+    
+    ws.on("close", () => {
+      console.log("[ws] Client disconnected");
+      wsClients.delete(ws);
+    });
+    
+    ws.on("error", (error) => {
+      console.error("[ws] WebSocket error:", error);
+      wsClients.delete(ws);
+    });
+    
+    // Send welcome message
+    ws.send(JSON.stringify({ type: "connected", message: "Real-time notifications enabled" }));
+  });
   
   // Auth - Email OTP based
   const emailSchema = z.object({
@@ -563,6 +598,18 @@ export async function registerRoutes(
       await storage.createOrder(transformedOrder as any);
       console.log(`[webhook] Created order ${orderNumber} for store ${matchedStore.name}`);
 
+      // Broadcast new order notification to all connected clients
+      broadcastNotification("new_order", {
+        orderNumber,
+        orderId,
+        storeName: matchedStore.name,
+        storeId: matchedStore.id,
+        amount: sellingPrice,
+        status: transformedOrder.status,
+        customerName: shopifyOrder.customer?.first_name || "Customer",
+        items: transformedOrder.items?.length || 1,
+      });
+
       res.json({ success: true, message: "Order created" });
     } catch (error) {
       console.error("[webhook] Order create error:", error);
@@ -664,6 +711,25 @@ export async function registerRoutes(
       });
 
       console.log(`[webhook] Updated order ${orderNumber} to status ${transformedOrder.status}`);
+      
+      // Broadcast order update notification (especially useful for status changes like Delivered)
+      if (transformedOrder.status === "Delivered") {
+        broadcastNotification("order_delivered", {
+          orderNumber,
+          orderId,
+          storeId: matchedStore.id,
+          amount: sellingPrice,
+          profit: orderProfit,
+        });
+      } else {
+        broadcastNotification("order_updated", {
+          orderNumber,
+          orderId,
+          storeId: matchedStore.id,
+          status: transformedOrder.status,
+        });
+      }
+      
       res.json({ success: true, message: "Order updated" });
     } catch (error) {
       console.error("[webhook] Order update error:", error);
@@ -728,6 +794,14 @@ export async function registerRoutes(
       });
 
       console.log(`[webhook] Cancelled order ${orderNumber} with loss ${loss}`);
+      
+      // Broadcast cancellation notification
+      broadcastNotification("order_cancelled", {
+        orderNumber,
+        orderId,
+        storeId: existingOrder.storeId,
+      });
+      
       res.json({ success: true, message: "Order cancelled" });
     } catch (error) {
       console.error("[webhook] Order cancel error:", error);
