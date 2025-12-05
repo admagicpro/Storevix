@@ -608,13 +608,14 @@ export async function registerRoutes(
 
       if (!existingOrder || !matchedStore) {
         console.log(`[webhook] Order ${orderNumber} not found, will be created on next sync`);
-        return res.json({ success: true, message: "Order not found" });
+        // Return 200 to acknowledge receipt - order will be synced via polling
+        return res.json({ success: true, message: "Order not found, will sync later" });
       }
 
-      // Don't update if status was set from CSV (manual override)
+      // Don't update if status was set from CSV (manual override takes precedence)
       if (existingOrder.statusFromCsv === "true") {
-        console.log(`[webhook] Order ${orderNumber} has CSV override, skipping update`);
-        return res.json({ success: true, message: "CSV override active" });
+        console.log(`[webhook] Order ${orderNumber} has CSV override, preserving manual status`);
+        return res.json({ success: true, message: "CSV override preserved" });
       }
 
       // Get products for image mapping
@@ -706,16 +707,27 @@ export async function registerRoutes(
 
       if (!existingOrder) {
         console.log(`[webhook] Order ${orderNumber} not found`);
-        return res.json({ success: true, message: "Order not found" });
+        return res.json({ success: true, message: "Order not found, will sync later" });
       }
 
-      // Update order status to Cancelled
+      // Don't update if status was set from CSV (manual override takes precedence)
+      if (existingOrder.statusFromCsv === "true") {
+        console.log(`[webhook] Order ${orderNumber} has CSV override, preserving manual status`);
+        return res.json({ success: true, message: "CSV override preserved" });
+      }
+
+      // Calculate loss for cancelled order (only ad cost, no shipping since not shipped)
+      const adCost = parseFloat(existingOrder.adCost || "0");
+      const loss = adCost.toFixed(2);
+
+      // Update order status to Cancelled with calculated loss
       await storage.updateOrder(existingOrder.id, {
         status: "Cancelled",
         profit: "0",
+        loss: loss,
       });
 
-      console.log(`[webhook] Cancelled order ${orderNumber}`);
+      console.log(`[webhook] Cancelled order ${orderNumber} with loss ${loss}`);
       res.json({ success: true, message: "Order cancelled" });
     } catch (error) {
       console.error("[webhook] Order cancel error:", error);
