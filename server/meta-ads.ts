@@ -82,16 +82,18 @@ export async function getDailyAdSpend(
   try {
     const accountId = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
     
+    // Fetch at campaign level for exact precision matching Ads Manager
+    // Then aggregate by date to get accurate daily totals
     const params = new URLSearchParams({
       access_token: accessToken,
       time_range: JSON.stringify({ since: startDate, until: endDate }),
-      level: "account",
+      level: "campaign",
       fields: "spend,impressions,clicks,date_start",
       time_increment: "1",
       limit: "500", // Request more results per page
     });
     
-    const allResults: { date: string; spend: number; impressions: number; clicks: number }[] = [];
+    const campaignResults: { date: string; spend: number; impressions: number; clicks: number }[] = [];
     let nextUrl: string | null = `${META_GRAPH_API_URL}/${accountId}/insights?${params.toString()}`;
     let pageCount = 0;
     
@@ -113,23 +115,47 @@ export async function getDailyAdSpend(
       const data: { data?: any[]; paging?: { next?: string } } = await response.json();
       pageCount++;
       
-      // Add results from this page
-      const pageResults = (data.data || []).map((day: any) => ({
-        date: day.date_start,
-        spend: parseFloat(day.spend || "0"),
-        impressions: parseInt(day.impressions || "0"),
-        clicks: parseInt(day.clicks || "0"),
+      // Add results from this page - keep full precision from API
+      const pageResults = (data.data || []).map((row: any) => ({
+        date: row.date_start,
+        spend: parseFloat(row.spend || "0"),
+        impressions: parseInt(row.impressions || "0"),
+        clicks: parseInt(row.clicks || "0"),
       }));
       
-      allResults.push(...pageResults);
+      campaignResults.push(...pageResults);
       
       // Check for next page
       nextUrl = data.paging?.next || null;
       
-      console.log(`[meta-ads] Fetched page ${pageCount}: ${pageResults.length} days, total: ${allResults.length}`);
+      console.log(`[meta-ads] Fetched page ${pageCount}: ${pageResults.length} campaign-days, total: ${campaignResults.length}`);
     }
     
-    console.log(`[meta-ads] Total fetched: ${allResults.length} days of ad spend data`);
+    // Aggregate campaign-level data by date with full precision
+    const dailyTotals = new Map<string, { spend: number; impressions: number; clicks: number }>();
+    
+    for (const row of campaignResults) {
+      const existing = dailyTotals.get(row.date);
+      if (existing) {
+        // Use precise addition to avoid floating point errors
+        existing.spend = Math.round((existing.spend + row.spend) * 100) / 100;
+        existing.impressions += row.impressions;
+        existing.clicks += row.clicks;
+      } else {
+        dailyTotals.set(row.date, {
+          spend: Math.round(row.spend * 100) / 100,
+          impressions: row.impressions,
+          clicks: row.clicks,
+        });
+      }
+    }
+    
+    // Convert to array format sorted by date
+    const allResults = Array.from(dailyTotals.entries())
+      .map(([date, data]) => ({ date, ...data }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    
+    console.log(`[meta-ads] Total fetched: ${campaignResults.length} campaign records -> ${allResults.length} days of ad spend data`);
     return allResults;
   } catch (error) {
     console.error("Error fetching daily ad spend:", error);
