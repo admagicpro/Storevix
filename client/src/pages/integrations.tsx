@@ -7,7 +7,6 @@ import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Checkbox } from "@/components/ui/checkbox";
 import { ShoppingCart, AlertCircle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
@@ -46,7 +45,7 @@ export default function Integrations() {
   
   // Meta OAuth state
   const [showAdAccountDialog, setShowAdAccountDialog] = useState(false);
-  const [selectedAdAccounts, setSelectedAdAccounts] = useState<string[]>([]);
+  const [selectedAdAccount, setSelectedAdAccount] = useState<string>("");
   const [isStartingOAuth, setIsStartingOAuth] = useState(false);
   
   // Edit/Collapse state for integration cards
@@ -284,21 +283,16 @@ export default function Integrations() {
     return () => window.removeEventListener('message', handleOAuthMessage);
   }, [queryClient]);
 
-  // Complete OAuth by selecting ad accounts (supports multiple)
+  // Complete OAuth by selecting an ad account
   const completeOAuthMutation = useMutation({
     mutationFn: async () => {
-      const selectedAccountsData = selectedAdAccounts.map(id => {
-        const account = oauthAdAccounts?.accounts?.find((a: any) => a.id === id);
-        return {
-          adAccountId: id,
-          adAccountName: account?.name || id,
-        };
-      });
+      const account = oauthAdAccounts?.accounts?.find((a: any) => a.id === selectedAdAccount);
       const res = await fetch("/api/meta/oauth/complete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          accounts: selectedAccountsData,
+          adAccountId: selectedAdAccount,
+          adAccountName: account?.name || selectedAdAccount,
         }),
       });
       if (!res.ok) {
@@ -307,12 +301,11 @@ export default function Integrations() {
       }
       return res.json();
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["metaConnection", storeId] });
-      const count = selectedAdAccounts.length;
-      toast.success(`${count} Meta Ads account${count > 1 ? 's' : ''} connected successfully!`);
+      toast.success("Meta Ads connected successfully!");
       setShowAdAccountDialog(false);
-      setSelectedAdAccounts([]);
+      setSelectedAdAccount("");
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to connect Meta Ads");
@@ -890,7 +883,7 @@ export default function Integrations() {
               {oauthAdAccounts?.userName && (
                 <span>Welcome, <strong>{oauthAdAccounts.userName}</strong>! </span>
               )}
-              Select the ad accounts you want to sync. You can choose multiple.
+              Select the ad account you want to sync.
             </DialogDescription>
           </DialogHeader>
           
@@ -901,56 +894,19 @@ export default function Integrations() {
               </div>
             ) : oauthAdAccounts?.accounts?.length > 0 ? (
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label className="text-sm">Ad Accounts ({oauthAdAccounts.accounts.length})</Label>
-                  <span className="text-xs text-muted-foreground">
-                    {selectedAdAccounts.length} selected
-                  </span>
-                </div>
-                <ScrollArea className="h-[280px] rounded-md border p-3">
-                  <div className="space-y-2">
-                    {oauthAdAccounts.accounts.map((account: any) => {
-                      const isSelected = selectedAdAccounts.includes(account.id);
-                      return (
-                        <div
-                          key={account.id}
-                          className={`flex items-center gap-3 p-2.5 rounded-md cursor-pointer transition-colors ${
-                            isSelected 
-                              ? 'bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800' 
-                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/50 border border-transparent'
-                          }`}
-                          onClick={() => {
-                            setSelectedAdAccounts(prev => 
-                              isSelected 
-                                ? prev.filter(id => id !== account.id)
-                                : [...prev, account.id]
-                            );
-                          }}
-                          data-testid={`checkbox-ad-account-${account.id}`}
-                        >
-                          <Checkbox 
-                            checked={isSelected}
-                            onCheckedChange={(checked) => {
-                              setSelectedAdAccounts(prev => 
-                                checked 
-                                  ? [...prev, account.id]
-                                  : prev.filter(id => id !== account.id)
-                              );
-                            }}
-                            className="pointer-events-none"
-                          />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium truncate">{account.name}</p>
-                            <p className="text-xs text-muted-foreground truncate">{account.id}</p>
-                          </div>
-                          {isSelected && (
-                            <CheckCircle className="w-4 h-4 text-blue-500 flex-shrink-0" />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </ScrollArea>
+                <Label className="text-sm">Ad Account</Label>
+                <Select value={selectedAdAccount} onValueChange={setSelectedAdAccount}>
+                  <SelectTrigger data-testid="select-ad-account">
+                    <SelectValue placeholder="Select an ad account" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {oauthAdAccounts.accounts.map((account: any) => (
+                      <SelectItem key={account.id} value={account.id}>
+                        {account.name} ({account.id})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             ) : (
               <div className="text-center py-4 text-sm text-muted-foreground">
@@ -964,20 +920,20 @@ export default function Integrations() {
               variant="outline"
               onClick={() => {
                 setShowAdAccountDialog(false);
-                setSelectedAdAccounts([]);
+                setSelectedAdAccount("");
               }}
             >
               Cancel
             </Button>
             <Button
               onClick={() => completeOAuthMutation.mutate()}
-              disabled={selectedAdAccounts.length === 0 || completeOAuthMutation.isPending}
+              disabled={!selectedAdAccount || completeOAuthMutation.isPending}
               data-testid="button-complete-oauth"
             >
               {completeOAuthMutation.isPending ? (
                 <Loader className="w-4 h-4 animate-spin mr-2" />
               ) : null}
-              Connect {selectedAdAccounts.length > 0 ? `${selectedAdAccounts.length} Account${selectedAdAccounts.length > 1 ? 's' : ''}` : 'Account'}
+              Connect Account
             </Button>
           </DialogFooter>
         </DialogContent>
