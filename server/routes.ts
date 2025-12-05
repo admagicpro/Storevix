@@ -2443,56 +2443,74 @@ export async function registerRoutes(
     const allOrders = await storage.getOrders(storeId);
     
     // Apply date filtering if provided
+    // IMPORTANT: Shopify stores display dates in India timezone (IST, UTC+5:30)
+    // We need to filter using IST boundaries to match Shopify's "Today" definition
     let start: Date | null = null;
     let end: Date | null = null;
     let orders = allOrders;
     
+    // Helper to convert UTC date to IST date string (YYYY-MM-DD)
+    const getISTDateString = (utcDate: Date): string => {
+      // Add 5 hours 30 minutes to convert UTC to IST
+      const istOffset = 5.5 * 60 * 60 * 1000; // 5:30 in milliseconds
+      const istDate = new Date(utcDate.getTime() + istOffset);
+      return istDate.toISOString().split('T')[0]; // YYYY-MM-DD
+    };
+    
     if (startDate && endDate) {
-      // Parse dates and create proper UTC boundaries
-      // startDate and endDate come as ISO strings from the frontend
+      // Parse dates - these come from frontend as ISO strings representing user's local dates
       start = new Date(startDate);
       end = new Date(endDate);
       
-      // Create next day boundary for proper inclusive filtering
-      // This ensures we capture all orders on the end date regardless of time
-      const nextDay = new Date(end);
-      nextDay.setDate(nextDay.getDate() + 1);
-      nextDay.setHours(0, 0, 0, 0);
+      // Extract just the date parts (YYYY-MM-DD) for comparison
+      const startDateStr = startDate.split('T')[0];
+      const endDateStr = endDate.split('T')[0];
       
       orders = allOrders.filter(o => {
-        const orderDate = new Date(o.orderDate);
-        // Use >= start and < nextDay for proper date inclusion
-        return orderDate >= start! && orderDate < nextDay;
+        // Convert order's UTC date to IST and extract date string
+        const orderDateIST = getISTDateString(new Date(o.orderDate));
+        // Compare date strings: order date in IST should be within [startDate, endDate]
+        return orderDateIST >= startDateStr && orderDateIST <= endDateStr;
       });
     }
     
     // Calculate previous period for comparison (same duration, shifted back)
     let previousOrders: any[] = [];
     if (start && end) {
-      const rangeDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-      const prevEnd = new Date(start);
-      prevEnd.setDate(prevEnd.getDate() - 1); // Day before current start
-      const prevStart = new Date(prevEnd);
-      prevStart.setDate(prevStart.getDate() - rangeDays + 1);
-      prevStart.setHours(0, 0, 0, 0);
+      const startDateStr = startDate.split('T')[0];
+      const endDateStr = endDate.split('T')[0];
       
-      // Create next day after prevEnd for proper inclusive filtering
-      const prevNextDay = new Date(prevEnd);
-      prevNextDay.setDate(prevNextDay.getDate() + 1);
-      prevNextDay.setHours(0, 0, 0, 0);
+      // Calculate number of days in range
+      const startParts = startDateStr.split('-').map(Number);
+      const endParts = endDateStr.split('-').map(Number);
+      const startMs = new Date(startParts[0], startParts[1] - 1, startParts[2]).getTime();
+      const endMs = new Date(endParts[0], endParts[1] - 1, endParts[2]).getTime();
+      const rangeDays = Math.ceil((endMs - startMs) / (1000 * 60 * 60 * 24)) + 1;
+      
+      // Previous period ends day before start, same duration
+      const prevEnd = new Date(startMs - 24 * 60 * 60 * 1000);
+      const prevStart = new Date(prevEnd.getTime() - (rangeDays - 1) * 24 * 60 * 60 * 1000);
+      const prevStartStr = prevStart.toISOString().split('T')[0];
+      const prevEndStr = prevEnd.toISOString().split('T')[0];
       
       previousOrders = allOrders.filter(o => {
-        const orderDate = new Date(o.orderDate);
-        return orderDate >= prevStart && orderDate < prevNextDay;
+        const orderDateIST = getISTDateString(new Date(o.orderDate));
+        return orderDateIST >= prevStartStr && orderDateIST <= prevEndStr;
       });
     }
     
     // Calculate number of days in date range for run rates
     let daysInRange = 30; // default fallback
-    if (start && end) {
-      // Date filter applied - use the filtered range
+    if (startDate && endDate) {
+      // Use date string comparison for accurate day count
+      const startDateStr = startDate.split('T')[0];
+      const endDateStr = endDate.split('T')[0];
+      const startParts = startDateStr.split('-').map(Number);
+      const endParts = endDateStr.split('-').map(Number);
+      const startMs = new Date(startParts[0], startParts[1] - 1, startParts[2]).getTime();
+      const endMs = new Date(endParts[0], endParts[1] - 1, endParts[2]).getTime();
       // Add 1 to include both start and end days (inclusive range)
-      daysInRange = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+      daysInRange = Math.max(1, Math.ceil((endMs - startMs) / (1000 * 60 * 60 * 24)) + 1);
     } else if (orders.length > 0) {
       // "All time" mode - calculate from actual order history
       const orderDates = orders.map(o => new Date(o.orderDate).getTime());
