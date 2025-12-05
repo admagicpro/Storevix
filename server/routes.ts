@@ -2448,29 +2448,42 @@ export async function registerRoutes(
     let orders = allOrders;
     
     if (startDate && endDate) {
+      // Parse dates and create proper UTC boundaries
+      // startDate and endDate come as ISO strings from the frontend
       start = new Date(startDate);
       end = new Date(endDate);
-      end.setHours(23, 59, 59, 999); // Include the entire end day
+      
+      // Create next day boundary for proper inclusive filtering
+      // This ensures we capture all orders on the end date regardless of time
+      const nextDay = new Date(end);
+      nextDay.setDate(nextDay.getDate() + 1);
+      nextDay.setHours(0, 0, 0, 0);
       
       orders = allOrders.filter(o => {
         const orderDate = new Date(o.orderDate);
-        return orderDate >= start! && orderDate <= end!;
+        // Use >= start and < nextDay for proper date inclusion
+        return orderDate >= start! && orderDate < nextDay;
       });
     }
     
     // Calculate previous period for comparison (same duration, shifted back)
     let previousOrders: any[] = [];
     if (start && end) {
-      const rangeDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+      const rangeDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
       const prevEnd = new Date(start);
-      prevEnd.setMilliseconds(-1); // End of previous period
+      prevEnd.setDate(prevEnd.getDate() - 1); // Day before current start
       const prevStart = new Date(prevEnd);
       prevStart.setDate(prevStart.getDate() - rangeDays + 1);
       prevStart.setHours(0, 0, 0, 0);
       
+      // Create next day after prevEnd for proper inclusive filtering
+      const prevNextDay = new Date(prevEnd);
+      prevNextDay.setDate(prevNextDay.getDate() + 1);
+      prevNextDay.setHours(0, 0, 0, 0);
+      
       previousOrders = allOrders.filter(o => {
         const orderDate = new Date(o.orderDate);
-        return orderDate >= prevStart && orderDate <= prevEnd;
+        return orderDate >= prevStart && orderDate < prevNextDay;
       });
     }
     
@@ -2478,13 +2491,14 @@ export async function registerRoutes(
     let daysInRange = 30; // default fallback
     if (start && end) {
       // Date filter applied - use the filtered range
-      daysInRange = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
+      // Add 1 to include both start and end days (inclusive range)
+      daysInRange = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
     } else if (orders.length > 0) {
       // "All time" mode - calculate from actual order history
       const orderDates = orders.map(o => new Date(o.orderDate).getTime());
       const firstOrderTime = Math.min(...orderDates);
       const lastOrderTime = Math.max(...orderDates);
-      daysInRange = Math.max(1, Math.ceil((lastOrderTime - firstOrderTime) / (1000 * 60 * 60 * 24)));
+      daysInRange = Math.max(1, Math.ceil((lastOrderTime - firstOrderTime) / (1000 * 60 * 60 * 24)) + 1);
     }
     
     // Separate cancelled orders - Shopify excludes cancelled from Total Sales and Order count

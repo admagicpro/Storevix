@@ -84,30 +84,36 @@ function getDateRange(preset: DatePreset): { from: Date; to: Date } | null {
   if (preset === 'all') return null;
   
   const today = new Date();
+  const yesterday = subDays(today, 1);
   
   switch (preset) {
     case 'today':
+      // Use today's date for "Today" filter
       return { from: startOfDay(today), to: endOfDay(today) };
     case 'yesterday':
-      const yesterday = subDays(today, 1);
       return { from: startOfDay(yesterday), to: endOfDay(yesterday) };
     case 'last7days':
-      return { from: startOfDay(subDays(today, 6)), to: endOfDay(today) };
+      // Last 7 complete days (ends yesterday to match ad platforms)
+      return { from: startOfDay(subDays(yesterday, 6)), to: endOfDay(yesterday) };
     case 'last30days':
-      return { from: startOfDay(subDays(today, 29)), to: endOfDay(today) };
+      // Last 30 complete days (ends yesterday to match Meta Ads Manager)
+      return { from: startOfDay(subDays(yesterday, 29)), to: endOfDay(yesterday) };
     case 'last90days':
-      return { from: startOfDay(subDays(today, 89)), to: endOfDay(today) };
+      // Last 90 complete days (ends yesterday)
+      return { from: startOfDay(subDays(yesterday, 89)), to: endOfDay(yesterday) };
     case 'last365days':
-      return { from: startOfDay(subDays(today, 364)), to: endOfDay(today) };
+      // Last 365 complete days (ends yesterday)
+      return { from: startOfDay(subDays(yesterday, 364)), to: endOfDay(yesterday) };
     case 'thisMonth':
       return { from: startOfMonth(today), to: endOfDay(today) };
     case 'lastMonth':
       const lastMonth = subMonths(today, 1);
       return { from: startOfMonth(lastMonth), to: endOfMonth(lastMonth) };
     case 'last12months':
-      return { from: startOfDay(subMonths(today, 12)), to: endOfDay(today) };
+      // Last 12 months ending yesterday
+      return { from: startOfDay(subMonths(yesterday, 12)), to: endOfDay(yesterday) };
     default:
-      return { from: startOfDay(subDays(today, 29)), to: endOfDay(today) };
+      return { from: startOfDay(subDays(yesterday, 29)), to: endOfDay(yesterday) };
   }
 }
 
@@ -308,12 +314,16 @@ export default function Dashboard() {
     queryKey: ["kpis", storeId, dateRange ? format(dateRange.from, 'yyyy-MM-dd') : 'all', dateRange ? format(dateRange.to, 'yyyy-MM-dd') : 'all'],
     queryFn: () => dateRange ? fetchKPIs(storeId!, format(dateRange.from, 'yyyy-MM-dd'), format(dateRange.to, 'yyyy-MM-dd')) : fetchKPIs(storeId!, '1970-01-01', '2099-12-31'),
     enabled: !!storeId,
+    refetchInterval: 30000, // Auto-refresh every 30 seconds for live ad spend and ROAS updates
+    staleTime: 10000, // Consider data fresh for 10 seconds
   });
 
   const { data: orders = [] } = useQuery({
     queryKey: ["orders", storeId],
     queryFn: () => fetchOrders(storeId!),
     enabled: !!storeId,
+    refetchInterval: 30000, // Auto-refresh every 30 seconds
+    staleTime: 10000,
   });
 
   const chartData = useMemo(() => {
