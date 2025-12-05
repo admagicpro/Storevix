@@ -2014,6 +2014,30 @@ export async function registerRoutes(
       // Clean up OAuth state
       delete req.session.metaOAuthState;
 
+      // Debug logging
+      console.log("[oauth/callback] Storing session data:", {
+        storeId,
+        hasToken: !!longLivedResult.accessToken,
+        tokenLength: longLivedResult.accessToken?.length,
+        userId: userInfo.id,
+        userName: userInfo.name,
+        sessionId: req.sessionID,
+        accountsCount: adAccounts.length,
+      });
+
+      // Explicitly save session before sending response
+      await new Promise<void>((resolve, reject) => {
+        req.session.save((err) => {
+          if (err) {
+            console.error("[oauth/callback] Session save error:", err);
+            reject(err);
+          } else {
+            console.log("[oauth/callback] Session saved successfully");
+            resolve();
+          }
+        });
+      });
+
       // Send HTML that posts message to parent window (for popup OAuth flow)
       if (adAccounts.length === 0) {
         return res.send(`
@@ -2108,7 +2132,19 @@ export async function registerRoutes(
       const metaUserId = req.session.metaUserId;
       const metaUserName = req.session.metaUserName;
 
+      // Debug logging
+      console.log("[oauth/complete] Session data:", {
+        hasStoreId: !!storeId,
+        storeId,
+        hasTempToken: !!tempToken,
+        tokenLength: tempToken?.length,
+        metaUserId,
+        metaUserName,
+        sessionId: req.sessionID,
+      });
+
       if (!storeId || !tempToken) {
+        console.error("[oauth/complete] Session expired - missing storeId or tempToken");
         return res.status(400).json({ error: "Session expired. Please start OAuth flow again." });
       }
 
