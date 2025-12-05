@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
-import { ShoppingCart, AlertCircle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap } from "lucide-react";
+import { ShoppingCart, AlertCircle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 interface SyncStatus {
   storeId: number;
@@ -45,6 +46,10 @@ export default function Integrations() {
   const [showAdAccountDialog, setShowAdAccountDialog] = useState(false);
   const [selectedAdAccount, setSelectedAdAccount] = useState("");
   const [isStartingOAuth, setIsStartingOAuth] = useState(false);
+  
+  // Edit/Collapse state for integration cards
+  const [isShopifyEditing, setIsShopifyEditing] = useState(false);
+  const [isMetaEditing, setIsMetaEditing] = useState(false);
   
   // Subscribe to SSE for live sync updates
   const subscribeSyncUpdates = useCallback(() => {
