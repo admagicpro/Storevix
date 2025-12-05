@@ -585,12 +585,16 @@ export async function registerRoutes(
         ? fixedShippingCost 
         : parseFloat(transformedOrder.shippingCost || "0");
       transformedOrder.shippingCost = shippingCost.toFixed(2);
-      transformedOrder.adCost = adSpendPerOrder.toFixed(2);
+      
+      // Get real ad cost from Meta Ads if connected, otherwise use manual ad spend
+      const orderDate = new Date(transformedOrder.orderDate);
+      const realAdCost = await storage.getAdCostForOrderDate(matchedStore.id, orderDate, adSpendPerOrder);
+      transformedOrder.adCost = realAdCost.toFixed(2);
       
       // Calculate profit
       const status = transformedOrder.status.toLowerCase();
       if (status === "delivered") {
-        transformedOrder.profit = (sellingPrice - calculatedCogs - shippingCost - adSpendPerOrder).toFixed(2);
+        transformedOrder.profit = (sellingPrice - calculatedCogs - shippingCost - realAdCost).toFixed(2);
       } else {
         transformedOrder.profit = "0";
       }
@@ -693,10 +697,14 @@ export async function registerRoutes(
         ? fixedShippingCost 
         : parseFloat(transformedOrder.shippingCost || "0");
       
+      // Get real ad cost from Meta Ads if connected, otherwise use manual ad spend
+      const orderDate = new Date(transformedOrder.orderDate);
+      const realAdCost = await storage.getAdCostForOrderDate(matchedStore.id, orderDate, adSpendPerOrder);
+      
       // Calculate profit
       const status = transformedOrder.status.toLowerCase();
       const orderProfit = status === "delivered" 
-        ? (sellingPrice - calculatedCogs - shippingCost - adSpendPerOrder).toFixed(2)
+        ? (sellingPrice - calculatedCogs - shippingCost - realAdCost).toFixed(2)
         : "0";
 
       // Update the order
@@ -705,7 +713,7 @@ export async function registerRoutes(
         status: transformedOrder.status,
         shippingCost: shippingCost.toFixed(2),
         cogs: calculatedCogs.toFixed(2),
-        adCost: adSpendPerOrder.toFixed(2),
+        adCost: realAdCost.toFixed(2),
         profit: orderProfit,
         customerState: transformedOrder.customerState,
       });
@@ -1321,8 +1329,11 @@ export async function registerRoutes(
             : parseFloat(transformedOrder.shippingCost || "0");
           transformedOrder.shippingCost = shippingCost.toFixed(2);
           
-          // Apply ad spend per order directly (not divided across daily orders)
-          transformedOrder.adCost = adSpendPerOrder.toFixed(2);
+          // Get real ad cost from Meta Ads if connected, otherwise use manual ad spend
+          // getAdCostForOrderDate checks for real Meta Ads data first, then falls back to manual
+          const orderDate = new Date(transformedOrder.orderDate);
+          const realAdCost = await storage.getAdCostForOrderDate(storeId, orderDate, adSpendPerOrder);
+          transformedOrder.adCost = realAdCost.toFixed(2);
           
           // COGS value from fallback calculation
           const cogsValue = parseFloat(transformedOrder.cogs || "0");
@@ -1333,7 +1344,7 @@ export async function registerRoutes(
           // Other: profit = 0
           const status = transformedOrder.status.toLowerCase();
           if (status === "delivered") {
-            transformedOrder.profit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
+            transformedOrder.profit = (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2);
           } else {
             transformedOrder.profit = "0";
           }
@@ -1349,7 +1360,7 @@ export async function registerRoutes(
               // CSV status is final - preserve status but UPDATE COSTS to stay synced
               const existingStatus = existingOrder.status.toLowerCase();
               const orderProfit = existingStatus === "delivered" 
-                ? (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2)
+                ? (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2)
                 : "0";
               
               await storage.updateOrder(existingOrder.id, {
@@ -1366,7 +1377,7 @@ export async function registerRoutes(
               
               // Calculate profit for delivered orders (includes COGS)
               const orderProfit = newStatus.toLowerCase() === "delivered" 
-                ? (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2)
+                ? (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2)
                 : "0";
               
               await storage.updateOrder(existingOrder.id, {
@@ -1578,13 +1589,15 @@ export async function registerRoutes(
         : parseFloat(transformedOrder.shippingCost || "0");
       transformedOrder.shippingCost = shippingCost.toFixed(2);
 
-      // Apply ad spend
-      transformedOrder.adCost = adSpendPerOrder.toFixed(2);
+      // Get real ad cost from Meta Ads if connected, otherwise use manual ad spend
+      const orderDate = new Date(transformedOrder.orderDate);
+      const realAdCost = await storage.getAdCostForOrderDate(storeId, orderDate, adSpendPerOrder);
+      transformedOrder.adCost = realAdCost.toFixed(2);
 
       const cogsValue = parseFloat(transformedOrder.cogs || "0");
       const status = transformedOrder.status.toLowerCase();
       if (status === "delivered") {
-        transformedOrder.profit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
+        transformedOrder.profit = (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2);
       } else {
         // Created, In Transit, RTO, Cancelled, etc. all have profit = 0
         // For Created: only ad cost invested (order not shipped yet)
@@ -1608,7 +1621,7 @@ export async function registerRoutes(
         // CSV is final authority - preserve status but UPDATE COSTS to stay synced
         let orderProfit = "0";
         if (existingStatus === "delivered") {
-          orderProfit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
+          orderProfit = (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2);
         }
         
         await storage.updateOrder(existingOrderAfterFetch.id, {
@@ -1627,7 +1640,7 @@ export async function registerRoutes(
       
       let orderProfit = "0";
       if (newStatus.toLowerCase() === "delivered") {
-        orderProfit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
+        orderProfit = (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2);
       }
       // Created and other statuses have profit = 0 (only ad cost invested for Created)
 

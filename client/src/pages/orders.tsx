@@ -209,34 +209,37 @@ export default function Orders() {
     return 0;
   };
 
-  const filteredOrders = enrichedOrders
-    .filter((order: any) => {
-      const matchesStatus = statusFilter === "all" || order.status.toLowerCase() === statusFilter;
-      const matchesSearch = order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchesStatus && matchesSearch;
-    })
-    .sort((a: any, b: any) => {
-      const direction = sortConfig.direction === 'asc' ? 1 : -1;
-      
-      switch (sortConfig.field) {
-        case 'orderNumber':
-          return direction * a.orderNumber.localeCompare(b.orderNumber, undefined, { numeric: true });
-        case 'orderDate':
-          return direction * (new Date(a.orderDate).getTime() - new Date(b.orderDate).getTime());
-        case 'status':
-          return direction * a.status.localeCompare(b.status);
-        case 'sellingPrice':
-          return direction * (Number(a.sellingPrice) - Number(b.sellingPrice));
-        case 'cogs':
-          const aCogs = Number(a.cogs) + Number(a.shippingCost) + Number(a.adCost);
-          const bCogs = Number(b.cogs) + Number(b.shippingCost) + Number(b.adCost);
-          return direction * (aCogs - bCogs);
-        case 'profit':
-          return direction * (getOrderProfitValue(a) - getOrderProfitValue(b));
-        default:
-          return 0;
-      }
-    });
+  const filteredOrders = useMemo(() => {
+    // Clone array before sorting to avoid mutating React Query cache
+    return [...enrichedOrders]
+      .filter((order: any) => {
+        const matchesStatus = statusFilter === "all" || order.status.toLowerCase() === statusFilter;
+        const matchesSearch = order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase());
+        return matchesStatus && matchesSearch;
+      })
+      .sort((a: any, b: any) => {
+        const direction = sortConfig.direction === 'asc' ? 1 : -1;
+        
+        switch (sortConfig.field) {
+          case 'orderNumber':
+            return direction * a.orderNumber.localeCompare(b.orderNumber, undefined, { numeric: true });
+          case 'orderDate':
+            return direction * (new Date(a.orderDate).getTime() - new Date(b.orderDate).getTime());
+          case 'status':
+            return direction * a.status.localeCompare(b.status);
+          case 'sellingPrice':
+            return direction * (Number(a.sellingPrice) - Number(b.sellingPrice));
+          case 'cogs':
+            const aCogs = Number(a.cogs) + Number(a.shippingCost) + Number(a.adCost);
+            const bCogs = Number(b.cogs) + Number(b.shippingCost) + Number(b.adCost);
+            return direction * (aCogs - bCogs);
+          case 'profit':
+            return direction * (getOrderProfitValue(a) - getOrderProfitValue(b));
+          default:
+            return 0;
+        }
+      });
+  }, [enrichedOrders, statusFilter, searchQuery, sortConfig]);
 
   // Pagination
   const totalPages = Math.ceil(filteredOrders.length / itemsPerPage);
