@@ -3,10 +3,121 @@ import { fetchShopifyOrders, fetchShopifyProducts, transformShopifyOrder, buildP
 import { getDailyAdSpend } from "./meta-ads";
 
 const SYNC_INTERVAL = 5 * 60 * 1000; // 5 minutes
+const FULL_HISTORY_MONTHS = 37; // Meta API allows up to 37 months of historical data
 
 let syncInProgress = false;
 
-// Sync Meta ad spend for all connected accounts using incremental upserts
+// Sync Meta ad spend for a single ad account with specified date range
+async function syncMetaAccountSpend(
+  storeId: number, 
+  accessToken: string, 
+  adAccountId: string,
+  startDateStr: string,
+  endDateStr: string
+): Promise<{ days: number; spend: number }> {
+  const dailySpend = await getDailyAdSpend(
+    accessToken,
+    adAccountId,
+    startDateStr,
+    endDateStr
+  );
+  
+  let totalSpend = 0;
+  for (const day of dailySpend) {
+    if (day.spend > 0) {
+      await storage.upsertAdSpend({
+        storeId,
+        date: new Date(day.date),
+        spend: day.spend.toString(),
+        source: "meta",
+        adAccountId: adAccountId,
+      });
+      totalSpend += day.spend;
+    }
+  }
+  
+  return { days: dailySpend.length, spend: totalSpend };
+}
+
+// Full historical sync for a specific ad account (37 months = Meta API limit)
+// Called when user first connects or manually triggers full sync
+export async function syncFullMetaHistory(
+  storeId: number, 
+  adAccountId?: string
+): Promise<{ totalDays: number; totalSpend: number }> {
+  console.log(`[sync] Starting FULL historical Meta sync for store ${storeId}${adAccountId ? ` account ${adAccountId}` : ' (all accounts)'}`);
+  
+  const connections = await storage.getMetaConnections(storeId);
+  
+  if (connections.length === 0) {
+    console.log("[sync] No Meta connections found");
+    return { totalDays: 0, totalSpend: 0 };
+  }
+
+  // Date range: 37 months back (Meta API limit) to today
+  const endDate = new Date();
+  const startDate = new Date();
+  startDate.setMonth(startDate.getMonth() - FULL_HISTORY_MONTHS);
+  
+  const startDateStr = startDate.toISOString().split('T')[0];
+  const endDateStr = endDate.toISOString().split('T')[0];
+  
+  console.log(`[sync] Full history date range: ${startDateStr} to ${endDateStr} (${FULL_HISTORY_MONTHS} months)`);
+  
+  let totalDays = 0;
+  let totalSpend = 0;
+  
+  // Filter to specific account if provided
+  const accountsToSync = adAccountId 
+    ? connections.filter(c => c.adAccountId === adAccountId)
+    : connections;
+  
+  for (const connection of accountsToSync) {
+    if (!connection.accessToken || !connection.adAccountId) {
+      continue;
+    }
+    
+    try {
+      // Update status to syncing
+      await storage.updateMetaConnectionByAdAccount(storeId, connection.adAccountId, {
+        status: "syncing",
+      });
+      
+      const result = await syncMetaAccountSpend(
+        storeId,
+        connection.accessToken,
+        connection.adAccountId,
+        startDateStr,
+        endDateStr
+      );
+      
+      totalDays += result.days;
+      totalSpend += result.spend;
+      
+      // Update connection with success status
+      await storage.updateMetaConnectionByAdAccount(storeId, connection.adAccountId, {
+        lastSyncedAt: new Date(),
+        status: "connected",
+      });
+      
+      console.log(`[sync] Full history: Synced ${result.days} days, ₹${result.spend.toFixed(2)} from account ${connection.adAccountId}`);
+    } catch (error) {
+      console.error(`[sync] Error in full history sync for account ${connection.adAccountId}:`, error);
+      await storage.updateMetaConnectionByAdAccount(storeId, connection.adAccountId, {
+        status: "error",
+      });
+    }
+  }
+  
+  // Compute monthly aggregations
+  await storage.computeMonthlyAdSpend(storeId);
+  
+  console.log(`[sync] Full history sync complete: ${totalDays} total days, ₹${totalSpend.toFixed(2)} total spend`);
+  
+  return { totalDays, totalSpend };
+}
+
+// Incremental sync for regular background updates (last 90 days)
 async function syncMetaAdSpend(storeId: number): Promise<void> {
   try {
     const connections = await storage.getMetaConnections(storeId);
@@ -15,7 +126,7 @@ async function syncMetaAdSpend(storeId: number): Promise<void> {
       return;
     }
 
-    console.log(`[sync] Syncing Meta ad spend for ${connections.length} connected accounts`);
+    console.log(`[sync] Incremental Meta sync for ${connections.length} connected accounts`);
     
     // Get date range: last 90 days for incremental sync
     const endDate = new Date();
@@ -33,34 +144,22 @@ async function syncMetaAdSpend(storeId: number): Promise<void> {
       }
       
       try {
-        const dailySpend = await getDailyAdSpend(
+        const result = await syncMetaAccountSpend(
+          storeId,
           connection.accessToken,
           connection.adAccountId,
           startDateStr,
           endDateStr
         );
         
-        // Use incremental upsert instead of delete + insert
-        // This preserves historical data beyond 90 days and other sources
-        for (const day of dailySpend) {
-          if (day.spend > 0) {
-            await storage.upsertAdSpend({
-              storeId,
-              date: new Date(day.date),
-              spend: day.spend.toString(),
-              source: "meta",
-              adAccountId: connection.adAccountId,
-            });
-            totalSpendImported += day.spend;
-          }
-        }
+        totalSpendImported += result.spend;
         
         // Update last synced timestamp
         await storage.updateMetaConnectionByAdAccount(storeId, connection.adAccountId, {
           lastSyncedAt: new Date(),
         });
         
-        console.log(`[sync] Synced ${dailySpend.length} days of ad spend from account ${connection.adAccountId}`);
+        console.log(`[sync] Synced ${result.days} days of ad spend from account ${connection.adAccountId}`);
       } catch (error) {
         console.error(`[sync] Error syncing Meta account ${connection.adAccountId}:`, error);
         // Mark connection as having an error

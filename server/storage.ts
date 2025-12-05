@@ -811,7 +811,11 @@ export class DatabaseStorage implements IStorage {
       .from(schema.metaConnections)
       .where(and(
         eq(schema.metaConnections.storeId, storeId),
-        eq(schema.metaConnections.status, "active")
+        or(
+          eq(schema.metaConnections.status, "active"),
+          eq(schema.metaConnections.status, "connected"),
+          eq(schema.metaConnections.status, "syncing")
+        )
       ));
   }
 

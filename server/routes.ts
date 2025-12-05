@@ -1382,6 +1382,54 @@ export async function registerRoutes(
     }
   });
 
+  // Full historical sync - imports ALL ad spend data (up to 37 months)
+  app.post("/api/meta/sync-full-history", async (req, res) => {
+    try {
+      // Validate authenticated user owns this store
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Authentication required" });
+      }
+      
+      const userStore = await storage.getStoreByUserId(req.session.userId);
+      const requestedStoreId = parseInt(req.body.storeId);
+      
+      if (!userStore || userStore.id !== requestedStoreId) {
+        return res.status(403).json({ error: "Unauthorized access to store" });
+      }
+      
+      const storeId = userStore.id;
+      let adAccountId = req.body.adAccountId as string | undefined;
+      
+      // Normalize adAccountId to include act_ prefix if provided
+      if (adAccountId && !adAccountId.startsWith("act_")) {
+        adAccountId = `act_${adAccountId}`;
+      }
+
+      // Get all connected Meta accounts for this store
+      const connections = await storage.getMetaConnections(storeId);
+      
+      if (!connections || connections.length === 0) {
+        return res.status(400).json({ error: "No Meta Ads accounts connected" });
+      }
+
+      // Import the sync function
+      const { syncFullMetaHistory } = await import("./sync-service");
+      
+      // Run full historical sync (this may take a while)
+      const result = await syncFullMetaHistory(storeId, adAccountId);
+
+      res.json({ 
+        success: true, 
+        totalDays: result.totalDays,
+        totalSpend: result.totalSpend,
+        message: `Synced ${result.totalDays} days of historical ad spend (₹${result.totalSpend.toFixed(2)} total)` 
+      });
+    } catch (error) {
+      console.error("Full history sync error:", error);
+      res.status(500).json({ error: `Failed to sync historical data: ${error instanceof Error ? error.message : 'Unknown error'}` });
+    }
+  });
+
   app.get("/api/meta/spend", async (req, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
@@ -1681,7 +1729,16 @@ export async function registerRoutes(
       delete req.session.metaUserName;
       delete req.session.metaOAuthStoreId;
 
-      res.json({ success: true, message: "Meta Ads connected successfully" });
+      // Trigger full historical sync immediately (in background)
+      // This imports ALL ad spend data (up to 37 months) on first connection
+      const { syncFullMetaHistory } = await import("./sync-service");
+      syncFullMetaHistory(storeId, adAccountId).then(result => {
+        console.log(`[oauth] Full history sync completed for account ${adAccountId}: ${result.totalDays} days, ₹${result.totalSpend.toFixed(2)}`);
+      }).catch(err => {
+        console.error(`[oauth] Full history sync failed for account ${adAccountId}:`, err);
+      });
+
+      res.json({ success: true, message: "Meta Ads connected successfully. Syncing all historical data..." });
     } catch (error) {
       console.error("Meta OAuth complete error:", error);
       res.status(500).json({ error: "Failed to complete Meta connection" });

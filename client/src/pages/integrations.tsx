@@ -348,7 +348,7 @@ export default function Integrations() {
     },
   });
 
-  // Sync Meta ad spend
+  // Sync Meta ad spend (incremental - last 90 days)
   const metaSyncMutation = useMutation({
     mutationFn: async () => {
       const res = await fetch("/api/meta/sync-spend", {
@@ -369,6 +369,30 @@ export default function Integrations() {
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to sync ad spend");
+    },
+  });
+
+  // Full historical sync - imports ALL ad spend (up to 37 months)
+  const fullHistorySyncMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/meta/sync-full-history", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to sync historical data");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["adSpend", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      toast.success(`Synced ${data.totalDays} days of ad spend (₹${Number(data.totalSpend).toLocaleString('en-IN')})`);
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to sync historical data");
     },
   });
 
@@ -717,19 +741,32 @@ export default function Integrations() {
         </CardContent>
 
         <CardFooter className="bg-muted/50 px-4 py-2 flex justify-between flex-wrap gap-2">
-          <div>
+          <div className="flex gap-2">
             {isMetaConnected && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => metaSyncMutation.mutate()}
-                disabled={metaSyncMutation.isPending}
-                className="gap-1 h-6 text-[10px] px-2"
-                data-testid="button-sync-meta"
-              >
-                <RefreshCw className={`w-3 h-3 ${metaSyncMutation.isPending ? "animate-spin" : ""}`} />
-                {metaSyncMutation.isPending ? "Syncing..." : "Sync Ad Spend"}
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => metaSyncMutation.mutate()}
+                  disabled={metaSyncMutation.isPending || fullHistorySyncMutation.isPending}
+                  className="gap-1 h-6 text-[10px] px-2"
+                  data-testid="button-sync-meta"
+                >
+                  <RefreshCw className={`w-3 h-3 ${metaSyncMutation.isPending ? "animate-spin" : ""}`} />
+                  {metaSyncMutation.isPending ? "Syncing..." : "Sync Recent"}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => fullHistorySyncMutation.mutate()}
+                  disabled={fullHistorySyncMutation.isPending || metaSyncMutation.isPending}
+                  className="gap-1 h-6 text-[10px] px-2 bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/40 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/60"
+                  data-testid="button-sync-full-history"
+                >
+                  <Zap className={`w-3 h-3 ${fullHistorySyncMutation.isPending ? "animate-pulse" : ""}`} />
+                  {fullHistorySyncMutation.isPending ? "Importing..." : "Sync All History"}
+                </Button>
+              </>
             )}
           </div>
           <div className="flex gap-2">

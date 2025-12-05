@@ -88,24 +88,49 @@ export async function getDailyAdSpend(
       level: "account",
       fields: "spend,impressions,clicks,date_start",
       time_increment: "1",
+      limit: "500", // Request more results per page
     });
     
-    const response = await fetch(
-      `${META_GRAPH_API_URL}/${accountId}/insights?${params.toString()}`
-    );
+    const allResults: { date: string; spend: number; impressions: number; clicks: number }[] = [];
+    let nextUrl: string | null = `${META_GRAPH_API_URL}/${accountId}/insights?${params.toString()}`;
+    let pageCount = 0;
     
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error?.message || "Failed to fetch daily ad spend");
+    // Handle pagination - keep fetching until no more pages
+    while (nextUrl) {
+      // Ensure access token is in the URL (Meta sometimes returns relative next URLs)
+      const fetchUrl = new URL(nextUrl, META_GRAPH_API_URL);
+      if (!fetchUrl.searchParams.has('access_token')) {
+        fetchUrl.searchParams.set('access_token', accessToken);
+      }
+      
+      const response: Response = await fetch(fetchUrl.toString());
+      
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error?.message || "Failed to fetch daily ad spend");
+      }
+      
+      const data: { data?: any[]; paging?: { next?: string } } = await response.json();
+      pageCount++;
+      
+      // Add results from this page
+      const pageResults = (data.data || []).map((day: any) => ({
+        date: day.date_start,
+        spend: parseFloat(day.spend || "0"),
+        impressions: parseInt(day.impressions || "0"),
+        clicks: parseInt(day.clicks || "0"),
+      }));
+      
+      allResults.push(...pageResults);
+      
+      // Check for next page
+      nextUrl = data.paging?.next || null;
+      
+      console.log(`[meta-ads] Fetched page ${pageCount}: ${pageResults.length} days, total: ${allResults.length}`);
     }
     
-    const data = await response.json();
-    return (data.data || []).map((day: any) => ({
-      date: day.date_start,
-      spend: parseFloat(day.spend || "0"),
-      impressions: parseInt(day.impressions || "0"),
-      clicks: parseInt(day.clicks || "0"),
-    }));
+    console.log(`[meta-ads] Total fetched: ${allResults.length} days of ad spend data`);
+    return allResults;
   } catch (error) {
     console.error("Error fetching daily ad spend:", error);
     throw error;
