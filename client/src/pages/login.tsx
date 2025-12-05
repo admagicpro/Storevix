@@ -3,16 +3,21 @@ import { useLocation, Link } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { AlertCircle, TrendingUp, ArrowLeft, Mail, Loader2 } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AlertCircle, TrendingUp, ArrowLeft, Mail, Loader2, Lock, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 
 type AuthStep = "email" | "otp";
+type AuthMethod = "otp" | "password";
 
 export default function Login() {
   const [, setLocation] = useLocation();
+  const [authMethod, setAuthMethod] = useState<AuthMethod>("otp");
   const [step, setStep] = useState<AuthStep>("email");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -53,6 +58,34 @@ export default function Login() {
       toast.success("Verification code sent to your email!");
       setStep("otp");
       startCountdown();
+    } catch (err) {
+      setError("An error occurred. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error || "Login failed");
+        return;
+      }
+
+      toast.success("Logged in successfully!");
+      window.location.href = "/";
     } catch (err) {
       setError("An error occurred. Please try again.");
     } finally {
@@ -121,6 +154,13 @@ export default function Login() {
     }
   };
 
+  const resetForm = () => {
+    setStep("email");
+    setOtp("");
+    setPassword("");
+    setError("");
+  };
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-background via-background to-muted/30 p-4">
       <div className="w-full max-w-md">
@@ -149,60 +189,137 @@ export default function Login() {
         <Card className="glass-card">
           <CardHeader className="space-y-1 pb-4">
             <CardTitle className="text-xl font-bold">
-              {step === "email" ? "Welcome" : "Enter verification code"}
+              {step === "email" ? "Welcome back" : "Enter verification code"}
             </CardTitle>
             <CardDescription>
               {step === "email" 
-                ? "Enter your email to sign in or create an account" 
+                ? "Sign in to your account" 
                 : `We sent a 6-digit code to ${email}`}
             </CardDescription>
           </CardHeader>
           <CardContent>
             {step === "email" ? (
-              <form onSubmit={handleSendOtp} className="space-y-4">
+              <div className="space-y-4">
                 {error && (
                   <div className="flex items-center gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-sm">
                     <AlertCircle className="w-4 h-4 flex-shrink-0" />
                     <span>{error}</span>
                   </div>
                 )}
-                
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">Email address</label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      type="email"
-                      placeholder="you@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      required
-                      className="pl-10"
-                      data-testid="input-email"
-                    />
-                  </div>
+
+                <Tabs value={authMethod} onValueChange={(v) => { setAuthMethod(v as AuthMethod); setError(""); }}>
+                  <TabsList className="grid w-full grid-cols-2">
+                    <TabsTrigger value="otp" className="text-xs">Email OTP</TabsTrigger>
+                    <TabsTrigger value="password" className="text-xs">Password</TabsTrigger>
+                  </TabsList>
+                  
+                  <TabsContent value="otp" className="mt-4">
+                    <form onSubmit={handleSendOtp} className="space-y-4">
+                      <div className="space-y-2">
+                        <label className="text-sm font-medium">Email address</label>
+                        <div className="relative">
+                          <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input
+                            type="email"
+                            placeholder="you@example.com"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            required
+                            className="pl-10"
+                            data-testid="input-email"
+                          />
+                        </div>
+                      </div>
+
+                      <Button
+                        type="submit"
+                        className="w-full"
+                        disabled={loading || !email}
+                        data-testid="button-send-otp"
+                      >
+                        {loading ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Sending code...
+                          </>
+                        ) : (
+                          "Continue with Email"
+                        )}
+                      </Button>
+
+                      <p className="text-center text-xs text-muted-foreground">
+                        We'll send you a verification code to sign in
+                      </p>
+                    </form>
+                  </TabsContent>
+                  
+                  <TabsContent value="password" className="mt-4">
+                    <form onSubmit={handlePasswordLogin} className="space-y-4">
+                      <div className="space-y-2">
+                        <label className="text-sm font-medium">Email address</label>
+                        <div className="relative">
+                          <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input
+                            type="email"
+                            placeholder="you@example.com"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            required
+                            className="pl-10"
+                            data-testid="input-email-password"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <label className="text-sm font-medium">Password</label>
+                        <div className="relative">
+                          <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input
+                            type={showPassword ? "text" : "password"}
+                            placeholder="Enter your password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            required
+                            className="pl-10 pr-10"
+                            data-testid="input-password"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword(!showPassword)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                          >
+                            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <Button
+                        type="submit"
+                        className="w-full"
+                        disabled={loading || !email || !password}
+                        data-testid="button-login-password"
+                      >
+                        {loading ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Signing in...
+                          </>
+                        ) : (
+                          "Sign In"
+                        )}
+                      </Button>
+                    </form>
+                  </TabsContent>
+                </Tabs>
+
+                <div className="text-center text-sm pt-2 border-t">
+                  <span className="text-muted-foreground">Don't have an account? </span>
+                  <Link href="/signup" className="text-primary hover:underline font-medium">
+                    Sign up
+                  </Link>
                 </div>
-
-                <Button
-                  type="submit"
-                  className="w-full"
-                  disabled={loading || !email}
-                  data-testid="button-send-otp"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Sending code...
-                    </>
-                  ) : (
-                    "Continue with Email"
-                  )}
-                </Button>
-
-                <p className="text-center text-xs text-muted-foreground pt-2">
-                  We'll send you a verification code to sign in
-                </p>
-              </form>
+              </div>
             ) : (
               <div className="space-y-6">
                 {error && (

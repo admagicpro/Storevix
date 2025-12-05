@@ -158,13 +158,89 @@ export async function registerRoutes(
     }
   });
 
-  // Legacy signup/login routes (kept for backwards compatibility but redirect to OTP flow)
+  // Email/Password signup
   app.post("/api/auth/signup", async (req, res) => {
-    return res.status(400).json({ error: "Please use email OTP authentication. Go to /login" });
+    try {
+      const { email, password } = req.body;
+      
+      if (!email || !password) {
+        return res.status(400).json({ error: "Email and password are required" });
+      }
+      
+      if (password.length < 6) {
+        return res.status(400).json({ error: "Password must be at least 6 characters" });
+      }
+      
+      const existingUser = await storage.getUserByEmail(email);
+      if (existingUser) {
+        return res.status(400).json({ error: "Email already registered. Please login instead." });
+      }
+      
+      const bcrypt = await import("bcryptjs");
+      const hashedPassword = await bcrypt.hash(password, 10);
+      
+      const user = await storage.createUser({ email }, hashedPassword);
+      
+      await storage.createStore({
+        userId: user.id,
+        name: "My Store",
+      });
+      
+      if (email === ADMIN_EMAIL) {
+        await storage.updateUserRole(user.id, 'admin');
+      }
+      
+      req.session.userId = user.id;
+      req.session.username = user.email;
+      
+      res.json({ 
+        success: true, 
+        id: user.id, 
+        email: user.email 
+      });
+    } catch (error) {
+      console.error("Signup error:", error);
+      res.status(500).json({ error: "Failed to create account" });
+    }
   });
 
+  // Email/Password login
   app.post("/api/auth/login", async (req, res) => {
-    return res.status(400).json({ error: "Please use email OTP authentication. Go to /login" });
+    try {
+      const { email, password } = req.body;
+      
+      if (!email || !password) {
+        return res.status(400).json({ error: "Email and password are required" });
+      }
+      
+      const user = await storage.getUserByEmail(email);
+      if (!user) {
+        return res.status(401).json({ error: "Invalid email or password" });
+      }
+      
+      if (!user.password) {
+        return res.status(400).json({ error: "This account uses OTP login. Please use 'Continue with Email' option." });
+      }
+      
+      const bcrypt = await import("bcryptjs");
+      const isValid = await bcrypt.compare(password, user.password);
+      
+      if (!isValid) {
+        return res.status(401).json({ error: "Invalid email or password" });
+      }
+      
+      req.session.userId = user.id;
+      req.session.username = user.email;
+      
+      res.json({ 
+        success: true, 
+        id: user.id, 
+        email: user.email 
+      });
+    } catch (error) {
+      console.error("Login error:", error);
+      res.status(500).json({ error: "Failed to login" });
+    }
   });
 
   app.get("/api/auth/me", async (req, res) => {

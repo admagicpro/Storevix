@@ -46,7 +46,7 @@ export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  createUser(user: InsertUser, password?: string): Promise<User>;
   createUserWithEmail(email: string): Promise<User>;
   completeTour(userId: string): Promise<void>;
   updateUserPlan(userId: string, plan: string, trialEndsAt?: Date): Promise<void>;
@@ -175,9 +175,10 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
+  async createUser(insertUser: InsertUser, password?: string): Promise<User> {
     const [user] = await db.insert(schema.users).values({
       ...insertUser,
+      password: password || null,
     }).returning();
     return user;
   }
