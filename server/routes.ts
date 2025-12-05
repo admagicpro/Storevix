@@ -1306,44 +1306,76 @@ export async function registerRoutes(
   app.post("/api/meta/sync-spend", async (req, res) => {
     try {
       const { storeId } = req.body;
-      const store = await storage.getStore(storeId);
       
-      if (!store || !store.metaAccessToken || !store.metaAdAccountId) {
-        return res.status(400).json({ error: "Meta Ads not connected" });
+      // Get all connected Meta accounts for this store
+      const connections = await storage.getMetaConnections(storeId);
+      
+      if (!connections || connections.length === 0) {
+        return res.status(400).json({ error: "No Meta Ads accounts connected" });
       }
 
-      // Sync last 30 days of ad spend
+      // Sync last 90 days of ad spend for incremental updates
       const endDate = new Date();
       const startDate = new Date();
-      startDate.setDate(startDate.getDate() - 30);
+      startDate.setDate(startDate.getDate() - 90);
       
       const startDateStr = startDate.toISOString().split('T')[0];
       const endDateStr = endDate.toISOString().split('T')[0];
 
-      const dailySpend = await getDailyAdSpend(
-        store.metaAccessToken,
-        store.metaAdAccountId,
-        startDateStr,
-        endDateStr
-      );
+      let totalSyncedDays = 0;
+      let successfulAccounts = 0;
 
-      // Delete existing data for this range and insert new
-      await storage.deleteAdSpendByDateRange(storeId, startDate, endDate);
-      
-      let syncedCount = 0;
-      for (const day of dailySpend) {
-        await storage.createAdSpend({
-          storeId,
-          date: new Date(day.date),
-          spend: day.spend.toString(),
-          impressions: day.impressions,
-          clicks: day.clicks,
-          source: "meta",
-        });
-        syncedCount++;
+      // Sync each connected account
+      for (const connection of connections) {
+        if (!connection.accessToken || !connection.adAccountId) {
+          continue;
+        }
+        
+        try {
+          const dailySpend = await getDailyAdSpend(
+            connection.accessToken,
+            connection.adAccountId,
+            startDateStr,
+            endDateStr
+          );
+
+          // Use incremental upsert for each account
+          for (const day of dailySpend) {
+            if (day.spend > 0) {
+              await storage.upsertAdSpend({
+                storeId,
+                date: new Date(day.date),
+                spend: day.spend.toString(),
+                source: "meta",
+                adAccountId: connection.adAccountId,
+              });
+              totalSyncedDays++;
+            }
+          }
+          
+          // Update last synced timestamp
+          await storage.updateMetaConnectionByAdAccount(storeId, connection.adAccountId, {
+            lastSyncedAt: new Date(),
+            status: "active",
+          });
+          
+          successfulAccounts++;
+        } catch (accountError) {
+          console.error(`Meta sync error for account ${connection.adAccountId}:`, accountError);
+          // Mark this specific connection as having an error
+          await storage.updateMetaConnectionByAdAccount(storeId, connection.adAccountId, {
+            status: "error",
+          });
+        }
       }
+      
+      // Recompute monthly ad spend aggregations
+      await storage.computeMonthlyAdSpend(storeId);
 
-      res.json({ success: true, message: `Synced ${syncedCount} days of ad spend data` });
+      res.json({ 
+        success: true, 
+        message: `Synced ${totalSyncedDays} days of ad spend from ${successfulAccounts}/${connections.length} account(s)` 
+      });
     } catch (error) {
       console.error("Meta sync error:", error);
       res.status(500).json({ error: `Failed to sync ad spend: ${error instanceof Error ? error.message : 'Unknown error'}` });
