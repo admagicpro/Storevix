@@ -1,14 +1,16 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Progress } from "@/components/ui/progress";
 import { Upload, FileSpreadsheet, CheckCircle, AlertCircle, Loader2, X, ArrowRight, Layers } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
+import { motion, AnimatePresence } from "framer-motion";
 
 interface CSVRow {
   [key: string]: string;
@@ -38,10 +40,27 @@ export default function UpdateStatus() {
   const [sheets, setSheets] = useState<SheetData[]>([]);
   const [activeSheet, setActiveSheet] = useState<string>("");
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [result, setResult] = useState<UpdateResult | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+
+  useEffect(() => {
+    if (!isUploading) {
+      setUploadProgress(0);
+      return;
+    }
+    
+    let progress = 0;
+    const interval = setInterval(() => {
+      progress += Math.random() * 15;
+      if (progress > 90) progress = 90;
+      setUploadProgress(Math.min(progress, 90));
+    }, 200);
+
+    return () => clearInterval(interval);
+  }, [isUploading]);
 
   const parseCSV = (text: string): { data: CSVRow[]; columns: string[] } => {
     const lines = text.trim().split('\n');
@@ -255,6 +274,8 @@ export default function UpdateStatus() {
       const data = await response.json();
       
       if (response.ok) {
+        setUploadProgress(100);
+        await new Promise(resolve => setTimeout(resolve, 300));
         setResult({
           ...data,
           skipped: skippedRows.length,
@@ -281,6 +302,7 @@ export default function UpdateStatus() {
       });
     } finally {
       setIsUploading(false);
+      setUploadProgress(0);
     }
   };
 
@@ -430,30 +452,64 @@ export default function UpdateStatus() {
 
               <Card>
                 <CardContent className="py-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-4 text-sm">
-                      <span className="text-muted-foreground">
-                        Ready to update: <span className="font-medium text-foreground">{mappedSheets.reduce((sum, s) => sum + s.data.length, 0)} rows</span> from {mappedSheets.length} sheet{mappedSheets.length !== 1 ? 's' : ''}
-                      </span>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-4 text-sm">
+                        <span className="text-muted-foreground">
+                          Ready to update: <span className="font-medium text-foreground">{mappedSheets.reduce((sum, s) => sum + s.data.length, 0)} rows</span> from {mappedSheets.length} sheet{mappedSheets.length !== 1 ? 's' : ''}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <AnimatePresence>
+                          {isUploading && (
+                            <motion.div 
+                              initial={{ opacity: 0, x: 10 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              exit={{ opacity: 0, x: 10 }}
+                              className="flex items-center gap-2"
+                            >
+                              <motion.span 
+                                key={Math.round(uploadProgress)}
+                                initial={{ scale: 1.2 }}
+                                animate={{ scale: 1 }}
+                                className="text-sm font-semibold text-primary tabular-nums min-w-[3ch]"
+                              >
+                                {Math.round(uploadProgress)}%
+                              </motion.span>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                        <Button 
+                          onClick={handleUpload}
+                          disabled={mappedSheets.length === 0 || isUploading}
+                          className="gap-2 min-w-[140px]"
+                          data-testid="update-button"
+                        >
+                          {isUploading ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              Updating...
+                            </>
+                          ) : (
+                            <>
+                              Update Status
+                              <ArrowRight className="w-4 h-4" />
+                            </>
+                          )}
+                        </Button>
+                      </div>
                     </div>
-                    <Button 
-                      onClick={handleUpload}
-                      disabled={mappedSheets.length === 0 || isUploading}
-                      className="gap-2"
-                      data-testid="update-button"
-                    >
-                      {isUploading ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          Updating...
-                        </>
-                      ) : (
-                        <>
-                          Update Status
-                          <ArrowRight className="w-4 h-4" />
-                        </>
+                    <AnimatePresence>
+                      {isUploading && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                        >
+                          <Progress value={uploadProgress} className="h-2" />
+                        </motion.div>
                       )}
-                    </Button>
+                    </AnimatePresence>
                   </div>
                 </CardContent>
               </Card>
