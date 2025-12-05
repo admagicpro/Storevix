@@ -38,6 +38,16 @@ Important: Only Delivered and RTO orders affect profit/loss calculations. In Tra
 - Fixed Shipping Cost: Applied to every order
 - Ad Spend Per Order: Applied to every order (not divided across daily orders)
 
+**Real-Time Shopify Webhooks**:
+- Orders/create: Instantly syncs new orders when placed
+- Orders/updated: Updates order details in real-time
+- Orders/cancelled: Marks orders as cancelled immediately
+- Fulfillments/create & update: Tracks fulfillment status changes
+- Webhooks use HMAC-SHA256 signature verification
+- Register webhooks via `/api/shopify/register-webhooks` endpoint
+- List webhooks via `/api/shopify/webhooks?storeId=X`
+- Requires APP_URL environment variable for callback URLs
+
 The application provides a dashboard for analytics, order management, product COGS management, CSV status imports, packing scanner functionality, and integration settings.
 
 ## User Preferences
