@@ -58,6 +58,7 @@ export interface IStorage {
   isUserOnTrial(user: User): boolean;
   getEffectivePlan(user: User): string;
   canCreateOrder(user: User, currentOrderCount: number): { allowed: boolean; reason?: string };
+  updateUserPassword(userId: string, hashedPassword: string): Promise<void>;
 
   // OTP Codes
   createOtpCode(email: string, code: string, expiresAt: Date): Promise<OtpCode>;
@@ -781,6 +782,12 @@ export class DatabaseStorage implements IStorage {
       .where(eq(schema.users.id, userId))
       .returning();
     return updated;
+  }
+
+  async updateUserPassword(userId: string, hashedPassword: string): Promise<void> {
+    await db.update(schema.users)
+      .set({ password: hashedPassword })
+      .where(eq(schema.users.id, userId));
   }
 
   async updateUserPlanByAdmin(userId: string, plan: string): Promise<User | undefined> {

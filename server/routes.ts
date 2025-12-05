@@ -293,6 +293,67 @@ export async function registerRoutes(
     });
   });
 
+  // Set or change password
+  app.post("/api/auth/set-password", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+    
+    try {
+      const { currentPassword, newPassword } = req.body;
+      
+      if (!newPassword || newPassword.length < 6) {
+        return res.status(400).json({ error: "Password must be at least 6 characters" });
+      }
+      
+      const user = await storage.getUser(req.session.userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      const bcrypt = await import("bcryptjs");
+      
+      // If user already has a password, require current password
+      if (user.password) {
+        if (!currentPassword) {
+          return res.status(400).json({ error: "Current password is required" });
+        }
+        
+        const isValid = await bcrypt.compare(currentPassword, user.password);
+        if (!isValid) {
+          return res.status(401).json({ error: "Current password is incorrect" });
+        }
+      }
+      
+      // Hash and save new password
+      const hashedPassword = await bcrypt.hash(newPassword, 10);
+      await storage.updateUserPassword(req.session.userId, hashedPassword);
+      
+      res.json({ success: true, message: user.password ? "Password changed successfully" : "Password set successfully" });
+    } catch (error) {
+      console.error("Set password error:", error);
+      res.status(500).json({ error: "Failed to set password" });
+    }
+  });
+
+  // Check if user has password set
+  app.get("/api/auth/has-password", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+    
+    try {
+      const user = await storage.getUser(req.session.userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      res.json({ hasPassword: !!user.password });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to check password status" });
+    }
+  });
+
   // Initialize trial for existing users (call this once for migration)
   app.post("/api/auth/activate-trial", async (req, res) => {
     if (!req.session.userId) {
