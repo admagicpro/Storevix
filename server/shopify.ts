@@ -618,3 +618,137 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     totalRefunds: totalRefunds.toString(),
   };
 }
+
+/**
+ * Register webhooks with Shopify for real-time order updates
+ * Topics: orders/create, orders/updated, orders/cancelled, fulfillments/create, fulfillments/update
+ */
+export async function registerShopifyWebhooks(
+  storeUrl: string, 
+  accessToken: string,
+  webhookBaseUrl: string
+): Promise<{ success: boolean; registered: string[]; errors: string[] }> {
+  const cleanStoreUrl = normalizeStoreUrl(storeUrl);
+  const registered: string[] = [];
+  const errors: string[] = [];
+  
+  // Webhook topics we want to register
+  const webhookTopics = [
+    { topic: "orders/create", address: `${webhookBaseUrl}/api/webhooks/shopify/orders/create` },
+    { topic: "orders/updated", address: `${webhookBaseUrl}/api/webhooks/shopify/orders/updated` },
+    { topic: "orders/cancelled", address: `${webhookBaseUrl}/api/webhooks/shopify/orders/cancelled` },
+    { topic: "fulfillments/create", address: `${webhookBaseUrl}/api/webhooks/shopify/fulfillments` },
+    { topic: "fulfillments/update", address: `${webhookBaseUrl}/api/webhooks/shopify/fulfillments` },
+  ];
+  
+  // First, get existing webhooks
+  try {
+    const existingResponse = await fetch(
+      `https://${cleanStoreUrl}/admin/api/2024-10/webhooks.json`,
+      {
+        headers: {
+          "X-Shopify-Access-Token": accessToken,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+    
+    if (existingResponse.ok) {
+      const existingData = await existingResponse.json();
+      const existingWebhooks = existingData.webhooks || [];
+      
+      // Delete existing webhooks for our topics (to avoid duplicates)
+      for (const existing of existingWebhooks) {
+        if (webhookTopics.some(w => w.topic === existing.topic && existing.address.includes("/api/webhooks/shopify/"))) {
+          await fetch(
+            `https://${cleanStoreUrl}/admin/api/2024-10/webhooks/${existing.id}.json`,
+            {
+              method: "DELETE",
+              headers: {
+                "X-Shopify-Access-Token": accessToken,
+              },
+            }
+          );
+          console.log(`[shopify] Deleted existing webhook: ${existing.topic}`);
+        }
+      }
+    }
+  } catch (error) {
+    console.error("[shopify] Error fetching existing webhooks:", error);
+  }
+  
+  // Register each webhook
+  for (const webhook of webhookTopics) {
+    try {
+      const response = await fetch(
+        `https://${cleanStoreUrl}/admin/api/2024-10/webhooks.json`,
+        {
+          method: "POST",
+          headers: {
+            "X-Shopify-Access-Token": accessToken,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            webhook: {
+              topic: webhook.topic,
+              address: webhook.address,
+              format: "json",
+            },
+          }),
+        }
+      );
+      
+      if (response.ok) {
+        registered.push(webhook.topic);
+        console.log(`[shopify] Registered webhook: ${webhook.topic} -> ${webhook.address}`);
+      } else {
+        const errorData = await response.json();
+        const errorMessage = `${webhook.topic}: ${JSON.stringify(errorData.errors || errorData)}`;
+        errors.push(errorMessage);
+        console.error(`[shopify] Failed to register webhook ${webhook.topic}:`, errorData);
+      }
+    } catch (error) {
+      const errorMessage = `${webhook.topic}: ${error instanceof Error ? error.message : "Unknown error"}`;
+      errors.push(errorMessage);
+      console.error(`[shopify] Error registering webhook ${webhook.topic}:`, error);
+    }
+  }
+  
+  return {
+    success: errors.length === 0,
+    registered,
+    errors,
+  };
+}
+
+/**
+ * Get list of registered webhooks for a store
+ */
+export async function getShopifyWebhooks(
+  storeUrl: string, 
+  accessToken: string
+): Promise<any[]> {
+  const cleanStoreUrl = normalizeStoreUrl(storeUrl);
+  
+  try {
+    const response = await fetch(
+      `https://${cleanStoreUrl}/admin/api/2024-10/webhooks.json`,
+      {
+        headers: {
+          "X-Shopify-Access-Token": accessToken,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+    
+    if (response.ok) {
+      const data = await response.json();
+      return data.webhooks || [];
+    }
+    
+    return [];
+  } catch (error) {
+    console.error("[shopify] Error fetching webhooks:", error);
+    return [];
+  }
+}

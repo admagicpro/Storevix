@@ -16,9 +16,8 @@ import {
 } from "@shared/schema";
 import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
-import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, validateShopifyCredentials } from "./shopify";
+import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, validateShopifyCredentials, verifyShopifyWebhookSignature, registerShopifyWebhooks, getShopifyWebhooks } from "./shopify";
 import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken } from "./meta-ads";
-import { verifyShopifyWebhookSignature } from "./shopify";
 import { sendOtpEmail, generateOtp } from "./email";
 
 // Global sync status tracking for live progress updates
@@ -465,6 +464,344 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Webhook processing error:", error);
       res.status(500).json({ error: "Webhook processing failed" });
+    }
+  });
+
+  // Shopify Webhook for Order Created - Real-time sync when new order is placed
+  app.post("/api/webhooks/shopify/orders/create", async (req, res) => {
+    try {
+      const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
+      const rawBody = req.rawBody as Buffer | string;
+      const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || "";
+
+      // Verify webhook signature for security (skip in development if no secret)
+      if (webhookSecret && (!hmacHeader || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret))) {
+        console.warn("[webhook] Invalid Shopify webhook signature for orders/create");
+        return res.status(401).json({ error: "Invalid signature" });
+      }
+
+      const shopifyOrder = req.body;
+      const orderId = shopifyOrder.id?.toString();
+      const orderNumber = shopifyOrder.name;
+
+      if (!orderId) {
+        return res.status(400).json({ error: "Missing order id" });
+      }
+
+      console.log(`[webhook] Order created: ${orderNumber} (${orderId})`);
+
+      // Find the store by matching Shopify domain from the webhook header
+      const shopDomain = req.headers["x-shopify-shop-domain"] as string;
+      if (!shopDomain) {
+        console.log("[webhook] No shop domain in headers, searching all stores");
+      }
+
+      // Find the store this order belongs to
+      const allStores = await storage.getStores();
+      let matchedStore = null;
+      
+      for (const store of allStores) {
+        if (store.shopifyUrl && store.shopifyUrl.includes(shopDomain?.replace(".myshopify.com", "") || "")) {
+          matchedStore = store;
+          break;
+        }
+      }
+
+      if (!matchedStore) {
+        // If no match by domain, try to find any store with this order
+        console.log("[webhook] No store matched by domain, order will be synced on next full sync");
+        return res.json({ success: true, message: "Store not found, order will sync later" });
+      }
+
+      // Check if order already exists
+      const existingOrder = await storage.getOrderByOrderId(matchedStore.id, orderId);
+      if (existingOrder) {
+        console.log(`[webhook] Order ${orderNumber} already exists, skipping`);
+        return res.json({ success: true, message: "Order already exists" });
+      }
+
+      // Get cost settings
+      const costSettings = await storage.getCostSettings(matchedStore.id);
+      const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+      const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
+      const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+      const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
+
+      // Get products for image mapping
+      const storedProducts = await storage.getProducts(matchedStore.id);
+      const productImageMap = new Map<string, string>();
+      storedProducts.forEach(p => {
+        if (p.productId && p.imageUrl) {
+          productImageMap.set(p.productId, p.imageUrl);
+        }
+      });
+
+      // Transform and create the order
+      const transformedOrder = transformShopifyOrder(shopifyOrder, matchedStore.id, productImageMap);
+      
+      // Apply cost settings
+      const sellingPrice = parseFloat(transformedOrder.sellingPrice);
+      const calculatedCogs = fallbackCogsType === "fixed" 
+        ? fallbackCogs 
+        : (sellingPrice * (fallbackCogs / 100));
+      transformedOrder.cogs = calculatedCogs.toFixed(2);
+      
+      const shippingCost = fixedShippingCost > 0 
+        ? fixedShippingCost 
+        : parseFloat(transformedOrder.shippingCost || "0");
+      transformedOrder.shippingCost = shippingCost.toFixed(2);
+      transformedOrder.adCost = adSpendPerOrder.toFixed(2);
+      
+      // Calculate profit
+      const status = transformedOrder.status.toLowerCase();
+      if (status === "delivered") {
+        transformedOrder.profit = (sellingPrice - calculatedCogs - shippingCost - adSpendPerOrder).toFixed(2);
+      } else {
+        transformedOrder.profit = "0";
+      }
+
+      await storage.createOrder(transformedOrder as any);
+      console.log(`[webhook] Created order ${orderNumber} for store ${matchedStore.name}`);
+
+      res.json({ success: true, message: "Order created" });
+    } catch (error) {
+      console.error("[webhook] Order create error:", error);
+      res.status(500).json({ error: "Webhook processing failed" });
+    }
+  });
+
+  // Shopify Webhook for Order Updated - Real-time sync when order is modified
+  app.post("/api/webhooks/shopify/orders/updated", async (req, res) => {
+    try {
+      const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
+      const rawBody = req.rawBody as Buffer | string;
+      const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || "";
+
+      if (webhookSecret && (!hmacHeader || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret))) {
+        console.warn("[webhook] Invalid Shopify webhook signature for orders/updated");
+        return res.status(401).json({ error: "Invalid signature" });
+      }
+
+      const shopifyOrder = req.body;
+      const orderId = shopifyOrder.id?.toString();
+      const orderNumber = shopifyOrder.name;
+
+      if (!orderId) {
+        return res.status(400).json({ error: "Missing order id" });
+      }
+
+      console.log(`[webhook] Order updated: ${orderNumber} (${orderId})`);
+
+      // Find the order across all stores
+      const allStores = await storage.getStores();
+      let existingOrder = null;
+      let matchedStore = null;
+      
+      for (const store of allStores) {
+        const foundOrder = await storage.getOrderByOrderId(store.id, orderId);
+        if (foundOrder) {
+          existingOrder = foundOrder;
+          matchedStore = store;
+          break;
+        }
+      }
+
+      if (!existingOrder || !matchedStore) {
+        console.log(`[webhook] Order ${orderNumber} not found, will be created on next sync`);
+        return res.json({ success: true, message: "Order not found" });
+      }
+
+      // Don't update if status was set from CSV (manual override)
+      if (existingOrder.statusFromCsv === "true") {
+        console.log(`[webhook] Order ${orderNumber} has CSV override, skipping update`);
+        return res.json({ success: true, message: "CSV override active" });
+      }
+
+      // Get products for image mapping
+      const storedProducts = await storage.getProducts(matchedStore.id);
+      const productImageMap = new Map<string, string>();
+      storedProducts.forEach(p => {
+        if (p.productId && p.imageUrl) {
+          productImageMap.set(p.productId, p.imageUrl);
+        }
+      });
+
+      // Transform the updated order
+      const transformedOrder = transformShopifyOrder(shopifyOrder, matchedStore.id, productImageMap);
+      
+      // Get cost settings
+      const costSettings = await storage.getCostSettings(matchedStore.id);
+      const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+      const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
+      const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+      const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
+      
+      const sellingPrice = parseFloat(transformedOrder.sellingPrice);
+      const calculatedCogs = fallbackCogsType === "fixed" 
+        ? fallbackCogs 
+        : (sellingPrice * (fallbackCogs / 100));
+      
+      const shippingCost = fixedShippingCost > 0 
+        ? fixedShippingCost 
+        : parseFloat(transformedOrder.shippingCost || "0");
+      
+      // Calculate profit
+      const status = transformedOrder.status.toLowerCase();
+      const orderProfit = status === "delivered" 
+        ? (sellingPrice - calculatedCogs - shippingCost - adSpendPerOrder).toFixed(2)
+        : "0";
+
+      // Update the order
+      await storage.updateOrder(existingOrder.id, {
+        items: transformedOrder.items,
+        status: transformedOrder.status,
+        shippingCost: shippingCost.toFixed(2),
+        cogs: calculatedCogs.toFixed(2),
+        adCost: adSpendPerOrder.toFixed(2),
+        profit: orderProfit,
+        customerState: transformedOrder.customerState,
+      });
+
+      console.log(`[webhook] Updated order ${orderNumber} to status ${transformedOrder.status}`);
+      res.json({ success: true, message: "Order updated" });
+    } catch (error) {
+      console.error("[webhook] Order update error:", error);
+      res.status(500).json({ error: "Webhook processing failed" });
+    }
+  });
+
+  // Shopify Webhook for Order Cancelled
+  app.post("/api/webhooks/shopify/orders/cancelled", async (req, res) => {
+    try {
+      const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
+      const rawBody = req.rawBody as Buffer | string;
+      const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || "";
+
+      if (webhookSecret && (!hmacHeader || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret))) {
+        console.warn("[webhook] Invalid Shopify webhook signature for orders/cancelled");
+        return res.status(401).json({ error: "Invalid signature" });
+      }
+
+      const shopifyOrder = req.body;
+      const orderId = shopifyOrder.id?.toString();
+      const orderNumber = shopifyOrder.name;
+
+      if (!orderId) {
+        return res.status(400).json({ error: "Missing order id" });
+      }
+
+      console.log(`[webhook] Order cancelled: ${orderNumber} (${orderId})`);
+
+      // Find the order across all stores
+      const allStores = await storage.getStores();
+      let existingOrder = null;
+      
+      for (const store of allStores) {
+        const foundOrder = await storage.getOrderByOrderId(store.id, orderId);
+        if (foundOrder) {
+          existingOrder = foundOrder;
+          break;
+        }
+      }
+
+      if (!existingOrder) {
+        console.log(`[webhook] Order ${orderNumber} not found`);
+        return res.json({ success: true, message: "Order not found" });
+      }
+
+      // Update order status to Cancelled
+      await storage.updateOrder(existingOrder.id, {
+        status: "Cancelled",
+        profit: "0",
+      });
+
+      console.log(`[webhook] Cancelled order ${orderNumber}`);
+      res.json({ success: true, message: "Order cancelled" });
+    } catch (error) {
+      console.error("[webhook] Order cancel error:", error);
+      res.status(500).json({ error: "Webhook processing failed" });
+    }
+  });
+
+  // API to register webhooks for a store
+  app.post("/api/shopify/register-webhooks", async (req, res) => {
+    try {
+      const { storeId } = req.body;
+      
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+
+      if (!store.shopifyUrl || !store.shopifyAccessToken) {
+        return res.status(400).json({ error: "Shopify not connected" });
+      }
+
+      // Determine the webhook base URL
+      const webhookBaseUrl = process.env.APP_URL || "https://storevix.com";
+
+      const result = await registerShopifyWebhooks(
+        store.shopifyUrl,
+        store.shopifyAccessToken,
+        webhookBaseUrl
+      );
+
+      if (result.success) {
+        res.json({ 
+          success: true, 
+          message: `Registered ${result.registered.length} webhooks for real-time sync`,
+          registered: result.registered 
+        });
+      } else {
+        res.json({ 
+          success: false, 
+          message: "Some webhooks failed to register",
+          registered: result.registered,
+          errors: result.errors 
+        });
+      }
+    } catch (error) {
+      console.error("Register webhooks error:", error);
+      res.status(500).json({ error: "Failed to register webhooks" });
+    }
+  });
+
+  // API to get registered webhooks for a store
+  app.get("/api/shopify/webhooks", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+
+      if (!store.shopifyUrl || !store.shopifyAccessToken) {
+        return res.status(400).json({ error: "Shopify not connected" });
+      }
+
+      const webhooks = await getShopifyWebhooks(store.shopifyUrl, store.shopifyAccessToken);
+      
+      // Filter to show only our webhooks
+      const ourWebhooks = webhooks.filter((w: any) => 
+        w.address.includes("/api/webhooks/shopify/")
+      );
+
+      res.json({ 
+        webhooks: ourWebhooks,
+        total: ourWebhooks.length 
+      });
+    } catch (error) {
+      console.error("Get webhooks error:", error);
+      res.status(500).json({ error: "Failed to get webhooks" });
     }
   });
 
