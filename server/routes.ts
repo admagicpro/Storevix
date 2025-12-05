@@ -2216,7 +2216,7 @@ export async function registerRoutes(
     }
   });
 
-  // Get current Meta connection status (returns all connected accounts)
+  // Get current Meta connection status
   app.get("/api/meta/connection", async (req, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
@@ -2224,41 +2224,34 @@ export async function registerRoutes(
         return res.status(400).json({ error: "storeId is required" });
       }
 
-      // Get ALL active connections for this store
-      const connections = await storage.getMetaConnections(storeId);
+      // Get connection regardless of status (so users can see errors too)
+      const connection = await storage.getMetaConnection(storeId);
       
-      if (!connections || connections.length === 0) {
-        return res.json({ connected: false, accounts: [] });
+      if (!connection) {
+        return res.json({ connected: false });
       }
 
-      // Map connections with expiry check
-      const accounts = connections.map(conn => {
-        const isExpired = conn.tokenExpiresAt && new Date(conn.tokenExpiresAt) < new Date();
-        return {
-          id: conn.id,
-          adAccountId: conn.adAccountId,
-          adAccountName: conn.adAccountName,
-          metaUserName: conn.metaUserName,
-          tokenExpiresAt: conn.tokenExpiresAt,
-          isExpired,
-          status: conn.status,
-        };
-      });
-
-      // For backward compatibility, also include the first connection's details at root level
-      const primaryConn = connections[0];
-      const isPrimaryExpired = primaryConn.tokenExpiresAt && new Date(primaryConn.tokenExpiresAt) < new Date();
+      const isExpired = connection.tokenExpiresAt && new Date(connection.tokenExpiresAt) < new Date();
+      const isActive = connection.status === "active" && !isExpired;
 
       res.json({
-        connected: accounts.some(a => a.status === "active" && !a.isExpired),
-        accounts,
-        // Legacy fields for backward compatibility
-        adAccountId: primaryConn.adAccountId,
-        adAccountName: primaryConn.adAccountName,
-        metaUserName: primaryConn.metaUserName,
-        tokenExpiresAt: primaryConn.tokenExpiresAt,
-        isExpired: isPrimaryExpired,
-        status: primaryConn.status,
+        connected: isActive,
+        adAccountId: connection.adAccountId,
+        adAccountName: connection.adAccountName,
+        metaUserName: connection.metaUserName,
+        tokenExpiresAt: connection.tokenExpiresAt,
+        isExpired,
+        status: connection.status,
+        // For multi-account compatibility (single account as array)
+        accounts: [{
+          id: connection.id,
+          adAccountId: connection.adAccountId,
+          adAccountName: connection.adAccountName,
+          metaUserName: connection.metaUserName,
+          tokenExpiresAt: connection.tokenExpiresAt,
+          isExpired,
+          status: connection.status,
+        }],
       });
     } catch (error) {
       console.error("Meta connection status error:", error);
@@ -2266,46 +2259,28 @@ export async function registerRoutes(
     }
   });
 
-  // Disconnect a specific Meta ad account
+  // Disconnect Meta ad account
   app.delete("/api/meta/connection", async (req, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
-      const adAccountId = req.query.adAccountId as string;
       
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
 
-      if (adAccountId) {
-        // Delete specific ad account connection
-        await storage.deleteMetaConnectionByAdAccount(storeId, adAccountId);
-        
-        // Check if there are any remaining connections
-        const remaining = await storage.getMetaConnections(storeId);
-        if (remaining.length === 0) {
-          // Clear legacy fields on store if no connections remain
-          await storage.updateStore(storeId, {
-            metaAccessToken: null,
-            metaAdAccountId: null,
-          });
-        }
-        
-        res.json({ success: true, message: `Ad account ${adAccountId} disconnected` });
-      } else {
-        // Delete ALL Meta connections for the store
-        await storage.deleteMetaConnection(storeId);
-        
-        // Clear legacy fields on store
-        await storage.updateStore(storeId, {
-          metaAccessToken: null,
-          metaAdAccountId: null,
-        });
+      // Delete Meta connection for the store
+      await storage.deleteMetaConnection(storeId);
+      
+      // Clear legacy fields on store
+      await storage.updateStore(storeId, {
+        metaAccessToken: null,
+        metaAdAccountId: null,
+      });
 
-        // Clear associated ad spend data from Meta
-        await storage.deleteAdSpendBySource(storeId, "meta");
+      // Clear associated ad spend data from Meta
+      await storage.deleteAdSpendBySource(storeId, "meta");
 
-        res.json({ success: true, message: "All Meta Ads accounts disconnected" });
-      }
+      res.json({ success: true, message: "Meta Ads disconnected" });
     } catch (error) {
       console.error("Meta disconnect error:", error);
       res.status(500).json({ error: "Failed to disconnect Meta" });

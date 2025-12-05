@@ -312,28 +312,7 @@ export default function Integrations() {
     },
   });
 
-  // Disconnect specific Meta ad account
-  const disconnectMetaAccountMutation = useMutation({
-    mutationFn: async (adAccountId: string) => {
-      const res = await fetch(`/api/meta/connection?storeId=${storeId}&adAccountId=${adAccountId}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || "Failed to disconnect");
-      }
-      return res.json();
-    },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["metaConnection", storeId] });
-      toast.success(data.message || "Ad account disconnected");
-    },
-    onError: (error: any) => {
-      toast.error(error.message || "Failed to disconnect ad account");
-    },
-  });
-
-  // Disconnect ALL Meta accounts
+  // Disconnect Meta account
   const disconnectMetaMutation = useMutation({
     mutationFn: async () => {
       const res = await fetch(`/api/meta/connection?storeId=${storeId}`, {
@@ -347,7 +326,7 @@ export default function Integrations() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["metaConnection", storeId] });
-      toast.success("All Meta Ads accounts disconnected");
+      toast.success("Meta Ads disconnected");
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to disconnect Meta Ads");
@@ -717,70 +696,44 @@ export default function Integrations() {
           {isMetaConnected ? (
             <div className="space-y-3">
               <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900 rounded-lg p-3">
-                <div className="flex items-center gap-2 mb-2">
-                  <CheckCircle className="w-4 h-4 text-green-600" />
-                  <span className="text-sm font-medium text-green-800 dark:text-green-200">
-                    Connected to Meta Ads ({metaConnection?.accounts?.length || 1} account{(metaConnection?.accounts?.length || 1) > 1 ? 's' : ''})
-                  </span>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle className="w-4 h-4 text-green-600" />
+                    <span className="text-sm font-medium text-green-800 dark:text-green-200">
+                      Connected to Meta Ads
+                    </span>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => disconnectMetaMutation.mutate()}
+                    disabled={disconnectMetaMutation.isPending}
+                    className="h-6 px-2 text-[9px] text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20"
+                    data-testid="button-disconnect-meta"
+                  >
+                    <LogOut className="w-3 h-3 mr-1" />
+                    Disconnect
+                  </Button>
                 </div>
                 
-                {/* Show all connected ad accounts */}
-                <div className="space-y-2">
-                  {(metaConnection?.accounts || [{ 
-                    adAccountId: metaConnection?.adAccountId, 
-                    adAccountName: metaConnection?.adAccountName,
-                    metaUserName: metaConnection?.metaUserName,
-                    tokenExpiresAt: metaConnection?.tokenExpiresAt,
-                    isExpired: metaConnection?.isExpired
-                  }]).map((account: any, index: number) => (
-                    <div key={account.adAccountId || index} className="flex items-center justify-between p-2 bg-white dark:bg-gray-900 rounded border border-green-100 dark:border-green-900/50">
-                      <div className="text-[10px] text-green-700 dark:text-green-300 space-y-0.5">
-                        {account.metaUserName && (
-                          <p className="font-medium">{account.metaUserName}</p>
-                        )}
-                        <p className="font-mono text-[9px]">{account.adAccountName || account.adAccountId}</p>
-                        {account.tokenExpiresAt && (
-                          <p className={account.isExpired ? "text-red-600 text-[9px]" : "text-[9px]"}>
-                            Expires: {new Date(account.tokenExpiresAt).toLocaleDateString()}
-                            {account.isExpired && " (Expired)"}
-                          </p>
-                        )}
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => disconnectMetaAccountMutation.mutate(account.adAccountId)}
-                        disabled={disconnectMetaAccountMutation.isPending}
-                        className="h-6 px-2 text-[9px] text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20"
-                        data-testid={`button-remove-ad-account-${account.adAccountId}`}
-                      >
-                        <LogOut className="w-3 h-3" />
-                      </Button>
-                    </div>
-                  ))}
+                {/* Show connected account details */}
+                <div className="mt-2 p-2 bg-white dark:bg-gray-900 rounded border border-green-100 dark:border-green-900/50">
+                  <div className="text-[10px] text-green-700 dark:text-green-300 space-y-0.5">
+                    {metaConnection?.metaUserName && (
+                      <p className="font-medium">{metaConnection.metaUserName}</p>
+                    )}
+                    <p className="font-mono text-[9px]">{metaConnection?.adAccountName || metaConnection?.adAccountId}</p>
+                    {metaConnection?.tokenExpiresAt && (
+                      <p className={metaConnection.isExpired ? "text-red-600 text-[9px]" : "text-[9px]"}>
+                        Expires: {new Date(metaConnection.tokenExpiresAt).toLocaleDateString()}
+                        {metaConnection.isExpired && " (Expired)"}
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
               
-              {/* Add another account button */}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={startMetaOAuth}
-                disabled={isStartingOAuth}
-                className="w-full gap-2 h-8 text-xs"
-                data-testid="button-add-another-ad-account"
-              >
-                {isStartingOAuth ? (
-                  <Loader className="w-3 h-3 animate-spin" />
-                ) : (
-                  <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
-                  </svg>
-                )}
-                {isStartingOAuth ? "Connecting..." : "Add Another Ad Account"}
-              </Button>
-              
-              <p className="text-[10px] text-muted-foreground">Ad spend from all accounts is automatically synced and distributed across orders by date.</p>
+              <p className="text-[10px] text-muted-foreground">Ad spend is automatically synced and distributed across orders by date.</p>
             </div>
           ) : (
             <div className="space-y-3">
