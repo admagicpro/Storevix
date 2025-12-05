@@ -4,14 +4,22 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Upload, FileSpreadsheet, CheckCircle, AlertCircle, Loader2, Truck, RefreshCw } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Upload, FileSpreadsheet, CheckCircle, AlertCircle, Loader2, X, ArrowRight, Layers } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchOrders } from "@/lib/api";
+import { useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
 
 interface CSVRow {
   [key: string]: string;
+}
+
+interface SheetData {
+  name: string;
+  columns: string[];
+  data: CSVRow[];
+  orderIdColumn: string;
+  statusColumn: string;
 }
 
 interface UpdateResult {
@@ -21,31 +29,19 @@ interface UpdateResult {
   errors: string[];
 }
 
-const VALID_STATUSES = ['Delivered', 'RTO', 'Cancelled', 'In Transit'];
+const VALID_STATUSES = ['Delivered', 'RTO', 'Cancelled', 'In Transit', 'NDR', 'Created'];
 
 export default function UpdateStatus() {
   const { storeId } = useStoreId();
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
-  const [csvData, setCsvData] = useState<CSVRow[]>([]);
-  const [columns, setColumns] = useState<string[]>([]);
-  const [orderIdColumn, setOrderIdColumn] = useState<string>("");
-  const [statusColumn, setStatusColumn] = useState<string>("");
+  const [sheets, setSheets] = useState<SheetData[]>([]);
+  const [activeSheet, setActiveSheet] = useState<string>("");
   const [isUploading, setIsUploading] = useState(false);
   const [result, setResult] = useState<UpdateResult | null>(null);
+  const [isProcessing, setIsProcessing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
-
-  const { data: orders = [], isLoading: ordersLoading } = useQuery({
-    queryKey: ["orders", storeId],
-    queryFn: () => fetchOrders(storeId),
-    enabled: !!storeId,
-  });
-
-  const pendingOrders = orders.filter((o: any) => {
-    const status = o.status.toLowerCase();
-    return status === 'in transit' || status === 'ndr' || status === 'pending';
-  });
 
   const parseCSV = (text: string): { data: CSVRow[]; columns: string[] } => {
     const lines = text.trim().split('\n');
@@ -66,41 +62,122 @@ export default function UpdateStatus() {
     return { data, columns: headers };
   };
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const autoDetectColumns = (columns: string[]): { orderId: string; status: string } => {
+    const orderCol = columns.find(c => 
+      c.toLowerCase().includes('order') || 
+      c.toLowerCase().includes('awb') ||
+      c.toLowerCase() === 'id' ||
+      c.toLowerCase().includes('number')
+    ) || "";
+    
+    const statusCol = columns.find(c => 
+      c.toLowerCase().includes('status') || 
+      c.toLowerCase().includes('delivery') ||
+      c.toLowerCase().includes('state')
+    ) || "";
+    
+    return { orderId: orderCol, status: statusCol };
+  };
+
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
     if (!selectedFile) return;
     
     setFile(selectedFile);
     setResult(null);
+    setIsProcessing(true);
     
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const text = event.target?.result as string;
-      const { data, columns: cols } = parseCSV(text);
-      setCsvData(data);
-      setColumns(cols);
-      
-      const orderCol = cols.find(c => 
-        c.toLowerCase().includes('order') || 
-        c.toLowerCase().includes('id') ||
-        c.toLowerCase().includes('number')
-      );
-      const statusCol = cols.find(c => 
-        c.toLowerCase().includes('status') || 
-        c.toLowerCase().includes('delivery') ||
-        c.toLowerCase().includes('state')
-      );
-      
-      if (orderCol) setOrderIdColumn(orderCol);
-      if (statusCol) setStatusColumn(statusCol);
-    };
-    reader.readAsText(selectedFile);
+    const fileName = selectedFile.name.toLowerCase();
+    
+    if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
+      try {
+        const XLSX = await import('xlsx');
+        const arrayBuffer = await selectedFile.arrayBuffer();
+        const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+        
+        const parsedSheets: SheetData[] = workbook.SheetNames.map(sheetName => {
+          const worksheet = workbook.Sheets[sheetName];
+          const jsonData = XLSX.utils.sheet_to_json<unknown[]>(worksheet, { header: 1 });
+          
+          if (jsonData.length < 2) {
+            return {
+              name: sheetName,
+              columns: [],
+              data: [],
+              orderIdColumn: "",
+              statusColumn: ""
+            };
+          }
+          
+          const headerRow = jsonData[0] as unknown[];
+          const headers = headerRow.map(h => String(h || '').trim());
+          const data: CSVRow[] = [];
+          
+          for (let i = 1; i < jsonData.length; i++) {
+            const row: CSVRow = {};
+            const values = jsonData[i] as unknown[];
+            headers.forEach((header, index) => {
+              row[header] = String(values?.[index] ?? '').trim();
+            });
+            if (Object.values(row).some(v => v)) {
+              data.push(row);
+            }
+          }
+          
+          const { orderId, status } = autoDetectColumns(headers);
+          
+          return {
+            name: sheetName,
+            columns: headers.filter(h => h),
+            data,
+            orderIdColumn: orderId,
+            statusColumn: status
+          };
+        }).filter(s => s.data.length > 0);
+        
+        setSheets(parsedSheets);
+        if (parsedSheets.length > 0) {
+          setActiveSheet(parsedSheets[0].name);
+        }
+      } catch (error) {
+        console.error('Excel parse error:', error);
+        toast({
+          title: "Error",
+          description: "Failed to parse Excel file",
+          variant: "destructive"
+        });
+      }
+    } else {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const text = event.target?.result as string;
+        const { data, columns } = parseCSV(text);
+        const { orderId, status } = autoDetectColumns(columns);
+        
+        setSheets([{
+          name: "Sheet 1",
+          columns,
+          data,
+          orderIdColumn: orderId,
+          statusColumn: status
+        }]);
+        setActiveSheet("Sheet 1");
+      };
+      reader.readAsText(selectedFile);
+    }
+    
+    setIsProcessing(false);
+  };
+
+  const updateSheetMapping = (sheetName: string, field: 'orderIdColumn' | 'statusColumn', value: string) => {
+    setSheets(prev => prev.map(sheet => 
+      sheet.name === sheetName ? { ...sheet, [field]: value } : sheet
+    ));
   };
 
   const normalizeStatus = (status: string): string | null => {
     const s = status.toLowerCase().trim();
     
-    // Check RTO FIRST before Delivered, so "RTO Delivered" is caught as RTO
     if (s.includes('rto') || s.includes('return') || s.includes('failed') || 
         s === 'rto_initiated' || s === 'rto_delivered' || s === 'returned') {
       return 'RTO';
@@ -129,11 +206,17 @@ export default function UpdateStatus() {
     return null;
   };
 
+  const getActiveSheet = (): SheetData | undefined => {
+    return sheets.find(s => s.name === activeSheet);
+  };
+
   const handleUpload = async () => {
-    if (!orderIdColumn || !statusColumn) {
+    const sheetsToProcess = sheets.filter(s => s.orderIdColumn && s.statusColumn && s.data.length > 0);
+    
+    if (sheetsToProcess.length === 0) {
       toast({
-        title: "Select Columns",
-        description: "Please select both Order ID and Status columns",
+        title: "Map Columns",
+        description: "Please map Order ID and Status columns for at least one sheet",
         variant: "destructive"
       });
       return;
@@ -146,19 +229,21 @@ export default function UpdateStatus() {
       const validUpdates: Array<{orderNumber: string; status: string}> = [];
       const skippedRows: string[] = [];
       
-      csvData.forEach(row => {
-        const orderNumber = row[orderIdColumn]?.toString().trim();
-        const rawStatus = row[statusColumn] || '';
-        const normalizedStatus = normalizeStatus(rawStatus);
-        
-        if (!orderNumber) return;
-        
-        if (!normalizedStatus) {
-          skippedRows.push(`${orderNumber}: Unknown status "${rawStatus}"`);
-          return;
-        }
-        
-        validUpdates.push({ orderNumber, status: normalizedStatus });
+      sheetsToProcess.forEach(sheet => {
+        sheet.data.forEach(row => {
+          const orderNumber = row[sheet.orderIdColumn]?.toString().trim();
+          const rawStatus = row[sheet.statusColumn] || '';
+          const normalizedStatus = normalizeStatus(rawStatus);
+          
+          if (!orderNumber) return;
+          
+          if (!normalizedStatus) {
+            skippedRows.push(`${orderNumber}: Unknown status "${rawStatus}"`);
+            return;
+          }
+          
+          validUpdates.push({ orderNumber, status: normalizedStatus });
+        });
       });
       
       const response = await fetch('/api/orders/bulk-update-status', {
@@ -191,11 +276,21 @@ export default function UpdateStatus() {
     } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to process CSV file",
+        description: "Failed to process file",
         variant: "destructive"
       });
     } finally {
       setIsUploading(false);
+    }
+  };
+
+  const resetUpload = () => {
+    setFile(null);
+    setSheets([]);
+    setActiveSheet("");
+    setResult(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
     }
   };
 
@@ -210,302 +305,357 @@ export default function UpdateStatus() {
     URL.revokeObjectURL(url);
   };
 
+  const currentSheet = getActiveSheet();
+  const totalRows = sheets.reduce((sum, s) => sum + s.data.length, 0);
+  const mappedSheets = sheets.filter(s => s.orderIdColumn && s.statusColumn);
+  const hasDifferentFormats = sheets.length > 1 && new Set(sheets.map(s => s.columns.join(','))).size > 1;
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight font-display" data-testid="page-title">Update Status</h2>
-          <p className="text-muted-foreground mt-2">Update delivery statuses from your courier's CSV export.</p>
+          <h2 className="text-2xl font-bold tracking-tight font-display" data-testid="page-title">Update Status</h2>
+          <p className="text-sm text-muted-foreground mt-1">Upload courier CSV/Excel to update delivery statuses</p>
         </div>
-        <Button variant="outline" className="gap-2" onClick={downloadTemplate} data-testid="download-template">
+        <Button variant="outline" size="sm" className="gap-2" onClick={downloadTemplate} data-testid="download-template">
           <FileSpreadsheet className="w-4 h-4" />
           Download Template
         </Button>
       </div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Truck className="w-5 h-5 text-blue-600" />
-              <CardTitle>Orders Pending Delivery Status</CardTitle>
-            </div>
-            <Badge variant="secondary" className="text-lg px-3 py-1">
-              {pendingOrders.length}
-            </Badge>
-          </div>
-          <CardDescription>
-            These orders are "In Transit" and need delivery status updates from your courier.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {ordersLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
-          ) : pendingOrders.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              <CheckCircle className="h-12 w-12 mx-auto mb-3 text-green-500" />
-              <p className="font-medium">All orders have delivery status!</p>
-              <p className="text-sm">No pending orders need status updates.</p>
-            </div>
-          ) : (
-            <div className="max-h-64 overflow-y-auto border rounded-lg">
-              <Table>
-                <TableHeader className="sticky top-0 bg-background">
-                  <TableRow>
-                    <TableHead>Order #</TableHead>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {pendingOrders.slice(0, 50).map((order: any) => (
-                    <TableRow key={order.id}>
-                      <TableCell className="font-mono font-medium">{order.orderNumber}</TableCell>
-                      <TableCell className="max-w-[200px] truncate">
-                        {order.items[0]?.name || 'Unknown'}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {new Date(order.orderDate).toLocaleDateString('en-IN', {
-                          day: 'numeric',
-                          month: 'short'
-                        })}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        ₹{Number(order.sellingPrice).toLocaleString('en-IN')}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              {pendingOrders.length > 50 && (
-                <div className="text-center py-2 text-sm text-muted-foreground border-t">
-                  Showing 50 of {pendingOrders.length} orders
-                </div>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card className="h-fit">
-          <CardHeader>
-            <CardTitle>1. Upload CSV File</CardTitle>
-            <CardDescription>Upload CSV from your courier (Pickify, Shiprocket, etc.)</CardDescription>
-          </CardHeader>
-          <CardContent>
+      {!file ? (
+        <Card>
+          <CardContent className="pt-6">
             <input 
               type="file" 
               ref={fileInputRef}
-              accept=".csv"
+              accept=".csv,.xlsx,.xls"
               onChange={handleFileSelect}
               className="hidden"
               data-testid="file-input"
             />
             <div 
-              className="border-2 border-dashed rounded-lg p-12 flex flex-col items-center justify-center text-center hover:bg-muted/50 transition-colors cursor-pointer"
+              className="border-2 border-dashed rounded-xl p-12 flex flex-col items-center justify-center text-center hover:bg-muted/50 hover:border-primary/50 transition-all cursor-pointer"
               onClick={() => fileInputRef.current?.click()}
               data-testid="upload-area"
             >
-              <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-                <Upload className="w-6 h-6 text-primary" />
+              <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
+                <Upload className="w-8 h-8 text-primary" />
               </div>
-              {file ? (
-                <>
-                  <h3 className="font-medium mb-1 text-green-600">{file.name}</h3>
-                  <p className="text-sm text-muted-foreground">{csvData.length} rows found</p>
-                </>
-              ) : (
-                <>
-                  <h3 className="font-medium mb-1">Click to upload CSV</h3>
-                  <p className="text-sm text-muted-foreground">CSV files only</p>
-                </>
-              )}
+              <h3 className="font-semibold text-lg mb-1">Upload CSV or Excel File</h3>
+              <p className="text-sm text-muted-foreground mb-4">Drag and drop or click to browse</p>
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Badge variant="secondary">.csv</Badge>
+                <Badge variant="secondary">.xlsx</Badge>
+                <Badge variant="secondary">.xls</Badge>
+              </div>
             </div>
           </CardContent>
         </Card>
+      ) : (
+        <>
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
+                    <FileSpreadsheet className="w-5 h-5 text-green-600" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-base">{file.name}</CardTitle>
+                    <CardDescription className="text-xs">
+                      {sheets.length} sheet{sheets.length !== 1 ? 's' : ''} • {totalRows} rows total
+                    </CardDescription>
+                  </div>
+                </div>
+                <Button variant="ghost" size="sm" onClick={resetUpload} className="gap-1">
+                  <X className="w-4 h-4" />
+                  Remove
+                </Button>
+              </div>
+            </CardHeader>
+          </Card>
 
-        <Card className="h-fit">
-          <CardHeader>
-            <CardTitle>2. Map Columns</CardTitle>
-            <CardDescription>Select Order ID and Status columns.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-2">
-              <label className="text-sm font-medium">Order ID Column</label>
-              <Select value={orderIdColumn} onValueChange={setOrderIdColumn} disabled={columns.length === 0}>
-                <SelectTrigger data-testid="order-column-select">
+          {isProcessing ? (
+            <Card>
+              <CardContent className="py-12 flex flex-col items-center justify-center">
+                <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
+                <p className="text-sm text-muted-foreground">Processing file...</p>
+              </CardContent>
+            </Card>
+          ) : sheets.length > 0 && (
+            <>
+              {hasDifferentFormats && (
+                <div className="flex items-center gap-2 p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-lg text-sm">
+                  <Layers className="w-4 h-4 text-amber-600" />
+                  <span className="text-amber-800 dark:text-amber-200">
+                    Sheets have different column formats. Map each sheet separately below.
+                  </span>
+                </div>
+              )}
+
+              {sheets.length > 1 ? (
+                <Tabs value={activeSheet} onValueChange={setActiveSheet}>
+                  <TabsList className="w-full justify-start overflow-x-auto">
+                    {sheets.map(sheet => (
+                      <TabsTrigger key={sheet.name} value={sheet.name} className="gap-2">
+                        {sheet.name}
+                        <Badge variant="secondary" className="text-[10px] px-1.5">
+                          {sheet.data.length}
+                        </Badge>
+                        {sheet.orderIdColumn && sheet.statusColumn && (
+                          <CheckCircle className="w-3 h-3 text-green-500" />
+                        )}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                  
+                  {sheets.map(sheet => (
+                    <TabsContent key={sheet.name} value={sheet.name} className="mt-4">
+                      <SheetMappingCard 
+                        sheet={sheet} 
+                        onUpdateMapping={updateSheetMapping}
+                        normalizeStatus={normalizeStatus}
+                      />
+                    </TabsContent>
+                  ))}
+                </Tabs>
+              ) : currentSheet && (
+                <SheetMappingCard 
+                  sheet={currentSheet} 
+                  onUpdateMapping={updateSheetMapping}
+                  normalizeStatus={normalizeStatus}
+                />
+              )}
+
+              <Card>
+                <CardContent className="py-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-4 text-sm">
+                      <span className="text-muted-foreground">
+                        Ready to update: <span className="font-medium text-foreground">{mappedSheets.reduce((sum, s) => sum + s.data.length, 0)} rows</span> from {mappedSheets.length} sheet{mappedSheets.length !== 1 ? 's' : ''}
+                      </span>
+                    </div>
+                    <Button 
+                      onClick={handleUpload}
+                      disabled={mappedSheets.length === 0 || isUploading}
+                      className="gap-2"
+                      data-testid="update-button"
+                    >
+                      {isUploading ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          Updating...
+                        </>
+                      ) : (
+                        <>
+                          Update Status
+                          <ArrowRight className="w-4 h-4" />
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </>
+          )}
+
+          {result && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  {result.failed === 0 && result.skipped === 0 ? (
+                    <CheckCircle className="w-5 h-5 text-green-600" />
+                  ) : (
+                    <AlertCircle className="w-5 h-5 text-orange-600" />
+                  )}
+                  Update Results
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="p-3 bg-green-50 dark:bg-green-950/30 rounded-lg text-center">
+                    <p className="text-2xl font-bold text-green-600">{result.success}</p>
+                    <p className="text-xs text-muted-foreground">Updated</p>
+                  </div>
+                  <div className="p-3 bg-red-50 dark:bg-red-950/30 rounded-lg text-center">
+                    <p className="text-2xl font-bold text-red-600">{result.failed}</p>
+                    <p className="text-xs text-muted-foreground">Not Found</p>
+                  </div>
+                  <div className="p-3 bg-orange-50 dark:bg-orange-950/30 rounded-lg text-center">
+                    <p className="text-2xl font-bold text-orange-600">{result.skipped || 0}</p>
+                    <p className="text-xs text-muted-foreground">Skipped</p>
+                  </div>
+                </div>
+                {result.errors.length > 0 && (
+                  <div className="mt-3 p-2 bg-muted rounded-lg max-h-32 overflow-y-auto">
+                    <p className="text-xs font-medium mb-1">Details:</p>
+                    <ul className="text-xs text-muted-foreground space-y-0.5">
+                      {result.errors.slice(0, 5).map((err, i) => (
+                        <li key={i}>{err}</li>
+                      ))}
+                      {result.errors.length > 5 && (
+                        <li className="font-medium">...and {result.errors.length - 5} more</li>
+                      )}
+                    </ul>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function SheetMappingCard({ 
+  sheet, 
+  onUpdateMapping,
+  normalizeStatus 
+}: { 
+  sheet: SheetData; 
+  onUpdateMapping: (sheetName: string, field: 'orderIdColumn' | 'statusColumn', value: string) => void;
+  normalizeStatus: (status: string) => string | null;
+}) {
+  const validCount = sheet.data.filter(row => 
+    sheet.statusColumn && normalizeStatus(row[sheet.statusColumn] || '')
+  ).length;
+  const invalidCount = sheet.data.length - validCount;
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm">Column Mapping</CardTitle>
+          <CardDescription className="text-xs">Map your file columns to Order ID and Status</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <label className="text-xs font-medium">Order ID Column</label>
+              <Select 
+                value={sheet.orderIdColumn} 
+                onValueChange={(v) => onUpdateMapping(sheet.name, 'orderIdColumn', v)}
+              >
+                <SelectTrigger data-testid="order-column-select" className="h-9">
                   <SelectValue placeholder="Select column..." />
                 </SelectTrigger>
                 <SelectContent className="max-h-60 overflow-y-auto">
-                  {columns.map(col => (
+                  {sheet.columns.map(col => (
                     <SelectItem key={col} value={col}>{col}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-2">
-              <label className="text-sm font-medium">Status Column</label>
-              <Select value={statusColumn} onValueChange={setStatusColumn} disabled={columns.length === 0}>
-                <SelectTrigger data-testid="status-column-select">
+            <div className="space-y-2">
+              <label className="text-xs font-medium">Status Column</label>
+              <Select 
+                value={sheet.statusColumn} 
+                onValueChange={(v) => onUpdateMapping(sheet.name, 'statusColumn', v)}
+              >
+                <SelectTrigger data-testid="status-column-select" className="h-9">
                   <SelectValue placeholder="Select column..." />
                 </SelectTrigger>
                 <SelectContent className="max-h-60 overflow-y-auto">
-                  {columns.map(col => (
+                  {sheet.columns.map(col => (
                     <SelectItem key={col} value={col}>{col}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
+          </div>
 
-            <div className="pt-4 border-t">
-              <label className="text-sm font-medium mb-2 block">Status Mapping</label>
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center gap-2">
-                  <Badge className="bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300">Delivered</Badge>
-                  <span className="text-muted-foreground">DELIVERED, DLVD, DEL</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge className="bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300">RTO</Badge>
-                  <span className="text-muted-foreground">RTO, RETURNED, FAILED</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge className="bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300">Cancelled</Badge>
-                  <span className="text-muted-foreground">CANCELLED, CANCELED</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge className="bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300">In Transit</Badge>
-                  <span className="text-muted-foreground">NDR, PENDING, ATTEMPTED</span>
-                </div>
+          <div className="pt-3 border-t">
+            <p className="text-xs font-medium mb-2">Status Mapping</p>
+            <div className="flex flex-wrap gap-2 text-[10px]">
+              <div className="flex items-center gap-1">
+                <Badge className="bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300 px-1.5 py-0">Delivered</Badge>
+                <span className="text-muted-foreground">DELIVERED, DLVD</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <Badge className="bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300 px-1.5 py-0">RTO</Badge>
+                <span className="text-muted-foreground">RTO, RETURNED</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <Badge className="bg-orange-100 text-orange-700 dark:bg-orange-900/50 dark:text-orange-300 px-1.5 py-0">Cancelled</Badge>
+                <span className="text-muted-foreground">CANCELLED</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <Badge className="bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300 px-1.5 py-0">In Transit</Badge>
+                <span className="text-muted-foreground">PENDING, NDR</span>
               </div>
             </div>
-            
-            <Button 
-              className="w-full mt-4" 
-              onClick={handleUpload}
-              disabled={!file || !orderIdColumn || !statusColumn || isUploading}
-              data-testid="update-button"
-            >
-              {isUploading ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Updating...
-                </>
-              ) : (
-                'Update Status'
-              )}
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </CardContent>
+      </Card>
 
-      {result && (
+      {sheet.orderIdColumn && sheet.statusColumn && (
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              {result.failed === 0 && result.skipped === 0 ? (
-                <CheckCircle className="w-5 h-5 text-green-600" />
-              ) : (
-                <AlertCircle className="w-5 h-5 text-orange-600" />
-              )}
-              Update Results
-            </CardTitle>
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm">Preview</CardTitle>
+              <div className="flex items-center gap-3 text-xs">
+                <span className="flex items-center gap-1">
+                  <CheckCircle className="w-3 h-3 text-green-600" />
+                  <span className="font-medium">{validCount}</span> valid
+                </span>
+                {invalidCount > 0 && (
+                  <span className="flex items-center gap-1">
+                    <AlertCircle className="w-3 h-3 text-orange-600" />
+                    <span className="font-medium">{invalidCount}</span> skip
+                  </span>
+                )}
+              </div>
+            </div>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-3 gap-4">
-              <div className="p-4 bg-green-50 dark:bg-green-950 rounded-lg">
-                <p className="text-2xl font-bold text-green-600">{result.success}</p>
-                <p className="text-sm text-muted-foreground">Updated</p>
-              </div>
-              <div className="p-4 bg-red-50 dark:bg-red-950 rounded-lg">
-                <p className="text-2xl font-bold text-red-600">{result.failed}</p>
-                <p className="text-sm text-muted-foreground">Not Found</p>
-              </div>
-              <div className="p-4 bg-orange-50 dark:bg-orange-950 rounded-lg">
-                <p className="text-2xl font-bold text-orange-600">{result.skipped || 0}</p>
-                <p className="text-sm text-muted-foreground">Skipped</p>
-              </div>
+            <div className="max-h-64 overflow-y-auto border rounded-lg">
+              <Table>
+                <TableHeader className="sticky top-0 bg-background">
+                  <TableRow>
+                    <TableHead className="text-xs w-32">Order ID</TableHead>
+                    <TableHead className="text-xs">CSV Status</TableHead>
+                    <TableHead className="text-xs">Maps To</TableHead>
+                    <TableHead className="text-xs w-16 text-center">Valid</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {sheet.data.slice(0, 20).map((row, i) => {
+                    const rawStatus = row[sheet.statusColumn] || '';
+                    const mapped = normalizeStatus(rawStatus);
+                    return (
+                      <TableRow key={i}>
+                        <TableCell className="font-mono text-xs">{row[sheet.orderIdColumn]}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{rawStatus}</TableCell>
+                        <TableCell className="text-xs font-medium">
+                          {mapped ? (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0">{mapped}</Badge>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {mapped ? (
+                            <CheckCircle className="w-3.5 h-3.5 text-green-600 mx-auto" />
+                          ) : (
+                            <AlertCircle className="w-3.5 h-3.5 text-orange-500 mx-auto" />
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+              {sheet.data.length > 20 && (
+                <div className="text-center py-2 text-xs text-muted-foreground border-t bg-muted/30">
+                  Showing 20 of {sheet.data.length} rows
+                </div>
+              )}
             </div>
-            {result.errors.length > 0 && (
-              <div className="mt-4 p-3 bg-muted rounded-lg max-h-40 overflow-y-auto">
-                <p className="text-sm font-medium mb-2">Details:</p>
-                <ul className="text-sm text-muted-foreground space-y-1">
-                  {result.errors.slice(0, 10).map((err, i) => (
-                    <li key={i}>{err}</li>
-                  ))}
-                  {result.errors.length > 10 && (
-                    <li className="font-medium">...and {result.errors.length - 10} more</li>
-                  )}
-                </ul>
-              </div>
-            )}
           </CardContent>
         </Card>
       )}
-
-      {csvData.length > 0 && orderIdColumn && statusColumn && (() => {
-        const validCount = csvData.filter(row => normalizeStatus(row[statusColumn] || '')).length;
-        const invalidCount = csvData.length - validCount;
-        
-        return (
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>CSV Preview</CardTitle>
-              <div className="flex items-center gap-4 text-sm">
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle className="w-4 h-4 text-green-600" />
-                  <span className="font-medium">{validCount}</span> valid
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <AlertCircle className="w-4 h-4 text-orange-600" />
-                  <span className="font-medium">{invalidCount}</span> will skip
-                </span>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="max-h-80 overflow-y-auto border rounded-lg">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Order ID</TableHead>
-                  <TableHead>CSV Status</TableHead>
-                  <TableHead>Will Map To</TableHead>
-                  <TableHead>Valid</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {csvData.map((row, i) => {
-                  const rawStatus = row[statusColumn] || '';
-                  const mapped = normalizeStatus(rawStatus);
-                  return (
-                    <TableRow key={i}>
-                      <TableCell className="font-mono">{row[orderIdColumn]}</TableCell>
-                      <TableCell>{rawStatus}</TableCell>
-                      <TableCell className="font-medium">
-                        {mapped || <span className="text-muted-foreground">-</span>}
-                      </TableCell>
-                      <TableCell>
-                        {mapped ? (
-                          <CheckCircle className="w-4 h-4 text-green-600" />
-                        ) : (
-                          <AlertCircle className="w-4 h-4 text-orange-600" />
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-            </div>
-          </CardContent>
-        </Card>
-        );
-      })()}
     </div>
   );
 }
