@@ -484,7 +484,7 @@ export default function Integrations() {
                 variant="outline"
                 size="sm"
                 onClick={() => syncMutation.mutate()}
-                disabled={syncMutation.isPending || (syncStatus && syncStatus.status !== 'idle' && syncStatus.status !== 'completed' && syncStatus.status !== 'error')}
+                disabled={syncMutation.isPending || !!(syncStatus && syncStatus.status !== 'idle' && syncStatus.status !== 'completed' && syncStatus.status !== 'error')}
                 className="gap-1 h-6 text-[10px] px-2"
                 data-testid="button-sync"
               >
