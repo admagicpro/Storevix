@@ -934,16 +934,15 @@ export class DatabaseStorage implements IStorage {
       monthlySpend.set(monthKey, current + parseFloat(spend.spend));
     }
 
-    // Get order counts per month
+    // Get order counts per month - count ALL orders, not just delivered
+    // Ad spend is distributed across all orders that received ads (all placed orders)
     const orders = await this.getOrders(storeId);
     const monthlyOrderCounts: Map<string, number> = new Map();
     for (const order of orders) {
-      // Only count delivered orders for ad cost calculation
-      if (order.status === "Delivered") {
-        const monthKey = `${order.orderDate.getFullYear()}-${order.orderDate.getMonth() + 1}`;
-        const current = monthlyOrderCounts.get(monthKey) || 0;
-        monthlyOrderCounts.set(monthKey, current + 1);
-      }
+      // Count all orders for ad cost calculation (ads were spent on all orders, not just delivered ones)
+      const monthKey = `${order.orderDate.getFullYear()}-${order.orderDate.getMonth() + 1}`;
+      const current = monthlyOrderCounts.get(monthKey) || 0;
+      monthlyOrderCounts.set(monthKey, current + 1);
     }
 
     // Calculate and store monthly ad cost per order
