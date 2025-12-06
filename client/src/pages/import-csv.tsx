@@ -47,7 +47,7 @@ interface CsvImportProgress {
   filename: string;
 }
 
-const VALID_STATUSES = ['Delivered', 'RTO', 'Cancelled', 'In Transit', 'NDR', 'Created'];
+const VALID_STATUSES = ['Delivered', 'RTO', 'Lost', 'Cancelled', 'In Transit', 'NDR', 'Created', 'Manifested'];
 
 export default function UpdateStatus() {
   const { storeId } = useStoreId();
@@ -395,12 +395,21 @@ export default function UpdateStatus() {
     const s = status.toLowerCase().trim();
     
     // Regex patterns for comprehensive status detection
-    const rtoPattern = /\b(rto|return(ed)?|fail(ed)?|rejected|refused|undeliverable|rto_initiated|rto_delivered|lost|damaged)\b/i;
+    // Lost is separate - you lose the product (COGS + Shipping + Ads loss)
+    const lostPattern = /\b(lost|missing|destroyed|damaged)\b/i;
+    // RTO = product returned, only shipping + ads loss
+    const rtoPattern = /\b(rto|return(ed)?|rejected|refused|undeliverable|rto_initiated|rto_delivered)\b/i;
     const deliveredPattern = /\b(deliver(ed)?|dlvd|del|pod|completed|success(ful)?)\b/i;
     const cancelledPattern = /\b(cancel(l?ed)?|void(ed)?|abort(ed)?)\b/i;
-    const ndrPattern = /\b(ndr|attempted?|ofd|out.?for.?delivery|re.?attempt|fake.?attempt)\b/i;
+    // NDR = failed delivery attempt, still has chance to deliver
+    const ndrPattern = /\b(ndr|attempted?|ofd|out.?for.?delivery|re.?attempt|fake.?attempt|fail(ed)?)\b/i;
     const manifestedPattern = /\b(manifested?|new|booked|created?|placed|confirmed|ready)\b/i;
     const transitPattern = /\b(transit|pending|shipped|dispatch(ed)?|in.?transit|undelivered|on.?the.?way|picked.?up)\b/i;
+    
+    // Check Lost first (more specific)
+    if (lostPattern.test(s)) {
+      return 'Lost';
+    }
     
     if (rtoPattern.test(s)) {
       return 'RTO';
@@ -1015,6 +1024,10 @@ function SheetMappingCard({
                 <span className="text-muted-foreground">RTO, RETURNED</span>
               </div>
               <div className="flex items-center gap-1">
+                <Badge className="bg-pink-100 text-pink-700 dark:bg-pink-900/50 dark:text-pink-300 px-1.5 py-0">Lost</Badge>
+                <span className="text-muted-foreground">LOST, MISSING, DAMAGED</span>
+              </div>
+              <div className="flex items-center gap-1">
                 <Badge className="bg-orange-100 text-orange-700 dark:bg-orange-900/50 dark:text-orange-300 px-1.5 py-0">Cancelled</Badge>
                 <span className="text-muted-foreground">CANCELLED</span>
               </div>
@@ -1028,7 +1041,7 @@ function SheetMappingCard({
               </div>
               <div className="flex items-center gap-1">
                 <Badge className="bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300 px-1.5 py-0">NDR</Badge>
-                <span className="text-muted-foreground">NDR, ATTEMPTED</span>
+                <span className="text-muted-foreground">NDR, FAILED, ATTEMPTED</span>
               </div>
             </div>
           </div>

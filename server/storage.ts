@@ -1193,7 +1193,8 @@ export class DatabaseStorage implements IStorage {
       totalOrders: number;
       delivered: number;
       rto: number;
-      stateStats: Map<string, { total: number; delivered: number; rto: number; profit: number; loss: number }>;
+      lost: number;
+      stateStats: Map<string, { total: number; delivered: number; rto: number; lost: number; profit: number; loss: number }>;
     };
 
     const productStats = new Map<string, ProductStats>();
@@ -1202,6 +1203,7 @@ export class DatabaseStorage implements IStorage {
       const statusLower = order.status?.toLowerCase();
       const isDelivered = statusLower === 'delivered';
       const isRto = statusLower === 'rto';
+      const isLost = statusLower === 'lost';
 
       const state = order.customerState || 'Unknown';
       
@@ -1222,9 +1224,14 @@ export class DatabaseStorage implements IStorage {
       const orderProfit = isDelivered 
         ? (Number(order.sellingPrice || 0) - Number(order.cogs || 0) - Number(order.shippingCost || 0) - Number(order.adCost || 0)) / itemCount
         : 0;
-      const orderLoss = isRto
-        ? (Number(order.shippingCost || 0) + Number(order.adCost || 0)) / itemCount
-        : 0;
+      // RTO loss = Shipping + Ads (product is returned)
+      // Lost loss = COGS + Shipping + Ads (product is gone)
+      let orderLoss = 0;
+      if (isRto) {
+        orderLoss = (Number(order.shippingCost || 0) + Number(order.adCost || 0)) / itemCount;
+      } else if (isLost) {
+        orderLoss = (Number(order.cogs || 0) + Number(order.shippingCost || 0) + Number(order.adCost || 0)) / itemCount;
+      }
 
       for (const item of items) {
         const productId = item.productId || item.product_id;
@@ -1248,6 +1255,7 @@ export class DatabaseStorage implements IStorage {
             totalOrders: 0,
             delivered: 0,
             rto: 0,
+            lost: 0,
             stateStats: new Map(),
           });
         }
@@ -1256,11 +1264,12 @@ export class DatabaseStorage implements IStorage {
         stats.totalOrders++;
         if (isDelivered) stats.delivered++;
         if (isRto) stats.rto++;
+        if (isLost) stats.lost++;
 
-        // Update state stats (only for finalized orders)
-        if (isDelivered || isRto) {
+        // Update state stats (only for finalized orders: Delivered, RTO, Lost)
+        if (isDelivered || isRto || isLost) {
           if (!stats.stateStats.has(state)) {
-            stats.stateStats.set(state, { total: 0, delivered: 0, rto: 0, profit: 0, loss: 0 });
+            stats.stateStats.set(state, { total: 0, delivered: 0, rto: 0, lost: 0, profit: 0, loss: 0 });
           }
           const stateData = stats.stateStats.get(state)!;
           stateData.total++;
@@ -1272,13 +1281,17 @@ export class DatabaseStorage implements IStorage {
             stateData.rto++;
             stateData.loss += orderLoss;
           }
+          if (isLost) {
+            stateData.lost++;
+            stateData.loss += orderLoss;
+          }
         }
       }
     }
 
     // Convert to array and calculate delivery rates
     const result = Array.from(productStats.values()).map(stats => {
-      const finalizedOrders = stats.delivered + stats.rto;
+      const finalizedOrders = stats.delivered + stats.rto + stats.lost;
       return {
         productId: stats.productId,
         productTitle: stats.productTitle,
@@ -1288,6 +1301,7 @@ export class DatabaseStorage implements IStorage {
         totalOrders: stats.totalOrders,
         delivered: stats.delivered,
         rto: stats.rto,
+        lost: stats.lost,
         deliveryRate: finalizedOrders > 0 ? Math.round((stats.delivered / finalizedOrders) * 100) : 0,
         states: Array.from(stats.stateStats.entries())
           .map(([state, data]) => ({
@@ -1295,6 +1309,7 @@ export class DatabaseStorage implements IStorage {
             totalOrders: data.total,
             delivered: data.delivered,
             rto: data.rto,
+            lost: data.lost,
             deliveryRate: data.total > 0 ? Math.round((data.delivered / data.total) * 100) : 0,
             profit: data.profit,
             loss: data.loss,

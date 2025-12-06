@@ -3568,6 +3568,7 @@ export async function registerRoutes(
     
     const deliveredOrders = orders.filter(o => o.status.toLowerCase() === "delivered");
     const rtoOrders = orders.filter(o => o.status.toLowerCase() === "rto");
+    const lostOrders = orders.filter(o => o.status.toLowerCase() === "lost");
     const inTransitOrders = orders.filter(o => o.status.toLowerCase() === "in transit");
     const ndrOrders = orders.filter(o => o.status.toLowerCase() === "ndr");
     const createdOrders = orders.filter(o => o.status.toLowerCase() === "created");
@@ -3575,6 +3576,7 @@ export async function registerRoutes(
     
     const delivered = deliveredOrders.length;
     const rto = rtoOrders.length;
+    const lost = lostOrders.length;
     const cancelled = cancelledOrders.length;
     const inTransit = inTransitOrders.length;
     const ndr = ndrOrders.length;
@@ -3655,14 +3657,22 @@ export async function registerRoutes(
       return acc + calculateOrderProfit("delivered", sellingPrice, cogs, shippingCost, adCost);
     }, 0);
     
-    // Loss from RTO orders ONLY (shipping + ad cost)
+    // Loss from RTO orders (shipping + ad cost - product returned)
     const rtoLoss = rtoOrders.reduce((acc, o) => {
       const shippingCost = Number(o.shippingCost);
       const adCost = Number(o.adCost);
       return acc + shippingCost + adCost;
     }, 0);
     
-    const loss = rtoLoss;
+    // Loss from Lost orders (COGS + shipping + ad cost - product is gone)
+    const lostLoss = lostOrders.reduce((acc, o) => {
+      const cogs = Number(o.cogs || 0);
+      const shippingCost = Number(o.shippingCost);
+      const adCost = Number(o.adCost);
+      return acc + cogs + shippingCost + adCost;
+    }, 0);
+    
+    const loss = rtoLoss + lostLoss;
     
     // Unutilized Costs: sunk costs that haven't resulted in delivery or RTO yet
     // Created orders: only ad cost invested (order not yet shipped)
@@ -3744,8 +3754,8 @@ export async function registerRoutes(
     // Total ad spend including RTO (for loss calculations)
     const countedOrders = [...deliveredOrders, ...rtoOrders];
     
-    // Delivery rate = delivered / (delivered + rto) * 100
-    const deliveryDenominator = delivered + rto;
+    // Delivery rate = delivered / (delivered + rto + lost) * 100
+    const deliveryDenominator = delivered + rto + lost;
     const deliveryRate = deliveryDenominator > 0 ? (delivered / deliveryDenominator) * 100 : 0;
     
     // Average profit per delivered order
@@ -3769,8 +3779,8 @@ export async function registerRoutes(
     const inventoryStuckInCycle = shippedIncompleteOrders.reduce((acc, o) => acc + Number(o.cogs || 0), 0);
     
     // State-wise delivery analytics with profit
-    const stateDeliveryMap = new Map<string, { delivered: number; rto: number; total: number; profit: number; loss: number }>();
-    const finalizedOrders = [...deliveredOrders, ...rtoOrders];
+    const stateDeliveryMap = new Map<string, { delivered: number; rto: number; lost: number; total: number; profit: number; loss: number }>();
+    const finalizedOrders = [...deliveredOrders, ...rtoOrders, ...lostOrders];
     finalizedOrders.forEach((o: any) => {
       let state = o.customerState || '';
       if (!state) {
@@ -3780,7 +3790,7 @@ export async function registerRoutes(
       }
       if (state.length < 2) state = 'Unknown';
       
-      const current = stateDeliveryMap.get(state) || { delivered: 0, rto: 0, total: 0, profit: 0, loss: 0 };
+      const current = stateDeliveryMap.get(state) || { delivered: 0, rto: 0, lost: 0, total: 0, profit: 0, loss: 0 };
       if (o.status.toLowerCase() === 'delivered') {
         current.delivered += 1;
         const orderProfit = Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost);
@@ -3788,6 +3798,10 @@ export async function registerRoutes(
       } else if (o.status.toLowerCase() === 'rto') {
         current.rto += 1;
         const orderLoss = Number(o.shippingCost) + Number(o.adCost);
+        current.loss += orderLoss;
+      } else if (o.status.toLowerCase() === 'lost') {
+        current.lost += 1;
+        const orderLoss = Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost);
         current.loss += orderLoss;
       }
       current.total += 1;
@@ -3799,9 +3813,11 @@ export async function registerRoutes(
         state,
         delivered: data.delivered,
         rto: data.rto,
+        lost: data.lost,
         total: data.total,
         deliveryRate: data.total > 0 ? (data.delivered / data.total) * 100 : 0,
         rtoRate: data.total > 0 ? (data.rto / data.total) * 100 : 0,
+        lostRate: data.total > 0 ? (data.lost / data.total) * 100 : 0,
         profit: data.profit,
         loss: data.loss,
         netProfit: data.profit - data.loss
@@ -3811,28 +3827,35 @@ export async function registerRoutes(
     const stateWiseDelivery = stateWiseDeliveryAll.slice(0, 8); // Top 8 for dashboard
     
     // Product-wise delivery analytics with profit
-    const productDeliveryMap = new Map<string, { name: string; image: string; delivered: number; rto: number; total: number; profit: number; loss: number }>();
+    const productDeliveryMap = new Map<string, { name: string; image: string; delivered: number; rto: number; lost: number; total: number; profit: number; loss: number }>();
     finalizedOrders.forEach((o: any) => {
       const items = o.items || [];
       const itemCount = items.length || 1;
-      const orderProfit = o.status.toLowerCase() === 'delivered' 
+      const statusLower = o.status.toLowerCase();
+      const orderProfit = statusLower === 'delivered' 
         ? (Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost)) / itemCount
         : 0;
-      const orderLoss = o.status.toLowerCase() === 'rto'
-        ? (Number(o.shippingCost) + Number(o.adCost)) / itemCount
-        : 0;
+      let orderLoss = 0;
+      if (statusLower === 'rto') {
+        orderLoss = (Number(o.shippingCost) + Number(o.adCost)) / itemCount;
+      } else if (statusLower === 'lost') {
+        orderLoss = (Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost)) / itemCount;
+      }
       
       items.forEach((item: any) => {
         const productId = item.productId || item.name || 'Unknown';
         const productName = item.name || 'Unknown Product';
         const productImage = item.image || '';
         
-        const current = productDeliveryMap.get(productId) || { name: productName, image: productImage, delivered: 0, rto: 0, total: 0, profit: 0, loss: 0 };
-        if (o.status.toLowerCase() === 'delivered') {
+        const current = productDeliveryMap.get(productId) || { name: productName, image: productImage, delivered: 0, rto: 0, lost: 0, total: 0, profit: 0, loss: 0 };
+        if (statusLower === 'delivered') {
           current.delivered += 1;
           current.profit += orderProfit;
-        } else if (o.status.toLowerCase() === 'rto') {
+        } else if (statusLower === 'rto') {
           current.rto += 1;
+          current.loss += orderLoss;
+        } else if (statusLower === 'lost') {
+          current.lost += 1;
           current.loss += orderLoss;
         }
         current.total += 1;
@@ -3848,9 +3871,11 @@ export async function registerRoutes(
         image: data.image,
         delivered: data.delivered,
         rto: data.rto,
+        lost: data.lost,
         total: data.total,
         deliveryRate: data.total > 0 ? (data.delivered / data.total) * 100 : 0,
         rtoRate: data.total > 0 ? (data.rto / data.total) * 100 : 0,
+        lostRate: data.total > 0 ? (data.lost / data.total) * 100 : 0,
         profit: data.profit,
         loss: data.loss,
         netProfit: data.profit - data.loss
@@ -3966,6 +3991,7 @@ export async function registerRoutes(
       // Order status counts
       delivered,
       rto,
+      lost,
       cancelled,
       inTransit,
       ndr,
