@@ -753,59 +753,8 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Run Rate & Ad Cards */}
-      <div className="grid gap-2 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 border-0 shadow-sm">
-          <CardContent className="p-3">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">Daily Orders</p>
-                <div className="flex items-baseline gap-1">
-                  <p className="text-lg font-bold text-emerald-700 dark:text-emerald-300">
-                    <AnimatedNumber value={kpiData.dailyOrdersRunRate || 0} formatter={(n) => n.toFixed(1)} />
-                  </p>
-                  <span className="text-[10px] text-emerald-600/70 dark:text-emerald-400/70">/day</span>
-                  {typeof kpiData.comparisons?.dailyOrdersRunRateChange === 'number' && (
-                    <span className={cn(
-                      "text-[9px] font-semibold flex items-center",
-                      kpiData.comparisons.dailyOrdersRunRateChange >= 0 ? "text-emerald-600" : "text-rose-600"
-                    )}>
-                      {kpiData.comparisons.dailyOrdersRunRateChange >= 0 ? '+' : ''}{kpiData.comparisons.dailyOrdersRunRateChange.toFixed(0)}%
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="p-1.5 rounded-full bg-emerald-100 dark:bg-emerald-800/30">
-                <Truck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-violet-50 to-purple-50 dark:from-violet-900/20 dark:to-purple-900/20 border-0 shadow-sm">
-          <CardContent className="p-3">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <p className="text-xs text-violet-600 dark:text-violet-400 font-medium">Daily Sales</p>
-                <div className="flex items-baseline gap-1">
-                  <p className="text-lg font-bold text-violet-700 dark:text-violet-300">
-                    ₹<AnimatedNumber value={kpiData.dailySalesRunRate || 0} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-                  </p>
-                  {typeof kpiData.comparisons?.dailySalesRunRateChange === 'number' && (
-                    <span className={cn(
-                      "text-[9px] font-semibold flex items-center",
-                      kpiData.comparisons.dailySalesRunRateChange >= 0 ? "text-emerald-600" : "text-rose-600"
-                    )}>
-                      {kpiData.comparisons.dailySalesRunRateChange >= 0 ? '+' : ''}{kpiData.comparisons.dailySalesRunRateChange.toFixed(0)}%
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="p-1.5 rounded-full bg-violet-100 dark:bg-violet-800/30">
-                <ShoppingCart className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      {/* ROAS & Cost Cards */}
+      <div className="grid gap-2 grid-cols-2 sm:grid-cols-2 lg:grid-cols-2">
         {/* ROAS Card */}
         <Card className="bg-gradient-to-br from-purple-50 via-fuchsia-50 to-purple-100 dark:from-purple-900/40 dark:via-fuchsia-900/30 dark:to-purple-800/40 border-0 shadow-sm">
           <CardContent className="p-3">
@@ -1149,59 +1098,86 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        {/* Profit Breakdown */}
+        {/* Forecast & Runrate */}
         <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
           <CardHeader className="pb-1 pt-3 px-3">
             <CardTitle className="text-xs font-semibold flex items-center gap-1.5">
               <TrendingUp className="h-3 w-3 text-violet-500" />
-              Profit Breakdown
+              Forecast & Runrate
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-1.5 px-3 pb-3">
+            {/* Predicted Profit */}
+            {(() => {
+              const pendingOrders = (Number(kpiData.manifested) || 0) + (Number(kpiData.inTransit) || 0) + (Number(kpiData.ndr) || 0);
+              const deliveryRate = Number(kpiData.deliveryRate) || 0;
+              const delivered = Number(kpiData.delivered) || 0;
+              const rto = Number(kpiData.rto) || 0;
+              const profit = Number(kpiData.profit) || 0;
+              const loss = Number(kpiData.loss) || 0;
+              const avgProfitPerDelivered = delivered > 0 ? profit / delivered : 0;
+              const avgLossPerRTO = rto > 0 ? loss / rto : 0;
+              const predictedDelivered = pendingOrders * (deliveryRate / 100);
+              const predictedRTO = pendingOrders * ((100 - deliveryRate) / 100);
+              const predictedProfit = (predictedDelivered * avgProfitPerDelivered) - (predictedRTO * avgLossPerRTO);
+              
+              return (
+                <div className="flex items-center justify-between p-2 rounded bg-indigo-50 dark:bg-indigo-900/20">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs">Predicted Profit</span>
+                    <Tooltip>
+                      <TooltipTrigger>
+                        <Info className="h-2.5 w-2.5 text-indigo-400" />
+                      </TooltipTrigger>
+                      <TooltipContent side="top" className="max-w-[200px]">
+                        <p className="text-xs">Expected profit from {pendingOrders} pending orders if {deliveryRate.toFixed(1)}% delivery rate persists</p>
+                      </TooltipContent>
+                    </Tooltip>
+                  </div>
+                  <span className={cn(
+                    "text-xs font-bold",
+                    predictedProfit >= 0 ? "text-indigo-600 dark:text-indigo-400" : "text-rose-600 dark:text-rose-400"
+                  )}>
+                    {predictedProfit >= 0 ? '+' : ''}{formatIndianNumber(predictedProfit)}
+                  </span>
+                </div>
+              );
+            })()}
+            
+            {/* Daily Orders Runrate */}
             <div className="flex items-center justify-between p-2 rounded bg-emerald-50 dark:bg-emerald-900/20">
-              <span className="text-xs">Gross Profit</span>
-              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                {formatIndianNumber(Number(kpiData.profit))}
-              </span>
-            </div>
-            <div className="flex items-center justify-between p-2 rounded bg-rose-50 dark:bg-rose-900/20">
-              <span className="text-xs">RTO Loss</span>
-              <span className="text-xs font-bold text-rose-600 dark:text-rose-400">
-                -{formatIndianNumber(Number(kpiData.loss))}
-              </span>
-            </div>
-            {/* Pipeline Costs - Only shown in Conservative Mode */}
-            {conservativeMode && (
-              <div className="flex items-center justify-between p-2 rounded bg-amber-100 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs">Pipeline Costs</span>
-                  <span className="text-[10px] bg-amber-200 dark:bg-amber-800 text-amber-700 dark:text-amber-300 px-1 py-0.5 rounded">Deducted</span>
-                </div>
-                <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
-                  -{formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}
+              <span className="text-xs">Daily Orders</span>
+              <div className="flex items-center gap-1">
+                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                  <AnimatedNumber value={kpiData.dailyOrdersRunRate || 0} formatter={(n) => n.toFixed(1)} />
                 </span>
+                <span className="text-[9px] text-emerald-600/70 dark:text-emerald-400/70">/day</span>
+                {typeof kpiData.comparisons?.dailyOrdersRunRateChange === 'number' && (
+                  <span className={cn(
+                    "text-[9px] font-semibold",
+                    kpiData.comparisons.dailyOrdersRunRateChange >= 0 ? "text-emerald-600" : "text-rose-600"
+                  )}>
+                    {kpiData.comparisons.dailyOrdersRunRateChange >= 0 ? '+' : ''}{kpiData.comparisons.dailyOrdersRunRateChange.toFixed(0)}%
+                  </span>
+                )}
               </div>
-            )}
-            <div className="pt-2 border-t">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-semibold">{conservativeMode ? "Conservative Profit" : "Net Profit"}</span>
-                  {conservativeMode && <Shield className="h-3 w-3 text-amber-500" />}
-                </div>
-                <span className={cn(
-                  "text-base font-bold",
-                  (conservativeMode 
-                    ? Number(kpiData.netProfit) - Number(kpiData.unutilizedCosts || 0)
-                    : Number(kpiData.netProfit)) >= 0 
-                    ? conservativeMode ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"
-                    : "text-rose-600 dark:text-rose-400"
-                )}>
-                  {formatIndianNumber(
-                    conservativeMode 
-                      ? Number(kpiData.netProfit) - Number(kpiData.unutilizedCosts || 0)
-                      : Number(kpiData.netProfit)
-                  )}
+            </div>
+            
+            {/* Daily Sales Runrate */}
+            <div className="flex items-center justify-between p-2 rounded bg-violet-50 dark:bg-violet-900/20">
+              <span className="text-xs">Daily Sales</span>
+              <div className="flex items-center gap-1">
+                <span className="text-xs font-bold text-violet-600 dark:text-violet-400">
+                  ₹<AnimatedNumber value={kpiData.dailySalesRunRate || 0} formatter={(n) => formatIndianNumberNoSymbol(n)} />
                 </span>
+                {typeof kpiData.comparisons?.dailySalesRunRateChange === 'number' && (
+                  <span className={cn(
+                    "text-[9px] font-semibold",
+                    kpiData.comparisons.dailySalesRunRateChange >= 0 ? "text-emerald-600" : "text-rose-600"
+                  )}>
+                    {kpiData.comparisons.dailySalesRunRateChange >= 0 ? '+' : ''}{kpiData.comparisons.dailySalesRunRateChange.toFixed(0)}%
+                  </span>
+                )}
               </div>
             </div>
           </CardContent>
