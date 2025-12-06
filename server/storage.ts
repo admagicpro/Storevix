@@ -1177,12 +1177,9 @@ export class DatabaseStorage implements IStorage {
     const productStats = new Map<string, ProductStats>();
 
     for (const order of orders) {
-      // Only count orders with final status (Delivered or RTO) - case insensitive
       const statusLower = order.status?.toLowerCase();
       const isDelivered = statusLower === 'delivered';
       const isRto = statusLower === 'rto';
-      
-      if (!isDelivered && !isRto) continue;
 
       const state = order.customerState || 'Unknown';
       
@@ -1229,38 +1226,43 @@ export class DatabaseStorage implements IStorage {
         if (isDelivered) stats.delivered++;
         if (isRto) stats.rto++;
 
-        // Update state stats
-        if (!stats.stateStats.has(state)) {
-          stats.stateStats.set(state, { total: 0, delivered: 0, rto: 0 });
+        // Update state stats (only for finalized orders)
+        if (isDelivered || isRto) {
+          if (!stats.stateStats.has(state)) {
+            stats.stateStats.set(state, { total: 0, delivered: 0, rto: 0 });
+          }
+          const stateData = stats.stateStats.get(state)!;
+          stateData.total++;
+          if (isDelivered) stateData.delivered++;
+          if (isRto) stateData.rto++;
         }
-        const stateData = stats.stateStats.get(state)!;
-        stateData.total++;
-        if (isDelivered) stateData.delivered++;
-        if (isRto) stateData.rto++;
       }
     }
 
     // Convert to array and calculate delivery rates
-    const result = Array.from(productStats.values()).map(stats => ({
-      productId: stats.productId,
-      productTitle: stats.productTitle,
-      imageUrl: stats.imageUrl,
-      cogs: stats.cogs,
-      dbProductId: stats.dbProductId,
-      totalOrders: stats.totalOrders,
-      delivered: stats.delivered,
-      rto: stats.rto,
-      deliveryRate: stats.totalOrders > 0 ? Math.round((stats.delivered / stats.totalOrders) * 100) : 0,
-      states: Array.from(stats.stateStats.entries())
-        .map(([state, data]) => ({
-          state,
-          totalOrders: data.total,
-          delivered: data.delivered,
-          rto: data.rto,
-          deliveryRate: data.total > 0 ? Math.round((data.delivered / data.total) * 100) : 0,
-        }))
-        .sort((a, b) => b.totalOrders - a.totalOrders),
-    }));
+    const result = Array.from(productStats.values()).map(stats => {
+      const finalizedOrders = stats.delivered + stats.rto;
+      return {
+        productId: stats.productId,
+        productTitle: stats.productTitle,
+        imageUrl: stats.imageUrl,
+        cogs: stats.cogs,
+        dbProductId: stats.dbProductId,
+        totalOrders: stats.totalOrders,
+        delivered: stats.delivered,
+        rto: stats.rto,
+        deliveryRate: finalizedOrders > 0 ? Math.round((stats.delivered / finalizedOrders) * 100) : 0,
+        states: Array.from(stats.stateStats.entries())
+          .map(([state, data]) => ({
+            state,
+            totalOrders: data.total,
+            delivered: data.delivered,
+            rto: data.rto,
+            deliveryRate: data.total > 0 ? Math.round((data.delivered / data.total) * 100) : 0,
+          }))
+          .sort((a, b) => b.totalOrders - a.totalOrders),
+      };
+    });
 
     // Sort by total orders descending
     result.sort((a, b) => b.totalOrders - a.totalOrders);
