@@ -3044,7 +3044,17 @@ export async function registerRoutes(
     
     // Calculate number of days in date range for run rates
     let daysInRange = 30; // default fallback
-    if (startDate && endDate) {
+    
+    // Detect "All time" mode: when sentinel dates 1970-01-01 to 2099-12-31 are used
+    const isAllTimeMode = startDate?.includes('1970-01-01') || endDate?.includes('2099-12-31');
+    
+    if (isAllTimeMode && orders.length > 0) {
+      // "All time" mode - calculate from actual order history instead of sentinel dates
+      const orderDates = orders.map(o => new Date(o.orderDate).getTime());
+      const firstOrderTime = Math.min(...orderDates);
+      const lastOrderTime = Math.max(...orderDates);
+      daysInRange = Math.max(1, Math.ceil((lastOrderTime - firstOrderTime) / (1000 * 60 * 60 * 24)) + 1);
+    } else if (startDate && endDate) {
       // Use date string comparison for accurate day count
       const startDateStr = startDate.split('T')[0];
       const endDateStr = endDate.split('T')[0];
@@ -3055,7 +3065,7 @@ export async function registerRoutes(
       // Add 1 to include both start and end days (inclusive range)
       daysInRange = Math.max(1, Math.ceil((endMs - startMs) / (1000 * 60 * 60 * 24)) + 1);
     } else if (orders.length > 0) {
-      // "All time" mode - calculate from actual order history
+      // Fallback for any other "all time" scenario
       const orderDates = orders.map(o => new Date(o.orderDate).getTime());
       const firstOrderTime = Math.min(...orderDates);
       const lastOrderTime = Math.max(...orderDates);
