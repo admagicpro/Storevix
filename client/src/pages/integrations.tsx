@@ -7,6 +7,8 @@ import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Checkbox } from "@/components/ui/checkbox";
+import { cn } from "@/lib/utils";
 import { ShoppingCart, AlertCircle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
@@ -157,19 +159,6 @@ export default function Integrations() {
     refetchInterval: metaOptimisticConnected ? false : undefined,
   });
   
-  // Auto-clear optimistic state when real connection is confirmed
-  useEffect(() => {
-    if (metaOptimisticConnected && metaConnection?.connected) {
-      // Real connection confirmed, clear optimistic state and polling
-      if (metaPollIntervalRef.current) {
-        clearInterval(metaPollIntervalRef.current);
-        metaPollIntervalRef.current = null;
-      }
-      setMetaOptimisticConnected(false);
-      setMetaSyncingMessage(null);
-    }
-  }, [metaOptimisticConnected, metaConnection?.connected]);
-  
   // Cleanup polling interval on unmount
   useEffect(() => {
     return () => {
@@ -297,6 +286,26 @@ export default function Integrations() {
     accounts: Array<{ id: string; name: string }>;
   } | null>(null);
   
+  // Multi-select ad accounts
+  const [selectedAdAccounts, setSelectedAdAccounts] = useState<Set<string>>(new Set());
+  
+  // Syncing state with warning
+  const [isSyncingMeta, setIsSyncingMeta] = useState(false);
+  
+  // Auto-clear syncing state when real connection is confirmed
+  useEffect(() => {
+    if (isSyncingMeta && metaConnection?.connected) {
+      // Real connection confirmed, clear syncing state and polling
+      if (metaPollIntervalRef.current) {
+        clearInterval(metaPollIntervalRef.current);
+        metaPollIntervalRef.current = null;
+      }
+      setIsSyncingMeta(false);
+      setMetaOptimisticConnected(false);
+      setMetaSyncingMessage(null);
+    }
+  }, [isSyncingMeta, metaConnection?.connected]);
+  
   // Listen for OAuth popup messages
   useEffect(() => {
     const handleOAuthMessage = (event: MessageEvent) => {
@@ -316,43 +325,60 @@ export default function Integrations() {
     return () => window.removeEventListener('message', handleOAuthMessage);
   }, []);
 
-  // Complete OAuth by selecting an ad account
+  // Complete OAuth by selecting ad accounts - accepts parameters directly to avoid closure issues
+  type CompleteOAuthParams = {
+    selectedIds: string[];
+    oauthData: typeof pendingOAuthData;
+  };
+  
   const completeOAuthMutation = useMutation({
-    mutationFn: async () => {
-      if (!pendingOAuthData) {
+    mutationFn: async ({ selectedIds, oauthData }: CompleteOAuthParams) => {
+      if (!oauthData) {
         throw new Error("OAuth data not available. Please try connecting again.");
       }
-      const account = pendingOAuthData.accounts?.find((a) => a.id === selectedAdAccount);
+      if (!selectedIds.length) {
+        throw new Error("Please select at least one ad account.");
+      }
+      
+      // Get account details for selected IDs
+      const selectedAccountDetails = oauthData.accounts?.filter((a) => selectedIds.includes(a.id)) || [];
+      const primaryAccount = selectedAccountDetails[0];
+      
       const res = await fetch("/api/meta/oauth/complete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          adAccountId: selectedAdAccount,
-          adAccountName: account?.name || selectedAdAccount,
+          adAccountId: primaryAccount?.id,
+          adAccountName: primaryAccount?.name || primaryAccount?.id,
+          // Support multiple accounts
+          adAccountIds: selectedIds,
+          adAccounts: selectedAccountDetails,
           // Pass OAuth data directly (avoids session cookie issues in production)
-          accessToken: pendingOAuthData.accessToken,
-          tokenExpiry: pendingOAuthData.tokenExpiry,
-          userId: pendingOAuthData.userId,
-          userName: pendingOAuthData.userName,
-          storeId: pendingOAuthData.storeId,
+          accessToken: oauthData.accessToken,
+          tokenExpiry: oauthData.tokenExpiry,
+          userId: oauthData.userId,
+          userName: oauthData.userName,
+          storeId: oauthData.storeId,
         }),
       });
       if (!res.ok) {
         const error = await res.json();
         throw new Error(error.error || "Failed to complete OAuth");
       }
-      return { ...await res.json(), account };
+      return { ...await res.json(), accounts: selectedAccountDetails };
     },
     onMutate: async () => {
-      // Show connected immediately with syncing message
-      setMetaOptimisticConnected(true);
-      setMetaSyncingMessage("Syncing ad spend data in background...");
+      // Show syncing state with warning
+      setIsSyncingMeta(true);
       setShowAdAccountDialog(false);
-      setSelectedAdAccount("");
     },
     onSuccess: (data) => {
-      toast.success("Meta Ads connected successfully!");
+      toast.success("Meta Ads connected! Syncing ad spend data...");
+      // Clear selections
+      setSelectedAdAccounts(new Set());
+      setPendingOAuthData(null);
+      
       // Clear any existing polling interval
       if (metaPollIntervalRef.current) {
         clearInterval(metaPollIntervalRef.current);
@@ -361,24 +387,21 @@ export default function Integrations() {
       const pollForConnection = () => {
         queryClient.refetchQueries({ queryKey: ["metaConnection", storeId] });
       };
-      // Poll every 2 seconds until the useEffect detects the real connection
+      // Poll every 2 seconds until the connection is confirmed
       metaPollIntervalRef.current = setInterval(pollForConnection, 2000);
-      // Also do an immediate poll
       pollForConnection();
-      // Stop polling after 30 seconds max and reset optimistic state if not confirmed
+      
+      // Stop polling after 60 seconds max
       setTimeout(() => {
         if (metaPollIntervalRef.current) {
           clearInterval(metaPollIntervalRef.current);
           metaPollIntervalRef.current = null;
         }
-        // If still showing optimistic state, it means server never confirmed - reset it
-        setMetaSyncingMessage(null);
-      }, 30000);
+        setIsSyncingMeta(false);
+      }, 60000);
     },
     onError: (error: any) => {
-      // Rollback optimistic state
-      setMetaOptimisticConnected(false);
-      setMetaSyncingMessage(null);
+      setIsSyncingMeta(false);
       toast.error(error.message || "Failed to connect Meta Ads");
     },
   });
@@ -456,8 +479,21 @@ export default function Integrations() {
   });
 
   const isConnected = shopifyAuth?.isConnected;
-  // Use optimistic state OR actual connection - either shows as connected
-  const isMetaConnected = metaOptimisticConnected || metaConnection?.connected;
+  // Only show connected when we have actual confirmed connection (not during sync)
+  const isMetaConnected = metaConnection?.connected && !isSyncingMeta;
+  
+  // Toggle ad account selection
+  const toggleAdAccountSelection = (accountId: string) => {
+    setSelectedAdAccounts(prev => {
+      const next = new Set(prev);
+      if (next.has(accountId)) {
+        next.delete(accountId);
+      } else {
+        next.add(accountId);
+      }
+      return next;
+    });
+  };
 
   return (
     <div className="max-w-2xl space-y-4">
@@ -751,6 +787,11 @@ export default function Integrations() {
             </div>
             {metaLoading ? (
               <Loader className="w-4 h-4 animate-spin text-muted-foreground" />
+            ) : isSyncingMeta ? (
+              <Badge className="bg-blue-500/10 text-blue-500 border-blue-500/20 gap-0.5 text-[10px] px-1.5 py-0.5">
+                <Loader className="w-2.5 h-2.5 animate-spin" />
+                Syncing...
+              </Badge>
             ) : isMetaConnected ? (
               <Badge className="bg-green-500/10 text-green-500 border-green-500/20 gap-0.5 text-[10px] px-1.5 py-0.5">
                 <CheckCircle className="w-2.5 h-2.5" />
@@ -767,6 +808,21 @@ export default function Integrations() {
 
         <CardContent className="space-y-3 px-4 pb-4">
           <Separator />
+
+          {/* Syncing Banner with Warning */}
+          {isSyncingMeta && (
+            <div className="rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 p-3">
+              <div className="flex items-center gap-2 mb-2">
+                <Loader className="w-4 h-4 animate-spin text-amber-600" />
+                <span className="text-sm font-medium text-amber-800 dark:text-amber-200">
+                  Syncing Meta Ads Data...
+                </span>
+              </div>
+              <p className="text-[10px] text-amber-700 dark:text-amber-300">
+                Please don't refresh the page. This may take a few moments as we fetch your ad spend history.
+              </p>
+            </div>
+          )}
 
           {isMetaConnected ? (
             <div className="space-y-3">
@@ -913,10 +969,10 @@ export default function Integrations() {
         setShowAdAccountDialog(open);
         if (!open) {
           setPendingOAuthData(null);
-          setSelectedAdAccount("");
+          setSelectedAdAccounts(new Set());
         }
       }}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <CheckCircle className="w-5 h-5 text-green-500" />
@@ -926,26 +982,46 @@ export default function Integrations() {
               {pendingOAuthData?.userName && (
                 <span>Welcome, <strong>{pendingOAuthData.userName}</strong>! </span>
               )}
-              Select the ad account you want to sync.
+              Select the ad account(s) you want to sync. You can select multiple accounts.
             </DialogDescription>
           </DialogHeader>
           
           <div className="py-4">
             {pendingOAuthData?.accounts?.length ? (
               <div className="space-y-2">
-                <Label className="text-sm">Ad Account</Label>
-                <Select value={selectedAdAccount} onValueChange={setSelectedAdAccount}>
-                  <SelectTrigger data-testid="select-ad-account">
-                    <SelectValue placeholder="Select an ad account" />
-                  </SelectTrigger>
-                  <SelectContent>
+                <div className="flex items-center justify-between">
+                  <Label className="text-sm">Ad Accounts ({pendingOAuthData.accounts.length})</Label>
+                  <span className="text-xs text-muted-foreground">
+                    {selectedAdAccounts.size} selected
+                  </span>
+                </div>
+                <ScrollArea className="h-[300px] border rounded-lg p-2">
+                  <div className="space-y-1">
                     {pendingOAuthData.accounts.map((account) => (
-                      <SelectItem key={account.id} value={account.id}>
-                        {account.name} ({account.id})
-                      </SelectItem>
+                      <div
+                        key={account.id}
+                        className={cn(
+                          "flex items-center gap-3 p-2 rounded-md cursor-pointer transition-colors",
+                          selectedAdAccounts.has(account.id) 
+                            ? "bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800" 
+                            : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                        )}
+                        onClick={() => toggleAdAccountSelection(account.id)}
+                        data-testid={`checkbox-account-${account.id}`}
+                      >
+                        <Checkbox
+                          checked={selectedAdAccounts.has(account.id)}
+                          onCheckedChange={() => toggleAdAccountSelection(account.id)}
+                          className="data-[state=checked]:bg-blue-500 data-[state=checked]:border-blue-500"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{account.name}</p>
+                          <p className="text-[10px] text-muted-foreground font-mono">{account.id}</p>
+                        </div>
+                      </div>
                     ))}
-                  </SelectContent>
-                </Select>
+                  </div>
+                </ScrollArea>
               </div>
             ) : (
               <div className="text-center py-4 text-sm text-muted-foreground">
@@ -960,20 +1036,23 @@ export default function Integrations() {
               onClick={() => {
                 setShowAdAccountDialog(false);
                 setPendingOAuthData(null);
-                setSelectedAdAccount("");
+                setSelectedAdAccounts(new Set());
               }}
             >
               Cancel
             </Button>
             <Button
-              onClick={() => completeOAuthMutation.mutate()}
-              disabled={!selectedAdAccount || completeOAuthMutation.isPending}
+              onClick={() => completeOAuthMutation.mutate({
+                selectedIds: Array.from(selectedAdAccounts),
+                oauthData: pendingOAuthData,
+              })}
+              disabled={selectedAdAccounts.size === 0 || completeOAuthMutation.isPending}
               data-testid="button-complete-oauth"
             >
               {completeOAuthMutation.isPending ? (
                 <Loader className="w-4 h-4 animate-spin mr-2" />
               ) : null}
-              Connect Account
+              Connect {selectedAdAccounts.size > 1 ? `${selectedAdAccounts.size} Accounts` : 'Account'}
             </Button>
           </DialogFooter>
         </DialogContent>

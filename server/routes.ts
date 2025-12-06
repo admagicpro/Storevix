@@ -790,18 +790,14 @@ export async function registerRoutes(
         return res.json({ success: true, message: "CSV override preserved" });
       }
 
-      // Calculate loss for cancelled order (only ad cost, no shipping since not shipped)
-      const adCost = parseFloat(existingOrder.adCost || "0");
-      const loss = adCost.toFixed(2);
-
-      // Update order status to Cancelled with calculated loss
+      // Update order status to Cancelled
+      // Note: Loss is calculated dynamically based on status (for Cancelled: only ad cost)
       await storage.updateOrder(existingOrder.id, {
         status: "Cancelled",
         profit: "0",
-        loss: loss,
       });
 
-      console.log(`[webhook] Cancelled order ${orderNumber} with loss ${loss}`);
+      console.log(`[webhook] Cancelled order ${orderNumber}`);
       
       // Broadcast cancellation notification
       broadcastNotification("order_cancelled", {
@@ -2131,13 +2127,16 @@ export async function registerRoutes(
     }
   });
 
-  // Complete OAuth by selecting an ad account
+  // Complete OAuth by selecting ad account(s) - supports multiple accounts
   app.post("/api/meta/oauth/complete", async (req, res) => {
     try {
       console.log("[oauth/complete] Request body:", JSON.stringify(req.body));
       const { 
         adAccountId, 
         adAccountName, 
+        // Multi-account support
+        adAccountIds,
+        adAccounts,
         // OAuth data passed directly from frontend (avoiding session issues)
         accessToken: directToken,
         tokenExpiry: directExpiry,
@@ -2162,6 +2161,8 @@ export async function registerRoutes(
         metaUserId,
         metaUserName,
         sessionId: req.sessionID,
+        adAccountIds,
+        adAccountsCount: adAccounts?.length,
       });
 
       if (!storeId || !tempToken) {
@@ -2169,51 +2170,67 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Session expired. Please start OAuth flow again." });
       }
 
-      if (!adAccountId) {
-        return res.status(400).json({ error: "Ad account ID is required" });
+      // Support both single and multi-account selection
+      const selectedAccountIds = adAccountIds?.length ? adAccountIds : (adAccountId ? [adAccountId] : []);
+      const selectedAccounts = adAccounts?.length ? adAccounts : (adAccountId ? [{ id: adAccountId, name: adAccountName || adAccountId }] : []);
+      
+      if (!selectedAccountIds.length) {
+        return res.status(400).json({ error: "At least one ad account is required" });
       }
 
-      // Validate the selected ad account is from the user's available accounts
+      // Validate the selected ad accounts are from the user's available accounts
       const { getMetaAdAccounts } = await import("./meta-ads");
       const availableAccounts = await getMetaAdAccounts(tempToken);
-      const isValidAccount = availableAccounts.some((acc: any) => acc.id === adAccountId);
+      const availableIds = new Set(availableAccounts.map((acc: any) => acc.id));
+      const invalidAccounts = selectedAccountIds.filter((id: string) => !availableIds.has(id));
       
-      if (!isValidAccount) {
-        return res.status(400).json({ error: "Invalid ad account selection" });
+      if (invalidAccounts.length > 0) {
+        return res.status(400).json({ error: `Invalid ad account selection: ${invalidAccounts.join(', ')}` });
       }
+
+      // Primary account is the first selected
+      const primaryAccountId = selectedAccountIds[0];
+      const primaryAccount = selectedAccounts.find((a: any) => a.id === primaryAccountId) || { id: primaryAccountId, name: primaryAccountId };
 
       // Check if connection already exists
       const existingConnection = await storage.getMetaConnection(storeId);
 
+      // Store all selected accounts as JSON array
+      const accountsJson = JSON.stringify(selectedAccounts);
+
       if (existingConnection) {
-        // Update existing connection
+        // Update existing connection with all accounts
         await storage.updateMetaConnection(storeId, {
           metaUserId,
           metaUserName,
-          adAccountId,
-          adAccountName,
+          adAccountId: primaryAccountId,
+          adAccountName: primaryAccount.name,
+          adAccountIds: selectedAccountIds,
+          adAccountsJson: accountsJson,
           accessToken: tempToken,
           tokenExpiresAt: tokenExpiry ? new Date(tokenExpiry) : null,
           status: "active",
         });
       } else {
-        // Create new connection
+        // Create new connection with all accounts
         await storage.createMetaConnection({
           storeId,
           metaUserId: metaUserId || "",
           metaUserName: metaUserName || "",
-          adAccountId,
-          adAccountName,
+          adAccountId: primaryAccountId,
+          adAccountName: primaryAccount.name,
+          adAccountIds: selectedAccountIds,
+          adAccountsJson: accountsJson,
           accessToken: tempToken,
           tokenExpiresAt: tokenExpiry ? new Date(tokenExpiry) : null,
           status: "active",
         });
       }
 
-      // Also update the store's legacy fields for backward compatibility
+      // Also update the store's legacy fields for backward compatibility (primary account only)
       await storage.updateStore(storeId, {
         metaAccessToken: tempToken,
-        metaAdAccountId: adAccountId,
+        metaAdAccountId: primaryAccountId,
       });
 
       // Clean up session
@@ -2223,15 +2240,28 @@ export async function registerRoutes(
       delete req.session.metaUserName;
       delete req.session.metaOAuthStoreId;
 
-      // Trigger full historical sync immediately (in background)
+      // Trigger full historical sync for all selected accounts (in background)
       const { syncFullMetaHistory } = await import("./sync-service");
-      syncFullMetaHistory(storeId, adAccountId).then(result => {
-        console.log(`[oauth] Full history sync completed for account ${adAccountId}: ${result.totalDays} days, ₹${result.totalSpend.toFixed(2)}`);
-      }).catch(err => {
-        console.error(`[oauth] Full history sync failed for account ${adAccountId}:`, err);
+      
+      // Sync all accounts in parallel
+      Promise.all(selectedAccountIds.map((accountId: string) => 
+        syncFullMetaHistory(storeId, accountId).then(result => {
+          console.log(`[oauth] Full history sync completed for account ${accountId}: ${result.totalDays} days, ₹${result.totalSpend.toFixed(2)}`);
+          return result;
+        }).catch(err => {
+          console.error(`[oauth] Full history sync failed for account ${accountId}:`, err);
+          return null;
+        })
+      )).then(results => {
+        const successful = results.filter(r => r !== null);
+        console.log(`[oauth] Synced ${successful.length}/${selectedAccountIds.length} accounts`);
       });
 
-      res.json({ success: true, message: "Meta Ads connected successfully. Syncing all historical data..." });
+      res.json({ 
+        success: true, 
+        message: `Meta Ads connected successfully. Syncing ${selectedAccountIds.length} account(s)...`,
+        accountCount: selectedAccountIds.length,
+      });
     } catch (error) {
       console.error("Meta OAuth complete error:", error);
       res.status(500).json({ error: "Failed to complete Meta connection" });

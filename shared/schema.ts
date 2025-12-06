@@ -134,20 +134,20 @@ export const adSpend = pgTable("ad_spend", {
 
 export const metaConnections = pgTable("meta_connections", {
   id: serial("id").primaryKey(),
-  storeId: integer("store_id").references(() => stores.id).notNull(),
+  storeId: integer("store_id").references(() => stores.id).notNull().unique(),
   metaUserId: text("meta_user_id").notNull(),
   metaUserName: text("meta_user_name"),
   adAccountId: text("ad_account_id").notNull(),
   adAccountName: text("ad_account_name"),
+  adAccountIds: text("ad_account_ids").array(),
+  adAccountsJson: text("ad_accounts_json"),
   accessToken: text("access_token").notNull(),
   tokenExpiresAt: timestamp("token_expires_at"),
   lastSyncedAt: timestamp("last_synced_at"),
   status: text("status").default("active").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
-}, (table) => ({
-  storeAdAccountIdx: uniqueIndex("store_ad_account_idx").on(table.storeId, table.adAccountId),
-}));
+});
 
 export const adSpendMonthly = pgTable("ad_spend_monthly", {
   id: serial("id").primaryKey(),
