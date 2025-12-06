@@ -157,6 +157,11 @@ export default function Products() {
                         type="number"
                         value={editingCogs[product.id] ?? (product.cogs || '')} 
                         onChange={(e) => setEditingCogs({ ...editingCogs, [product.id]: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && editingCogs[product.id]) {
+                            updateMutation.mutate({ id: product.id, cogs: editingCogs[product.id] });
+                          }
+                        }}
                         data-testid={`input-cogs-${product.id}`}
                       />
                     </TableCell>
