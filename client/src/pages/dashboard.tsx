@@ -753,8 +753,8 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Run Rate, Pipeline & Ad Cards */}
-      <div className="grid gap-2 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+      {/* Run Rate & Ad Cards */}
+      <div className="grid gap-2 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <Card className="bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 border-0 shadow-sm">
           <CardContent className="p-3">
             <div className="flex items-center justify-between">
@@ -802,34 +802,6 @@ export default function Dashboard() {
               </div>
               <div className="p-1.5 rounded-full bg-violet-100 dark:bg-violet-800/30">
                 <ShoppingCart className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-900/20 dark:to-orange-900/20 border-0 shadow-sm">
-          <CardContent className="p-3">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <p className="text-xs text-amber-600 dark:text-amber-400 font-medium">Pipeline</p>
-                <div className="flex items-baseline gap-1">
-                  <p className="text-lg font-bold text-amber-700 dark:text-amber-300">
-                    ₹<AnimatedNumber value={kpiData.pipelineInvestment || 0} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-                  </p>
-                  {typeof kpiData.comparisons?.pipelineInvestmentChange === 'number' && (
-                    <span className={cn(
-                      "text-[9px] font-semibold flex items-center",
-                      kpiData.comparisons.pipelineInvestmentChange >= 0 ? "text-rose-600" : "text-emerald-600"
-                    )}>
-                      {kpiData.comparisons.pipelineInvestmentChange >= 0 ? '+' : ''}{kpiData.comparisons.pipelineInvestmentChange.toFixed(0)}%
-                    </span>
-                  )}
-                </div>
-                <p className="text-[9px] text-amber-600/70 dark:text-amber-400/70">
-                  {(kpiData.inTransit || 0) + (kpiData.ndr || 0) + (kpiData.created || 0) + (kpiData.manifested || 0)} pending
-                </p>
-              </div>
-              <div className="p-1.5 rounded-full bg-amber-100 dark:bg-amber-800/30">
-                <Clock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
               </div>
             </div>
           </CardContent>
@@ -890,9 +862,76 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Profit Breakdown & Chart - Side by Side */}
+      {/* Chart & Profit Breakdown - Side by Side */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        {/* Profit Breakdown Section */}
+        {/* Main Chart Area - Shows Selected Metric (LEFT) */}
+        <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
+          <CardContent className="pt-3 pb-3">
+            <div className="flex items-center justify-between mb-2">
+              <div>
+                <h3 className="text-sm font-semibold" style={{ color: config.color }}>{config.label}</h3>
+                <p className="text-xs text-muted-foreground">
+                  {dateRange ? `${format(dateRange.from, 'MMM d')} - ${format(dateRange.to, 'MMM d, yyyy')}` : 'All Time'}
+                </p>
+              </div>
+            </div>
+            <div className="h-[260px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData}>
+                  <defs>
+                    <linearGradient id={config.gradientId} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={config.color} stopOpacity={0.3}/>
+                      <stop offset="95%" stopColor={config.color} stopOpacity={0.05}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                  <XAxis 
+                    dataKey="date" 
+                    stroke="hsl(var(--muted-foreground))" 
+                    fontSize={10} 
+                    tickLine={false} 
+                    axisLine={false}
+                    tick={{ fill: 'hsl(var(--muted-foreground))' }}
+                  />
+                  <YAxis 
+                    stroke="hsl(var(--muted-foreground))" 
+                    fontSize={10} 
+                    tickLine={false} 
+                    axisLine={false} 
+                    tickFormatter={(value) => {
+                      if (selectedMetric === 'deliveryRate') return `${value}%`;
+                      if (selectedMetric === 'orders') return value.toString();
+                      return `₹${(value/1000).toFixed(0)}k`;
+                    }}
+                    tick={{ fill: 'hsl(var(--muted-foreground))' }}
+                  />
+                  <Tooltip 
+                    contentStyle={{ 
+                      backgroundColor: 'hsl(var(--card))', 
+                      borderColor: 'hsl(var(--border))', 
+                      borderRadius: '12px',
+                      boxShadow: '0 10px 40px rgba(0,0,0,0.15)'
+                    }}
+                    labelStyle={{ color: 'hsl(var(--foreground))', fontWeight: 600, marginBottom: 4 }}
+                    formatter={(value: number) => [config.format(value), config.label]}
+                  />
+                  <Area 
+                    type="monotone" 
+                    dataKey={selectedMetric}
+                    stroke={config.color}
+                    strokeWidth={3}
+                    fillOpacity={1} 
+                    fill={`url(#${config.gradientId})`}
+                    dot={false}
+                    activeDot={{ r: 6, strokeWidth: 2, fill: 'white', stroke: config.color }}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Profit Breakdown Section (RIGHT) */}
         <Card className="bg-gradient-to-br from-slate-50 to-gray-50 dark:from-slate-900/50 dark:to-gray-900/50 border border-slate-200 dark:border-slate-700">
           <CardHeader className="pb-2 pt-3">
             <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300">Profit Breakdown</CardTitle>
@@ -974,83 +1013,39 @@ export default function Dashboard() {
                 ₹<AnimatedNumber value={Number(kpiData.netProfit || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
               </span>
             </div>
-            
-            {/* Conservative Mode Info */}
+
+            {/* Pipeline Costs - shown after Net Profit */}
+            <div className="flex items-center justify-between py-1.5 pl-3 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-2">
+                <span className={cn(
+                  "font-bold text-xs",
+                  conservativeMode ? "text-rose-600 dark:text-rose-400" : "text-amber-600 dark:text-amber-400"
+                )}>−</span>
+                <span className="text-xs text-slate-600 dark:text-slate-400">
+                  Pipeline Cost
+                  {!conservativeMode && <span className="text-[9px] text-amber-500 ml-1">(not deducted)</span>}
+                </span>
+              </div>
+              <span className={cn(
+                "text-xs font-semibold",
+                conservativeMode ? "text-rose-600 dark:text-rose-400" : "text-amber-600 dark:text-amber-400"
+              )}>
+                ₹<AnimatedNumber value={Number(kpiData.unutilizedCosts || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+              </span>
+            </div>
+
+            {/* Conservative Profit - only shown when conservative mode is ON */}
             {conservativeMode && (
-              <div className="flex items-center gap-2 p-1.5 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 mt-2">
-                <Shield className="h-3 w-3 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-                <span className="text-[10px] text-amber-600 dark:text-amber-400">
-                  Pipeline costs ({formatIndianNumber(Number(kpiData.unutilizedCosts || 0))}) deducted
+              <div className="flex items-center justify-between py-2 bg-amber-50 dark:bg-amber-900/20 px-2 rounded-md border-2 border-amber-500 dark:border-amber-600">
+                <div className="flex items-center gap-2">
+                  <Shield className="h-3 w-3 text-amber-600 dark:text-amber-400" />
+                  <span className="text-sm font-bold text-amber-700 dark:text-amber-300">Conservative Profit</span>
+                </div>
+                <span className="text-sm font-bold text-amber-700 dark:text-amber-300">
+                  ₹<AnimatedNumber value={Number(kpiData.netProfit || 0) - Number(kpiData.unutilizedCosts || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
                 </span>
               </div>
             )}
-          </CardContent>
-        </Card>
-
-        {/* Main Chart Area - Shows Selected Metric */}
-        <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
-          <CardContent className="pt-3 pb-3">
-            <div className="flex items-center justify-between mb-2">
-              <div>
-                <h3 className="text-sm font-semibold" style={{ color: config.color }}>{config.label}</h3>
-                <p className="text-xs text-muted-foreground">
-                  {dateRange ? `${format(dateRange.from, 'MMM d')} - ${format(dateRange.to, 'MMM d, yyyy')}` : 'All Time'}
-                </p>
-              </div>
-            </div>
-            <div className="h-[260px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData}>
-                  <defs>
-                    <linearGradient id={config.gradientId} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={config.color} stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor={config.color} stopOpacity={0.05}/>
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                  <XAxis 
-                    dataKey="date" 
-                    stroke="hsl(var(--muted-foreground))" 
-                    fontSize={10} 
-                    tickLine={false} 
-                    axisLine={false}
-                    tick={{ fill: 'hsl(var(--muted-foreground))' }}
-                  />
-                  <YAxis 
-                    stroke="hsl(var(--muted-foreground))" 
-                    fontSize={10} 
-                    tickLine={false} 
-                    axisLine={false} 
-                    tickFormatter={(value) => {
-                      if (selectedMetric === 'deliveryRate') return `${value}%`;
-                      if (selectedMetric === 'orders') return value.toString();
-                      return `₹${(value/1000).toFixed(0)}k`;
-                    }}
-                    tick={{ fill: 'hsl(var(--muted-foreground))' }}
-                  />
-                  <Tooltip 
-                    contentStyle={{ 
-                      backgroundColor: 'hsl(var(--card))', 
-                      borderColor: 'hsl(var(--border))', 
-                      borderRadius: '12px',
-                      boxShadow: '0 10px 40px rgba(0,0,0,0.15)'
-                    }}
-                    labelStyle={{ color: 'hsl(var(--foreground))', fontWeight: 600, marginBottom: 4 }}
-                    formatter={(value: number) => [config.format(value), config.label]}
-                  />
-                  <Area 
-                    type="monotone" 
-                    dataKey={selectedMetric}
-                    stroke={config.color}
-                    strokeWidth={3}
-                    fillOpacity={1} 
-                    fill={`url(#${config.gradientId})`}
-                    dot={false}
-                    activeDot={{ r: 6, strokeWidth: 2, fill: 'white', stroke: config.color }}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
           </CardContent>
         </Card>
       </div>
