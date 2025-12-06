@@ -3364,8 +3364,8 @@ export async function registerRoutes(
     // Pipeline costs are shown separately and only deducted in Conservative Mode on frontend
     const netProfit = profit - loss;
     
-    // Average net profit per counted order (delivered + RTO)
-    const profitPerOrder = deliveryDenominator > 0 ? netProfit / deliveryDenominator : 0;
+    // Average net profit per order (total orders)
+    const profitPerOrder = totalOrders > 0 ? netProfit / totalOrders : 0;
     
     // Total COGS from delivered orders only
     const totalCogs = deliveredOrders.reduce((acc, o) => acc + Number(o.cogs), 0);

@@ -450,10 +450,9 @@ export default function Dashboard() {
         ? (deliveredOrders.length / (deliveredOrders.length + rtoOrders.length)) * 100
         : 0;
       
-      // Profit per order = Net profit / total finalized orders (delivered + RTO)
-      const finalizedCount = deliveredOrders.length + rtoOrders.length;
+      // Profit per order = Net profit / total orders
       const dayNetProfit = dayProfit - dayLoss;
-      const dayProfitPerOrder = finalizedCount > 0 ? dayNetProfit / finalizedCount : 0;
+      const dayProfitPerOrder = dayOrderCount > 0 ? dayNetProfit / dayOrderCount : 0;
       
       return {
         date: format(date, 'dd MMM'),
