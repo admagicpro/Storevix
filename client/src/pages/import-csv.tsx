@@ -399,8 +399,8 @@ export default function UpdateStatus() {
     const deliveredPattern = /\b(deliver(ed)?|dlvd|del|pod|completed|success(ful)?)\b/i;
     const cancelledPattern = /\b(cancel(l?ed)?|void(ed)?|abort(ed)?)\b/i;
     const ndrPattern = /\b(ndr|attempted?|ofd|out.?for.?delivery|re.?attempt|fake.?attempt)\b/i;
-    const createdPattern = /\b(created?|new|booked|placed|confirmed|ready)\b/i;
-    const transitPattern = /\b(transit|pending|shipped|dispatch(ed)?|in.?transit|undelivered|on.?the.?way|picked.?up|manifested?)\b/i;
+    const manifestedPattern = /\b(manifested?|new|booked|created?|placed|confirmed|ready)\b/i;
+    const transitPattern = /\b(transit|pending|shipped|dispatch(ed)?|in.?transit|undelivered|on.?the.?way|picked.?up)\b/i;
     
     if (rtoPattern.test(s)) {
       return 'RTO';
@@ -418,8 +418,8 @@ export default function UpdateStatus() {
       return 'NDR';
     }
     
-    if (createdPattern.test(s)) {
-      return 'Created';
+    if (manifestedPattern.test(s)) {
+      return 'Manifested';
     }
     
     if (transitPattern.test(s)) {
@@ -1019,8 +1019,16 @@ function SheetMappingCard({
                 <span className="text-muted-foreground">CANCELLED</span>
               </div>
               <div className="flex items-center gap-1">
+                <Badge className="bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300 px-1.5 py-0">Manifested</Badge>
+                <span className="text-muted-foreground">NEW, MANIFESTED, BOOKED</span>
+              </div>
+              <div className="flex items-center gap-1">
                 <Badge className="bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300 px-1.5 py-0">In Transit</Badge>
-                <span className="text-muted-foreground">PENDING, NDR</span>
+                <span className="text-muted-foreground">PENDING, SHIPPED</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <Badge className="bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300 px-1.5 py-0">NDR</Badge>
+                <span className="text-muted-foreground">NDR, ATTEMPTED</span>
               </div>
             </div>
           </div>
