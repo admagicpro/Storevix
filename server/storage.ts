@@ -1136,6 +1136,8 @@ export class DatabaseStorage implements IStorage {
         delivered: number;
         rto: number;
         deliveryRate: number;
+        profit: number;
+        loss: number;
       }>;
     }>;
   }> {
@@ -1171,7 +1173,7 @@ export class DatabaseStorage implements IStorage {
       totalOrders: number;
       delivered: number;
       rto: number;
-      stateStats: Map<string, { total: number; delivered: number; rto: number }>;
+      stateStats: Map<string, { total: number; delivered: number; rto: number; profit: number; loss: number }>;
     };
 
     const productStats = new Map<string, ProductStats>();
@@ -1194,6 +1196,15 @@ export class DatabaseStorage implements IStorage {
       }
       
       if (!Array.isArray(items)) continue;
+      
+      // Calculate profit/loss per item for this order
+      const itemCount = items.length || 1;
+      const orderProfit = isDelivered 
+        ? (Number(order.sellingPrice || 0) - Number(order.cogs || 0) - Number(order.shippingCost || 0) - Number(order.adCost || 0)) / itemCount
+        : 0;
+      const orderLoss = isRto
+        ? (Number(order.shippingCost || 0) + Number(order.adCost || 0)) / itemCount
+        : 0;
 
       for (const item of items) {
         const productId = item.productId || item.product_id;
@@ -1229,12 +1240,18 @@ export class DatabaseStorage implements IStorage {
         // Update state stats (only for finalized orders)
         if (isDelivered || isRto) {
           if (!stats.stateStats.has(state)) {
-            stats.stateStats.set(state, { total: 0, delivered: 0, rto: 0 });
+            stats.stateStats.set(state, { total: 0, delivered: 0, rto: 0, profit: 0, loss: 0 });
           }
           const stateData = stats.stateStats.get(state)!;
           stateData.total++;
-          if (isDelivered) stateData.delivered++;
-          if (isRto) stateData.rto++;
+          if (isDelivered) {
+            stateData.delivered++;
+            stateData.profit += orderProfit;
+          }
+          if (isRto) {
+            stateData.rto++;
+            stateData.loss += orderLoss;
+          }
         }
       }
     }
@@ -1259,6 +1276,8 @@ export class DatabaseStorage implements IStorage {
             delivered: data.delivered,
             rto: data.rto,
             deliveryRate: data.total > 0 ? Math.round((data.delivered / data.total) * 100) : 0,
+            profit: data.profit,
+            loss: data.loss,
           }))
           .sort((a, b) => b.totalOrders - a.totalOrders),
       };

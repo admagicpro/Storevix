@@ -545,38 +545,49 @@ export default function Analytics() {
                               </div>
                               <span className="text-[9px] text-muted-foreground">Press Enter to save</span>
                             </div>
-                            <div className="grid grid-cols-5 gap-2 px-2 py-1 text-[9px] font-semibold text-slate-500 border-b border-slate-200 dark:border-slate-700 mb-1">
-                              <div className="col-span-2">State</div>
-                              <div className="text-center">Delivered</div>
-                              <div className="text-center">RTO</div>
-                              <div className="text-right">Delivery %</div>
+                            <div className="grid grid-cols-12 gap-1 px-2 py-1 text-[9px] font-semibold text-slate-500 border-b border-slate-200 dark:border-slate-700 mb-1">
+                              <div className="col-span-3">State</div>
+                              <div className="col-span-2 text-center">Total</div>
+                              <div className="col-span-2 text-center">Delivered</div>
+                              <div className="col-span-2 text-center">RTO</div>
+                              <div className="col-span-1 text-center">Del %</div>
+                              <div className="col-span-2 text-right">Net Profit</div>
                             </div>
                             {product.states?.length > 0 ? (
                               <div className="space-y-0.5 max-h-[200px] overflow-y-auto">
-                                {product.states.map((state: any, idx: number) => (
-                                  <div key={idx} className="grid grid-cols-5 gap-2 px-2 py-1.5 rounded hover:bg-white dark:hover:bg-slate-800">
-                                    <div className="col-span-2 flex items-center gap-1.5">
-                                      <MapPin className="h-3 w-3 text-slate-400 flex-shrink-0" />
-                                      <span className="text-[10px] font-medium truncate">{state.state}</span>
+                                {product.states.map((state: any, idx: number) => {
+                                  const stateTotal = (state.delivered || 0) + (state.rto || 0);
+                                  const stateNetProfit = (state.profit || 0) - (state.loss || 0);
+                                  return (
+                                    <div key={idx} className="grid grid-cols-12 gap-1 px-2 py-1.5 rounded hover:bg-white dark:hover:bg-slate-800">
+                                      <div className="col-span-3 flex items-center gap-1">
+                                        <MapPin className="h-3 w-3 text-slate-400 flex-shrink-0" />
+                                        <span className="text-[10px] font-medium truncate">{state.state}</span>
+                                      </div>
+                                      <div className="col-span-2 text-center">
+                                        <span className="text-[10px] font-bold text-indigo-600">{stateTotal}</span>
+                                      </div>
+                                      <div className="col-span-2 text-center">
+                                        <span className="text-[10px] font-semibold text-emerald-600">{state.delivered}</span>
+                                      </div>
+                                      <div className="col-span-2 text-center">
+                                        <span className="text-[10px] font-semibold text-rose-500">{state.rto}</span>
+                                      </div>
+                                      <div className="col-span-1 text-center">
+                                        <span className={cn(
+                                          "text-[9px] font-bold",
+                                          state.deliveryRate >= 70 ? "text-emerald-600" : state.deliveryRate >= 50 ? "text-amber-600" : "text-rose-600"
+                                        )}>{state.deliveryRate}%</span>
+                                      </div>
+                                      <div className="col-span-2 text-right">
+                                        <span className={cn(
+                                          "text-[10px] font-bold",
+                                          stateNetProfit >= 0 ? "text-emerald-600" : "text-rose-500"
+                                        )}>{formatIndianNumber(stateNetProfit)}</span>
+                                      </div>
                                     </div>
-                                    <div className="text-center">
-                                      <span className="text-[10px] font-semibold text-emerald-600">{state.delivered}</span>
-                                    </div>
-                                    <div className="text-center">
-                                      <span className="text-[10px] font-semibold text-rose-500">{state.rto}</span>
-                                    </div>
-                                    <div className="text-right">
-                                      <span className={cn(
-                                        "text-[10px] font-bold px-1.5 py-0.5 rounded",
-                                        state.deliveryRate >= 70 
-                                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" 
-                                          : state.deliveryRate >= 50 
-                                          ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" 
-                                          : "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400"
-                                      )}>{state.deliveryRate}%</span>
-                                    </div>
-                                  </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             ) : (
                               <p className="text-[10px] text-muted-foreground text-center py-2">No state data available</p>
