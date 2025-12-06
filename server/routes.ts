@@ -2056,62 +2056,7 @@ export async function registerRoutes(
         `);
       }
 
-      // Auto-select first ad account and complete connection directly
-      const selectedAccount = adAccounts[0];
-      const adAccountId = selectedAccount.id;
-      const adAccountName = selectedAccount.name || selectedAccount.id;
-
-      // Check if connection already exists
-      const existingConnection = await storage.getMetaConnection(storeId);
-
-      if (existingConnection) {
-        // Update existing connection
-        await storage.updateMetaConnection(storeId, {
-          metaUserId: userInfo.id,
-          metaUserName: userInfo.name,
-          adAccountId,
-          adAccountName,
-          accessToken: longLivedResult.accessToken,
-          tokenExpiresAt: new Date(Date.now() + (longLivedResult.expiresIn * 1000)),
-          status: "active",
-        });
-      } else {
-        // Create new connection
-        await storage.createMetaConnection({
-          storeId,
-          metaUserId: userInfo.id || "",
-          metaUserName: userInfo.name || "",
-          adAccountId,
-          adAccountName,
-          accessToken: longLivedResult.accessToken,
-          tokenExpiresAt: new Date(Date.now() + (longLivedResult.expiresIn * 1000)),
-          status: "active",
-        });
-      }
-
-      // Also update the store's legacy fields for backward compatibility
-      await storage.updateStore(storeId, {
-        metaAccessToken: longLivedResult.accessToken,
-        metaAdAccountId: adAccountId,
-      });
-
-      // Clean up session temp data
-      delete req.session.metaTempToken;
-      delete req.session.metaTempTokenExpiry;
-      delete req.session.metaUserId;
-      delete req.session.metaUserName;
-      delete req.session.metaOAuthStoreId;
-
-      // Trigger full historical sync in background
-      const { syncFullMetaHistory } = await import("./sync-service");
-      syncFullMetaHistory(storeId, adAccountId).then(result => {
-        console.log(`[oauth] Full history sync completed for account ${adAccountId}: ${result.totalDays} days, ₹${result.totalSpend.toFixed(2)}`);
-      }).catch(err => {
-        console.error(`[oauth] Full history sync failed for account ${adAccountId}:`, err);
-      });
-
-      console.log(`[oauth/callback] Auto-connected to ad account: ${adAccountId} (${adAccountName}) for store ${storeId}`);
-
+      // Token and user info saved in session - send success message to open ad account selection dialog
       res.send(`
         <!DOCTYPE html>
         <html>
@@ -2119,13 +2064,13 @@ export async function registerRoutes(
           <body>
             <script>
               if (window.opener) {
-                window.opener.postMessage({ type: 'META_OAUTH_CONNECTED', adAccount: '${adAccountName}' }, '*');
+                window.opener.postMessage({ type: 'META_OAUTH_SUCCESS', accounts: ${adAccounts.length} }, '*');
                 window.close();
               } else {
-                window.location.href = '/integrations?meta_connected=true';
+                window.location.href = '/integrations?meta_oauth_success=true&accounts=${adAccounts.length}';
               }
             </script>
-            <p>Completing authentication... If this window doesn't close, <a href="/integrations?meta_connected=true">click here</a>.</p>
+            <p>Completing authentication... If this window doesn't close, <a href="/integrations?meta_oauth_success=true">click here</a>.</p>
           </body>
         </html>
       `);
