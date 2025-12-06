@@ -310,13 +310,22 @@ function AuthenticatedContent({
           )}
           aria-label="Main navigation"
         >
-          {/* Logo */}
+          {/* Logo with Collapse Toggle */}
           <div className="p-4 border-b border-border">
-            <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary via-purple-500 to-pink-500 flex items-center justify-center shadow-md flex-shrink-0">
-                <TrendingUp className="h-4 w-4 text-white" />
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary via-purple-500 to-pink-500 flex items-center justify-center shadow-md flex-shrink-0">
+                  <TrendingUp className="h-4 w-4 text-white" />
+                </div>
+                {!sidebarCollapsed && <h1 className="text-lg font-bold font-display">Storevix</h1>}
               </div>
-              {!sidebarCollapsed && <h1 className="text-lg font-bold font-display">Storevix</h1>}
+              <button
+                onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+                className="hidden lg:flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              >
+                {sidebarCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+              </button>
             </div>
           </div>
 
@@ -345,27 +354,6 @@ function AuthenticatedContent({
               <NavLink href="/product-research" icon={Search} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Product Research"}</NavLink>
               <NavLink href="/packing-scanner" icon={QrCode} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Packing Scanner"}</NavLink>
             </div>
-          </div>
-
-          {/* Collapse Toggle (Desktop only) */}
-          <div className="hidden lg:block p-3 border-t border-border">
-            <button
-              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              className={cn(
-                "flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors",
-                sidebarCollapsed && "justify-center"
-              )}
-              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            >
-              {sidebarCollapsed ? (
-                <ChevronRight className="h-4 w-4" />
-              ) : (
-                <>
-                  <ChevronLeft className="h-4 w-4" />
-                  Collapse
-                </>
-              )}
-            </button>
           </div>
 
           {/* Logout */}
