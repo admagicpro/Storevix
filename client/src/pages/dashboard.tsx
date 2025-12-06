@@ -1125,14 +1125,16 @@ export default function Dashboard() {
                 <div className="flex items-center justify-between p-2 rounded bg-indigo-50 dark:bg-indigo-900/20">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs">Predicted Profit</span>
-                    <Tooltip>
-                      <TooltipTrigger>
-                        <Info className="h-2.5 w-2.5 text-indigo-400" />
-                      </TooltipTrigger>
-                      <TooltipContent side="top" className="max-w-[200px]">
-                        <p className="text-xs">Expected profit from {pendingOrders} pending orders if {deliveryRate.toFixed(1)}% delivery rate persists</p>
-                      </TooltipContent>
-                    </Tooltip>
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger>
+                          <Info className="h-2.5 w-2.5 text-indigo-400" />
+                        </TooltipTrigger>
+                        <TooltipContent side="top" className="max-w-[200px]">
+                          <p className="text-xs">Expected profit from {pendingOrders} pending orders if {deliveryRate.toFixed(1)}% delivery rate persists</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
                   </div>
                   <span className={cn(
                     "text-xs font-bold",
