@@ -37,6 +37,8 @@ export const stores = pgTable("stores", {
   shopifyApiSecret: text("shopify_api_secret"),
   metaAdAccountId: text("meta_ad_account_id"),
   metaAccessToken: text("meta_access_token"),
+  lastCsvFilename: text("last_csv_filename"),
+  lastCsvUpdateDate: timestamp("last_csv_update_date"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -62,6 +64,7 @@ export const orders = pgTable("orders", {
   orderDate: timestamp("order_date").notNull(),
   status: text("status").notNull(),
   statusFromCsv: text("status_from_csv").default("false").notNull(),
+  statusUpdatedAt: timestamp("status_updated_at"),
   customerState: text("customer_state"),
   items: json("items").$type<Array<{
     productId: string;
