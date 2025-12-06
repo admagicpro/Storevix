@@ -235,6 +235,7 @@ export interface MetaAdAccountBalance {
   spend_cap: number | null;
   amount_spent: number;
   prepay_id?: string;
+  isPrepaid?: boolean;
 }
 
 export async function getMetaAdAccountBalance(
@@ -257,8 +258,25 @@ export async function getMetaAdAccountBalance(
     const data = await response.json();
     
     // Balance is in cents (or smallest currency unit), divide by 100 for display
-    // For prepaid accounts, balance shows remaining amount
-    const balance = parseFloat(data.balance || "0") / 100;
+    // For prepaid accounts: negative balance = funds available (Meta API convention)
+    // For postpaid: balance represents amount owed, not available funds
+    const rawBalance = parseFloat(data.balance || "0") / 100;
+    
+    // Detect funding type - prepaid accounts have a prepay funding source
+    const fundingType = data.funding_source_details?.type;
+    const isPrepaid = fundingType === 1 || fundingType === 'PREPAID' || !!data.funding_source_details?.prepay_id;
+    
+    // Only show available funds for prepaid accounts with negative balance
+    // Postpaid accounts don't have "available funds" - they bill automatically
+    let balance = 0;
+    if (isPrepaid && rawBalance < 0) {
+      // Prepaid with negative balance = funds available for ads
+      balance = Math.abs(rawBalance);
+    }
+    // All other cases: don't show as available balance
+    // - Prepaid with positive balance (unusual, maybe overspent)
+    // - Postpaid accounts (billed automatically, no prepaid balance to show)
+    
     const spendCap = data.spend_cap ? parseFloat(data.spend_cap) / 100 : null;
     const amountSpent = parseFloat(data.amount_spent || "0") / 100;
     
@@ -268,6 +286,7 @@ export async function getMetaAdAccountBalance(
       spend_cap: spendCap,
       amount_spent: amountSpent,
       prepay_id: data.funding_source_details?.id,
+      isPrepaid,
     };
   } catch (error) {
     console.error("Error fetching Meta ad account balance:", error);

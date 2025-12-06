@@ -3030,11 +3030,20 @@ export async function registerRoutes(
   app.get("/api/dashboard/delivery-stats", async (req, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
+      const days = parseInt(req.query.days as string) || 30; // Default to last 30 days
+      
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
       
-      const orders = await storage.getOrders(storeId);
+      const allOrders = await storage.getOrders(storeId);
+      
+      // Filter orders by date range (last N days)
+      const cutoffDate = new Date();
+      cutoffDate.setDate(cutoffDate.getDate() - days);
+      
+      const orders = allOrders.filter(o => new Date(o.orderDate) >= cutoffDate);
+      
       const delivered = orders.filter(o => o.status.toLowerCase() === "delivered").length;
       const rto = orders.filter(o => o.status.toLowerCase() === "rto").length;
       const deliveryRate = delivered + rto > 0 ? (delivered / (delivered + rto)) * 100 : 0;
@@ -3044,6 +3053,7 @@ export async function registerRoutes(
         rto,
         deliveryRate,
         totalOrders: orders.length,
+        days,
       });
     } catch (error) {
       console.error("Delivery stats error:", error);
