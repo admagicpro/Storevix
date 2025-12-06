@@ -2121,7 +2121,8 @@ export async function registerRoutes(
   // Complete OAuth by selecting an ad account
   app.post("/api/meta/oauth/complete", async (req, res) => {
     try {
-      const { adAccountId, adAccountName } = req.body;
+      console.log("[oauth/complete] Request body:", JSON.stringify(req.body));
+      const { adAccountId, adAccountName } = req.body || {};
       const storeId = req.session.metaOAuthStoreId;
       const tempToken = req.session.metaTempToken;
       const tokenExpiry = req.session.metaTempTokenExpiry;
