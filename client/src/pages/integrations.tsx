@@ -180,18 +180,8 @@ export default function Integrations() {
     };
   }, []);
 
-  // Get available ad accounts after OAuth
-  const { data: oauthAdAccounts, isLoading: loadingAccounts, refetch: refetchAccounts } = useQuery({
-    queryKey: ["metaOAuthAdAccounts"],
-    queryFn: async () => {
-      const res = await fetch("/api/meta/oauth/ad-accounts", {
-        credentials: "include", // Important for session cookies
-      });
-      if (!res.ok) throw new Error("Failed to fetch ad accounts");
-      return res.json();
-    },
-    enabled: showAdAccountDialog,
-  });
+  // Note: We now receive OAuth data directly from the popup via postMessage
+  // instead of fetching from API (avoids session cookie issues in production)
 
   const connectMutation = useMutation({
     mutationFn: async () => {
@@ -297,14 +287,24 @@ export default function Integrations() {
     }
   };
   
+  // Store OAuth data from popup
+  const [pendingOAuthData, setPendingOAuthData] = useState<{
+    accessToken: string;
+    tokenExpiry: number;
+    userId: string;
+    userName: string;
+    storeId: number;
+    accounts: Array<{ id: string; name: string }>;
+  } | null>(null);
+  
   // Listen for OAuth popup messages
   useEffect(() => {
     const handleOAuthMessage = (event: MessageEvent) => {
-      if (event.data?.type === 'META_OAUTH_SUCCESS') {
-        // OAuth complete - open ad account selection dialog
+      if (event.data?.type === 'META_OAUTH_SUCCESS' && event.data?.oauthData) {
+        // OAuth complete - store data and open ad account selection dialog
         setIsStartingOAuth(false);
+        setPendingOAuthData(event.data.oauthData);
         setShowAdAccountDialog(true);
-        queryClient.invalidateQueries({ queryKey: ["oauthAdAccounts"] });
         toast.success("Facebook connected! Now select an ad account.");
       } else if (event.data?.type === 'META_OAUTH_ERROR') {
         setIsStartingOAuth(false);
@@ -314,19 +314,28 @@ export default function Integrations() {
     
     window.addEventListener('message', handleOAuthMessage);
     return () => window.removeEventListener('message', handleOAuthMessage);
-  }, [queryClient]);
+  }, []);
 
   // Complete OAuth by selecting an ad account
   const completeOAuthMutation = useMutation({
     mutationFn: async () => {
-      const account = oauthAdAccounts?.accounts?.find((a: any) => a.id === selectedAdAccount);
+      if (!pendingOAuthData) {
+        throw new Error("OAuth data not available. Please try connecting again.");
+      }
+      const account = pendingOAuthData.accounts?.find((a) => a.id === selectedAdAccount);
       const res = await fetch("/api/meta/oauth/complete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include", // Important for session cookies in cross-origin
+        credentials: "include",
         body: JSON.stringify({
           adAccountId: selectedAdAccount,
           adAccountName: account?.name || selectedAdAccount,
+          // Pass OAuth data directly (avoids session cookie issues in production)
+          accessToken: pendingOAuthData.accessToken,
+          tokenExpiry: pendingOAuthData.tokenExpiry,
+          userId: pendingOAuthData.userId,
+          userName: pendingOAuthData.userName,
+          storeId: pendingOAuthData.storeId,
         }),
       });
       if (!res.ok) {
@@ -900,7 +909,13 @@ export default function Integrations() {
       </Card>
 
       {/* Ad Account Selection Dialog */}
-      <Dialog open={showAdAccountDialog} onOpenChange={setShowAdAccountDialog}>
+      <Dialog open={showAdAccountDialog} onOpenChange={(open) => {
+        setShowAdAccountDialog(open);
+        if (!open) {
+          setPendingOAuthData(null);
+          setSelectedAdAccount("");
+        }
+      }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -908,19 +923,15 @@ export default function Integrations() {
               Facebook Connected
             </DialogTitle>
             <DialogDescription>
-              {oauthAdAccounts?.userName && (
-                <span>Welcome, <strong>{oauthAdAccounts.userName}</strong>! </span>
+              {pendingOAuthData?.userName && (
+                <span>Welcome, <strong>{pendingOAuthData.userName}</strong>! </span>
               )}
               Select the ad account you want to sync.
             </DialogDescription>
           </DialogHeader>
           
           <div className="py-4">
-            {loadingAccounts ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader className="w-6 h-6 animate-spin text-muted-foreground" />
-              </div>
-            ) : oauthAdAccounts?.accounts?.length > 0 ? (
+            {pendingOAuthData?.accounts?.length ? (
               <div className="space-y-2">
                 <Label className="text-sm">Ad Account</Label>
                 <Select value={selectedAdAccount} onValueChange={setSelectedAdAccount}>
@@ -928,7 +939,7 @@ export default function Integrations() {
                     <SelectValue placeholder="Select an ad account" />
                   </SelectTrigger>
                   <SelectContent>
-                    {oauthAdAccounts.accounts.map((account: any) => (
+                    {pendingOAuthData.accounts.map((account) => (
                       <SelectItem key={account.id} value={account.id}>
                         {account.name} ({account.id})
                       </SelectItem>
@@ -948,6 +959,7 @@ export default function Integrations() {
               variant="outline"
               onClick={() => {
                 setShowAdAccountDialog(false);
+                setPendingOAuthData(null);
                 setSelectedAdAccount("");
               }}
             >

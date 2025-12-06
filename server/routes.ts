@@ -2056,18 +2056,30 @@ export async function registerRoutes(
         `);
       }
 
-      // Token and user info saved in session - send success message to open ad account selection dialog
+      // Pass OAuth data directly to the frontend via postMessage (avoids session issues)
+      const oauthData = {
+        accessToken: longLivedResult.accessToken,
+        tokenExpiry: Date.now() + (longLivedResult.expiresIn * 1000),
+        userId: userInfo.id,
+        userName: userInfo.name,
+        storeId: storeId,
+        accounts: adAccounts.map((a: any) => ({ id: a.id, name: a.name })),
+      };
+      
       res.send(`
         <!DOCTYPE html>
         <html>
           <head><title>OAuth Complete</title></head>
           <body>
             <script>
+              const oauthData = ${JSON.stringify(oauthData)};
               if (window.opener) {
-                window.opener.postMessage({ type: 'META_OAUTH_SUCCESS', accounts: ${adAccounts.length} }, '*');
+                window.opener.postMessage({ type: 'META_OAUTH_SUCCESS', oauthData }, '*');
                 window.close();
               } else {
-                window.location.href = '/integrations?meta_oauth_success=true&accounts=${adAccounts.length}';
+                // Store in sessionStorage as fallback for non-popup flow
+                sessionStorage.setItem('metaOAuthData', JSON.stringify(oauthData));
+                window.location.href = '/integrations?meta_oauth_success=true';
               }
             </script>
             <p>Completing authentication... If this window doesn't close, <a href="/integrations?meta_oauth_success=true">click here</a>.</p>
@@ -2123,12 +2135,23 @@ export async function registerRoutes(
   app.post("/api/meta/oauth/complete", async (req, res) => {
     try {
       console.log("[oauth/complete] Request body:", JSON.stringify(req.body));
-      const { adAccountId, adAccountName } = req.body || {};
-      const storeId = req.session.metaOAuthStoreId;
-      const tempToken = req.session.metaTempToken;
-      const tokenExpiry = req.session.metaTempTokenExpiry;
-      const metaUserId = req.session.metaUserId;
-      const metaUserName = req.session.metaUserName;
+      const { 
+        adAccountId, 
+        adAccountName, 
+        // OAuth data passed directly from frontend (avoiding session issues)
+        accessToken: directToken,
+        tokenExpiry: directExpiry,
+        userId: directUserId,
+        userName: directUserName,
+        storeId: directStoreId,
+      } = req.body || {};
+      
+      // Try session first (for backward compat), then use direct data
+      const storeId = req.session.metaOAuthStoreId || directStoreId;
+      const tempToken = req.session.metaTempToken || directToken;
+      const tokenExpiry = req.session.metaTempTokenExpiry || directExpiry;
+      const metaUserId = req.session.metaUserId || directUserId;
+      const metaUserName = req.session.metaUserName || directUserName;
 
       // Debug logging
       console.log("[oauth/complete] Session data:", {
