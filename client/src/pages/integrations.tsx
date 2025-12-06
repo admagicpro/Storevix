@@ -48,6 +48,10 @@ export default function Integrations() {
   const [selectedAdAccount, setSelectedAdAccount] = useState<string>("");
   const [isStartingOAuth, setIsStartingOAuth] = useState(false);
   
+  // Optimistic UI state for Meta connection - shows connected immediately
+  const [metaOptimisticConnected, setMetaOptimisticConnected] = useState(false);
+  const [metaSyncingMessage, setMetaSyncingMessage] = useState<string | null>(null);
+  
   // Edit/Collapse state for integration cards
   const [isShopifyEditing, setIsShopifyEditing] = useState(false);
   const [isMetaEditing, setIsMetaEditing] = useState(false);
@@ -302,35 +306,25 @@ export default function Integrations() {
       return { ...await res.json(), account };
     },
     onMutate: async () => {
-      // Cancel any outgoing refetches
-      await queryClient.cancelQueries({ queryKey: ["metaConnection", storeId] });
-      
-      // Snapshot previous value
-      const previousConnection = queryClient.getQueryData(["metaConnection", storeId]);
-      
-      // Optimistically update to show connected immediately
-      const account = oauthAdAccounts?.accounts?.find((a: any) => a.id === selectedAdAccount);
-      queryClient.setQueryData(["metaConnection", storeId], {
-        connected: true,
-        adAccountId: selectedAdAccount,
-        adAccountName: account?.name || selectedAdAccount,
-        status: "active",
-      });
-      
-      return { previousConnection };
-    },
-    onSuccess: (data) => {
-      // Force refetch to get real data from server
-      queryClient.refetchQueries({ queryKey: ["metaConnection", storeId] });
-      toast.success("Meta Ads connected successfully!");
+      // Show connected immediately with syncing message
+      setMetaOptimisticConnected(true);
+      setMetaSyncingMessage("Syncing ad spend data in background...");
       setShowAdAccountDialog(false);
       setSelectedAdAccount("");
     },
-    onError: (error: any, _, context) => {
-      // Rollback on error
-      if (context?.previousConnection) {
-        queryClient.setQueryData(["metaConnection", storeId], context.previousConnection);
-      }
+    onSuccess: (data) => {
+      toast.success("Meta Ads connected successfully!");
+      // Clear syncing message after a short delay, keep showing connected
+      setTimeout(() => {
+        setMetaSyncingMessage(null);
+        // Refetch to get real data
+        queryClient.refetchQueries({ queryKey: ["metaConnection", storeId] });
+      }, 3000);
+    },
+    onError: (error: any) => {
+      // Rollback optimistic state
+      setMetaOptimisticConnected(false);
+      setMetaSyncingMessage(null);
       toast.error(error.message || "Failed to connect Meta Ads");
     },
   });
@@ -348,6 +342,9 @@ export default function Integrations() {
       return res.json();
     },
     onSuccess: () => {
+      // Reset optimistic state
+      setMetaOptimisticConnected(false);
+      setMetaSyncingMessage(null);
       queryClient.invalidateQueries({ queryKey: ["metaConnection", storeId] });
       toast.success("Meta Ads disconnected");
     },
@@ -405,7 +402,8 @@ export default function Integrations() {
   });
 
   const isConnected = shopifyAuth?.isConnected;
-  const isMetaConnected = metaConnection?.connected;
+  // Use optimistic state OR actual connection - either shows as connected
+  const isMetaConnected = metaOptimisticConnected || metaConnection?.connected;
 
   return (
     <div className="max-w-2xl space-y-4">
@@ -730,7 +728,7 @@ export default function Integrations() {
                     variant="ghost"
                     size="sm"
                     onClick={() => disconnectMetaMutation.mutate()}
-                    disabled={disconnectMetaMutation.isPending}
+                    disabled={disconnectMetaMutation.isPending || !!metaSyncingMessage}
                     className="h-6 px-2 text-[9px] text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20"
                     data-testid="button-disconnect-meta"
                   >
@@ -739,21 +737,30 @@ export default function Integrations() {
                   </Button>
                 </div>
                 
-                {/* Show connected account details */}
-                <div className="mt-2 p-2 bg-white dark:bg-gray-900 rounded border border-green-100 dark:border-green-900/50">
-                  <div className="text-[10px] text-green-700 dark:text-green-300 space-y-0.5">
-                    {metaConnection?.metaUserName && (
-                      <p className="font-medium">{metaConnection.metaUserName}</p>
-                    )}
-                    <p className="font-mono text-[9px]">{metaConnection?.adAccountName || metaConnection?.adAccountId}</p>
-                    {metaConnection?.tokenExpiresAt && (
-                      <p className={metaConnection.isExpired ? "text-red-600 text-[9px]" : "text-[9px]"}>
-                        Expires: {new Date(metaConnection.tokenExpiresAt).toLocaleDateString()}
-                        {metaConnection.isExpired && " (Expired)"}
-                      </p>
-                    )}
+                {/* Show syncing message or account details */}
+                {metaSyncingMessage ? (
+                  <div className="mt-2 p-2 bg-blue-50 dark:bg-blue-900/20 rounded border border-blue-200 dark:border-blue-800">
+                    <div className="flex items-center gap-2 text-[10px] text-blue-700 dark:text-blue-300">
+                      <Loader className="w-3 h-3 animate-spin" />
+                      <span>{metaSyncingMessage}</span>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="mt-2 p-2 bg-white dark:bg-gray-900 rounded border border-green-100 dark:border-green-900/50">
+                    <div className="text-[10px] text-green-700 dark:text-green-300 space-y-0.5">
+                      {metaConnection?.metaUserName && (
+                        <p className="font-medium">{metaConnection.metaUserName}</p>
+                      )}
+                      <p className="font-mono text-[9px]">{metaConnection?.adAccountName || metaConnection?.adAccountId}</p>
+                      {metaConnection?.tokenExpiresAt && (
+                        <p className={metaConnection.isExpired ? "text-red-600 text-[9px]" : "text-[9px]"}>
+                          Expires: {new Date(metaConnection.tokenExpiresAt).toLocaleDateString()}
+                          {metaConnection.isExpired && " (Expired)"}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
               
               <p className="text-[10px] text-muted-foreground">Ad spend is automatically synced and distributed across orders by date.</p>
