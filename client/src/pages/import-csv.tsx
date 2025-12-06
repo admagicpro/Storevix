@@ -6,11 +6,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
-import { Upload, FileSpreadsheet, CheckCircle, AlertCircle, Loader2, X, ArrowRight, Layers } from "lucide-react";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Upload, FileSpreadsheet, CheckCircle, AlertCircle, Loader2, X, ArrowRight, Layers, Clock, FileText, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
 import { motion, AnimatePresence } from "framer-motion";
+import { format } from "date-fns";
 
 interface CSVRow {
   [key: string]: string;
@@ -45,6 +47,30 @@ export default function UpdateStatus() {
   const [isProcessing, setIsProcessing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+
+  // Fetch CSV info (last uploaded file and date)
+  const { data: csvInfo } = useQuery({
+    queryKey: ['/api/stores', storeId, 'csv-info'],
+    queryFn: async () => {
+      if (!storeId) return null;
+      const res = await fetch(`/api/stores/${storeId}/csv-info`);
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!storeId
+  });
+
+  // Fetch orders never updated via CSV
+  const { data: neverUpdatedOrders = [] } = useQuery({
+    queryKey: ['/api/orders/never-updated', storeId],
+    queryFn: async () => {
+      if (!storeId) return [];
+      const res = await fetch(`/api/orders/never-updated?storeId=${storeId}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!storeId
+  });
 
   useEffect(() => {
     if (!isUploading) {
@@ -268,7 +294,11 @@ export default function UpdateStatus() {
       const response = await fetch('/api/orders/bulk-update-status', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ updates: validUpdates })
+        body: JSON.stringify({ 
+          updates: validUpdates,
+          filename: file?.name || 'unknown.csv',
+          storeId: storeId
+        })
       });
       
       const data = await response.json();
@@ -344,6 +374,87 @@ export default function UpdateStatus() {
           Download Template
         </Button>
       </div>
+
+      {/* Last CSV Info */}
+      {csvInfo?.lastCsvFilename && (
+        <Card className="bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-blue-100 dark:bg-blue-900/50 rounded-full">
+                <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-blue-900 dark:text-blue-100">Last CSV Import</p>
+                <p className="text-xs text-blue-700 dark:text-blue-300">
+                  <span className="font-medium">{csvInfo.lastCsvFilename}</span>
+                  {csvInfo.lastCsvUpdateDate && (
+                    <span className="ml-2">
+                      • {format(new Date(csvInfo.lastCsvUpdateDate), 'dd MMM yyyy, hh:mm a')}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Orders Never Updated */}
+      {neverUpdatedOrders.length > 0 && (
+        <Card className="border-amber-200 dark:border-amber-800">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600" />
+                <CardTitle className="text-sm font-semibold text-amber-800 dark:text-amber-200">
+                  Orders Never Updated ({neverUpdatedOrders.length})
+                </CardTitle>
+              </div>
+              <Badge variant="outline" className="text-amber-600 border-amber-300">
+                Status from Shopify only
+              </Badge>
+            </div>
+            <CardDescription className="text-xs text-amber-600 dark:text-amber-400">
+              These orders have not been updated via CSV import - their status is from Shopify sync only
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ScrollArea className="h-[200px]">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="text-xs">Order #</TableHead>
+                    <TableHead className="text-xs">Date</TableHead>
+                    <TableHead className="text-xs">Current Status</TableHead>
+                    <TableHead className="text-xs text-right">Amount</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {neverUpdatedOrders.slice(0, 50).map((order: any) => (
+                    <TableRow key={order.id}>
+                      <TableCell className="font-mono text-xs">{order.orderNumber}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {format(new Date(order.orderDate), 'dd MMM')}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="text-[10px]">{order.status}</Badge>
+                      </TableCell>
+                      <TableCell className="text-xs text-right font-medium">
+                        ₹{Number(order.sellingPrice || 0).toLocaleString('en-IN')}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              {neverUpdatedOrders.length > 50 && (
+                <div className="text-center py-2 text-xs text-muted-foreground">
+                  Showing 50 of {neverUpdatedOrders.length} orders
+                </div>
+              )}
+            </ScrollArea>
+          </CardContent>
+        </Card>
+      )}
 
       {!file ? (
         <Card>
