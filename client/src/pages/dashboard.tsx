@@ -19,7 +19,7 @@ import { formatIndianNumber, formatIndianNumberNoSymbol } from "@/lib/formatters
 import { motion } from "framer-motion";
 
 type DatePreset = 'bfcm2025' | 'today' | 'yesterday' | 'last30mins' | 'last12hours' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'last12months' | 'lastWeek' | 'lastMonth' | 'lastQuarter' | 'lastYear' | 'weekToDate' | 'monthToDate' | 'quarterToDate' | 'yearToDate' | 'thisMonth' | 'custom' | 'all';
-type MetricType = 'revenue' | 'netRevenue' | 'profit' | 'orders' | 'aov' | 'rtoLoss' | 'deliveryRate';
+type MetricType = 'revenue' | 'netRevenue' | 'profit' | 'orders' | 'aov' | 'rtoLoss' | 'deliveryRate' | 'profitPerOrder';
 
 function AnimatedNumber({ value, formatter, decimals = 0 }: { value: number; formatter?: (n: number) => string; decimals?: number }) {
   const [displayValue, setDisplayValue] = useState(value);
@@ -212,6 +212,12 @@ const metricConfig: Record<MetricType, { label: string; color: string; gradientI
     color: '#06b6d4', 
     gradientId: 'colorDelivery',
     format: (v) => `${v.toFixed(1)}%`
+  },
+  profitPerOrder: { 
+    label: 'Profit/Order', 
+    color: '#8b5cf6', 
+    gradientId: 'colorProfitPerOrder',
+    format: (v) => `₹${v.toLocaleString('en-IN')}`
   }
 };
 
@@ -443,6 +449,11 @@ export default function Dashboard() {
         ? (deliveredOrders.length / (deliveredOrders.length + rtoOrders.length)) * 100
         : 0;
       
+      // Profit per order = Net profit / total finalized orders (delivered + RTO)
+      const finalizedCount = deliveredOrders.length + rtoOrders.length;
+      const dayNetProfit = dayProfit - dayLoss;
+      const dayProfitPerOrder = finalizedCount > 0 ? dayNetProfit / finalizedCount : 0;
+      
       return {
         date: format(date, 'dd MMM'),
         revenue: dayRevenue,
@@ -451,7 +462,8 @@ export default function Dashboard() {
         orders: dayOrderCount,
         aov: dayAOV,
         rtoLoss: dayLoss,
-        deliveryRate: dayDeliveryRate
+        deliveryRate: dayDeliveryRate,
+        profitPerOrder: dayProfitPerOrder
       };
     });
   }, [orders, dateRange]);
@@ -649,8 +661,8 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* Main KPI Cards - 5 cards */}
-      <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      {/* Main KPI Cards - 6 cards */}
+      <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <ClickableKPICard
           metric="netRevenue"
           title="Net Revenue"
@@ -695,6 +707,16 @@ export default function Dashboard() {
           isSelected={selectedMetric === 'aov'}
           onClick={() => setSelectedMetric('aov')}
           color="#f59e0b"
+          icon={TrendingUp}
+        />
+        <ClickableKPICard
+          metric="profitPerOrder"
+          title="Profit/Order"
+          value={Number(kpiData.profitPerOrder || 0)}
+          prefix="₹"
+          isSelected={selectedMetric === 'profitPerOrder'}
+          onClick={() => setSelectedMetric('profitPerOrder')}
+          color="#8b5cf6"
           icon={TrendingUp}
         />
         {/* Ad Spend Card in main row */}
