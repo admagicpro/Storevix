@@ -5,8 +5,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { Switch } from "@/components/ui/switch";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Line, LineChart } from "recharts";
-import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield, ChevronDown, Check, ArrowRight, MapPin, Target } from "lucide-react";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis, Line, LineChart } from "recharts";
+import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield, ChevronDown, Check, ArrowRight, MapPin, Target, Info } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -905,7 +906,7 @@ export default function Dashboard() {
                     }}
                     tick={{ fill: 'hsl(var(--muted-foreground))' }}
                   />
-                  <Tooltip 
+                  <RechartsTooltip 
                     contentStyle={{ 
                       backgroundColor: 'hsl(var(--card))', 
                       borderColor: 'hsl(var(--border))', 
@@ -1021,9 +1022,19 @@ export default function Dashboard() {
                   "font-bold text-xs",
                   conservativeMode ? "text-rose-600 dark:text-rose-400" : "text-amber-600 dark:text-amber-400"
                 )}>−</span>
-                <span className="text-xs text-slate-600 dark:text-slate-400">
+                <span className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-1">
                   Pipeline Cost
-                  {!conservativeMode && <span className="text-[9px] text-amber-500 ml-1">(not deducted)</span>}
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Info className="h-3 w-3 text-slate-400 hover:text-slate-600 cursor-help" />
+                      </TooltipTrigger>
+                      <TooltipContent side="top" className="max-w-[250px] text-center">
+                        <p className="text-xs">Shipping + Ad costs for orders still in transit. COGS not included as products return on RTO.</p>
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                  {!conservativeMode && <span className="text-[9px] text-amber-500">(not deducted)</span>}
                 </span>
               </div>
               <span className={cn(
