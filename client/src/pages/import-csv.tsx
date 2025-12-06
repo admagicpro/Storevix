@@ -1047,9 +1047,9 @@ function SheetMappingCard({
             </div>
           </CardHeader>
           <CardContent>
-            <div className="max-h-64 overflow-y-auto border rounded-lg">
+            <div className="max-h-[400px] overflow-y-auto border rounded-lg">
               <Table>
-                <TableHeader className="sticky top-0 bg-background">
+                <TableHeader className="sticky top-0 bg-background z-10">
                   <TableRow>
                     <TableHead className="text-xs w-32">Order ID</TableHead>
                     <TableHead className="text-xs">CSV Status</TableHead>
@@ -1058,7 +1058,7 @@ function SheetMappingCard({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {sheet.data.slice(0, 20).map((row, i) => {
+                  {sheet.data.map((row, i) => {
                     const rawStatus = row[sheet.statusColumn] || '';
                     const mapped = normalizeStatus(rawStatus);
                     return (
@@ -1084,11 +1084,9 @@ function SheetMappingCard({
                   })}
                 </TableBody>
               </Table>
-              {sheet.data.length > 20 && (
-                <div className="text-center py-2 text-xs text-muted-foreground border-t bg-muted/30">
-                  Showing 20 of {sheet.data.length} rows
-                </div>
-              )}
+            </div>
+            <div className="text-center py-2 text-xs text-muted-foreground">
+              Showing all {sheet.data.length} rows
             </div>
           </CardContent>
         </Card>
