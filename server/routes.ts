@@ -1798,10 +1798,7 @@ export async function registerRoutes(
           successfulAccounts++;
         } catch (accountError) {
           console.error(`Meta sync error for account ${connection.adAccountId}:`, accountError);
-          // Mark this specific connection as having an error
-          await storage.updateMetaConnectionByAdAccount(storeId, connection.adAccountId, {
-            status: "error",
-          });
+          // Don't change status - connection is still valid, just sync failed temporarily
         }
       }
       

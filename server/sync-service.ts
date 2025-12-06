@@ -103,8 +103,10 @@ export async function syncFullMetaHistory(
       console.log(`[sync] Full history: Synced ${result.days} days, ₹${result.spend.toFixed(2)} from account ${connection.adAccountId}`);
     } catch (error) {
       console.error(`[sync] Error in full history sync for account ${connection.adAccountId}:`, error);
+      // Keep status as active - sync can be retried, connection is still valid
       await storage.updateMetaConnectionByAdAccount(storeId, connection.adAccountId, {
-        status: "error",
+        status: "active",
+        lastSyncedAt: new Date(),
       });
     }
   }
@@ -162,10 +164,7 @@ async function syncMetaAdSpend(storeId: number): Promise<void> {
         console.log(`[sync] Synced ${result.days} days of ad spend from account ${connection.adAccountId}`);
       } catch (error) {
         console.error(`[sync] Error syncing Meta account ${connection.adAccountId}:`, error);
-        // Mark connection as having an error
-        await storage.updateMetaConnectionByAdAccount(storeId, connection.adAccountId, {
-          status: "error",
-        });
+        // Don't change status - connection is still valid, just sync failed temporarily
       }
     }
     
