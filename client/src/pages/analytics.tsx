@@ -92,6 +92,11 @@ export default function Analytics() {
   const { storeId, loading: storeLoading } = useStoreId();
   const queryClient = useQueryClient();
   
+  // Fallback COGS state
+  const [fallbackCogs, setFallbackCogs] = useState("");
+  const [fallbackCogsType, setFallbackCogsType] = useState("percentage");
+  const [cogsSaving, setCogsSaving] = useState(false);
+  
   // COGS update mutation
   const updateCogsMutation = useMutation({
     mutationFn: ({ id, cogs }: { id: number; cogs: string }) => {
@@ -121,6 +126,46 @@ export default function Analytics() {
     },
     enabled: !!storeId,
   });
+
+  // Fetch cost settings
+  const { data: costSettings } = useQuery({
+    queryKey: ["/api/cost-settings", storeId],
+    queryFn: async () => {
+      if (!storeId) return null;
+      const res = await fetch(`/api/cost-settings?storeId=${storeId}`);
+      return res.json();
+    },
+    enabled: !!storeId,
+  });
+
+  // Initialize fallback COGS from settings when loaded
+  if (costSettings && !fallbackCogs) {
+    setFallbackCogs(costSettings.fallbackCogs || "30");
+    setFallbackCogsType(costSettings.fallbackCogsType || "percentage");
+  }
+
+  // Auto-save fallback COGS
+  const saveFallbackCogs = async (value: string, type: string) => {
+    if (!storeId) return;
+    setCogsSaving(true);
+    try {
+      await fetch(`/api/cost-settings?storeId=${storeId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fallbackCogs: value,
+          fallbackCogsType: type,
+        }),
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/cost-settings", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/kpis", storeId] });
+      toast.success("COGS saved");
+    } catch {
+      toast.error("Failed to save COGS");
+    } finally {
+      setCogsSaving(false);
+    }
+  };
   
   // Suggestions query with filters
   const { startDate, endDate } = getDateRange(dateRange);
@@ -230,6 +275,35 @@ export default function Analytics() {
         <div>
           <h1 className="text-xl md:text-2xl font-bold">Product Performance</h1>
           <p className="text-xs text-muted-foreground">COGS management, delivery analytics, and state-wise profitability</p>
+        </div>
+        
+        {/* Fallback COGS Configuration */}
+        <div className="flex items-center gap-2 bg-muted/50 rounded-lg px-3 py-2">
+          <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">Fallback COGS:</span>
+          <Select 
+            value={fallbackCogsType} 
+            onValueChange={(v) => {
+              setFallbackCogsType(v);
+              saveFallbackCogs(fallbackCogs, v);
+            }}
+          >
+            <SelectTrigger className="w-20 h-7 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="percentage">%</SelectItem>
+              <SelectItem value="fixed">₹</SelectItem>
+            </SelectContent>
+          </Select>
+          <Input
+            type="number"
+            value={fallbackCogs}
+            onChange={(e) => setFallbackCogs(e.target.value)}
+            onBlur={() => saveFallbackCogs(fallbackCogs, fallbackCogsType)}
+            className="w-16 h-7 text-xs text-center"
+            placeholder={fallbackCogsType === "percentage" ? "30" : "100"}
+          />
+          {cogsSaving && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
         </div>
       </div>
 
