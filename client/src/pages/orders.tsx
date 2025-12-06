@@ -21,7 +21,7 @@ import { formatIndianNumber } from "@/lib/formatters";
 
 type DatePreset = 'bfcm2025' | 'today' | 'yesterday' | 'last30mins' | 'last12hours' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'last12months' | 'lastWeek' | 'lastMonth' | 'lastQuarter' | 'lastYear' | 'weekToDate' | 'monthToDate' | 'quarterToDate' | 'yearToDate' | 'thisMonth' | 'custom' | 'all';
 
-type SortField = 'orderNumber' | 'orderDate' | 'status' | 'sellingPrice' | 'cogs' | 'profit';
+type SortField = 'orderNumber' | 'orderDate' | 'status' | 'statusUpdatedAt' | 'sellingPrice' | 'cogs' | 'profit';
 type SortDirection = 'asc' | 'desc';
 
 interface SortConfig {
@@ -278,6 +278,16 @@ export default function Orders() {
             return direction * (new Date(a.orderDate).getTime() - new Date(b.orderDate).getTime());
           case 'status':
             return direction * a.status.localeCompare(b.status);
+          case 'statusUpdatedAt':
+            // Nulls always sort to bottom regardless of direction
+            const aHasUpdated = !!a.statusUpdatedAt;
+            const bHasUpdated = !!b.statusUpdatedAt;
+            if (!aHasUpdated && !bHasUpdated) return 0;
+            if (!aHasUpdated) return 1; // a goes to bottom
+            if (!bHasUpdated) return -1; // b goes to bottom
+            const aUpdated = new Date(a.statusUpdatedAt).getTime();
+            const bUpdated = new Date(b.statusUpdatedAt).getTime();
+            return direction * (aUpdated - bUpdated);
           case 'sellingPrice':
             return direction * (Number(a.sellingPrice) - Number(b.sellingPrice));
           case 'cogs':
@@ -586,6 +596,16 @@ export default function Orders() {
                   </div>
                 </TableHead>
                 <TableHead 
+                  className="font-semibold py-1.5 px-2 hidden lg:table-cell cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  onClick={() => handleSort('statusUpdatedAt')}
+                  data-testid="sort-status-updated"
+                >
+                  <div className="flex items-center gap-1">
+                    Updated
+                    {getSortIcon('statusUpdatedAt')}
+                  </div>
+                </TableHead>
+                <TableHead 
                   className="text-right font-semibold py-1.5 px-2 cursor-pointer hover:bg-muted/50 transition-colors select-none"
                   onClick={() => handleSort('sellingPrice')}
                   data-testid="sort-revenue"
@@ -621,7 +641,7 @@ export default function Orders() {
             <TableBody>
               {filteredOrders.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-6 text-muted-foreground text-xs">
+                  <TableCell colSpan={9} className="text-center py-6 text-muted-foreground text-xs">
                     {searchQuery || statusFilter !== 'all' ? 'No orders match filters' : 'No orders yet'}
                   </TableCell>
                 </TableRow>
@@ -681,6 +701,18 @@ export default function Orders() {
                           </span>
                         );
                       })()}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground py-1.5 px-2 text-[10px] hidden lg:table-cell">
+                      {order.statusUpdatedAt ? (
+                        new Date(order.statusUpdatedAt).toLocaleString('en-IN', {
+                          day: 'numeric',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })
+                      ) : (
+                        <span className="text-amber-500 text-[9px]">Sync only</span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right font-medium py-1.5 px-2 text-[11px]">
                       {formatIndianNumber(Number(order.sellingPrice))}
