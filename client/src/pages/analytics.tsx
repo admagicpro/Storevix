@@ -581,10 +581,13 @@ export default function Analytics() {
             </CardHeader>
             <CardContent className="px-2 pb-3">
               {/* Table Header */}
-              <div className="grid grid-cols-12 gap-1 px-2 py-1.5 bg-slate-100 dark:bg-slate-800 rounded text-[9px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+              <div className="grid grid-cols-14 gap-1 px-2 py-1.5 bg-slate-100 dark:bg-slate-800 rounded text-[9px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 <div className="col-span-3 flex items-center gap-1">
                   Product
                   <SortButton field="name" current={productSort} isProduct={true} />
+                </div>
+                <div className="col-span-2 text-center">
+                  COGS
                 </div>
                 <div className="col-span-1 text-center">
                   Total
@@ -613,7 +616,7 @@ export default function Analytics() {
                     <div 
                       key={product.productId || idx} 
                       className={cn(
-                        "grid grid-cols-12 gap-1 px-2 py-2 rounded transition-colors",
+                        "grid grid-cols-14 gap-1 px-2 py-2 rounded transition-colors",
                         product.netProfit < 0 
                           ? "bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900"
                           : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
@@ -633,6 +636,33 @@ export default function Analytics() {
                         <p className="text-[10px] font-medium truncate" title={product.name}>
                           {product.name?.length > 18 ? product.name.slice(0, 18) + '...' : product.name}
                         </p>
+                      </div>
+                      <div className="col-span-2 flex items-center justify-center">
+                        <div className="flex items-center gap-1">
+                          <Input 
+                            className="w-14 h-6 text-[10px] px-1.5 text-center" 
+                            placeholder="₹" 
+                            type="number"
+                            value={editingCogs[product.productId] ?? (product.cogs || '')} 
+                            onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && product.id) {
+                                e.stopPropagation();
+                                const cogsValue = editingCogs[product.productId] ?? product.cogs;
+                                if (cogsValue && cogsValue !== String(product.cogs)) {
+                                  updateCogsMutation.mutate({ id: product.id, cogs: cogsValue });
+                                }
+                              }
+                            }}
+                            onBlur={() => {
+                              const cogsValue = editingCogs[product.productId];
+                              if (product.id && cogsValue && cogsValue !== String(product.cogs)) {
+                                updateCogsMutation.mutate({ id: product.id, cogs: cogsValue });
+                              }
+                            }}
+                            data-testid={`input-cogs-product-${product.productId}`}
+                          />
+                        </div>
                       </div>
                       <div className="col-span-1 flex items-center justify-center">
                         <span className="text-[10px] font-bold text-indigo-600">
