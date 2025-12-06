@@ -182,6 +182,8 @@ function AuthenticatedApp() {
       showTour={showTour}
       sidebarOpen={sidebarOpen}
       setSidebarOpen={setSidebarOpen}
+      sidebarCollapsed={sidebarCollapsed}
+      setSidebarCollapsed={setSidebarCollapsed}
       closeSidebar={closeSidebar}
       handleTourComplete={handleTourComplete}
       handleTourSkip={handleTourSkip}
@@ -196,6 +198,8 @@ function AuthenticatedContent({
   showTour, 
   sidebarOpen, 
   setSidebarOpen, 
+  sidebarCollapsed,
+  setSidebarCollapsed,
   closeSidebar, 
   handleTourComplete, 
   handleTourSkip, 
@@ -206,6 +210,8 @@ function AuthenticatedContent({
   showTour: boolean;
   sidebarOpen: boolean;
   setSidebarOpen: (open: boolean) => void;
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: (collapsed: boolean) => void;
   closeSidebar: () => void;
   handleTourComplete: () => void;
   handleTourSkip: () => void;
