@@ -15,6 +15,7 @@ export const users = pgTable("users", {
   monthlyOrderCount: integer("monthly_order_count").default(0).notNull(),
   orderCountResetAt: timestamp("order_count_reset_at").defaultNow().notNull(),
   tourCompleted: boolean("tour_completed").default(false).notNull(),
+  activeStoreId: integer("active_store_id"), // Currently selected store
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

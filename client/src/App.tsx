@@ -1,10 +1,14 @@
 import { Router, Route, Switch, useLocation, Link } from "wouter";
 import { QueryClientProvider, QueryClient, useQuery } from "@tanstack/react-query";
-import { Toaster } from "sonner";
+import { Toaster, toast } from "sonner";
 import { ThemeProvider, useTheme } from "next-themes";
-import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, Sparkles, Search, AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, Sparkles, Search, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import Dashboard from "@/pages/dashboard";
 import Orders from "@/pages/orders";
 import Products from "@/pages/products";
@@ -85,6 +89,164 @@ function NavLink({ href, icon: Icon, children, onNavigate }: NavLinkProps) {
       <Icon className="h-4 w-4" aria-hidden="true" />
       {children}
     </Link>
+  );
+}
+
+function StoreDropdown({ user, onLogout }: { user: any; onLogout: () => void }) {
+  const { storeId, stores, currentStore, switchStore, addStore } = useStoreId();
+  const [showAddStore, setShowAddStore] = useState(false);
+  const [newStoreName, setNewStoreName] = useState("");
+  const [newStoreUrl, setNewStoreUrl] = useState("");
+  const [adding, setAdding] = useState(false);
+
+  const handleSwitchStore = async (id: number) => {
+    if (id !== storeId) {
+      const success = await switchStore(id);
+      if (success) {
+        toast.success("Switched to store");
+      }
+    }
+  };
+
+  const handleAddStore = async () => {
+    if (!newStoreName.trim()) {
+      toast.error("Store name required");
+      return;
+    }
+    setAdding(true);
+    const store = await addStore(newStoreName, newStoreUrl || undefined);
+    setAdding(false);
+    if (store) {
+      toast.success("Store added successfully");
+      setShowAddStore(false);
+      setNewStoreName("");
+      setNewStoreUrl("");
+    } else {
+      toast.error("Failed to add store");
+    }
+  };
+
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" className="flex items-center gap-2 pl-3 border-l border-border h-auto py-1.5 hover:bg-muted/50" data-testid="store-dropdown-trigger">
+            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center text-white font-semibold text-sm shadow-md">
+              {user.email?.charAt(0).toUpperCase() || user.username?.charAt(0).toUpperCase() || 'S'}
+            </div>
+            <div className="text-left">
+              <p className="text-sm font-medium">{user.email || user.username}</p>
+              <p className="text-xs text-muted-foreground flex items-center gap-1">
+                <Store className="h-3 w-3" />
+                {currentStore?.name || 'No store'}
+              </p>
+            </div>
+            <ChevronDown className="h-4 w-4 text-muted-foreground ml-1" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuLabel className="font-normal">
+            <div className="flex flex-col space-y-1">
+              <p className="text-sm font-medium">{user.email || user.username}</p>
+              <p className="text-xs text-muted-foreground">Store Owner</p>
+            </div>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel className="text-xs text-muted-foreground font-normal">
+            Your Stores
+          </DropdownMenuLabel>
+          {stores.length === 0 ? (
+            <div className="px-2 py-3 text-center">
+              <p className="text-sm text-muted-foreground">No stores yet</p>
+              <p className="text-xs text-muted-foreground">Add your first store below</p>
+            </div>
+          ) : (
+            stores.map((store) => (
+              <DropdownMenuItem 
+                key={store.id} 
+                onClick={() => handleSwitchStore(store.id)}
+                className="flex items-center justify-between cursor-pointer"
+                data-testid={`store-switch-${store.id}`}
+              >
+                <div className="flex items-center gap-2">
+                  <div className="h-6 w-6 rounded bg-primary/10 flex items-center justify-center">
+                    <Store className="h-3.5 w-3.5 text-primary" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium">{store.name}</p>
+                    {store.shopifyUrl && (
+                      <p className="text-[10px] text-muted-foreground">{store.shopifyUrl.replace('https://', '').replace('.myshopify.com', '')}</p>
+                    )}
+                  </div>
+                </div>
+                {store.id === storeId && (
+                  <Check className="h-4 w-4 text-primary" />
+                )}
+              </DropdownMenuItem>
+            ))
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem 
+            onClick={() => setShowAddStore(true)}
+            className="flex items-center gap-2 cursor-pointer text-primary"
+            data-testid="add-store-button"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Add Another Store</span>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem 
+            onClick={onLogout}
+            className="flex items-center gap-2 cursor-pointer text-red-500 focus:text-red-500"
+            data-testid="logout-button"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>Logout</span>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <Dialog open={showAddStore} onOpenChange={setShowAddStore}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add New Store</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="store-name">Store Name *</Label>
+              <Input
+                id="store-name"
+                placeholder="My New Store"
+                value={newStoreName}
+                onChange={(e) => setNewStoreName(e.target.value)}
+                data-testid="input-new-store-name"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="shopify-url">Shopify URL (optional)</Label>
+              <Input
+                id="shopify-url"
+                placeholder="yourstore.myshopify.com"
+                value={newStoreUrl}
+                onChange={(e) => setNewStoreUrl(e.target.value)}
+                data-testid="input-new-store-url"
+              />
+              <p className="text-xs text-muted-foreground">
+                You can connect Shopify later in Integrations
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAddStore(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleAddStore} disabled={adding || !newStoreName.trim()}>
+              {adding ? "Adding..." : "Add Store"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -430,15 +592,7 @@ function AuthenticatedContent({
               </Tooltip>
             </TooltipProvider>
             <ThemeToggle />
-            <div className="flex items-center gap-2 pl-3 border-l border-border">
-              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center text-white font-semibold text-sm shadow-md">
-                {user.username?.charAt(0).toUpperCase()}
-              </div>
-              <div className="text-right">
-                <p className="text-sm font-medium">{user.username}</p>
-                <p className="text-xs text-muted-foreground">Store Owner</p>
-              </div>
-            </div>
+            <StoreDropdown user={user} onLogout={handleLogout} />
           </div>
           <div className="p-2 sm:p-4 lg:p-6 max-w-7xl mx-auto">
             <Switch>

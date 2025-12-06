@@ -1071,6 +1071,78 @@ export async function registerRoutes(
     res.json(stores);
   });
 
+  // Get all stores for current user
+  app.get("/api/stores/my-stores", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+    
+    try {
+      const stores = await storage.getStoresByUserId(req.session.userId);
+      const activeStoreId = await storage.getActiveStoreId(req.session.userId);
+      res.json({ stores, activeStoreId });
+    } catch (error) {
+      console.error("Error getting user stores:", error);
+      res.status(500).json({ error: "Failed to get stores" });
+    }
+  });
+
+  // Switch active store
+  app.post("/api/stores/switch", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+    
+    const { storeId } = req.body;
+    if (!storeId) {
+      return res.status(400).json({ error: "Store ID required" });
+    }
+    
+    try {
+      // Verify user owns this store
+      const stores = await storage.getStoresByUserId(req.session.userId);
+      const ownsStore = stores.some(s => s.id === storeId);
+      if (!ownsStore) {
+        return res.status(403).json({ error: "Store not found" });
+      }
+      
+      await storage.setActiveStore(req.session.userId, storeId);
+      res.json({ success: true, activeStoreId: storeId });
+    } catch (error) {
+      console.error("Error switching store:", error);
+      res.status(500).json({ error: "Failed to switch store" });
+    }
+  });
+
+  // Add new store for current user
+  app.post("/api/stores/add", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+    
+    const { name, shopifyUrl, shopifyAccessToken } = req.body;
+    if (!name) {
+      return res.status(400).json({ error: "Store name required" });
+    }
+    
+    try {
+      const store = await storage.createStore({
+        userId: req.session.userId,
+        name,
+        shopifyUrl: shopifyUrl || null,
+        shopifyAccessToken: shopifyAccessToken || null,
+      });
+      
+      // Set as active store
+      await storage.setActiveStore(req.session.userId, store.id);
+      
+      res.json(store);
+    } catch (error) {
+      console.error("Error adding store:", error);
+      res.status(500).json({ error: "Failed to add store" });
+    }
+  });
+
   // Get or create store for current user
   app.get("/api/stores/my-store", async (req, res) => {
     if (!req.session.userId) {
@@ -1078,7 +1150,16 @@ export async function registerRoutes(
     }
     
     try {
-      // First try to get existing store for this user
+      // Check if user has an active store set
+      const activeStoreId = await storage.getActiveStoreId(req.session.userId);
+      if (activeStoreId) {
+        const activeStore = await storage.getStore(activeStoreId);
+        if (activeStore && activeStore.userId === req.session.userId) {
+          return res.json(activeStore);
+        }
+      }
+      
+      // Fallback: get first store for this user
       let store = await storage.getStoreByUserId(req.session.userId);
       
       // If no store exists, create one for the user

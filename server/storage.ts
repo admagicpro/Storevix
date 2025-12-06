@@ -69,9 +69,12 @@ export interface IStorage {
   // Stores
   getStore(id: number): Promise<Store | undefined>;
   getStoreByUserId(userId: string): Promise<Store | undefined>;
+  getStoresByUserId(userId: string): Promise<Store[]>;
   getStores(): Promise<Store[]>;
   createStore(store: InsertStore): Promise<Store>;
   getDefaultStore(): Promise<Store | undefined>;
+  setActiveStore(userId: string, storeId: number): Promise<void>;
+  getActiveStoreId(userId: string): Promise<number | null>;
 
   // Products
   getProducts(storeId: number): Promise<Product[]>;
@@ -386,8 +389,25 @@ export class DatabaseStorage implements IStorage {
     return store;
   }
 
+  async getStoresByUserId(userId: string): Promise<Store[]> {
+    return db.select().from(schema.stores).where(eq(schema.stores.userId, userId));
+  }
+
   async getStores(): Promise<Store[]> {
     return db.select().from(schema.stores);
+  }
+
+  async setActiveStore(userId: string, storeId: number): Promise<void> {
+    await db.update(schema.users)
+      .set({ activeStoreId: storeId })
+      .where(eq(schema.users.id, userId));
+  }
+
+  async getActiveStoreId(userId: string): Promise<number | null> {
+    const [user] = await db.select({ activeStoreId: schema.users.activeStoreId })
+      .from(schema.users)
+      .where(eq(schema.users.id, userId));
+    return user?.activeStoreId || null;
   }
 
   async createStore(store: InsertStore): Promise<Store> {
