@@ -3124,11 +3124,11 @@ export async function registerRoutes(
       return acc + (subtotal - refunds + tax + shipping);
     }, 0);
     
-    // Total Orders (matching Shopify) = Non-cancelled orders only
-    const totalOrders = nonCancelledOrders.length;
+    // Total Orders = All orders (including cancelled) to match Orders page
+    const totalOrders = orders.length;
     
-    // All orders including cancelled (for internal tracking)
-    const allOrdersCount = orders.length;
+    // Non-cancelled orders count (for reference)
+    const activeOrders = nonCancelledOrders.length;
     
     // Legacy: Total Sales (now using Shopify's formula)
     const totalSales = totalSalesShopify;
@@ -3471,7 +3471,7 @@ export async function registerRoutes(
       ndr,
       created,
       manifested,
-      allOrdersCount, // includes cancelled
+      activeOrders, // non-cancelled orders
       
       // Profit metrics (Storevix logic)
       profit,
