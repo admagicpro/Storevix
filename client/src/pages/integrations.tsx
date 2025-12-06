@@ -298,7 +298,34 @@ export default function Integrations() {
   // Listen for OAuth popup messages
   useEffect(() => {
     const handleOAuthMessage = (event: MessageEvent) => {
-      if (event.data?.type === 'META_OAUTH_SUCCESS') {
+      if (event.data?.type === 'META_OAUTH_CONNECTED') {
+        // Connection completed automatically - show syncing UI
+        setIsStartingOAuth(false);
+        setMetaOptimisticConnected(true);
+        setMetaSyncingMessage("Syncing ad spend data in background...");
+        toast.success(`Meta Ads connected to ${event.data.adAccount || 'your ad account'}!`);
+        
+        // Clear any existing polling interval
+        if (metaPollIntervalRef.current) {
+          clearInterval(metaPollIntervalRef.current);
+        }
+        // Start polling for real connection data
+        const pollForConnection = () => {
+          queryClient.refetchQueries({ queryKey: ["metaConnection", storeId] });
+        };
+        // Poll every 2 seconds until the connection is confirmed
+        metaPollIntervalRef.current = setInterval(pollForConnection, 2000);
+        pollForConnection();
+        // Stop polling after 30 seconds max
+        setTimeout(() => {
+          if (metaPollIntervalRef.current) {
+            clearInterval(metaPollIntervalRef.current);
+            metaPollIntervalRef.current = null;
+          }
+          setMetaSyncingMessage(null);
+        }, 30000);
+      } else if (event.data?.type === 'META_OAUTH_SUCCESS') {
+        // Legacy flow - open ad account selection
         setIsStartingOAuth(false);
         setShowAdAccountDialog(true);
         queryClient.invalidateQueries({ queryKey: ["oauthAdAccounts"] });
@@ -311,7 +338,7 @@ export default function Integrations() {
     
     window.addEventListener('message', handleOAuthMessage);
     return () => window.removeEventListener('message', handleOAuthMessage);
-  }, [queryClient]);
+  }, [queryClient, storeId]);
 
   // Complete OAuth by selecting an ad account
   const completeOAuthMutation = useMutation({
@@ -441,6 +468,19 @@ export default function Integrations() {
       toast.error(error.message || "Failed to sync historical data");
     },
   });
+
+  // When real Meta connection data arrives, clear syncing state and stop polling
+  useEffect(() => {
+    if (metaConnection?.connected && metaSyncingMessage) {
+      // Real data arrived - stop polling and clear syncing message
+      if (metaPollIntervalRef.current) {
+        clearInterval(metaPollIntervalRef.current);
+        metaPollIntervalRef.current = null;
+      }
+      setMetaSyncingMessage(null);
+      setMetaOptimisticConnected(false); // No longer need optimistic state
+    }
+  }, [metaConnection?.connected, metaSyncingMessage]);
 
   const isConnected = shopifyAuth?.isConnected;
   // Use optimistic state OR actual connection - either shows as connected
