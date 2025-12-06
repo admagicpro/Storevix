@@ -2679,6 +2679,137 @@ export async function registerRoutes(
     }
   });
 
+  // Auto-detect CSV columns by comparing sample values against actual order data
+  app.post("/api/orders/auto-detect-columns", async (req, res) => {
+    try {
+      const { storeId, columnSamples } = req.body;
+      
+      if (!storeId || !Array.isArray(columnSamples)) {
+        return res.status(400).json({ error: "storeId and columnSamples are required" });
+      }
+      
+      // Fetch actual order numbers from the database
+      const orders = await storage.getOrders(storeId);
+      const orderNumbers = new Set(
+        orders.map(o => {
+          // Normalize order numbers: remove #, spaces, lowercase
+          const num = String(o.orderNumber || '').replace(/^#/, '').trim().toLowerCase();
+          return num;
+        }).filter(n => n)
+      );
+      
+      // Also include orderId (Shopify ID) for matching
+      const orderIds = new Set(
+        orders.map(o => String(o.orderId || '').trim().toLowerCase()).filter(n => n)
+      );
+      
+      // Known status patterns for detection
+      const statusPatterns = [
+        /delivered/i, /dlvd/i, /del$/i,
+        /rto/i, /return/i, /failed/i,
+        /cancel/i,
+        /in\s*transit/i, /transit/i, /pending/i, /shipped/i, /dispatched/i,
+        /ndr/i, /attempted/i,
+        /created/i, /manifested/i, /booked/i,
+        /out\s*for\s*delivery/i, /ofd/i
+      ];
+      
+      const results: {
+        orderIdColumn: string | null;
+        orderIdConfidence: number;
+        statusColumn: string | null;
+        statusConfidence: number;
+        columnScores: Array<{
+          column: string;
+          orderIdScore: number;
+          orderIdMatches: number;
+          orderIdTotal: number;
+          statusScore: number;
+          statusMatches: number;
+          statusTotal: number;
+        }>;
+      } = {
+        orderIdColumn: null,
+        orderIdConfidence: 0,
+        statusColumn: null,
+        statusConfidence: 0,
+        columnScores: []
+      };
+      
+      for (const col of columnSamples) {
+        const { column, values } = col;
+        if (!column || !Array.isArray(values)) continue;
+        
+        // Filter out empty values and take up to 200 samples
+        const samples = values
+          .filter((v: any) => v != null && String(v).trim() !== '')
+          .slice(0, 200);
+        
+        if (samples.length === 0) {
+          results.columnScores.push({
+            column,
+            orderIdScore: 0,
+            orderIdMatches: 0,
+            orderIdTotal: 0,
+            statusScore: 0,
+            statusMatches: 0,
+            statusTotal: 0
+          });
+          continue;
+        }
+        
+        // Count order ID matches
+        let orderIdMatches = 0;
+        for (const val of samples) {
+          const normalized = String(val).replace(/^#/, '').trim().toLowerCase();
+          if (orderNumbers.has(normalized) || orderIds.has(normalized)) {
+            orderIdMatches++;
+          }
+        }
+        const orderIdScore = samples.length > 0 ? (orderIdMatches / samples.length) * 100 : 0;
+        
+        // Count status pattern matches
+        let statusMatches = 0;
+        for (const val of samples) {
+          const str = String(val).trim();
+          if (statusPatterns.some(pattern => pattern.test(str))) {
+            statusMatches++;
+          }
+        }
+        const statusScore = samples.length > 0 ? (statusMatches / samples.length) * 100 : 0;
+        
+        results.columnScores.push({
+          column,
+          orderIdScore: Math.round(orderIdScore * 10) / 10,
+          orderIdMatches,
+          orderIdTotal: samples.length,
+          statusScore: Math.round(statusScore * 10) / 10,
+          statusMatches,
+          statusTotal: samples.length
+        });
+        
+        // Track best matches
+        if (orderIdScore > results.orderIdConfidence) {
+          results.orderIdConfidence = orderIdScore;
+          results.orderIdColumn = column;
+        }
+        if (statusScore > results.statusConfidence) {
+          results.statusConfidence = statusScore;
+          results.statusColumn = column;
+        }
+      }
+      
+      // Round final confidence scores
+      results.orderIdConfidence = Math.round(results.orderIdConfidence * 10) / 10;
+      results.statusConfidence = Math.round(results.statusConfidence * 10) / 10;
+      
+      res.json(results);
+    } catch (error) {
+      console.error("Error auto-detecting columns:", error);
+      res.status(500).json({ error: "Failed to auto-detect columns" });
+    }
+  });
+
   app.post("/api/orders/bulk-update-status", async (req, res) => {
     try {
       const { updates, filename, storeId: reqStoreId } = req.body;

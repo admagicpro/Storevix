@@ -24,6 +24,9 @@ interface SheetData {
   data: CSVRow[];
   orderIdColumn: string;
   statusColumn: string;
+  orderIdConfidence?: number;
+  statusConfidence?: number;
+  isAutoDetecting?: boolean;
 }
 
 interface UpdateResult {
@@ -107,7 +110,8 @@ export default function UpdateStatus() {
     return { data, columns: headers };
   };
 
-  const autoDetectColumns = (columns: string[]): { orderId: string; status: string } => {
+  // Simple fallback detection based on column names
+  const simpleAutoDetectColumns = (columns: string[]): { orderId: string; status: string } => {
     const orderCol = columns.find(c => 
       c.toLowerCase().includes('order') || 
       c.toLowerCase().includes('awb') ||
@@ -122,6 +126,53 @@ export default function UpdateStatus() {
     ) || "";
     
     return { orderId: orderCol, status: statusCol };
+  };
+
+  // Smart auto-detection that compares CSV data against actual orders in database
+  const smartAutoDetectColumns = async (
+    columns: string[], 
+    data: CSVRow[]
+  ): Promise<{ 
+    orderId: string; 
+    status: string; 
+    orderIdConfidence: number; 
+    statusConfidence: number 
+  }> => {
+    if (!storeId || data.length === 0) {
+      const fallback = simpleAutoDetectColumns(columns);
+      return { ...fallback, orderIdConfidence: 0, statusConfidence: 0 };
+    }
+
+    try {
+      // Prepare column samples
+      const columnSamples = columns.map(col => ({
+        column: col,
+        values: data.slice(0, 200).map(row => row[col]).filter(v => v)
+      }));
+
+      const response = await fetch('/api/orders/auto-detect-columns', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storeId, columnSamples })
+      });
+
+      if (!response.ok) {
+        throw new Error('Auto-detect API failed');
+      }
+
+      const result = await response.json();
+      
+      return {
+        orderId: result.orderIdColumn || simpleAutoDetectColumns(columns).orderId,
+        status: result.statusColumn || simpleAutoDetectColumns(columns).status,
+        orderIdConfidence: result.orderIdConfidence || 0,
+        statusConfidence: result.statusConfidence || 0
+      };
+    } catch (error) {
+      console.error('Smart auto-detect failed, using fallback:', error);
+      const fallback = simpleAutoDetectColumns(columns);
+      return { ...fallback, orderIdConfidence: 0, statusConfidence: 0 };
+    }
   };
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -140,6 +191,7 @@ export default function UpdateStatus() {
         const arrayBuffer = await selectedFile.arrayBuffer();
         const workbook = XLSX.read(arrayBuffer, { type: 'array' });
         
+        // First pass: parse sheets with simple detection
         const parsedSheets: SheetData[] = workbook.SheetNames.map(sheetName => {
           const worksheet = workbook.Sheets[sheetName];
           const jsonData = XLSX.utils.sheet_to_json<unknown[]>(worksheet, { header: 1 });
@@ -150,7 +202,8 @@ export default function UpdateStatus() {
               columns: [],
               data: [],
               orderIdColumn: "",
-              statusColumn: ""
+              statusColumn: "",
+              isAutoDetecting: true
             };
           }
           
@@ -169,20 +222,40 @@ export default function UpdateStatus() {
             }
           }
           
-          const { orderId, status } = autoDetectColumns(headers);
+          const { orderId, status } = simpleAutoDetectColumns(headers);
           
           return {
             name: sheetName,
             columns: headers.filter(h => h),
             data,
             orderIdColumn: orderId,
-            statusColumn: status
+            statusColumn: status,
+            isAutoDetecting: true
           };
         }).filter(s => s.data.length > 0);
         
         setSheets(parsedSheets);
         if (parsedSheets.length > 0) {
           setActiveSheet(parsedSheets[0].name);
+        }
+        setIsProcessing(false);
+        
+        // Second pass: run smart detection asynchronously for each sheet
+        for (const sheet of parsedSheets) {
+          if (sheet.columns.length > 0 && sheet.data.length > 0) {
+            smartAutoDetectColumns(sheet.columns, sheet.data).then(result => {
+              setSheets(prev => prev.map(s => 
+                s.name === sheet.name ? {
+                  ...s,
+                  orderIdColumn: result.orderId || s.orderIdColumn,
+                  statusColumn: result.status || s.statusColumn,
+                  orderIdConfidence: result.orderIdConfidence,
+                  statusConfidence: result.statusConfidence,
+                  isAutoDetecting: false
+                } : s
+              ));
+            });
+          }
         }
       } catch (error) {
         console.error('Excel parse error:', error);
@@ -191,27 +264,42 @@ export default function UpdateStatus() {
           description: "Failed to parse Excel file",
           variant: "destructive"
         });
+        setIsProcessing(false);
       }
     } else {
       const reader = new FileReader();
-      reader.onload = (event) => {
+      reader.onload = async (event) => {
         const text = event.target?.result as string;
         const { data, columns } = parseCSV(text);
-        const { orderId, status } = autoDetectColumns(columns);
+        const { orderId, status } = simpleAutoDetectColumns(columns);
         
+        // Set initial sheet with simple detection
         setSheets([{
           name: "Sheet 1",
           columns,
           data,
           orderIdColumn: orderId,
-          statusColumn: status
+          statusColumn: status,
+          isAutoDetecting: true
         }]);
         setActiveSheet("Sheet 1");
+        setIsProcessing(false);
+        
+        // Run smart detection asynchronously
+        const result = await smartAutoDetectColumns(columns, data);
+        setSheets([{
+          name: "Sheet 1",
+          columns,
+          data,
+          orderIdColumn: result.orderId || orderId,
+          statusColumn: result.status || status,
+          orderIdConfidence: result.orderIdConfidence,
+          statusConfidence: result.statusConfidence,
+          isAutoDetecting: false
+        }]);
       };
       reader.readAsText(selectedFile);
     }
-    
-    setIsProcessing(false);
   };
 
   const updateSheetMapping = (sheetName: string, field: 'orderIdColumn' | 'statusColumn', value: string) => {
@@ -700,7 +788,28 @@ function SheetMappingCard({
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <label className="text-xs font-medium">Order ID Column</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium">Order ID Column</label>
+                {sheet.isAutoDetecting ? (
+                  <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    Detecting...
+                  </span>
+                ) : sheet.orderIdConfidence !== undefined && sheet.orderIdConfidence > 0 ? (
+                  <Badge 
+                    variant="outline" 
+                    className={`text-[10px] px-1.5 py-0 ${
+                      sheet.orderIdConfidence >= 70 
+                        ? 'bg-green-50 text-green-700 border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-800' 
+                        : sheet.orderIdConfidence >= 30
+                        ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800'
+                        : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800'
+                    }`}
+                  >
+                    {sheet.orderIdConfidence >= 70 ? '✓' : '!'} {sheet.orderIdConfidence}% match
+                  </Badge>
+                ) : null}
+              </div>
               <Select 
                 value={sheet.orderIdColumn} 
                 onValueChange={(v) => onUpdateMapping(sheet.name, 'orderIdColumn', v)}
@@ -716,7 +825,28 @@ function SheetMappingCard({
               </Select>
             </div>
             <div className="space-y-2">
-              <label className="text-xs font-medium">Status Column</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-medium">Status Column</label>
+                {sheet.isAutoDetecting ? (
+                  <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    Detecting...
+                  </span>
+                ) : sheet.statusConfidence !== undefined && sheet.statusConfidence > 0 ? (
+                  <Badge 
+                    variant="outline" 
+                    className={`text-[10px] px-1.5 py-0 ${
+                      sheet.statusConfidence >= 70 
+                        ? 'bg-green-50 text-green-700 border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-800' 
+                        : sheet.statusConfidence >= 30
+                        ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800'
+                        : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800'
+                    }`}
+                  >
+                    {sheet.statusConfidence >= 70 ? '✓' : '!'} {sheet.statusConfidence}% match
+                  </Badge>
+                ) : null}
+              </div>
               <Select 
                 value={sheet.statusColumn} 
                 onValueChange={(v) => onUpdateMapping(sheet.name, 'statusColumn', v)}
