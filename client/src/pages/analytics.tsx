@@ -508,9 +508,12 @@ export default function Analytics() {
             <CardContent className="px-2 pb-3">
               {/* Table Header */}
               <div className="grid grid-cols-12 gap-1 px-2 py-1.5 bg-slate-100 dark:bg-slate-800 rounded text-[9px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                <div className="col-span-4 flex items-center gap-1">
+                <div className="col-span-3 flex items-center gap-1">
                   Product
                   <SortButton field="name" current={productSort} isProduct={true} />
+                </div>
+                <div className="col-span-1 text-center">
+                  Total
                 </div>
                 <div className="col-span-2 text-center flex items-center justify-center gap-0.5">
                   Delivered
@@ -543,7 +546,7 @@ export default function Analytics() {
                       )}
                       data-testid={`product-row-${idx}`}
                     >
-                      <div className="col-span-4 flex items-center gap-2">
+                      <div className="col-span-3 flex items-center gap-2">
                         <div className="h-8 w-8 rounded bg-slate-100 dark:bg-slate-700 flex-shrink-0 overflow-hidden">
                           {product.image ? (
                             <img src={product.image} alt={product.name} className="h-full w-full object-cover" />
@@ -554,8 +557,13 @@ export default function Analytics() {
                           )}
                         </div>
                         <p className="text-[10px] font-medium truncate" title={product.name}>
-                          {product.name?.length > 20 ? product.name.slice(0, 20) + '...' : product.name}
+                          {product.name?.length > 18 ? product.name.slice(0, 18) + '...' : product.name}
                         </p>
+                      </div>
+                      <div className="col-span-1 flex items-center justify-center">
+                        <span className="text-[10px] font-bold text-indigo-600">
+                          {(product.delivered || 0) + (product.rto || 0)}
+                        </span>
                       </div>
                       <div className="col-span-2 flex items-center justify-center">
                         <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
