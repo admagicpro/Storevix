@@ -661,8 +661,8 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* Main KPI Cards - 6 cards */}
-      <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      {/* KPI Cards - 8 cards in 2 rows of 4 */}
+      <div className="grid gap-2 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <ClickableKPICard
           metric="netRevenue"
           title="Net Revenue"
@@ -719,7 +719,7 @@ export default function Dashboard() {
           color="#8b5cf6"
           icon={TrendingUp}
         />
-        {/* Ad Spend Card in main row */}
+        {/* Ad Spend Card */}
         <Card className="bg-gradient-to-br from-blue-50 via-indigo-50 to-blue-100 dark:from-blue-900/40 dark:via-indigo-900/30 dark:to-blue-800/40 border-0 shadow-sm">
           <CardContent className="p-3">
             <div className="flex items-center justify-between">
@@ -751,10 +751,6 @@ export default function Dashboard() {
             </div>
           </CardContent>
         </Card>
-      </div>
-
-      {/* ROAS & Cost Cards */}
-      <div className="grid gap-2 grid-cols-2 sm:grid-cols-2 lg:grid-cols-2">
         {/* ROAS Card */}
         <Card className="bg-gradient-to-br from-purple-50 via-fuchsia-50 to-purple-100 dark:from-purple-900/40 dark:via-fuchsia-900/30 dark:to-purple-800/40 border-0 shadow-sm">
           <CardContent className="p-3">
