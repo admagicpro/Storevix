@@ -51,6 +51,7 @@ export default function Integrations() {
   // Optimistic UI state for Meta connection - shows connected immediately
   const [metaOptimisticConnected, setMetaOptimisticConnected] = useState(false);
   const [metaSyncingMessage, setMetaSyncingMessage] = useState<string | null>(null);
+  const metaPollIntervalRef = useRef<NodeJS.Timeout | null>(null);
   
   // Edit/Collapse state for integration cards
   const [isShopifyEditing, setIsShopifyEditing] = useState(false);
@@ -152,7 +153,32 @@ export default function Integrations() {
       return res.json();
     },
     enabled: !!storeId,
+    // Disable refetching while in optimistic mode to prevent flicker
+    refetchInterval: metaOptimisticConnected ? false : undefined,
   });
+  
+  // Auto-clear optimistic state when real connection is confirmed
+  useEffect(() => {
+    if (metaOptimisticConnected && metaConnection?.connected) {
+      // Real connection confirmed, clear optimistic state and polling
+      if (metaPollIntervalRef.current) {
+        clearInterval(metaPollIntervalRef.current);
+        metaPollIntervalRef.current = null;
+      }
+      setMetaOptimisticConnected(false);
+      setMetaSyncingMessage(null);
+    }
+  }, [metaOptimisticConnected, metaConnection?.connected]);
+  
+  // Cleanup polling interval on unmount
+  useEffect(() => {
+    return () => {
+      if (metaPollIntervalRef.current) {
+        clearInterval(metaPollIntervalRef.current);
+        metaPollIntervalRef.current = null;
+      }
+    };
+  }, []);
 
   // Get available ad accounts after OAuth
   const { data: oauthAdAccounts, isLoading: loadingAccounts, refetch: refetchAccounts } = useQuery({
@@ -314,12 +340,27 @@ export default function Integrations() {
     },
     onSuccess: (data) => {
       toast.success("Meta Ads connected successfully!");
-      // Clear syncing message after a short delay, keep showing connected
-      setTimeout(() => {
-        setMetaSyncingMessage(null);
-        // Refetch to get real data
+      // Clear any existing polling interval
+      if (metaPollIntervalRef.current) {
+        clearInterval(metaPollIntervalRef.current);
+      }
+      // Start polling for real connection data
+      const pollForConnection = () => {
         queryClient.refetchQueries({ queryKey: ["metaConnection", storeId] });
-      }, 3000);
+      };
+      // Poll every 2 seconds until the useEffect detects the real connection
+      metaPollIntervalRef.current = setInterval(pollForConnection, 2000);
+      // Also do an immediate poll
+      pollForConnection();
+      // Stop polling after 30 seconds max and reset optimistic state if not confirmed
+      setTimeout(() => {
+        if (metaPollIntervalRef.current) {
+          clearInterval(metaPollIntervalRef.current);
+          metaPollIntervalRef.current = null;
+        }
+        // If still showing optimistic state, it means server never confirmed - reset it
+        setMetaSyncingMessage(null);
+      }, 30000);
     },
     onError: (error: any) => {
       // Rollback optimistic state
