@@ -69,6 +69,46 @@ function updateSyncStatus(storeId: number, updates: Partial<SyncStatus>) {
   syncStatusMap.set(storeId, { ...current, ...updates });
 }
 
+// CSV Import status tracking for live progress updates
+interface CsvImportStatus {
+  storeId: number;
+  status: 'idle' | 'processing' | 'completed' | 'error';
+  totalOrders: number;
+  processedOrders: number;
+  successCount: number;
+  failedCount: number;
+  message: string;
+  filename: string;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  error?: string;
+}
+
+const csvImportStatusMap = new Map<number, CsvImportStatus>();
+
+function getCsvImportStatus(storeId: number): CsvImportStatus {
+  return csvImportStatusMap.get(storeId) || {
+    storeId,
+    status: 'idle',
+    totalOrders: 0,
+    processedOrders: 0,
+    successCount: 0,
+    failedCount: 0,
+    message: 'Ready to import',
+    filename: '',
+    startedAt: null,
+    completedAt: null,
+  };
+}
+
+function updateCsvImportStatus(storeId: number, updates: Partial<CsvImportStatus>) {
+  const current = getCsvImportStatus(storeId);
+  const newStatus = { ...current, ...updates };
+  csvImportStatusMap.set(storeId, newStatus);
+  // Broadcast progress to all connected clients
+  broadcastNotification('csv_import_progress', newStatus);
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -2810,14 +2850,27 @@ export async function registerRoutes(
     }
   });
 
+  // Get CSV import status
+  app.get("/api/csv-import/status", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    res.json(getCsvImportStatus(storeId));
+  });
+
   app.post("/api/orders/bulk-update-status", async (req, res) => {
     try {
-      const { updates, filename, storeId: reqStoreId } = req.body;
+      const { updates, filename, storeId: reqStoreId, background } = req.body;
       if (!Array.isArray(updates)) {
         return res.status(400).json({ error: "updates must be an array" });
       }
       
+      const storeId = parseInt(reqStoreId);
       const updateTimestamp = new Date();
+      
+      // Clone updates array to avoid mutation issues with concurrent requests
+      const updatesToProcess = [...updates];
       
       // Helper to normalize status properly - matches frontend normalization
       const normalizeStatus = (status: string): string | null => {
@@ -2857,130 +2910,205 @@ export async function registerRoutes(
         return null;
       };
       
-      let success = 0;
-      let failed = 0;
-      const errors: string[] = [];
-      
-      // Collect all unique storeIds from orders to fetch cost settings
-      const storeSettingsCache = new Map<number, any>();
-      const productsCacheByStore = new Map<number, Map<string, any>>();
-      
-      for (const update of updates) {
-        try {
-          const { orderNumber, status } = update;
-          if (!orderNumber || !status) {
-            failed++;
-            errors.push(`Invalid update: missing orderNumber or status`);
-            continue;
-          }
-          
-          // Validate and normalize status
-          const normalizedStatus = normalizeStatus(status);
-          if (!normalizedStatus) {
-            failed++;
-            errors.push(`${orderNumber}: Invalid status "${status}"`);
-            continue;
-          }
-          
-          // Clean up order number - remove #, Shopify# prefix
-          const cleanOrderNumber = orderNumber
-            .replace(/^#/, '')
-            .replace(/^Shopify#/, '')
-            .trim();
-          
-          // Find order by order number pattern
-          const orders = await storage.getOrdersByPattern(cleanOrderNumber);
-          
-          if (orders.length === 0) {
-            failed++;
-            errors.push(`Order ${orderNumber} not found`);
-            continue;
-          }
-          
-          // Update each matching order with CURRENT cost settings
-          for (const order of orders) {
-            const storeId = order.storeId;
-            
-            // Cache cost settings per store
-            if (!storeSettingsCache.has(storeId)) {
-              const settings = await storage.getCostSettings(storeId);
-              storeSettingsCache.set(storeId, settings || {
-                fixedShippingCost: "0",
-                fallbackCogs: "30",
-                fallbackCogsType: "percentage",
-                manualAdSpend: "0"
-              });
-              // Also cache products for COGS lookup
-              const products = await storage.getProducts(storeId);
-              const productMap = new Map(products.map(p => [p.productId, p]));
-              productsCacheByStore.set(storeId, productMap);
+      // Background processing function
+      const processUpdates = async () => {
+        let success = 0;
+        let failed = 0;
+        const errors: string[] = [];
+        
+        // Collect all unique storeIds from orders to fetch cost settings
+        const storeSettingsCache = new Map<number, any>();
+        const productsCacheByStore = new Map<number, Map<string, any>>();
+        
+        // Initialize status
+        if (storeId) {
+          updateCsvImportStatus(storeId, {
+            status: 'processing',
+            totalOrders: updatesToProcess.length,
+            processedOrders: 0,
+            successCount: 0,
+            failedCount: 0,
+            message: 'Starting CSV import...',
+            filename: filename || 'unknown.csv',
+            startedAt: updateTimestamp,
+            completedAt: null,
+          });
+        }
+        
+        for (let i = 0; i < updatesToProcess.length; i++) {
+          const update = updatesToProcess[i];
+          try {
+            const { orderNumber, status } = update;
+            if (!orderNumber || !status) {
+              failed++;
+              errors.push(`Invalid update: missing orderNumber or status`);
+              continue;
             }
             
-            const settings = storeSettingsCache.get(storeId)!;
-            const productMap = productsCacheByStore.get(storeId)!;
+            // Validate and normalize status
+            const normalizedStatus = normalizeStatus(status);
+            if (!normalizedStatus) {
+              failed++;
+              errors.push(`${orderNumber}: Invalid status "${status}"`);
+              continue;
+            }
             
-            // Calculate COGS from products or fallback
-            let orderCogs = 0;
-            const sellingPrice = parseFloat(order.sellingPrice);
+            // Clean up order number - remove #, Shopify# prefix
+            const cleanOrderNumber = orderNumber
+              .replace(/^#/, '')
+              .replace(/^Shopify#/, '')
+              .trim();
             
-            if (order.items && Array.isArray(order.items) && order.items.length > 0) {
-              for (const item of order.items as any[]) {
-                const product = productMap.get(item.productId?.toString());
-                if (product && product.cogs) {
-                  orderCogs += Number(product.cogs) * (item.quantity || 1);
+            // Find order by order number pattern
+            const orders = await storage.getOrdersByPattern(cleanOrderNumber);
+            
+            if (orders.length === 0) {
+              failed++;
+              errors.push(`Order ${orderNumber} not found`);
+            } else {
+              // Update each matching order with CURRENT cost settings
+              for (const order of orders) {
+                const orderStoreId = order.storeId;
+                
+                // Cache cost settings per store
+                if (!storeSettingsCache.has(orderStoreId)) {
+                  const settings = await storage.getCostSettings(orderStoreId);
+                  storeSettingsCache.set(orderStoreId, settings || {
+                    fixedShippingCost: "0",
+                    fallbackCogs: "30",
+                    fallbackCogsType: "percentage",
+                    manualAdSpend: "0"
+                  });
+                  // Also cache products for COGS lookup
+                  const products = await storage.getProducts(orderStoreId);
+                  const productMap = new Map(products.map(p => [p.productId, p]));
+                  productsCacheByStore.set(orderStoreId, productMap);
+                }
+                
+                const settings = storeSettingsCache.get(orderStoreId)!;
+                const productMap = productsCacheByStore.get(orderStoreId)!;
+                
+                // Calculate COGS from products or fallback
+                let orderCogs = 0;
+                const sellingPrice = parseFloat(order.sellingPrice);
+                
+                if (order.items && Array.isArray(order.items) && order.items.length > 0) {
+                  for (const item of order.items as any[]) {
+                    const product = productMap.get(item.productId?.toString());
+                    if (product && product.cogs) {
+                      orderCogs += Number(product.cogs) * (item.quantity || 1);
+                    } else if (settings.fallbackCogs) {
+                      if (settings.fallbackCogsType === 'percentage') {
+                        const itemPrice = Number(item.price || 0);
+                        orderCogs += (itemPrice * Number(settings.fallbackCogs) / 100) * (item.quantity || 1);
+                      } else {
+                        orderCogs += Number(settings.fallbackCogs) * (item.quantity || 1);
+                      }
+                    }
+                  }
                 } else if (settings.fallbackCogs) {
                   if (settings.fallbackCogsType === 'percentage') {
-                    const itemPrice = Number(item.price || 0);
-                    orderCogs += (itemPrice * Number(settings.fallbackCogs) / 100) * (item.quantity || 1);
+                    orderCogs = sellingPrice * Number(settings.fallbackCogs) / 100;
                   } else {
-                    orderCogs += Number(settings.fallbackCogs) * (item.quantity || 1);
+                    orderCogs = Number(settings.fallbackCogs);
                   }
                 }
+                
+                // Apply current cost settings
+                const shippingCost = Number(settings.fixedShippingCost || 0);
+                const adCost = Number(settings.manualAdSpend || 0);
+                
+                // Calculate profit based on new status
+                let profit = "0";
+                if (normalizedStatus.toLowerCase() === "delivered") {
+                  profit = (sellingPrice - orderCogs - shippingCost - adCost).toFixed(2);
+                }
+                
+                await storage.updateOrder(order.id, {
+                  status: normalizedStatus,
+                  profit: profit,
+                  shippingCost: shippingCost.toFixed(2),
+                  adCost: adCost.toFixed(2),
+                  cogs: orderCogs.toFixed(2),
+                  statusFromCsv: "true",
+                  statusUpdatedAt: updateTimestamp
+                });
               }
-            } else if (settings.fallbackCogs) {
-              if (settings.fallbackCogsType === 'percentage') {
-                orderCogs = sellingPrice * Number(settings.fallbackCogs) / 100;
-              } else {
-                orderCogs = Number(settings.fallbackCogs);
-              }
+              success++;
             }
-            
-            // Apply current cost settings
-            const shippingCost = Number(settings.fixedShippingCost || 0);
-            const adCost = Number(settings.manualAdSpend || 0);
-            
-            // Calculate profit based on new status
-            let profit = "0";
-            if (normalizedStatus.toLowerCase() === "delivered") {
-              profit = (sellingPrice - orderCogs - shippingCost - adCost).toFixed(2);
-            }
-            
-            await storage.updateOrder(order.id, {
-              status: normalizedStatus,
-              profit: profit,
-              shippingCost: shippingCost.toFixed(2),
-              adCost: adCost.toFixed(2),
-              cogs: orderCogs.toFixed(2),
-              statusFromCsv: "true",
-              statusUpdatedAt: updateTimestamp
+          } catch (err) {
+            failed++;
+            errors.push(`Error updating ${update.orderNumber}: ${err instanceof Error ? err.message : 'Unknown error'}`);
+          }
+          
+          // Update progress every 5 orders or on last order
+          if (storeId && (i % 5 === 0 || i === updatesToProcess.length - 1)) {
+            const processed = i + 1;
+            const percent = Math.round((processed / updatesToProcess.length) * 100);
+            updateCsvImportStatus(storeId, {
+              processedOrders: processed,
+              successCount: success,
+              failedCount: failed,
+              message: `Processing ${processed}/${updatesToProcess.length} orders (${percent}%)...`,
             });
           }
-          success++;
-        } catch (err) {
-          failed++;
-          errors.push(`Error updating ${update.orderNumber}: ${err instanceof Error ? err.message : 'Unknown error'}`);
         }
-      }
+        
+        // Update store with last CSV filename and update date if provided
+        if (storeId && filename && success > 0) {
+          await storage.updateStore(storeId, {
+            lastCsvFilename: filename,
+            lastCsvUpdateDate: updateTimestamp
+          });
+        }
+        
+        // Mark as completed
+        if (storeId) {
+          updateCsvImportStatus(storeId, {
+            status: 'completed',
+            processedOrders: updatesToProcess.length,
+            successCount: success,
+            failedCount: failed,
+            message: `Completed! Updated ${success} orders${failed > 0 ? `, ${failed} failed` : ''}`,
+            completedAt: new Date(),
+          });
+          
+          // Send completion notification
+          broadcastNotification('csv_import_complete', {
+            storeId,
+            success,
+            failed,
+            filename,
+          });
+        }
+        
+        return { success, failed, errors, lastUpdated: updateTimestamp };
+      };
       
-      // Update store with last CSV filename and update date if provided
-      if (reqStoreId && filename && success > 0) {
-        await storage.updateStore(parseInt(reqStoreId), {
-          lastCsvFilename: filename,
-          lastCsvUpdateDate: updateTimestamp
+      // If background mode, start processing and return immediately
+      if (background && storeId) {
+        // Start processing in background (don't await)
+        processUpdates().catch(err => {
+          console.error("Background CSV import error:", err);
+          updateCsvImportStatus(storeId, {
+            status: 'error',
+            message: `Error: ${err instanceof Error ? err.message : 'Unknown error'}`,
+            completedAt: new Date(),
+            error: err instanceof Error ? err.message : 'Unknown error',
+          });
         });
+        
+        // Return immediately with started status
+        res.json({ 
+          started: true, 
+          message: 'CSV import started in background',
+          totalOrders: updatesToProcess.length,
+        });
+      } else {
+        // Process synchronously for backward compatibility
+        const result = await processUpdates();
+        res.json(result);
       }
-      
-      res.json({ success, failed, errors, lastUpdated: updateTimestamp });
     } catch (error) {
       console.error("Bulk update error:", error);
       res.status(500).json({ error: "Failed to update orders" });

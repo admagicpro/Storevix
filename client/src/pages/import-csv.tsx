@@ -36,6 +36,17 @@ interface UpdateResult {
   errors: string[];
 }
 
+interface CsvImportProgress {
+  storeId: number;
+  status: 'idle' | 'processing' | 'completed' | 'error';
+  totalOrders: number;
+  processedOrders: number;
+  successCount: number;
+  failedCount: number;
+  message: string;
+  filename: string;
+}
+
 const VALID_STATUSES = ['Delivered', 'RTO', 'Cancelled', 'In Transit', 'NDR', 'Created'];
 
 export default function UpdateStatus() {
@@ -48,8 +59,51 @@ export default function UpdateStatus() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [result, setResult] = useState<UpdateResult | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [backgroundProgress, setBackgroundProgress] = useState<CsvImportProgress | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+
+  // WebSocket listener for real-time progress updates
+  useEffect(() => {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${protocol}//${window.location.host}/ws`;
+    const ws = new WebSocket(wsUrl);
+
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === 'csv_import_progress' && data.data?.storeId === storeId) {
+          setBackgroundProgress(data.data);
+          // Update progress bar from real data
+          if (data.data.totalOrders > 0) {
+            const percent = Math.round((data.data.processedOrders / data.data.totalOrders) * 100);
+            setUploadProgress(percent);
+          }
+        }
+        if (data.type === 'csv_import_complete' && data.data?.storeId === storeId) {
+          // Show completion notification
+          toast({
+            title: "CSV Import Complete",
+            description: `Updated ${data.data.success} orders${data.data.failed > 0 ? `, ${data.data.failed} failed` : ''}`,
+          });
+          // Invalidate queries to refresh data
+          queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+          queryClient.invalidateQueries({ queryKey: ["/api/dashboard/kpis", storeId] });
+          queryClient.invalidateQueries({ queryKey: ['/api/stores', storeId, 'csv-info'] });
+          setIsUploading(false);
+          setIsProcessing(false);
+        }
+      } catch (e) {
+        // Ignore parse errors
+      }
+    };
+
+    return () => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.close();
+      }
+    };
+  }, [storeId, queryClient, toast]);
 
   // Fetch CSV info (last uploaded file and date)
   const { data: csvInfo } = useQuery({
@@ -392,7 +446,10 @@ export default function UpdateStatus() {
     }
     
     setIsUploading(true);
+    setIsProcessing(true);
     setResult(null);
+    setBackgroundProgress(null);
+    setUploadProgress(0);
     
     try {
       const validUpdates: Array<{orderNumber: string; status: string}> = [];
@@ -415,19 +472,29 @@ export default function UpdateStatus() {
         });
       });
       
+      // Use background processing mode - allows navigation while importing
       const response = await fetch('/api/orders/bulk-update-status', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           updates: validUpdates,
           filename: file?.name || 'unknown.csv',
-          storeId: storeId
+          storeId: storeId,
+          background: true  // Enable background processing
         })
       });
       
       const data = await response.json();
       
-      if (response.ok) {
+      if (response.ok && data.started) {
+        // Background processing started - show initial progress
+        toast({
+          title: "CSV Import Started",
+          description: `Processing ${validUpdates.length} orders in background. You can navigate away - we'll notify you when complete.`,
+        });
+        // Don't reset isUploading - WebSocket will handle completion
+      } else if (response.ok) {
+        // Synchronous completion (backward compatibility)
         setUploadProgress(100);
         await new Promise(resolve => setTimeout(resolve, 300));
         setResult({
@@ -436,17 +503,21 @@ export default function UpdateStatus() {
           errors: [...(data.errors || []), ...skippedRows]
         });
         queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
-        queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+        queryClient.invalidateQueries({ queryKey: ["/api/dashboard/kpis", storeId] });
         toast({
           title: "Status Updated",
           description: `Updated ${data.success} orders${skippedRows.length > 0 ? `, skipped ${skippedRows.length}` : ''}`,
         });
+        setIsUploading(false);
+        setIsProcessing(false);
       } else {
         toast({
           title: "Update Failed",
           description: data.error || "Failed to update orders",
           variant: "destructive"
         });
+        setIsUploading(false);
+        setIsProcessing(false);
       }
     } catch (error) {
       toast({
@@ -454,9 +525,8 @@ export default function UpdateStatus() {
         description: "Failed to process file",
         variant: "destructive"
       });
-    } finally {
       setIsUploading(false);
-      setUploadProgress(0);
+      setIsProcessing(false);
     }
   };
 
@@ -690,9 +760,32 @@ export default function UpdateStatus() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-4 text-sm">
-                        <span className="text-muted-foreground">
-                          Ready to update: <span className="font-medium text-foreground">{mappedSheets.reduce((sum, s) => sum + s.data.length, 0)} rows</span> from {mappedSheets.length} sheet{mappedSheets.length !== 1 ? 's' : ''}
-                        </span>
+                        {backgroundProgress?.status === 'processing' ? (
+                          <motion.span 
+                            className="text-muted-foreground"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                          >
+                            Processing: <motion.span 
+                              key={backgroundProgress.processedOrders}
+                              initial={{ scale: 1.1, color: '#10b981' }}
+                              animate={{ scale: 1, color: 'inherit' }}
+                              className="font-bold text-emerald-600"
+                            >
+                              {backgroundProgress.processedOrders}
+                            </motion.span>
+                            <span className="text-muted-foreground"> / {backgroundProgress.totalOrders} orders</span>
+                            <span className="ml-2 text-emerald-600">({backgroundProgress.successCount} updated</span>
+                            {backgroundProgress.failedCount > 0 && (
+                              <span className="text-rose-500">, {backgroundProgress.failedCount} failed</span>
+                            )}
+                            <span className="text-emerald-600">)</span>
+                          </motion.span>
+                        ) : (
+                          <span className="text-muted-foreground">
+                            Ready to update: <span className="font-medium text-foreground">{mappedSheets.reduce((sum, s) => sum + s.data.length, 0)} rows</span> from {mappedSheets.length} sheet{mappedSheets.length !== 1 ? 's' : ''}
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-3">
                         <AnimatePresence>
@@ -705,9 +798,10 @@ export default function UpdateStatus() {
                             >
                               <motion.span 
                                 key={Math.round(uploadProgress)}
-                                initial={{ scale: 1.2 }}
-                                animate={{ scale: 1 }}
-                                className="text-sm font-semibold text-primary tabular-nums min-w-[3ch]"
+                                initial={{ scale: 1.3, color: '#10b981' }}
+                                animate={{ scale: 1, color: '#6366f1' }}
+                                transition={{ duration: 0.3 }}
+                                className="text-lg font-bold text-primary tabular-nums min-w-[4ch]"
                               >
                                 {Math.round(uploadProgress)}%
                               </motion.span>
@@ -740,8 +834,18 @@ export default function UpdateStatus() {
                           initial={{ opacity: 0, height: 0 }}
                           animate={{ opacity: 1, height: 'auto' }}
                           exit={{ opacity: 0, height: 0 }}
+                          className="space-y-1"
                         >
-                          <Progress value={uploadProgress} className="h-2" />
+                          <Progress value={uploadProgress} className="h-3" />
+                          {backgroundProgress?.status === 'processing' && (
+                            <motion.p 
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              className="text-xs text-muted-foreground text-center"
+                            >
+                              {backgroundProgress.message} - You can navigate away, we'll notify you when done
+                            </motion.p>
+                          )}
                         </motion.div>
                       )}
                     </AnimatePresence>
