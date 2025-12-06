@@ -299,15 +299,38 @@ export default function Integrations() {
         const error = await res.json();
         throw new Error(error.error || "Failed to complete OAuth");
       }
-      return res.json();
+      return { ...await res.json(), account };
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["metaConnection", storeId] });
+    onMutate: async () => {
+      // Cancel any outgoing refetches
+      await queryClient.cancelQueries({ queryKey: ["metaConnection", storeId] });
+      
+      // Snapshot previous value
+      const previousConnection = queryClient.getQueryData(["metaConnection", storeId]);
+      
+      // Optimistically update to show connected immediately
+      const account = oauthAdAccounts?.accounts?.find((a: any) => a.id === selectedAdAccount);
+      queryClient.setQueryData(["metaConnection", storeId], {
+        connected: true,
+        adAccountId: selectedAdAccount,
+        adAccountName: account?.name || selectedAdAccount,
+        status: "active",
+      });
+      
+      return { previousConnection };
+    },
+    onSuccess: (data) => {
+      // Force refetch to get real data from server
+      queryClient.refetchQueries({ queryKey: ["metaConnection", storeId] });
       toast.success("Meta Ads connected successfully!");
       setShowAdAccountDialog(false);
       setSelectedAdAccount("");
     },
-    onError: (error: any) => {
+    onError: (error: any, _, context) => {
+      // Rollback on error
+      if (context?.previousConnection) {
+        queryClient.setQueryData(["metaConnection", storeId], context.previousConnection);
+      }
       toast.error(error.message || "Failed to connect Meta Ads");
     },
   });
