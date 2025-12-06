@@ -102,6 +102,7 @@ export default function Products() {
             <TableHeader>
               <TableRow className="text-[10px]">
                 <TableHead className="font-semibold py-1.5 px-2">Product</TableHead>
+                <TableHead className="font-semibold py-1.5 px-2 text-center">Orders</TableHead>
                 <TableHead className="font-semibold py-1.5 px-2 hidden sm:table-cell">SKU</TableHead>
                 <TableHead className="font-semibold py-1.5 px-2">Price</TableHead>
                 <TableHead className="font-semibold py-1.5 px-2">COGS</TableHead>
@@ -111,7 +112,7 @@ export default function Products() {
             <TableBody>
               {products.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-6 text-muted-foreground text-xs">
+                  <TableCell colSpan={6} className="text-center py-6 text-muted-foreground text-xs">
                     No products. Sync from Shopify.
                   </TableCell>
                 </TableRow>
@@ -135,6 +136,11 @@ export default function Products() {
                           {product.title}
                         </span>
                       </div>
+                    </TableCell>
+                    <TableCell className="py-1.5 px-2 text-center">
+                      <Badge variant={product.orderCount > 0 ? "default" : "secondary"} className="text-[9px] px-1.5 py-0">
+                        {product.orderCount || 0}
+                      </Badge>
                     </TableCell>
                     <TableCell className="py-1.5 px-2 hidden sm:table-cell">
                       <code className="text-[9px] text-muted-foreground bg-muted px-1 py-0.5 rounded">

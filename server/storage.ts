@@ -902,13 +902,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAdCostForOrderDate(storeId: number, orderDate: Date, fallbackAdCost: number): Promise<number> {
-    // Get the first day of the month for the order date
-    const monthStart = new Date(orderDate.getFullYear(), orderDate.getMonth(), 1);
+    // First check if Meta is actually connected for this store
+    const metaConnection = await this.getMetaConnection(storeId);
+    const isMetaConnected = metaConnection?.status === 'active' && metaConnection?.accessToken;
     
-    const monthlyData = await this.getAdSpendMonthly(storeId, monthStart);
-    
-    if (monthlyData && parseFloat(monthlyData.adCostPerOrder) > 0) {
-      return parseFloat(monthlyData.adCostPerOrder);
+    // Only use historical Meta data if Meta is currently connected
+    if (isMetaConnected) {
+      const monthStart = new Date(orderDate.getFullYear(), orderDate.getMonth(), 1);
+      const monthlyData = await this.getAdSpendMonthly(storeId, monthStart);
+      
+      if (monthlyData && parseFloat(monthlyData.adCostPerOrder) > 0) {
+        return parseFloat(monthlyData.adCostPerOrder);
+      }
     }
     
     // Fall back to manual ad spend from cost settings

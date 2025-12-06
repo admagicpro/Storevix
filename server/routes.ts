@@ -2292,7 +2292,52 @@ export async function registerRoutes(
       return res.status(400).json({ error: "storeId is required" });
     }
     const products = await storage.getProducts(storeId);
-    res.json(products);
+    
+    // Get order counts per product - count by both shopifyProductId and title
+    const orders = await storage.getOrders(storeId);
+    const productOrderCounts: Record<string, number> = {};
+    const productTitleCounts: Record<string, number> = {};
+    
+    for (const order of orders) {
+      let items = order.items as any;
+      // Handle both string (JSON) and array formats
+      if (typeof items === 'string') {
+        try {
+          items = JSON.parse(items);
+        } catch {
+          continue;
+        }
+      }
+      if (Array.isArray(items)) {
+        for (const item of items) {
+          const productId = item.productId || item.product_id;
+          const title = item.title || item.name;
+          const qty = item.quantity || 1;
+          
+          if (productId) {
+            productOrderCounts[String(productId)] = (productOrderCounts[String(productId)] || 0) + qty;
+          }
+          if (title) {
+            productTitleCounts[title.toLowerCase()] = (productTitleCounts[title.toLowerCase()] || 0) + qty;
+          }
+        }
+      }
+    }
+    
+    // Add order counts to products and sort by order count (highest first)
+    const productsWithCounts = products.map((product: any) => {
+      // Try matching by shopifyProductId first, then by title
+      const countById = productOrderCounts[String(product.shopifyProductId)] || 0;
+      const countByTitle = productTitleCounts[product.title?.toLowerCase()] || 0;
+      return {
+        ...product,
+        orderCount: Math.max(countById, countByTitle),
+      };
+    });
+    
+    productsWithCounts.sort((a: any, b: any) => b.orderCount - a.orderCount);
+    
+    res.json(productsWithCounts);
   });
 
   app.get("/api/products/missing-cogs", async (req, res) => {
