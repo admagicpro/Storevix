@@ -2567,8 +2567,30 @@ export async function registerRoutes(
     res.json(orders);
   });
 
+  // Get orders never updated via CSV - MUST be before /api/orders/:id to avoid route conflict
+  app.get("/api/orders/never-updated", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+      const allOrders = await storage.getOrders(storeId);
+      // Filter orders that have never been updated via CSV
+      const neverUpdatedOrders = allOrders.filter(order => 
+        order.statusFromCsv === "false" || !order.statusFromCsv
+      );
+      res.json(neverUpdatedOrders);
+    } catch (error) {
+      console.error("Error getting never-updated orders:", error);
+      res.status(500).json({ error: "Failed to get orders" });
+    }
+  });
+
   app.get("/api/orders/:id", async (req, res) => {
     const id = parseInt(req.params.id);
+    if (isNaN(id)) {
+      return res.status(400).json({ error: "Invalid order ID" });
+    }
     const order = await storage.getOrder(id);
     if (!order) {
       return res.status(404).json({ error: "Order not found" });
@@ -2622,25 +2644,6 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error deleting demo data:", error);
       res.status(500).json({ error: "Failed to delete demo data" });
-    }
-  });
-
-  // Get orders never updated via CSV (statusFromCsv = "false" or null)
-  app.get("/api/orders/never-updated", async (req, res) => {
-    try {
-      const storeId = parseInt(req.query.storeId as string);
-      if (!storeId) {
-        return res.status(400).json({ error: "storeId is required" });
-      }
-      const allOrders = await storage.getOrders(storeId);
-      // Filter orders that have never been updated via CSV
-      const neverUpdatedOrders = allOrders.filter(order => 
-        order.statusFromCsv === "false" || !order.statusFromCsv
-      );
-      res.json(neverUpdatedOrders);
-    } catch (error) {
-      console.error("Error getting never-updated orders:", error);
-      res.status(500).json({ error: "Failed to get orders" });
     }
   });
 
