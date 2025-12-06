@@ -289,11 +289,10 @@ function AuthenticatedContent({
           {/* Navigation */}
           <nav className="flex-1 p-3 space-y-1 overflow-y-auto" role="navigation">
             <NavLink href="/" icon={LayoutDashboard} onNavigate={closeSidebar}>Dashboard</NavLink>
-            <NavLink href="/analytics" icon={BarChart3} onNavigate={closeSidebar}>Analytics</NavLink>
+            <NavLink href="/analytics" icon={Package} onNavigate={closeSidebar}>Product Performance</NavLink>
             <NavLink href="/targeting-intelligence" icon={Sparkles} onNavigate={closeSidebar}>AI Targeting</NavLink>
             <NavLink href="/product-research" icon={Search} onNavigate={closeSidebar}>Product Research</NavLink>
             <NavLink href="/orders" icon={ShoppingCart} onNavigate={closeSidebar}>Orders</NavLink>
-            <NavLink href="/products" icon={Package} onNavigate={closeSidebar}>Product Cost</NavLink>
             <NavLink href="/packing-scanner" icon={QrCode} onNavigate={closeSidebar}>Packing Scanner</NavLink>
             <NavLink href="/import-csv" icon={Upload} onNavigate={closeSidebar}>Update Status</NavLink>
             <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>Integrations</NavLink>

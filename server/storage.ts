@@ -1124,6 +1124,8 @@ export class DatabaseStorage implements IStorage {
       productId: string;
       productTitle: string;
       imageUrl: string | null;
+      cogs: string | null;
+      dbProductId: number | null;
       totalOrders: number;
       delivered: number;
       rto: number;
@@ -1164,6 +1166,8 @@ export class DatabaseStorage implements IStorage {
       productId: string;
       productTitle: string;
       imageUrl: string | null;
+      cogs: string | null;
+      dbProductId: number | null;
       totalOrders: number;
       delivered: number;
       rto: number;
@@ -1211,6 +1215,8 @@ export class DatabaseStorage implements IStorage {
             productId: key,
             productTitle: matchedProduct?.title || title,
             imageUrl: matchedProduct?.imageUrl || null,
+            cogs: matchedProduct?.cogs || null,
+            dbProductId: matchedProduct?.id || null,
             totalOrders: 0,
             delivered: 0,
             rto: 0,
@@ -1239,6 +1245,8 @@ export class DatabaseStorage implements IStorage {
       productId: stats.productId,
       productTitle: stats.productTitle,
       imageUrl: stats.imageUrl,
+      cogs: stats.cogs,
+      dbProductId: stats.dbProductId,
       totalOrders: stats.totalOrders,
       delivered: stats.delivered,
       rto: stats.rto,

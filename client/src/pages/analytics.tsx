@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { toast } from "sonner";
+import { updateProductCogs } from "@/lib/api";
 import { 
   Package, 
   MapPin, 
@@ -23,7 +26,8 @@ import {
   Sparkles,
   Calendar,
   Filter,
-  BarChart3
+  BarChart3,
+  Save
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStoreId } from "@/lib/store";
@@ -81,8 +85,32 @@ export default function Analytics() {
   
   // Expanded products for delivery rates tab
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
+  
+  // COGS editing state
+  const [editingCogs, setEditingCogs] = useState<Record<string, string>>({});
 
   const { storeId, loading: storeLoading } = useStoreId();
+  const queryClient = useQueryClient();
+  
+  // COGS update mutation
+  const updateCogsMutation = useMutation({
+    mutationFn: ({ id, cogs }: { id: number; cogs: string }) => {
+      const numVal = parseFloat(cogs);
+      if (isNaN(numVal) || numVal < 0) {
+        throw new Error("Invalid COGS value");
+      }
+      return updateProductCogs(id, cogs);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId, startDate, endDate] });
+      toast.success("COGS updated");
+      setEditingCogs({});
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to update COGS");
+    }
+  });
 
   const { data: kpiData, isLoading } = useQuery({
     queryKey: ["/api/dashboard/kpis", storeId],
@@ -200,8 +228,8 @@ export default function Analytics() {
     <div className="space-y-4 p-3 md:p-6" data-testid="analytics-page">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold">Delivery Performance</h1>
-          <p className="text-xs text-muted-foreground">Deep-dive into product and state-wise profitability</p>
+          <h1 className="text-xl md:text-2xl font-bold">Product Performance</h1>
+          <p className="text-xs text-muted-foreground">COGS management, delivery analytics, and state-wise profitability</p>
         </div>
       </div>
 
@@ -328,19 +356,27 @@ export default function Analytics() {
                                 {product.totalOrders} orders • {product.states?.length || 0} states
                               </p>
                             </div>
-                            <div className="flex items-center gap-4 flex-shrink-0">
+                            <div className="flex items-center gap-3 flex-shrink-0">
+                              <div className="text-right">
+                                <p className="text-[10px] text-muted-foreground">Total</p>
+                                <p className="text-xs font-bold text-indigo-600">{product.totalOrders}</p>
+                              </div>
                               <div className="text-right">
                                 <p className="text-[10px] text-muted-foreground">Delivered</p>
-                                <p className="text-xs font-semibold text-emerald-600">{product.delivered}</p>
+                                <p className="text-xs font-semibold text-emerald-600">
+                                  {product.delivered} <span className="text-[9px] opacity-70">({product.deliveryRate}%)</span>
+                                </p>
                               </div>
                               <div className="text-right">
                                 <p className="text-[10px] text-muted-foreground">RTO</p>
-                                <p className="text-xs font-semibold text-rose-500">{product.rto}</p>
+                                <p className="text-xs font-semibold text-rose-500">
+                                  {product.rto} <span className="text-[9px] opacity-70">({product.totalOrders > 0 ? Math.round((product.rto / product.totalOrders) * 100) : 0}%)</span>
+                                </p>
                               </div>
-                              <div className="text-right min-w-[60px]">
-                                <p className="text-[10px] text-muted-foreground">Delivery %</p>
-                                <div className="flex items-center gap-1.5 justify-end">
-                                  <div className="w-10 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                              <div className="text-right min-w-[50px]">
+                                <p className="text-[10px] text-muted-foreground">Del Rate</p>
+                                <div className="flex items-center gap-1 justify-end">
+                                  <div className="w-8 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                                     <div 
                                       className={cn(
                                         "h-full rounded-full",
@@ -350,7 +386,7 @@ export default function Analytics() {
                                     />
                                   </div>
                                   <span className={cn(
-                                    "text-xs font-bold",
+                                    "text-[10px] font-bold",
                                     product.deliveryRate >= 70 ? "text-emerald-600" : product.deliveryRate >= 50 ? "text-amber-600" : "text-rose-600"
                                   )}>{product.deliveryRate}%</span>
                                 </div>
@@ -360,6 +396,46 @@ export default function Analytics() {
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                           <div className="ml-6 mr-2 mt-1 mb-2 bg-slate-50 dark:bg-slate-800/30 rounded-lg p-2">
+                            <div className="flex items-center justify-between px-2 py-1.5 mb-2 border-b border-slate-200 dark:border-slate-700">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] font-medium text-slate-600 dark:text-slate-400">COGS:</span>
+                                <Input 
+                                  className="w-20 h-6 text-[10px] px-1.5" 
+                                  placeholder="₹" 
+                                  type="number"
+                                  value={editingCogs[product.productId] ?? (product.cogs || '')} 
+                                  onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && product.dbProductId) {
+                                      e.stopPropagation();
+                                      const cogsValue = editingCogs[product.productId] ?? product.cogs;
+                                      if (cogsValue && cogsValue !== product.cogs) {
+                                        updateCogsMutation.mutate({ id: product.dbProductId, cogs: cogsValue });
+                                      }
+                                    }
+                                  }}
+                                  onClick={(e) => e.stopPropagation()}
+                                  data-testid={`input-cogs-delivery-${product.productId}`}
+                                />
+                                <Button 
+                                  variant="ghost" 
+                                  size="icon" 
+                                  className="h-6 w-6"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const cogsValue = editingCogs[product.productId];
+                                    if (product.dbProductId && cogsValue && cogsValue !== product.cogs) {
+                                      updateCogsMutation.mutate({ id: product.dbProductId, cogs: cogsValue });
+                                    }
+                                  }}
+                                  disabled={!editingCogs[product.productId] || !product.dbProductId || editingCogs[product.productId] === product.cogs}
+                                  data-testid={`button-save-cogs-delivery-${product.productId}`}
+                                >
+                                  <Save className="h-3 w-3" />
+                                </Button>
+                              </div>
+                              <span className="text-[9px] text-muted-foreground">Press Enter to save</span>
+                            </div>
                             <div className="grid grid-cols-5 gap-2 px-2 py-1 text-[9px] font-semibold text-slate-500 border-b border-slate-200 dark:border-slate-700 mb-1">
                               <div className="col-span-2">State</div>
                               <div className="text-center">Delivered</div>
