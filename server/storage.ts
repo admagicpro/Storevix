@@ -1156,7 +1156,7 @@ export class DatabaseStorage implements IStorage {
 
     // Get products for this store
     const products = await this.getProducts(storeId);
-    const productMap = new Map(products.map(p => [p.shopifyProductId, p]));
+    const productMap = new Map(products.map(p => [p.productId, p]));
     const productTitleMap = new Map(products.map(p => [p.title?.toLowerCase(), p]));
 
     // Aggregate stats by product and state
@@ -1204,7 +1204,7 @@ export class DatabaseStorage implements IStorage {
           matchedProduct = productTitleMap.get(title.toLowerCase());
         }
 
-        const key = matchedProduct?.shopifyProductId || title;
+        const key = matchedProduct?.productId || title;
         
         if (!productStats.has(key)) {
           productStats.set(key, {
