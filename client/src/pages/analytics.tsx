@@ -138,6 +138,17 @@ export default function Analytics() {
     enabled: !!storeId,
   });
 
+  // Fetch products to get COGS values
+  const { data: productsData } = useQuery({
+    queryKey: ["products", storeId],
+    queryFn: async () => {
+      if (!storeId) return [];
+      const res = await fetch(`/api/products?storeId=${storeId}`);
+      return res.json();
+    },
+    enabled: !!storeId,
+  });
+
   // Initialize fallback COGS from settings when loaded
   if (costSettings && !fallbackCogs) {
     setFallbackCogs(costSettings.fallbackCogs || "30");
@@ -237,7 +248,31 @@ export default function Analytics() {
     });
   };
 
-  const sortedProducts = sortData(kpiData?.productWiseDeliveryAll || [], productSort, true);
+  // Create a map of product COGS from productsData for quick lookup
+  const productCogsMap = new Map<string, { cogs: string; id: number }>();
+  if (productsData && Array.isArray(productsData)) {
+    productsData.forEach((p: any) => {
+      // Match by shopifyProductId or title
+      if (p.shopifyProductId) {
+        productCogsMap.set(String(p.shopifyProductId), { cogs: p.cogs || '', id: p.id });
+      }
+      if (p.title) {
+        productCogsMap.set(p.title, { cogs: p.cogs || '', id: p.id });
+      }
+    });
+  }
+
+  // Merge COGS data into product analytics
+  const productsWithCogs = (kpiData?.productWiseDeliveryAll || []).map((p: any) => {
+    const cogsData = productCogsMap.get(p.productId) || productCogsMap.get(p.name);
+    return {
+      ...p,
+      cogs: cogsData?.cogs || '',
+      id: cogsData?.id || null,
+    };
+  });
+
+  const sortedProducts = sortData(productsWithCogs, productSort, true);
   const sortedStates = sortData(kpiData?.stateWiseDeliveryAll || [], stateSort, false);
 
   const SortButton = ({ field, current, isProduct }: { field: SortField; current: { field: SortField; direction: SortDirection }; isProduct: boolean }) => (
@@ -638,31 +673,29 @@ export default function Analytics() {
                         </p>
                       </div>
                       <div className="col-span-2 flex items-center justify-center">
-                        <div className="flex items-center gap-1">
-                          <Input 
-                            className="w-14 h-6 text-[10px] px-1.5 text-center" 
-                            placeholder="₹" 
-                            type="number"
-                            value={editingCogs[product.productId] ?? (product.cogs || '')} 
-                            onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && product.id) {
-                                e.stopPropagation();
-                                const cogsValue = editingCogs[product.productId] ?? product.cogs;
-                                if (cogsValue && cogsValue !== String(product.cogs)) {
-                                  updateCogsMutation.mutate({ id: product.id, cogs: cogsValue });
-                                }
-                              }
-                            }}
-                            onBlur={() => {
-                              const cogsValue = editingCogs[product.productId];
-                              if (product.id && cogsValue && cogsValue !== String(product.cogs)) {
+                        <Input 
+                          className="w-20 h-6 text-[10px] px-2 text-right" 
+                          placeholder="₹0" 
+                          type="number"
+                          value={editingCogs[product.productId] ?? (product.cogs || '')} 
+                          onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && product.id) {
+                              e.stopPropagation();
+                              const cogsValue = editingCogs[product.productId] ?? product.cogs;
+                              if (cogsValue && cogsValue !== String(product.cogs)) {
                                 updateCogsMutation.mutate({ id: product.id, cogs: cogsValue });
                               }
-                            }}
-                            data-testid={`input-cogs-product-${product.productId}`}
-                          />
-                        </div>
+                            }
+                          }}
+                          onBlur={() => {
+                            const cogsValue = editingCogs[product.productId];
+                            if (product.id && cogsValue && cogsValue !== String(product.cogs)) {
+                              updateCogsMutation.mutate({ id: product.id, cogs: cogsValue });
+                            }
+                          }}
+                          data-testid={`input-cogs-product-${product.productId}`}
+                        />
                       </div>
                       <div className="col-span-1 flex items-center justify-center">
                         <span className="text-[10px] font-bold text-indigo-600">
