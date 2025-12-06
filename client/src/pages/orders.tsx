@@ -117,15 +117,17 @@ export default function Orders() {
   const [zoomedImage, setZoomedImage] = useState<{url: string; name: string} | null>(null);
   const [sortConfig, setSortConfig] = useState<SortConfig>({ field: 'orderDate', direction: 'desc' });
 
-  const { data: orders = [], isLoading } = useQuery({
+  const { data: orders = [], isLoading, dataUpdatedAt } = useQuery({
     queryKey: ["orders", storeId],
-    queryFn: () => fetchOrders(storeId),
+    queryFn: () => fetchOrders(storeId!),
     enabled: !!storeId,
+    refetchInterval: 5 * 60 * 1000,
+    refetchIntervalInBackground: true,
   });
 
   const { data: products = [] } = useQuery({
     queryKey: ["products", storeId],
-    queryFn: () => fetchProducts(storeId),
+    queryFn: () => fetchProducts(storeId!),
     enabled: !!storeId,
   });
 
@@ -510,17 +512,30 @@ export default function Orders() {
             <SelectItem value="1000" className="text-xs">1000</SelectItem>
           </SelectContent>
         </Select>
-        <Button
-          onClick={() => syncMutation.mutate()}
-          disabled={syncMutation.isPending}
-          variant="outline"
-          size="sm"
-          className="gap-1 h-7 text-xs px-2"
-          data-testid="button-sync-orders"
-        >
-          <RefreshCw className={cn("h-3 w-3", syncMutation.isPending && "animate-spin")} />
-          <span className="hidden sm:inline">{syncMutation.isPending ? "Syncing..." : "Sync"}</span>
-        </Button>
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                onClick={() => syncMutation.mutate()}
+                disabled={syncMutation.isPending}
+                variant="outline"
+                size="sm"
+                className="gap-1 h-7 text-xs px-2"
+                data-testid="button-sync-orders"
+              >
+                <RefreshCw className={cn("h-3 w-3", syncMutation.isPending && "animate-spin")} />
+                <span className="hidden sm:inline">{syncMutation.isPending ? "Syncing..." : "Sync"}</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" title="Live updates enabled" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="text-xs">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-muted-foreground">Last synced: {dataUpdatedAt ? format(new Date(dataUpdatedAt), 'HH:mm:ss') : 'Never'}</span>
+                <span className="text-green-500 text-[10px]">Auto-refresh every 5 min + Live webhooks</span>
+              </div>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       </div>
 
       {/* Status Counts - Compact */}

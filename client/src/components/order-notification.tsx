@@ -61,9 +61,10 @@ export function useWebSocketNotifications() {
 
             setNotifications((prev) => [notification, ...prev].slice(0, 10));
 
-            // Invalidate queries to refresh dashboard data
+            // Invalidate queries to refresh dashboard and orders data
             queryClient.invalidateQueries({ queryKey: ["/api/dashboard/kpis"] });
-            queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+            queryClient.invalidateQueries({ queryKey: ["orders"] });
+            queryClient.invalidateQueries({ queryKey: ["kpis"] });
           }
         } catch (error) {
           console.error("[ws] Error parsing message:", error);
