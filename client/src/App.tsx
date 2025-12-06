@@ -1,8 +1,8 @@
 import { Router, Route, Switch, useLocation, Link } from "wouter";
-import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
+import { QueryClientProvider, QueryClient, useQuery } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { ThemeProvider, useTheme } from "next-themes";
-import { LayoutDashboard, ShoppingCart, Package, Settings as SettingsIcon, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, Sparkles, Search } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Package, Settings as SettingsIcon, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, Sparkles, Search, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import Dashboard from "@/pages/dashboard";
@@ -25,7 +25,8 @@ import ShopifyAuth from "@/pages/shopify-auth";
 import NotFound from "@/pages/not-found";
 import { RefundPolicy, TermsAndConditions, ShippingPolicy, PrivacyPolicy, ContactUs } from "@/pages/policy";
 import { cn } from "@/lib/utils";
-import { clearStoreCache } from "@/lib/store";
+import { clearStoreCache, useStoreId } from "@/lib/store";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 const queryClient = new QueryClient();
 
@@ -212,6 +213,31 @@ function AuthenticatedContent({
 }) {
   const [location] = useLocation();
   const isPolicyPage = ['/refund-policy', '/terms', '/shipping-policy', '/privacy-policy', '/contact'].includes(location);
+  const { storeId } = useStoreId();
+
+  const { data: metaBalance } = useQuery({
+    queryKey: ["meta-balance", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/meta/balance?storeId=${storeId}`);
+      return res.json();
+    },
+    enabled: !!storeId,
+    refetchInterval: 60000,
+    staleTime: 30000,
+  });
+
+  const { data: deliveryStats } = useQuery({
+    queryKey: ["delivery-stats", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/dashboard/delivery-stats?storeId=${storeId}`);
+      return res.json();
+    },
+    enabled: !!storeId,
+    refetchInterval: 60000,
+    staleTime: 30000,
+  });
+
+  const deliveryRate = deliveryStats?.deliveryRate ?? 0;
 
   // Policy pages render without the sidebar layout
   if (isPolicyPage) {
@@ -324,6 +350,41 @@ function AuthenticatedContent({
         <main className="flex-1 overflow-auto pt-14 lg:pt-0">
           {/* Desktop Header with Avatar */}
           <div className="hidden lg:flex items-center justify-end gap-3 px-6 py-3 border-b border-border bg-background/50 backdrop-blur-sm sticky top-0 z-10">
+            <TooltipProvider>
+              {metaBalance?.connected && typeof metaBalance?.balance === 'number' && !isNaN(metaBalance.balance) && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-500/10 to-purple-500/10 border border-blue-500/20">
+                      <Wallet className="h-4 w-4 text-blue-500" />
+                      <span className="text-sm font-medium">
+                        ₹{metaBalance.balance.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                      </span>
+                    </div>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>Meta Ads Balance{metaBalance.accountCount > 1 ? ` (${metaBalance.accountCount} accounts)` : metaBalance.accountNames ? ` (${metaBalance.accountNames})` : ''}</p>
+                  </TooltipContent>
+                </Tooltip>
+              )}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div className={cn(
+                    "flex items-center gap-1.5 px-3 py-1.5 rounded-lg border",
+                    deliveryRate >= 70 
+                      ? "bg-green-500/10 border-green-500/20 text-green-600 dark:text-green-400"
+                      : deliveryRate >= 50
+                        ? "bg-yellow-500/10 border-yellow-500/20 text-yellow-600 dark:text-yellow-400"
+                        : "bg-red-500/10 border-red-500/20 text-red-600 dark:text-red-400"
+                  )}>
+                    <Package className="h-4 w-4" />
+                    <span className="text-sm font-medium">{deliveryRate.toFixed(1)}%</span>
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>Overall Delivery Rate</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
             <ThemeToggle />
             <div className="flex items-center gap-2 pl-3 border-l border-border">
               <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary to-purple-600 flex items-center justify-center text-white font-semibold text-sm shadow-md">

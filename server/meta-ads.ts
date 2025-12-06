@@ -228,3 +228,49 @@ export async function getLongLivedToken(
     expiresIn: data.expires_in || 5184000,
   };
 }
+
+export interface MetaAdAccountBalance {
+  balance: number;
+  currency: string;
+  spend_cap: number | null;
+  amount_spent: number;
+  prepay_id?: string;
+}
+
+export async function getMetaAdAccountBalance(
+  accessToken: string,
+  adAccountId: string
+): Promise<MetaAdAccountBalance | null> {
+  try {
+    const accountId = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
+    
+    const response = await fetch(
+      `${META_GRAPH_API_URL}/${accountId}?fields=balance,currency,spend_cap,amount_spent,funding_source_details&access_token=${accessToken}`
+    );
+    
+    if (!response.ok) {
+      const error = await response.json();
+      console.error("Error fetching Meta ad account balance:", error);
+      return null;
+    }
+    
+    const data = await response.json();
+    
+    // Balance is in cents (or smallest currency unit), divide by 100 for display
+    // For prepaid accounts, balance shows remaining amount
+    const balance = parseFloat(data.balance || "0") / 100;
+    const spendCap = data.spend_cap ? parseFloat(data.spend_cap) / 100 : null;
+    const amountSpent = parseFloat(data.amount_spent || "0") / 100;
+    
+    return {
+      balance,
+      currency: data.currency || "INR",
+      spend_cap: spendCap,
+      amount_spent: amountSpent,
+      prepay_id: data.funding_source_details?.id,
+    };
+  } catch (error) {
+    console.error("Error fetching Meta ad account balance:", error);
+    return null;
+  }
+}

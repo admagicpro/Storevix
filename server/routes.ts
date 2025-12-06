@@ -18,7 +18,7 @@ import {
 import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
 import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, validateShopifyCredentials, verifyShopifyWebhookSignature, registerShopifyWebhooks, getShopifyWebhooks } from "./shopify";
-import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken } from "./meta-ads";
+import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken, getMetaAdAccountBalance } from "./meta-ads";
 import { sendOtpEmail, generateOtp } from "./email";
 
 // WebSocket clients for real-time notifications
@@ -1735,6 +1735,70 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/meta/balance", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "Store ID required" });
+      }
+
+      const connections = await storage.getMetaConnections(storeId);
+      if (!connections || connections.length === 0) {
+        return res.json({ connected: false, balance: null });
+      }
+
+      // Filter connections with valid credentials
+      const validConnections = connections.filter(c => c.accessToken && c.adAccountId);
+      if (validConnections.length === 0) {
+        return res.json({ connected: false, balance: null });
+      }
+
+      // Fetch balance from all connected accounts and aggregate
+      let totalBalance = 0;
+      let totalSpent = 0;
+      let currency = "INR";
+      const accountNames: string[] = [];
+      let successCount = 0;
+
+      for (const connection of validConnections) {
+        try {
+          const balanceData = await getMetaAdAccountBalance(
+            connection.accessToken,
+            connection.adAccountId
+          );
+
+          if (balanceData) {
+            totalBalance += balanceData.balance;
+            totalSpent += balanceData.amount_spent;
+            currency = balanceData.currency;
+            if (connection.adAccountName) {
+              accountNames.push(connection.adAccountName);
+            }
+            successCount++;
+          }
+        } catch (err) {
+          console.error(`Failed to fetch balance for account ${connection.adAccountId}:`, err);
+        }
+      }
+
+      if (successCount === 0) {
+        return res.json({ connected: true, balance: null, error: "Failed to fetch balance from any account" });
+      }
+
+      res.json({
+        connected: true,
+        balance: totalBalance,
+        currency,
+        amountSpent: totalSpent,
+        accountCount: successCount,
+        accountNames: accountNames.length > 0 ? accountNames.join(", ") : null,
+      });
+    } catch (error) {
+      console.error("Meta balance error:", error);
+      res.status(500).json({ error: "Failed to fetch Meta Ads balance" });
+    }
+  });
+
   app.post("/api/meta/sync-spend", async (req, res) => {
     try {
       const { storeId } = req.body;
@@ -2960,6 +3024,31 @@ export async function registerRoutes(
     }
     const log = await storage.createPackingLog(result.data);
     res.json(log);
+  });
+
+  // Lightweight delivery stats for header - minimal computation
+  app.get("/api/dashboard/delivery-stats", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+      
+      const orders = await storage.getOrders(storeId);
+      const delivered = orders.filter(o => o.status.toLowerCase() === "delivered").length;
+      const rto = orders.filter(o => o.status.toLowerCase() === "rto").length;
+      const deliveryRate = delivered + rto > 0 ? (delivered / (delivered + rto)) * 100 : 0;
+      
+      res.json({
+        delivered,
+        rto,
+        deliveryRate,
+        totalOrders: orders.length,
+      });
+    } catch (error) {
+      console.error("Delivery stats error:", error);
+      res.status(500).json({ error: "Failed to fetch delivery stats" });
+    }
   });
 
   // KPI Dashboard
