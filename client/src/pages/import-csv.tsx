@@ -243,18 +243,30 @@ export default function UpdateStatus() {
         // Second pass: run smart detection asynchronously for each sheet
         for (const sheet of parsedSheets) {
           if (sheet.columns.length > 0 && sheet.data.length > 0) {
-            smartAutoDetectColumns(sheet.columns, sheet.data).then(result => {
-              setSheets(prev => prev.map(s => 
-                s.name === sheet.name ? {
-                  ...s,
-                  orderIdColumn: result.orderId || s.orderIdColumn,
-                  statusColumn: result.status || s.statusColumn,
-                  orderIdConfidence: result.orderIdConfidence,
-                  statusConfidence: result.statusConfidence,
-                  isAutoDetecting: false
-                } : s
-              ));
-            });
+            smartAutoDetectColumns(sheet.columns, sheet.data)
+              .then(result => {
+                setSheets(prev => prev.map(s => 
+                  s.name === sheet.name ? {
+                    ...s,
+                    orderIdColumn: result.orderId || s.orderIdColumn,
+                    statusColumn: result.status || s.statusColumn,
+                    orderIdConfidence: result.orderIdConfidence,
+                    statusConfidence: result.statusConfidence,
+                    isAutoDetecting: false
+                  } : s
+                ));
+              })
+              .catch(() => {
+                // Clear detecting state on error
+                setSheets(prev => prev.map(s => 
+                  s.name === sheet.name ? { ...s, isAutoDetecting: false, orderIdConfidence: 0, statusConfidence: 0 } : s
+                ));
+              });
+          } else {
+            // No data to detect, clear the flag
+            setSheets(prev => prev.map(s => 
+              s.name === sheet.name ? { ...s, isAutoDetecting: false } : s
+            ));
           }
         }
       } catch (error) {
@@ -285,54 +297,78 @@ export default function UpdateStatus() {
         setActiveSheet("Sheet 1");
         setIsProcessing(false);
         
-        // Run smart detection asynchronously
-        const result = await smartAutoDetectColumns(columns, data);
-        setSheets([{
-          name: "Sheet 1",
-          columns,
-          data,
-          orderIdColumn: result.orderId || orderId,
-          statusColumn: result.status || status,
-          orderIdConfidence: result.orderIdConfidence,
-          statusConfidence: result.statusConfidence,
-          isAutoDetecting: false
-        }]);
+        // Run smart detection asynchronously with error handling
+        try {
+          const result = await smartAutoDetectColumns(columns, data);
+          setSheets([{
+            name: "Sheet 1",
+            columns,
+            data,
+            orderIdColumn: result.orderId || orderId,
+            statusColumn: result.status || status,
+            orderIdConfidence: result.orderIdConfidence,
+            statusConfidence: result.statusConfidence,
+            isAutoDetecting: false
+          }]);
+        } catch {
+          // Clear detecting state on error
+          setSheets([{
+            name: "Sheet 1",
+            columns,
+            data,
+            orderIdColumn: orderId,
+            statusColumn: status,
+            orderIdConfidence: 0,
+            statusConfidence: 0,
+            isAutoDetecting: false
+          }]);
+        }
       };
       reader.readAsText(selectedFile);
     }
   };
 
   const updateSheetMapping = (sheetName: string, field: 'orderIdColumn' | 'statusColumn', value: string) => {
-    setSheets(prev => prev.map(sheet => 
-      sheet.name === sheetName ? { ...sheet, [field]: value } : sheet
-    ));
+    setSheets(prev => prev.map(sheet => {
+      if (sheet.name !== sheetName) return sheet;
+      // Preserve other fields, set confidence to 0 for manual override (keeps badge visible)
+      const confidenceField = field === 'orderIdColumn' ? 'orderIdConfidence' : 'statusConfidence';
+      return { ...sheet, [field]: value, [confidenceField]: 0 };
+    }));
   };
 
   const normalizeStatus = (status: string): string | null => {
     const s = status.toLowerCase().trim();
     
-    if (s.includes('rto') || s.includes('return') || s.includes('failed') || 
-        s === 'rto_initiated' || s === 'rto_delivered' || s === 'returned') {
+    // Regex patterns for comprehensive status detection
+    const rtoPattern = /\b(rto|return(ed)?|fail(ed)?|rejected|refused|undeliverable|rto_initiated|rto_delivered|lost|damaged)\b/i;
+    const deliveredPattern = /\b(deliver(ed)?|dlvd|del|pod|completed|success(ful)?)\b/i;
+    const cancelledPattern = /\b(cancel(l?ed)?|void(ed)?|abort(ed)?)\b/i;
+    const ndrPattern = /\b(ndr|attempted?|ofd|out.?for.?delivery|re.?attempt|fake.?attempt)\b/i;
+    const createdPattern = /\b(created?|new|booked|placed|confirmed|ready)\b/i;
+    const transitPattern = /\b(transit|pending|shipped|dispatch(ed)?|in.?transit|undelivered|on.?the.?way|picked.?up|manifested?)\b/i;
+    
+    if (rtoPattern.test(s)) {
       return 'RTO';
     }
     
-    if (s.includes('delivered') || s === 'dlvd' || s === 'del') {
+    if (deliveredPattern.test(s)) {
       return 'Delivered';
     }
     
-    if (s.includes('cancel') || s === 'cancelled' || s === 'canceled') {
+    if (cancelledPattern.test(s)) {
       return 'Cancelled';
     }
     
-    if (s.includes('ndr') || s === 'ndr' || s.includes('attempted') || s === 'attempted') {
+    if (ndrPattern.test(s)) {
       return 'NDR';
     }
     
-    if (s.includes('created') || s === 'created') {
+    if (createdPattern.test(s)) {
       return 'Created';
     }
     
-    if (s.includes('in transit') || s.includes('transit') || s.includes('pending') || s === 'undelivered') {
+    if (transitPattern.test(s)) {
       return 'In Transit';
     }
     
