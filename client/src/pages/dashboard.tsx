@@ -6,7 +6,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Switch } from "@/components/ui/switch";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Line, LineChart } from "recharts";
-import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield, ChevronDown, Check, ArrowRight, MapPin } from "lucide-react";
+import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield, ChevronDown, Check, ArrowRight, MapPin, Target } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -663,7 +663,7 @@ export default function Dashboard() {
       </div>
 
       {/* Run Rate, Pipeline & Ad Cards */}
-      <div className="grid gap-2 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid gap-2 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
         <Card className="bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 border-0 shadow-sm">
           <CardContent className="p-3">
             <div className="flex items-center justify-between">
@@ -801,6 +801,30 @@ export default function Dashboard() {
                 <svg className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
                 </svg>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        {/* Cost per Purchase Card */}
+        <Card className="bg-gradient-to-br from-rose-50 via-pink-50 to-rose-100 dark:from-rose-900/40 dark:via-pink-900/30 dark:to-rose-800/40 border-0 shadow-sm">
+          <CardContent className="p-3">
+            <div className="flex items-center justify-between">
+              <div className="flex-1">
+                <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">Cost/Purchase</p>
+                <div className="flex items-baseline gap-1">
+                  <p className="text-lg font-bold text-rose-900 dark:text-rose-100">
+                    ₹<AnimatedNumber 
+                      value={Number(kpiData.totalOrders) > 0 ? Number(kpiData.totalAdSpend || 0) / Number(kpiData.totalOrders) : 0} 
+                      formatter={(n) => n.toFixed(0)} 
+                    />
+                  </p>
+                </div>
+                <p className="text-[9px] text-rose-600 dark:text-rose-400">
+                  per order
+                </p>
+              </div>
+              <div className="p-1.5 rounded-full bg-rose-100 dark:bg-rose-800/30">
+                <Target className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
               </div>
             </div>
           </CardContent>
