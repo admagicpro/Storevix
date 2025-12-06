@@ -1118,6 +1118,148 @@ export class DatabaseStorage implements IStorage {
       monthlyRevenue,
     };
   }
+
+  // Product Delivery Analytics - delivery ratio by product and state
+  async getProductDeliveryAnalytics(storeId: number, startDate?: Date, endDate?: Date): Promise<{
+    products: Array<{
+      productId: string;
+      productTitle: string;
+      imageUrl: string | null;
+      totalOrders: number;
+      delivered: number;
+      rto: number;
+      deliveryRate: number;
+      states: Array<{
+        state: string;
+        totalOrders: number;
+        delivered: number;
+        rto: number;
+        deliveryRate: number;
+      }>;
+    }>;
+  }> {
+    // Get orders within date range
+    let orders = await this.getOrders(storeId);
+    
+    // Apply date filters (convert orderDate to Date if string)
+    if (startDate) {
+      orders = orders.filter(o => {
+        const orderDate = o.orderDate instanceof Date ? o.orderDate : new Date(o.orderDate);
+        return orderDate >= startDate;
+      });
+    }
+    if (endDate) {
+      orders = orders.filter(o => {
+        const orderDate = o.orderDate instanceof Date ? o.orderDate : new Date(o.orderDate);
+        return orderDate <= endDate;
+      });
+    }
+
+    // Get products for this store
+    const products = await this.getProducts(storeId);
+    const productMap = new Map(products.map(p => [p.shopifyProductId, p]));
+    const productTitleMap = new Map(products.map(p => [p.title?.toLowerCase(), p]));
+
+    // Aggregate stats by product and state
+    type ProductStats = {
+      productId: string;
+      productTitle: string;
+      imageUrl: string | null;
+      totalOrders: number;
+      delivered: number;
+      rto: number;
+      stateStats: Map<string, { total: number; delivered: number; rto: number }>;
+    };
+
+    const productStats = new Map<string, ProductStats>();
+
+    for (const order of orders) {
+      // Only count orders with final status (Delivered or RTO) - case insensitive
+      const statusLower = order.status?.toLowerCase();
+      const isDelivered = statusLower === 'delivered';
+      const isRto = statusLower === 'rto';
+      
+      if (!isDelivered && !isRto) continue;
+
+      const state = order.customerState || 'Unknown';
+      
+      // Parse items
+      let items = order.items as any;
+      if (typeof items === 'string') {
+        try {
+          items = JSON.parse(items);
+        } catch {
+          continue;
+        }
+      }
+      
+      if (!Array.isArray(items)) continue;
+
+      for (const item of items) {
+        const productId = item.productId || item.product_id;
+        const title = item.title || item.name || 'Unknown Product';
+        
+        // Try to match with product catalog
+        let matchedProduct = productId ? productMap.get(String(productId)) : null;
+        if (!matchedProduct && title) {
+          matchedProduct = productTitleMap.get(title.toLowerCase());
+        }
+
+        const key = matchedProduct?.shopifyProductId || title;
+        
+        if (!productStats.has(key)) {
+          productStats.set(key, {
+            productId: key,
+            productTitle: matchedProduct?.title || title,
+            imageUrl: matchedProduct?.imageUrl || null,
+            totalOrders: 0,
+            delivered: 0,
+            rto: 0,
+            stateStats: new Map(),
+          });
+        }
+
+        const stats = productStats.get(key)!;
+        stats.totalOrders++;
+        if (isDelivered) stats.delivered++;
+        if (isRto) stats.rto++;
+
+        // Update state stats
+        if (!stats.stateStats.has(state)) {
+          stats.stateStats.set(state, { total: 0, delivered: 0, rto: 0 });
+        }
+        const stateData = stats.stateStats.get(state)!;
+        stateData.total++;
+        if (isDelivered) stateData.delivered++;
+        if (isRto) stateData.rto++;
+      }
+    }
+
+    // Convert to array and calculate delivery rates
+    const result = Array.from(productStats.values()).map(stats => ({
+      productId: stats.productId,
+      productTitle: stats.productTitle,
+      imageUrl: stats.imageUrl,
+      totalOrders: stats.totalOrders,
+      delivered: stats.delivered,
+      rto: stats.rto,
+      deliveryRate: stats.totalOrders > 0 ? Math.round((stats.delivered / stats.totalOrders) * 100) : 0,
+      states: Array.from(stats.stateStats.entries())
+        .map(([state, data]) => ({
+          state,
+          totalOrders: data.total,
+          delivered: data.delivered,
+          rto: data.rto,
+          deliveryRate: data.total > 0 ? Math.round((data.delivered / data.total) * 100) : 0,
+        }))
+        .sort((a, b) => b.totalOrders - a.totalOrders),
+    }));
+
+    // Sort by total orders descending
+    result.sort((a, b) => b.totalOrders - a.totalOrders);
+
+    return { products: result };
+  }
 }
 
 export const storage = new DatabaseStorage();

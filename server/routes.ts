@@ -3448,6 +3448,31 @@ export async function registerRoutes(
     });
   });
 
+  // Product Delivery Analytics - delivery ratio by product with state breakdown
+  app.get("/api/analytics/product-delivery", async (req, res) => {
+    const storeIdStr = req.query.storeId as string;
+    const startDate = req.query.startDate as string;
+    const endDate = req.query.endDate as string;
+    
+    if (!storeIdStr) {
+      return res.status(400).json({ error: "Store ID is required" });
+    }
+    
+    const storeId = parseInt(storeIdStr, 10);
+    
+    try {
+      const start = startDate ? new Date(startDate) : undefined;
+      const end = endDate ? new Date(endDate) : undefined;
+      if (end) end.setHours(23, 59, 59, 999);
+      
+      const analytics = await storage.getProductDeliveryAnalytics(storeId, start, end);
+      res.json(analytics);
+    } catch (error) {
+      console.error("Product delivery analytics error:", error);
+      res.status(500).json({ error: "Failed to fetch product delivery analytics" });
+    }
+  });
+
   // Analytics Suggestions API - actionable ad targeting recommendations
   app.get("/api/analytics/suggestions", async (req, res) => {
     const storeIdStr = req.query.storeId as string;

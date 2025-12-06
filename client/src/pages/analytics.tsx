@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { 
   Package, 
   MapPin, 
@@ -14,13 +15,15 @@ import {
   Loader2,
   ChevronUp,
   ChevronDown,
+  ChevronRight,
   AlertTriangle,
   Lightbulb,
   Target,
   XCircle,
   Sparkles,
   Calendar,
-  Filter
+  Filter,
+  BarChart3
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStoreId } from "@/lib/store";
@@ -69,12 +72,15 @@ const getDateRange = (range: DateRange): { startDate: string | null; endDate: st
 };
 
 export default function Analytics() {
-  const [activeTab, setActiveTab] = useState("products");
+  const [activeTab, setActiveTab] = useState("deliveryRates");
   const [productSort, setProductSort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'netProfit', direction: 'desc' });
   const [stateSort, setStateSort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'netProfit', direction: 'desc' });
   
   // Filters for suggestions tab
   const [dateRange, setDateRange] = useState<DateRange>('30days');
+  
+  // Expanded products for delivery rates tab
+  const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
 
   const { storeId, loading: storeLoading } = useStoreId();
 
@@ -102,6 +108,32 @@ export default function Analytics() {
     },
     enabled: !!storeId,
   });
+  
+  // Product delivery analytics with state breakdown
+  const { data: deliveryData, isLoading: deliveryLoading } = useQuery({
+    queryKey: ["/api/analytics/product-delivery", storeId, startDate, endDate],
+    queryFn: async () => {
+      if (!storeId) return null;
+      let url = `/api/analytics/product-delivery?storeId=${storeId}`;
+      if (startDate) url += `&startDate=${startDate}`;
+      if (endDate) url += `&endDate=${endDate}`;
+      const res = await fetch(url);
+      return res.json();
+    },
+    enabled: !!storeId,
+  });
+  
+  const toggleProductExpand = (productId: string) => {
+    setExpandedProducts(prev => {
+      const next = new Set(prev);
+      if (next.has(productId)) {
+        next.delete(productId);
+      } else {
+        next.add(productId);
+      }
+      return next;
+    });
+  };
 
   const handleSort = (field: SortField, isProduct: boolean) => {
     if (isProduct) {
@@ -214,20 +246,174 @@ export default function Analytics() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-3 h-9">
+        <TabsList className="grid w-full grid-cols-4 h-9">
+          <TabsTrigger value="deliveryRates" className="text-xs" data-testid="tab-delivery-rates">
+            <BarChart3 className="h-3.5 w-3.5 mr-1.5" />
+            Delivery Rates
+          </TabsTrigger>
           <TabsTrigger value="products" className="text-xs" data-testid="tab-products">
             <Package className="h-3.5 w-3.5 mr-1.5" />
-            Products ({sortedProducts.length})
+            Products
           </TabsTrigger>
           <TabsTrigger value="states" className="text-xs" data-testid="tab-states">
             <MapPin className="h-3.5 w-3.5 mr-1.5" />
-            States ({sortedStates.length})
+            States
           </TabsTrigger>
           <TabsTrigger value="suggestions" className="text-xs" data-testid="tab-suggestions">
             <Lightbulb className="h-3.5 w-3.5 mr-1.5" />
             Suggestions
           </TabsTrigger>
         </TabsList>
+
+        {/* Delivery Rates Tab - Product with State Breakdown */}
+        <TabsContent value="deliveryRates" className="mt-3">
+          <Card className="border-0 shadow-md">
+            <CardHeader className="pb-2 pt-3 px-4">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-sm">Product Delivery Rates by State</CardTitle>
+                <Select value={dateRange} onValueChange={(v) => setDateRange(v as DateRange)}>
+                  <SelectTrigger className="w-[130px] h-7 text-xs">
+                    <Calendar className="h-3 w-3 mr-1" />
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="today">Today</SelectItem>
+                    <SelectItem value="yesterday">Yesterday</SelectItem>
+                    <SelectItem value="7days">Last 7 Days</SelectItem>
+                    <SelectItem value="30days">Last 30 Days</SelectItem>
+                    <SelectItem value="thisMonth">This Month</SelectItem>
+                    <SelectItem value="lastMonth">Last Month</SelectItem>
+                    <SelectItem value="all">All Time</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <p className="text-[10px] text-muted-foreground mt-1">Click on a product to see state-wise delivery breakdown</p>
+            </CardHeader>
+            <CardContent className="px-2 pb-3">
+              {deliveryLoading ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="h-6 w-6 animate-spin text-indigo-500" />
+                </div>
+              ) : deliveryData?.products?.length > 0 ? (
+                <ScrollArea className="h-[450px]">
+                  <div className="space-y-1.5">
+                    {deliveryData.products.map((product: any) => (
+                      <Collapsible
+                        key={product.productId}
+                        open={expandedProducts.has(product.productId)}
+                        onOpenChange={() => toggleProductExpand(product.productId)}
+                      >
+                        <CollapsibleTrigger className="w-full">
+                          <div className={cn(
+                            "flex items-center gap-3 p-2 rounded-lg transition-all cursor-pointer",
+                            "hover:bg-slate-50 dark:hover:bg-slate-800/50",
+                            expandedProducts.has(product.productId) && "bg-slate-50 dark:bg-slate-800/50"
+                          )}>
+                            <ChevronRight className={cn(
+                              "h-4 w-4 text-slate-400 transition-transform flex-shrink-0",
+                              expandedProducts.has(product.productId) && "rotate-90"
+                            )} />
+                            <div className="h-9 w-9 rounded bg-slate-100 dark:bg-slate-700 flex-shrink-0 overflow-hidden">
+                              {product.imageUrl ? (
+                                <img src={product.imageUrl} alt="" className="h-full w-full object-cover" />
+                              ) : (
+                                <div className="h-full w-full flex items-center justify-center">
+                                  <Package className="h-4 w-4 text-slate-400" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex-1 text-left min-w-0">
+                              <p className="text-xs font-medium truncate">{product.productTitle}</p>
+                              <p className="text-[10px] text-muted-foreground">
+                                {product.totalOrders} orders • {product.states?.length || 0} states
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-4 flex-shrink-0">
+                              <div className="text-right">
+                                <p className="text-[10px] text-muted-foreground">Delivered</p>
+                                <p className="text-xs font-semibold text-emerald-600">{product.delivered}</p>
+                              </div>
+                              <div className="text-right">
+                                <p className="text-[10px] text-muted-foreground">RTO</p>
+                                <p className="text-xs font-semibold text-rose-500">{product.rto}</p>
+                              </div>
+                              <div className="text-right min-w-[60px]">
+                                <p className="text-[10px] text-muted-foreground">Delivery %</p>
+                                <div className="flex items-center gap-1.5 justify-end">
+                                  <div className="w-10 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                                    <div 
+                                      className={cn(
+                                        "h-full rounded-full",
+                                        product.deliveryRate >= 70 ? "bg-emerald-500" : product.deliveryRate >= 50 ? "bg-amber-500" : "bg-rose-500"
+                                      )}
+                                      style={{ width: `${Math.min(product.deliveryRate || 0, 100)}%` }}
+                                    />
+                                  </div>
+                                  <span className={cn(
+                                    "text-xs font-bold",
+                                    product.deliveryRate >= 70 ? "text-emerald-600" : product.deliveryRate >= 50 ? "text-amber-600" : "text-rose-600"
+                                  )}>{product.deliveryRate}%</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                          <div className="ml-6 mr-2 mt-1 mb-2 bg-slate-50 dark:bg-slate-800/30 rounded-lg p-2">
+                            <div className="grid grid-cols-5 gap-2 px-2 py-1 text-[9px] font-semibold text-slate-500 border-b border-slate-200 dark:border-slate-700 mb-1">
+                              <div className="col-span-2">State</div>
+                              <div className="text-center">Delivered</div>
+                              <div className="text-center">RTO</div>
+                              <div className="text-right">Delivery %</div>
+                            </div>
+                            {product.states?.length > 0 ? (
+                              <div className="space-y-0.5 max-h-[200px] overflow-y-auto">
+                                {product.states.map((state: any, idx: number) => (
+                                  <div key={idx} className="grid grid-cols-5 gap-2 px-2 py-1.5 rounded hover:bg-white dark:hover:bg-slate-800">
+                                    <div className="col-span-2 flex items-center gap-1.5">
+                                      <MapPin className="h-3 w-3 text-slate-400 flex-shrink-0" />
+                                      <span className="text-[10px] font-medium truncate">{state.state}</span>
+                                    </div>
+                                    <div className="text-center">
+                                      <span className="text-[10px] font-semibold text-emerald-600">{state.delivered}</span>
+                                    </div>
+                                    <div className="text-center">
+                                      <span className="text-[10px] font-semibold text-rose-500">{state.rto}</span>
+                                    </div>
+                                    <div className="text-right">
+                                      <span className={cn(
+                                        "text-[10px] font-bold px-1.5 py-0.5 rounded",
+                                        state.deliveryRate >= 70 
+                                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" 
+                                          : state.deliveryRate >= 50 
+                                          ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400" 
+                                          : "bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400"
+                                      )}>{state.deliveryRate}%</span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-[10px] text-muted-foreground text-center py-2">No state data available</p>
+                            )}
+                          </div>
+                        </CollapsibleContent>
+                      </Collapsible>
+                    ))}
+                  </div>
+                </ScrollArea>
+              ) : (
+                <div className="text-center py-12">
+                  <BarChart3 className="h-12 w-12 text-slate-300 mx-auto mb-4" />
+                  <p className="text-sm font-medium text-muted-foreground">No delivery data available</p>
+                  <p className="text-xs text-muted-foreground mt-2">
+                    Import orders with delivery status (Delivered/RTO) and state information to see product-wise delivery rates.
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
 
         {/* Products Tab */}
         <TabsContent value="products" className="mt-3">
