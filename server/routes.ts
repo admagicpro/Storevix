@@ -2625,6 +2625,43 @@ export async function registerRoutes(
     }
   });
 
+  // Get orders never updated via CSV (statusFromCsv = "false" or null)
+  app.get("/api/orders/never-updated", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+      const allOrders = await storage.getOrders(storeId);
+      // Filter orders that have never been updated via CSV
+      const neverUpdatedOrders = allOrders.filter(order => 
+        order.statusFromCsv === "false" || !order.statusFromCsv
+      );
+      res.json(neverUpdatedOrders);
+    } catch (error) {
+      console.error("Error getting never-updated orders:", error);
+      res.status(500).json({ error: "Failed to get orders" });
+    }
+  });
+
+  // Get last CSV import info for a store
+  app.get("/api/stores/:storeId/csv-info", async (req, res) => {
+    try {
+      const storeId = parseInt(req.params.storeId);
+      const store = await storage.getStore(storeId);
+      if (!store) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+      res.json({
+        lastCsvFilename: store.lastCsvFilename || null,
+        lastCsvUpdateDate: store.lastCsvUpdateDate || null
+      });
+    } catch (error) {
+      console.error("Error getting CSV info:", error);
+      res.status(500).json({ error: "Failed to get CSV info" });
+    }
+  });
+
   app.delete("/api/products/demo-data", async (req, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
@@ -2641,10 +2678,12 @@ export async function registerRoutes(
 
   app.post("/api/orders/bulk-update-status", async (req, res) => {
     try {
-      const { updates } = req.body;
+      const { updates, filename, storeId: reqStoreId } = req.body;
       if (!Array.isArray(updates)) {
         return res.status(400).json({ error: "updates must be an array" });
       }
+      
+      const updateTimestamp = new Date();
       
       // Helper to normalize status properly - matches frontend normalization
       const normalizeStatus = (status: string): string | null => {
@@ -2788,7 +2827,8 @@ export async function registerRoutes(
               shippingCost: shippingCost.toFixed(2),
               adCost: adCost.toFixed(2),
               cogs: orderCogs.toFixed(2),
-              statusFromCsv: "true"
+              statusFromCsv: "true",
+              statusUpdatedAt: updateTimestamp
             });
           }
           success++;
@@ -2798,7 +2838,15 @@ export async function registerRoutes(
         }
       }
       
-      res.json({ success, failed, errors });
+      // Update store with last CSV filename and update date if provided
+      if (reqStoreId && filename && success > 0) {
+        await storage.updateStore(parseInt(reqStoreId), {
+          lastCsvFilename: filename,
+          lastCsvUpdateDate: updateTimestamp
+        });
+      }
+      
+      res.json({ success, failed, errors, lastUpdated: updateTimestamp });
     } catch (error) {
       console.error("Bulk update error:", error);
       res.status(500).json({ error: "Failed to update orders" });
