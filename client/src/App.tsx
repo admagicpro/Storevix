@@ -2,7 +2,7 @@ import { Router, Route, Switch, useLocation, Link } from "wouter";
 import { QueryClientProvider, QueryClient, useQuery } from "@tanstack/react-query";
 import { Toaster } from "sonner";
 import { ThemeProvider, useTheme } from "next-themes";
-import { LayoutDashboard, ShoppingCart, Package, Settings as SettingsIcon, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, Sparkles, Search, AlertTriangle } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, Sparkles, Search, AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import Dashboard from "@/pages/dashboard";
@@ -92,6 +92,7 @@ function AuthenticatedApp() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [showTour, setShowTour] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
 
@@ -297,51 +298,83 @@ function AuthenticatedContent({
         {/* Sidebar */}
         <aside 
           className={cn(
-            "fixed lg:static inset-y-0 left-0 z-50 w-64 bg-card border-r border-border flex flex-col transition-transform duration-200",
-            sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+            "fixed lg:static inset-y-0 left-0 z-50 bg-card border-r border-border flex flex-col transition-all duration-200",
+            sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
+            sidebarCollapsed ? "lg:w-16" : "w-64"
           )}
           aria-label="Main navigation"
         >
           {/* Logo */}
           <div className="p-4 border-b border-border">
             <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary via-purple-500 to-pink-500 flex items-center justify-center shadow-md">
+              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary via-purple-500 to-pink-500 flex items-center justify-center shadow-md flex-shrink-0">
                 <TrendingUp className="h-4 w-4 text-white" />
               </div>
-              <h1 className="text-lg font-bold font-display">Storevix</h1>
+              {!sidebarCollapsed && <h1 className="text-lg font-bold font-display">Storevix</h1>}
             </div>
           </div>
 
           {/* Navigation */}
           <nav className="flex-1 p-3 space-y-1 overflow-y-auto" role="navigation">
-            <NavLink href="/" icon={LayoutDashboard} onNavigate={closeSidebar}>Dashboard</NavLink>
-            <NavLink href="/analytics" icon={Package} onNavigate={closeSidebar}>Product Performance</NavLink>
-            <NavLink href="/targeting-intelligence" icon={Sparkles} onNavigate={closeSidebar}>AI Targeting</NavLink>
-            <NavLink href="/product-research" icon={Search} onNavigate={closeSidebar}>Product Research</NavLink>
-            <NavLink href="/orders" icon={ShoppingCart} onNavigate={closeSidebar}>Orders</NavLink>
-            <NavLink href="/packing-scanner" icon={QrCode} onNavigate={closeSidebar}>Packing Scanner</NavLink>
-            <NavLink href="/import-csv" icon={Upload} onNavigate={closeSidebar}>Update Status</NavLink>
-            <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>Integrations</NavLink>
-            <NavLink href="/settings" icon={SettingsIcon} onNavigate={closeSidebar}>Cost Settings</NavLink>
+            <NavLink href="/" icon={LayoutDashboard} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Dashboard"}</NavLink>
+            <NavLink href="/analytics" icon={Package} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Product Performance"}</NavLink>
+            <NavLink href="/orders" icon={ShoppingCart} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Orders"}</NavLink>
+            <NavLink href="/import-csv" icon={Upload} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Update Status"}</NavLink>
+            <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Integrations"}</NavLink>
+            <NavLink href="/settings" icon={IndianRupee} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Cost Settings"}</NavLink>
             
             {isAdmin && (
               <>
                 <div className="my-2 border-t border-border" />
-                <NavLink href="/admin" icon={Shield} onNavigate={closeSidebar}>Admin</NavLink>
+                <NavLink href="/admin" icon={Shield} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Admin"}</NavLink>
               </>
             )}
           </nav>
+
+          {/* Tools Section */}
+          <div className="border-t border-border p-3">
+            {!sidebarCollapsed && <p className="px-3 py-1 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Tools</p>}
+            <div className="space-y-1">
+              <NavLink href="/targeting-intelligence" icon={Sparkles} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "AI Targeting"}</NavLink>
+              <NavLink href="/product-research" icon={Search} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Product Research"}</NavLink>
+              <NavLink href="/packing-scanner" icon={QrCode} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Packing Scanner"}</NavLink>
+            </div>
+          </div>
+
+          {/* Collapse Toggle (Desktop only) */}
+          <div className="hidden lg:block p-3 border-t border-border">
+            <button
+              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+              className={cn(
+                "flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors",
+                sidebarCollapsed && "justify-center"
+              )}
+              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              {sidebarCollapsed ? (
+                <ChevronRight className="h-4 w-4" />
+              ) : (
+                <>
+                  <ChevronLeft className="h-4 w-4" />
+                  Collapse
+                </>
+              )}
+            </button>
+          </div>
 
           {/* Logout */}
           <div className="p-3 border-t border-border">
             <button
               onClick={handleLogout}
-              className="flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+              className={cn(
+                "flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors",
+                sidebarCollapsed && "justify-center"
+              )}
               data-testid="button-logout"
               aria-label="Log out of your account"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              Logout
+              {!sidebarCollapsed && "Logout"}
             </button>
           </div>
         </aside>
