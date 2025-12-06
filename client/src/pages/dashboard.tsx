@@ -18,7 +18,7 @@ import { DateRange } from "react-day-picker";
 import { formatIndianNumber, formatIndianNumberNoSymbol } from "@/lib/formatters";
 import { motion } from "framer-motion";
 
-type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'thisMonth' | 'lastMonth' | 'last12months' | 'custom' | 'all';
+type DatePreset = 'bfcm2025' | 'today' | 'yesterday' | 'last30mins' | 'last12hours' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'last12months' | 'lastWeek' | 'lastMonth' | 'lastQuarter' | 'lastYear' | 'weekToDate' | 'monthToDate' | 'quarterToDate' | 'yearToDate' | 'thisMonth' | 'custom' | 'all';
 type MetricType = 'revenue' | 'netRevenue' | 'profit' | 'orders' | 'aov' | 'rtoLoss' | 'deliveryRate';
 
 function AnimatedNumber({ value, formatter, decimals = 0 }: { value: number; formatter?: (n: number) => string; decimals?: number }) {
@@ -68,15 +68,24 @@ function AnimatedNumber({ value, formatter, decimals = 0 }: { value: number; for
 }
 
 const datePresets: { value: DatePreset; label: string }[] = [
+  { value: 'bfcm2025', label: 'BFCM 2025' },
   { value: 'today', label: 'Today' },
   { value: 'yesterday', label: 'Yesterday' },
+  { value: 'last30mins', label: 'Last 30 minutes' },
+  { value: 'last12hours', label: 'Last 12 hours' },
   { value: 'last7days', label: 'Last 7 days' },
   { value: 'last30days', label: 'Last 30 days' },
   { value: 'last90days', label: 'Last 90 days' },
   { value: 'last365days', label: 'Last 365 days' },
-  { value: 'thisMonth', label: 'This month' },
-  { value: 'lastMonth', label: 'Last month' },
   { value: 'last12months', label: 'Last 12 months' },
+  { value: 'lastWeek', label: 'Last week' },
+  { value: 'lastMonth', label: 'Last month' },
+  { value: 'lastQuarter', label: 'Last quarter' },
+  { value: 'lastYear', label: 'Last year' },
+  { value: 'weekToDate', label: 'Week to date' },
+  { value: 'monthToDate', label: 'Month to date' },
+  { value: 'quarterToDate', label: 'Quarter to date' },
+  { value: 'yearToDate', label: 'Year to date' },
   { value: 'all', label: 'All time' },
 ];
 
@@ -86,32 +95,71 @@ function getDateRange(preset: DatePreset): { from: Date; to: Date } | null {
   const today = new Date();
   const yesterday = subDays(today, 1);
   
+  // Helper for quarter calculations
+  const getQuarterStart = (date: Date): Date => {
+    const month = date.getMonth();
+    const quarterStartMonth = Math.floor(month / 3) * 3;
+    return new Date(date.getFullYear(), quarterStartMonth, 1);
+  };
+  
+  const getQuarterEnd = (date: Date): Date => {
+    const month = date.getMonth();
+    const quarterEndMonth = Math.floor(month / 3) * 3 + 2;
+    return endOfMonth(new Date(date.getFullYear(), quarterEndMonth, 1));
+  };
+  
+  // Get start of week (Monday)
+  const getWeekStart = (date: Date): Date => {
+    const day = date.getDay();
+    const diff = day === 0 ? 6 : day - 1; // Monday = 0 offset
+    return startOfDay(subDays(date, diff));
+  };
+  
   switch (preset) {
+    case 'bfcm2025':
+      // Black Friday Cyber Monday 2025: Nov 28 - Dec 2
+      return { from: new Date(2025, 10, 28), to: endOfDay(new Date(2025, 11, 2)) };
     case 'today':
-      // Use today's date for "Today" filter
       return { from: startOfDay(today), to: endOfDay(today) };
     case 'yesterday':
       return { from: startOfDay(yesterday), to: endOfDay(yesterday) };
+    case 'last30mins':
+      return { from: new Date(today.getTime() - 30 * 60 * 1000), to: today };
+    case 'last12hours':
+      return { from: new Date(today.getTime() - 12 * 60 * 60 * 1000), to: today };
     case 'last7days':
-      // Last 7 complete days (ends yesterday to match ad platforms)
       return { from: startOfDay(subDays(yesterday, 6)), to: endOfDay(yesterday) };
     case 'last30days':
-      // Last 30 complete days (ends yesterday to match Meta Ads Manager)
       return { from: startOfDay(subDays(yesterday, 29)), to: endOfDay(yesterday) };
     case 'last90days':
-      // Last 90 complete days (ends yesterday)
       return { from: startOfDay(subDays(yesterday, 89)), to: endOfDay(yesterday) };
     case 'last365days':
-      // Last 365 complete days (ends yesterday)
       return { from: startOfDay(subDays(yesterday, 364)), to: endOfDay(yesterday) };
+    case 'last12months':
+      return { from: startOfDay(subMonths(yesterday, 12)), to: endOfDay(yesterday) };
+    case 'lastWeek':
+      const lastWeekEnd = subDays(getWeekStart(today), 1); // Sunday of last week
+      const lastWeekStart = subDays(lastWeekEnd, 6); // Monday of last week
+      return { from: startOfDay(lastWeekStart), to: endOfDay(lastWeekEnd) };
+    case 'lastMonth':
+      const lastMonthDate = subMonths(today, 1);
+      return { from: startOfMonth(lastMonthDate), to: endOfMonth(lastMonthDate) };
+    case 'lastQuarter':
+      const lastQuarterDate = subMonths(today, 3);
+      return { from: getQuarterStart(lastQuarterDate), to: getQuarterEnd(lastQuarterDate) };
+    case 'lastYear':
+      const lastYearDate = new Date(today.getFullYear() - 1, 0, 1);
+      return { from: lastYearDate, to: new Date(today.getFullYear() - 1, 11, 31, 23, 59, 59) };
+    case 'weekToDate':
+      return { from: getWeekStart(today), to: endOfDay(today) };
+    case 'monthToDate':
+      return { from: startOfMonth(today), to: endOfDay(today) };
+    case 'quarterToDate':
+      return { from: getQuarterStart(today), to: endOfDay(today) };
+    case 'yearToDate':
+      return { from: new Date(today.getFullYear(), 0, 1), to: endOfDay(today) };
     case 'thisMonth':
       return { from: startOfMonth(today), to: endOfDay(today) };
-    case 'lastMonth':
-      const lastMonth = subMonths(today, 1);
-      return { from: startOfMonth(lastMonth), to: endOfMonth(lastMonth) };
-    case 'last12months':
-      // Last 12 months ending yesterday
-      return { from: startOfDay(subMonths(yesterday, 12)), to: endOfDay(yesterday) };
     default:
       return { from: startOfDay(subDays(yesterday, 29)), to: endOfDay(yesterday) };
   }
@@ -601,19 +649,8 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* Main KPI Cards - 5 cards matching Shopify metrics */}
+      {/* Main KPI Cards - 5 cards */}
       <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <ClickableKPICard
-          metric="revenue"
-          title="Gross Revenue"
-          value={Number(kpiData.grossSales || kpiData.totalSales || 0)}
-          prefix="₹"
-          change={kpiData.comparisons?.grossSalesChange}
-          isSelected={selectedMetric === 'revenue'}
-          onClick={() => setSelectedMetric('revenue')}
-          color="#8b5cf6"
-          icon={ShoppingCart}
-        />
         <ClickableKPICard
           metric="netRevenue"
           title="Net Revenue"
@@ -660,10 +697,42 @@ export default function Dashboard() {
           color="#f59e0b"
           icon={TrendingUp}
         />
+        {/* Ad Spend Card in main row */}
+        <Card className="bg-gradient-to-br from-blue-50 via-indigo-50 to-blue-100 dark:from-blue-900/40 dark:via-indigo-900/30 dark:to-blue-800/40 border-0 shadow-sm">
+          <CardContent className="p-3">
+            <div className="flex items-center justify-between">
+              <div className="flex-1">
+                <p className="text-xs text-blue-600 dark:text-blue-400 font-medium">Ad Spend</p>
+                <div className="flex items-baseline gap-1">
+                  <p className="text-lg font-bold text-blue-900 dark:text-blue-100">
+                    ₹<AnimatedNumber value={Number(kpiData.totalAdSpend) || 0} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+                  </p>
+                  {Number(kpiData.prevActualMetaAdSpend) > 0 && (
+                    <span className={cn(
+                      "text-[9px] font-semibold",
+                      Number(kpiData.actualMetaAdSpend) <= Number(kpiData.prevActualMetaAdSpend) ? "text-emerald-600" : "text-amber-600"
+                    )}>
+                      {Number(kpiData.actualMetaAdSpend) <= Number(kpiData.prevActualMetaAdSpend) ? '' : '+'}
+                      {(((Number(kpiData.actualMetaAdSpend) - Number(kpiData.prevActualMetaAdSpend)) / Number(kpiData.prevActualMetaAdSpend)) * 100).toFixed(0)}%
+                    </span>
+                  )}
+                </div>
+                <p className="text-[9px] text-blue-600 dark:text-blue-400">
+                  {Number(kpiData.actualMetaAdSpend) > 0 ? "From Meta" : "Manual"}
+                </p>
+              </div>
+              <div className="p-1.5 rounded-full bg-blue-100 dark:bg-blue-800/30">
+                <svg className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                </svg>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Run Rate, Pipeline & Ad Cards */}
-      <div className="grid gap-2 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid gap-2 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
         <Card className="bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 border-0 shadow-sm">
           <CardContent className="p-3">
             <div className="flex items-center justify-between">
@@ -769,38 +838,6 @@ export default function Dashboard() {
               </div>
               <div className="p-1.5 rounded-full bg-purple-100 dark:bg-purple-800/30">
                 <TrendingUp className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        {/* Total Ad Spend Card */}
-        <Card className="bg-gradient-to-br from-blue-50 via-indigo-50 to-blue-100 dark:from-blue-900/40 dark:via-indigo-900/30 dark:to-blue-800/40 border-0 shadow-sm">
-          <CardContent className="p-3">
-            <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <p className="text-xs text-blue-600 dark:text-blue-400 font-medium">Ad Spend</p>
-                <div className="flex items-baseline gap-1">
-                  <p className="text-lg font-bold text-blue-900 dark:text-blue-100">
-                    ₹<AnimatedNumber value={Number(kpiData.totalAdSpend) || 0} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-                  </p>
-                  {Number(kpiData.prevActualMetaAdSpend) > 0 && (
-                    <span className={cn(
-                      "text-[9px] font-semibold",
-                      Number(kpiData.actualMetaAdSpend) <= Number(kpiData.prevActualMetaAdSpend) ? "text-emerald-600" : "text-amber-600"
-                    )}>
-                      {Number(kpiData.actualMetaAdSpend) <= Number(kpiData.prevActualMetaAdSpend) ? '' : '+'}
-                      {(((Number(kpiData.actualMetaAdSpend) - Number(kpiData.prevActualMetaAdSpend)) / Number(kpiData.prevActualMetaAdSpend)) * 100).toFixed(0)}%
-                    </span>
-                  )}
-                </div>
-                <p className="text-[9px] text-blue-600 dark:text-blue-400">
-                  {Number(kpiData.actualMetaAdSpend) > 0 ? "From Meta" : "Manual"}
-                </p>
-              </div>
-              <div className="p-1.5 rounded-full bg-blue-100 dark:bg-blue-800/30">
-                <svg className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
-                </svg>
               </div>
             </div>
           </CardContent>

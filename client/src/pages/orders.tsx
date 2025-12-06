@@ -19,7 +19,7 @@ import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMo
 import { DateRange } from "react-day-picker";
 import { formatIndianNumber } from "@/lib/formatters";
 
-type DatePreset = 'today' | 'yesterday' | 'last7days' | 'last30days' | 'thisMonth' | 'lastMonth' | 'custom' | 'all';
+type DatePreset = 'bfcm2025' | 'today' | 'yesterday' | 'last30mins' | 'last12hours' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'last12months' | 'lastWeek' | 'lastMonth' | 'lastQuarter' | 'lastYear' | 'weekToDate' | 'monthToDate' | 'quarterToDate' | 'yearToDate' | 'thisMonth' | 'custom' | 'all';
 
 type SortField = 'orderNumber' | 'orderDate' | 'status' | 'sellingPrice' | 'cogs' | 'profit';
 type SortDirection = 'asc' | 'desc';
@@ -33,21 +33,72 @@ function getDateRange(preset: DatePreset): { from: Date; to: Date } | null {
   if (preset === 'all') return null;
   
   const today = new Date();
+  const yesterday = subDays(today, 1);
+  
+  // Helper for quarter calculations
+  const getQuarterStart = (date: Date): Date => {
+    const month = date.getMonth();
+    const quarterStartMonth = Math.floor(month / 3) * 3;
+    return new Date(date.getFullYear(), quarterStartMonth, 1);
+  };
+  
+  const getQuarterEnd = (date: Date): Date => {
+    const month = date.getMonth();
+    const quarterEndMonth = Math.floor(month / 3) * 3 + 2;
+    return endOfMonth(new Date(date.getFullYear(), quarterEndMonth, 1));
+  };
+  
+  // Get start of week (Monday)
+  const getWeekStart = (date: Date): Date => {
+    const day = date.getDay();
+    const diff = day === 0 ? 6 : day - 1;
+    return startOfDay(subDays(date, diff));
+  };
+  
   switch (preset) {
+    case 'bfcm2025':
+      return { from: new Date(2025, 10, 28), to: endOfDay(new Date(2025, 11, 2)) };
     case 'today':
       return { from: startOfDay(today), to: endOfDay(today) };
     case 'yesterday':
-      const yesterday = subDays(today, 1);
       return { from: startOfDay(yesterday), to: endOfDay(yesterday) };
+    case 'last30mins':
+      return { from: new Date(today.getTime() - 30 * 60 * 1000), to: today };
+    case 'last12hours':
+      return { from: new Date(today.getTime() - 12 * 60 * 60 * 1000), to: today };
     case 'last7days':
-      return { from: startOfDay(subDays(today, 6)), to: endOfDay(today) };
+      return { from: startOfDay(subDays(yesterday, 6)), to: endOfDay(yesterday) };
     case 'last30days':
-      return { from: startOfDay(subDays(today, 29)), to: endOfDay(today) };
+      return { from: startOfDay(subDays(yesterday, 29)), to: endOfDay(yesterday) };
+    case 'last90days':
+      return { from: startOfDay(subDays(yesterday, 89)), to: endOfDay(yesterday) };
+    case 'last365days':
+      return { from: startOfDay(subDays(yesterday, 364)), to: endOfDay(yesterday) };
+    case 'last12months':
+      return { from: startOfDay(subMonths(yesterday, 12)), to: endOfDay(yesterday) };
+    case 'lastWeek':
+      const lastWeekEnd = subDays(getWeekStart(today), 1);
+      const lastWeekStart = subDays(lastWeekEnd, 6);
+      return { from: startOfDay(lastWeekStart), to: endOfDay(lastWeekEnd) };
+    case 'lastMonth':
+      const lastMonthDate = subMonths(today, 1);
+      return { from: startOfMonth(lastMonthDate), to: endOfMonth(lastMonthDate) };
+    case 'lastQuarter':
+      const lastQuarterDate = subMonths(today, 3);
+      return { from: getQuarterStart(lastQuarterDate), to: getQuarterEnd(lastQuarterDate) };
+    case 'lastYear':
+      const lastYearDate = new Date(today.getFullYear() - 1, 0, 1);
+      return { from: lastYearDate, to: new Date(today.getFullYear() - 1, 11, 31, 23, 59, 59) };
+    case 'weekToDate':
+      return { from: getWeekStart(today), to: endOfDay(today) };
+    case 'monthToDate':
+      return { from: startOfMonth(today), to: endOfDay(today) };
+    case 'quarterToDate':
+      return { from: getQuarterStart(today), to: endOfDay(today) };
+    case 'yearToDate':
+      return { from: new Date(today.getFullYear(), 0, 1), to: endOfDay(today) };
     case 'thisMonth':
       return { from: startOfMonth(today), to: endOfDay(today) };
-    case 'lastMonth':
-      const lastMonth = subMonths(today, 1);
-      return { from: startOfMonth(lastMonth), to: endOfMonth(lastMonth) };
     default:
       return null;
   }
@@ -328,12 +379,25 @@ export default function Orders() {
   }
 
   const presetLabels: Record<DatePreset, string> = {
+    bfcm2025: 'BFCM 2025',
     today: 'Today',
     yesterday: 'Yesterday',
+    last30mins: 'Last 30 minutes',
+    last12hours: 'Last 12 hours',
     last7days: 'Last 7 days',
     last30days: 'Last 30 days',
-    thisMonth: 'This month',
+    last90days: 'Last 90 days',
+    last365days: 'Last 365 days',
+    last12months: 'Last 12 months',
+    lastWeek: 'Last week',
     lastMonth: 'Last month',
+    lastQuarter: 'Last quarter',
+    lastYear: 'Last year',
+    weekToDate: 'Week to date',
+    monthToDate: 'Month to date',
+    quarterToDate: 'Quarter to date',
+    yearToDate: 'Year to date',
+    thisMonth: 'This month',
     custom: 'Custom range',
     all: 'All Time'
   };
@@ -353,12 +417,24 @@ export default function Orders() {
               <SelectValue placeholder="Period" />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value="bfcm2025" className="text-xs">BFCM 2025</SelectItem>
               <SelectItem value="today" className="text-xs">Today</SelectItem>
               <SelectItem value="yesterday" className="text-xs">Yesterday</SelectItem>
+              <SelectItem value="last30mins" className="text-xs">Last 30 mins</SelectItem>
+              <SelectItem value="last12hours" className="text-xs">Last 12 hours</SelectItem>
               <SelectItem value="last7days" className="text-xs">Last 7 days</SelectItem>
               <SelectItem value="last30days" className="text-xs">Last 30 days</SelectItem>
-              <SelectItem value="thisMonth" className="text-xs">This month</SelectItem>
+              <SelectItem value="last90days" className="text-xs">Last 90 days</SelectItem>
+              <SelectItem value="last365days" className="text-xs">Last 365 days</SelectItem>
+              <SelectItem value="last12months" className="text-xs">Last 12 months</SelectItem>
+              <SelectItem value="lastWeek" className="text-xs">Last week</SelectItem>
               <SelectItem value="lastMonth" className="text-xs">Last month</SelectItem>
+              <SelectItem value="lastQuarter" className="text-xs">Last quarter</SelectItem>
+              <SelectItem value="lastYear" className="text-xs">Last year</SelectItem>
+              <SelectItem value="weekToDate" className="text-xs">Week to date</SelectItem>
+              <SelectItem value="monthToDate" className="text-xs">Month to date</SelectItem>
+              <SelectItem value="quarterToDate" className="text-xs">Quarter to date</SelectItem>
+              <SelectItem value="yearToDate" className="text-xs">Year to date</SelectItem>
               <SelectItem value="custom" className="text-xs">Custom</SelectItem>
               <SelectItem value="all" className="text-xs">All Time</SelectItem>
             </SelectContent>
