@@ -935,21 +935,42 @@ export async function registerRoutes(
     }
   });
 
-  // Shopify OAuth
+  // Shopify OAuth - One-click store connection
   app.get("/api/auth/shopify", (req, res) => {
     const shop = req.query.shop as string;
+    const storeId = req.query.storeId as string;
+    
+    // Must be logged in
+    if (!req.session.userId) {
+      return res.redirect("/login?info=Please+login+first+to+connect+Shopify");
+    }
     
     if (!shop) {
-      return res.status(400).json({ error: "Shop parameter required" });
+      return res.status(400).json({ error: "Shop parameter required (e.g., yourstore.myshopify.com)" });
     }
 
-    const redirectUri = `${process.env.APP_URL || "http://localhost:5000"}/api/auth/shopify/callback`;
-    const scopes = "write_products,read_orders,write_orders";
-    const nonce = Math.random().toString(36).substring(7);
-    req.session.shopifyNonce = nonce;
-    req.session.shopifyShop = shop;
+    // Normalize shop URL
+    let normalizedShop = shop.toLowerCase().trim();
+    if (!normalizedShop.includes('.myshopify.com')) {
+      normalizedShop = `${normalizedShop}.myshopify.com`;
+    }
+    normalizedShop = normalizedShop.replace('https://', '').replace('http://', '').replace(/\/$/, '');
+
+    const appUrl = process.env.APP_URL || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+    const redirectUri = `${appUrl}/api/auth/shopify/callback`;
+    const scopes = "read_products,read_orders,read_customers,read_fulfillments";
+    const nonce = Math.random().toString(36).substring(7) + Date.now();
     
-    const shopifyUrl = `https://${shop}/admin/oauth/authorize?client_id=${process.env.SHOPIFY_API_KEY || ""}&scope=${scopes}&redirect_uri=${redirectUri}&state=${nonce}`;
+    req.session.shopifyNonce = nonce;
+    req.session.shopifyShop = normalizedShop;
+    req.session.shopifyStoreId = storeId ? parseInt(storeId, 10) : null;
+    
+    const clientId = process.env.SHOPIFY_CLIENT_ID;
+    if (!clientId) {
+      return res.status(500).json({ error: "Shopify Client ID not configured" });
+    }
+    
+    const shopifyUrl = `https://${normalizedShop}/admin/oauth/authorize?client_id=${clientId}&scope=${scopes}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${nonce}`;
     
     // Save session before redirect
     req.session.save((err) => {
@@ -966,36 +987,90 @@ export async function registerRoutes(
     const shop = req.query.shop as string;
     const state = req.query.state as string;
     
+    // Verify state to prevent CSRF
     if (state !== req.session.shopifyNonce) {
-      return res.status(400).json({ error: "Invalid state" });
+      return res.redirect("/integrations?error=Invalid+state+parameter");
     }
 
     if (!code || !shop) {
-      return res.status(400).json({ error: "Missing authorization code or shop" });
+      return res.redirect("/integrations?error=Missing+authorization+code");
+    }
+
+    // Must be logged in
+    if (!req.session.userId) {
+      return res.redirect("/login?info=Session+expired,+please+login+again");
     }
 
     try {
-      const response = await fetch(`https://${shop}/admin/oauth/access_tokens`, {
+      const clientId = process.env.SHOPIFY_CLIENT_ID;
+      const clientSecret = process.env.SHOPIFY_APP_SHARED_SECRET;
+      
+      if (!clientId || !clientSecret) {
+        return res.redirect("/integrations?error=Shopify+credentials+not+configured");
+      }
+
+      // Exchange code for access token
+      const response = await fetch(`https://${shop}/admin/oauth/access_token`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          client_id: process.env.SHOPIFY_API_KEY,
-          client_secret: process.env.SHOPIFY_API_SECRET,
+          client_id: clientId,
+          client_secret: clientSecret,
           code,
         }),
       });
 
       const data = await response.json();
       if (!data.access_token) {
-        return res.status(400).json({ error: "Failed to get access token" });
+        console.error("Shopify token exchange failed:", data);
+        return res.redirect("/integrations?error=Failed+to+get+access+token");
       }
 
-      // Shopify OAuth is deprecated - redirect to email login
-      // The access token can be added in integrations page after email login
-      res.redirect("/login?info=Please+login+with+email+first,+then+connect+Shopify+in+Integrations");
+      // Get or create store for this user
+      let storeId = req.session.shopifyStoreId;
+      const userId = req.session.userId;
+      
+      if (!storeId) {
+        // Get user's first store or create one
+        const stores = await storage.getStoresByUserId(userId);
+        if (stores.length > 0) {
+          storeId = stores[0].id;
+        } else {
+          const newStore = await storage.createStore({
+            userId: userId,
+            name: shop.replace('.myshopify.com', ''),
+          });
+          storeId = newStore.id;
+        }
+      }
+
+      // Update store with Shopify credentials
+      await storage.updateStore(storeId, {
+        shopifyUrl: shop,
+        shopifyAccessToken: data.access_token,
+        name: shop.replace('.myshopify.com', ''),
+      });
+
+      // Clear session OAuth data
+      delete req.session.shopifyNonce;
+      delete req.session.shopifyShop;
+      delete req.session.shopifyStoreId;
+
+      // Auto-register webhooks
+      try {
+        const appUrl = process.env.APP_URL || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+        await registerShopifyWebhooks(shop, data.access_token, appUrl);
+        console.log(`[oauth] Registered webhooks for ${shop}`);
+      } catch (webhookError) {
+        console.error("[oauth] Failed to register webhooks:", webhookError);
+        // Don't fail the connection, webhooks can be registered manually
+      }
+
+      // Redirect to integrations page with success message
+      res.redirect("/integrations?success=Shopify+connected+successfully");
     } catch (error) {
       console.error("Shopify auth error:", error);
-      res.status(500).json({ error: "Authentication failed" });
+      res.redirect("/integrations?error=Authentication+failed");
     }
   });
 

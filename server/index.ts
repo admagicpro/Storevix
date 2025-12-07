@@ -17,6 +17,7 @@ declare module "express-session" {
     username: string;
     shopifyNonce?: string;
     shopifyShop?: string;
+    shopifyStoreId?: number | null;
     googleState?: string;
     metaOAuthStoreId?: number;
     metaOAuthState?: string;
