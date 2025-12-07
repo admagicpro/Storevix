@@ -997,17 +997,27 @@ export async function registerRoutes(
     const shop = req.query.shop as string;
     const state = req.query.state as string;
     
+    console.log("[oauth callback] Received:", { shop, state, hasCode: !!code });
+    console.log("[oauth callback] Session:", { 
+      nonce: req.session.shopifyNonce, 
+      userId: req.session.userId,
+      storeId: req.session.shopifyStoreId 
+    });
+    
     // Verify state to prevent CSRF
     if (state !== req.session.shopifyNonce) {
-      return res.redirect("/integrations?error=Invalid+state+parameter");
+      console.error("[oauth callback] State mismatch:", { received: state, expected: req.session.shopifyNonce });
+      return res.redirect("/integrations?error=Invalid+state+parameter+-+session+may+have+expired");
     }
 
     if (!code || !shop) {
+      console.error("[oauth callback] Missing code or shop");
       return res.redirect("/integrations?error=Missing+authorization+code");
     }
 
     // Must be logged in
     if (!req.session.userId) {
+      console.error("[oauth callback] No userId in session");
       return res.redirect("/login?info=Session+expired,+please+login+again");
     }
 
