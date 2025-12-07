@@ -949,12 +949,22 @@ export async function registerRoutes(
       return res.status(400).json({ error: "Shop parameter required (e.g., yourstore.myshopify.com)" });
     }
 
-    // Normalize shop URL
-    let normalizedShop = shop.toLowerCase().trim();
-    if (!normalizedShop.includes('.myshopify.com')) {
-      normalizedShop = `${normalizedShop}.myshopify.com`;
+    // Normalize shop URL - strip protocol and trailing slashes first
+    let normalizedShop = shop.toLowerCase().trim()
+      .replace('https://', '')
+      .replace('http://', '')
+      .replace(/\/+$/, '');
+    
+    // Remove all occurrences of .myshopify.com to get the base store name
+    const baseName = normalizedShop.replace(/\.myshopify\.com/g, '');
+    
+    // Validate we have a store name
+    if (!baseName || baseName.length === 0) {
+      return res.status(400).json({ error: "Invalid shop name" });
     }
-    normalizedShop = normalizedShop.replace('https://', '').replace('http://', '').replace(/\/$/, '');
+    
+    // Reconstruct with exactly one .myshopify.com suffix
+    normalizedShop = `${baseName}.myshopify.com`;
 
     const appUrl = process.env.APP_URL || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
     const redirectUri = `${appUrl}/api/auth/shopify/callback`;
