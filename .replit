@@ -63,6 +63,10 @@ externalPort = 8008
 localPort = 45449
 externalPort = 3003
 
+[[ports]]
+localPort = 45773
+externalPort = 8081
+
 [env]
 PORT = "5000"
 
@@ -97,3 +101,4 @@ APP_URL = "https://a9c3f6dd-5ae7-4679-a2c0-1740cff06bce-00-2cm5e2wxgt6vy.spock.r
 SMTP_HOST = "smtp.gmail.com"
 SMTP_PORT = "587"
 SMTP_USER = "teambeta.admagic@gmail.com"
+SHOPIFY_CLIENT_ID = "f1267cf50ca9783f3bf9b121d7aec5b3"
