@@ -23,7 +23,7 @@ import Admin from "@/pages/admin";
 import AdminLogin from "@/pages/admin-login";
 import OnboardingTour from "@/components/onboarding-tour";
 import { OrderNotificationToast } from "@/components/order-notification";
-import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
+import { PWAInstallPrompt, PWAInstallGate } from "@/components/pwa-install-prompt";
 import Landing from "@/pages/landing";
 import Login from "@/pages/login";
 import ShopifyAuth from "@/pages/shopify-auth";
@@ -340,19 +340,21 @@ function AuthenticatedApp() {
   }
 
   return (
-    <AuthenticatedContent 
-      user={user} 
-      showTour={showTour}
-      sidebarOpen={sidebarOpen}
-      setSidebarOpen={setSidebarOpen}
-      sidebarCollapsed={sidebarCollapsed}
-      setSidebarCollapsed={setSidebarCollapsed}
-      closeSidebar={closeSidebar}
-      handleTourComplete={handleTourComplete}
-      handleTourSkip={handleTourSkip}
-      handleLogout={handleLogout}
-      isAdmin={isAdmin}
-    />
+    <PWAInstallGate>
+      <AuthenticatedContent 
+        user={user} 
+        showTour={showTour}
+        sidebarOpen={sidebarOpen}
+        setSidebarOpen={setSidebarOpen}
+        sidebarCollapsed={sidebarCollapsed}
+        setSidebarCollapsed={setSidebarCollapsed}
+        closeSidebar={closeSidebar}
+        handleTourComplete={handleTourComplete}
+        handleTourSkip={handleTourSkip}
+        handleLogout={handleLogout}
+        isAdmin={isAdmin}
+      />
+    </PWAInstallGate>
   );
 }
 

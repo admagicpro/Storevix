@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
-import { X, Download, Share, Plus } from "lucide-react";
+import { Download, Share, SquarePlus, ArrowUp, Smartphone, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -18,122 +17,224 @@ function registerServiceWorker() {
 
 registerServiceWorker();
 
-export function PWAInstallPrompt() {
+export function usePWAInstallStatus() {
+  const [isStandalone, setIsStandalone] = useState(true);
+  const [isChecking, setIsChecking] = useState(true);
+
+  useEffect(() => {
+    const checkStandalone = window.matchMedia("(display-mode: standalone)").matches ||
+      (window.navigator as any).standalone === true;
+    setIsStandalone(checkStandalone);
+    setIsChecking(false);
+  }, []);
+
+  return { isInstalled: isStandalone, isChecking };
+}
+
+export function PWAInstallGate({ children }: { children: React.ReactNode }) {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [showPrompt, setShowPrompt] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
+  const [isIOS, setIsIOS] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [isChecking, setIsChecking] = useState(true);
+  const [installing, setInstalling] = useState(false);
 
   useEffect(() => {
     const checkStandalone = window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as any).standalone === true;
     setIsStandalone(checkStandalone);
 
-    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream;
+    const ua = navigator.userAgent;
+    const ios = (/iPad|iPhone|iPod/.test(ua) || 
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) && 
+      !(window as any).MSStream;
     setIsIOS(ios);
 
-    const wasDismissed = localStorage.getItem("pwa-prompt-dismissed");
-    if (wasDismissed) {
-      const dismissedTime = parseInt(wasDismissed, 10);
-      if (Date.now() - dismissedTime < 7 * 24 * 60 * 60 * 1000) {
-        setDismissed(true);
-        return;
-      }
-    }
+    const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
+    const hasSmallScreen = window.innerWidth <= 1024;
+    const uaMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua);
+    const mobile = (isTouchDevice && isCoarsePointer && hasSmallScreen) || uaMobile || ios;
+    setIsMobile(mobile);
+
+    setIsChecking(false);
 
     const handler = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
-      setTimeout(() => setShowPrompt(true), 2000);
     };
 
     window.addEventListener("beforeinstallprompt", handler);
-
-    if (ios && !checkStandalone) {
-      setTimeout(() => setShowPrompt(true), 3000);
-    }
-
     return () => window.removeEventListener("beforeinstallprompt", handler);
   }, []);
 
   const handleInstall = async () => {
     if (deferredPrompt) {
+      setInstalling(true);
       await deferredPrompt.prompt();
       const { outcome } = await deferredPrompt.userChoice;
       if (outcome === "accepted") {
-        setShowPrompt(false);
+        setIsStandalone(true);
       }
       setDeferredPrompt(null);
+      setInstalling(false);
     }
   };
 
-  const handleDismiss = () => {
-    setShowPrompt(false);
-    setDismissed(true);
-    localStorage.setItem("pwa-prompt-dismissed", Date.now().toString());
-  };
+  if (isChecking) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="animate-pulse text-muted-foreground">Loading...</div>
+      </div>
+    );
+  }
 
-  if (isStandalone || dismissed || !showPrompt) {
-    return null;
+  if (isStandalone || !isMobile) {
+    return <>{children}</>;
   }
 
   return (
-    <div
-      className={cn(
-        "fixed bottom-0 left-0 right-0 z-50 p-4 md:hidden",
-        "animate-in slide-in-from-bottom duration-300"
-      )}
-      data-testid="pwa-install-prompt"
-    >
-      <div className="bg-gradient-to-r from-primary/95 to-primary rounded-2xl p-4 shadow-2xl border border-primary-foreground/10 backdrop-blur-lg">
-        <button
-          onClick={handleDismiss}
-          className="absolute top-2 right-2 p-1.5 rounded-full hover:bg-white/20 transition-colors"
-          aria-label="Dismiss"
-          data-testid="pwa-dismiss"
-        >
-          <X className="h-4 w-4 text-white" />
-        </button>
-
-        <div className="flex items-start gap-3">
-          <div className="flex-shrink-0 w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-lg">
-            <span className="text-2xl font-bold text-primary">S</span>
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <h3 className="text-white font-semibold text-base">
-              Install Storevix
-            </h3>
-            <p className="text-white/80 text-sm mt-0.5">
-              Add to home screen for quick access
-            </p>
-          </div>
+    <div className="min-h-screen bg-gradient-to-b from-background to-background/95 flex flex-col" data-testid="pwa-install-gate">
+      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-20 h-20 bg-primary rounded-2xl flex items-center justify-center shadow-2xl mb-6">
+          <span className="text-4xl font-bold text-white">S</span>
         </div>
 
+        <h1 className="text-2xl font-bold text-foreground mb-2">
+          Install Storevix
+        </h1>
+        <p className="text-muted-foreground mb-8 max-w-xs">
+          Add Storevix to your home screen for the best experience and quick access
+        </p>
+
         {isIOS ? (
-          <div className="mt-4 bg-white/10 rounded-xl p-3">
-            <p className="text-white/90 text-sm flex items-center gap-2">
-              <span className="flex-shrink-0">Tap</span>
-              <Share className="h-4 w-4 flex-shrink-0" />
-              <span>then</span>
-              <span className="bg-white/20 px-2 py-0.5 rounded flex items-center gap-1">
-                <Plus className="h-3.5 w-3.5" />
-                Add to Home Screen
-              </span>
-            </p>
+          <div className="w-full max-w-sm space-y-4">
+            <div className="bg-card border border-border rounded-2xl p-5 space-y-5">
+              <h3 className="font-semibold text-foreground text-left">
+                Follow these steps:
+              </h3>
+              
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center">
+                  <span className="text-primary font-bold">1</span>
+                </div>
+                <div className="flex-1 text-left">
+                  <p className="font-medium text-foreground">Tap the Share button</p>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Look for the <Share className="inline h-4 w-4 mx-1" /> icon at the bottom of Safari
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center">
+                  <span className="text-primary font-bold">2</span>
+                </div>
+                <div className="flex-1 text-left">
+                  <p className="font-medium text-foreground">Scroll & tap "Add to Home Screen"</p>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Find <SquarePlus className="inline h-4 w-4 mx-1" /> Add to Home Screen in the menu
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-4">
+                <div className="flex-shrink-0 w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center">
+                  <span className="text-primary font-bold">3</span>
+                </div>
+                <div className="flex-1 text-left">
+                  <p className="font-medium text-foreground">Tap "Add" to confirm</p>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    The app will appear on your home screen
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-center gap-2 text-primary animate-bounce mt-4">
+              <ArrowUp className="h-5 w-5 rotate-180" />
+              <span className="text-sm font-medium">Share button is below</span>
+              <ArrowUp className="h-5 w-5 rotate-180" />
+            </div>
           </div>
         ) : (
-          <Button
-            onClick={handleInstall}
-            className="w-full mt-4 bg-white text-primary hover:bg-white/90 font-semibold h-11 rounded-xl shadow-lg"
-            data-testid="pwa-install-button"
-          >
-            <Download className="h-4 w-4 mr-2" />
-            Install App
-          </Button>
+          <div className="w-full max-w-sm space-y-4">
+            <Button
+              onClick={handleInstall}
+              disabled={!deferredPrompt || installing}
+              className="w-full h-14 text-lg font-semibold rounded-xl shadow-lg"
+              data-testid="pwa-install-button"
+            >
+              {installing ? (
+                <>Installing...</>
+              ) : (
+                <>
+                  <Download className="h-5 w-5 mr-2" />
+                  Install App
+                </>
+              )}
+            </Button>
+
+            {!deferredPrompt && (
+              <div className="bg-card border border-border rounded-2xl p-5 space-y-4">
+                <h3 className="font-semibold text-foreground text-left">
+                  Manual installation:
+                </h3>
+                
+                <div className="flex items-start gap-4">
+                  <div className="flex-shrink-0 w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center">
+                    <span className="text-primary font-bold">1</span>
+                  </div>
+                  <div className="flex-1 text-left">
+                    <p className="font-medium text-foreground">Open browser menu</p>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Tap the three dots (⋮) in Chrome
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-4">
+                  <div className="flex-shrink-0 w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center">
+                    <span className="text-primary font-bold">2</span>
+                  </div>
+                  <div className="flex-1 text-left">
+                    <p className="font-medium text-foreground">Tap "Add to Home screen"</p>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Or "Install app" if available
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         )}
+
+        <div className="mt-8 flex items-center gap-2 text-muted-foreground text-sm">
+          <Smartphone className="h-4 w-4" />
+          <span>Works like a native app</span>
+        </div>
+      </div>
+
+      <div className="p-6 border-t border-border bg-card/50">
+        <div className="flex items-center justify-center gap-6 text-sm text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-green-500" />
+            <span>Fast access</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-green-500" />
+            <span>No app store</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-green-500" />
+            <span>Full screen</span>
+          </div>
+        </div>
       </div>
     </div>
   );
+}
+
+export function PWAInstallPrompt() {
+  return null;
 }
