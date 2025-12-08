@@ -60,6 +60,8 @@ export default function UpdateStatus() {
   const [result, setResult] = useState<UpdateResult | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [backgroundProgress, setBackgroundProgress] = useState<CsvImportProgress | null>(null);
+  const [autoSyncPending, setAutoSyncPending] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
