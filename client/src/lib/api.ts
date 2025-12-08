@@ -12,6 +12,12 @@ export async function fetchOrderByOrderId(storeId: number, orderId: string) {
   return res.json();
 }
 
+export async function fetchOrderByUniversalScan(storeId: number, searchTerm: string) {
+  const res = await fetch(`${API_BASE}/orders/scan/${encodeURIComponent(searchTerm)}?storeId=${storeId}`);
+  if (!res.ok) throw new Error("Order not found");
+  return res.json();
+}
+
 export async function fetchProducts(storeId: number) {
   const res = await fetch(`${API_BASE}/products?storeId=${storeId}`);
   if (!res.ok) throw new Error("Failed to fetch products");

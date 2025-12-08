@@ -438,6 +438,35 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     }
   }
   
+  // Extract tracking information from all fulfillments
+  // Collects all tracking numbers, companies, and URLs from multiple fulfillments
+  const trackingNumbers: string[] = [];
+  const trackingCompanies: string[] = [];
+  const trackingUrls: string[] = [];
+  
+  const fulfillments = order.fulfillments || [];
+  for (const fulfillment of fulfillments) {
+    // Handle single tracking_number
+    if (fulfillment.tracking_number) {
+      trackingNumbers.push(fulfillment.tracking_number);
+      if (fulfillment.tracking_company) trackingCompanies.push(fulfillment.tracking_company);
+      if (fulfillment.tracking_url) trackingUrls.push(fulfillment.tracking_url);
+    }
+    // Handle tracking_numbers array (some shipping apps use this)
+    if (fulfillment.tracking_numbers && Array.isArray(fulfillment.tracking_numbers)) {
+      for (let i = 0; i < fulfillment.tracking_numbers.length; i++) {
+        trackingNumbers.push(fulfillment.tracking_numbers[i]);
+        if (fulfillment.tracking_companies?.[i]) trackingCompanies.push(fulfillment.tracking_companies[i]);
+        if (fulfillment.tracking_urls?.[i]) trackingUrls.push(fulfillment.tracking_urls[i]);
+      }
+    }
+  }
+  
+  // Join multiple values with comma, use first URL for tracking link
+  const trackingNumber = trackingNumbers.length > 0 ? Array.from(new Set(trackingNumbers)).join(', ') : null;
+  const trackingCompany = trackingCompanies.length > 0 ? Array.from(new Set(trackingCompanies)).join(', ') : null;
+  const trackingUrl = trackingUrls.length > 0 ? trackingUrls[0] : null;
+  
   // Map Shopify fulfillment status to our status
   // Shopify tracking mapping:
   // - Unfulfilled/No fulfillments → Created (new order, not picked yet)
@@ -451,7 +480,6 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
   if (order.cancelled_at) {
     status = "Cancelled";
   } else {
-    const fulfillments = order.fulfillments || [];
     
     // If no fulfillments at all = new order
     if (fulfillments.length === 0) {
@@ -616,6 +644,10 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     totalTax: totalTax.toString(),
     totalShippingPrice: totalShippingPrice.toString(),
     totalRefunds: totalRefunds.toString(),
+    // Tracking/AWB fields from fulfillment data
+    trackingNumber,
+    trackingCompany,
+    trackingUrl,
   };
 }
 

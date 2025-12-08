@@ -7,7 +7,7 @@ import { ScanLine, Check, PackageCheck, Camera, X, AlertCircle, Package, CheckCi
 import { useState, useEffect, useRef } from "react";
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { fetchOrderByOrderId, createPackingLog } from "@/lib/api";
+import { fetchOrderByUniversalScan, createPackingLog } from "@/lib/api";
 import { useStoreId } from "@/lib/store";
 import { toast } from "sonner";
 
@@ -34,8 +34,8 @@ export default function PackingScanner() {
 
   const { data: scannedOrder, refetch } = useQuery({
     queryKey: ["scannedOrder", storeId, scannedOrderId],
-    queryFn: () => fetchOrderByOrderId(storeId!, scannedOrderId),
-    enabled: !!storeId && !!scannedOrderId,
+    queryFn: () => fetchOrderByUniversalScan(storeId!, scannedOrderId),
+    enabled: !!storeId && !!scannedOrderId && scannedOrderId.length >= 2,
   });
 
   const { data: products } = useQuery({
@@ -280,7 +280,7 @@ export default function PackingScanner() {
                        <ScanLine className="absolute left-3 top-3 h-5 w-5 text-muted-foreground" />
                        <Input 
                          autoFocus
-                         placeholder="Scan Order Barcode / Order ID" 
+                         placeholder="Order Number / AWB / Tracking Number" 
                          className="pl-10 h-12 text-lg"
                          value={orderId}
                          onChange={(e) => setOrderId(e.target.value)}

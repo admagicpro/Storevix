@@ -2827,6 +2827,23 @@ export async function registerRoutes(
     res.json(order);
   });
 
+  // Universal scanner search - searches by orderNumber, trackingNumber (AWB), or orderId
+  app.get("/api/orders/scan/:searchTerm", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    const searchTerm = req.params.searchTerm;
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    if (!searchTerm || searchTerm.length < 2) {
+      return res.status(400).json({ error: "Search term must be at least 2 characters" });
+    }
+    const order = await storage.getOrderByOrderNumberOrTracking(storeId, searchTerm);
+    if (!order) {
+      return res.status(404).json({ error: "Order not found" });
+    }
+    res.json(order);
+  });
+
   app.post("/api/orders", async (req, res) => {
     const result = insertOrderSchema.safeParse(req.body);
     if (!result.success) {

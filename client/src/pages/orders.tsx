@@ -620,6 +620,9 @@ export default function Orders() {
                     {getSortIcon('statusUpdatedAt')}
                   </div>
                 </TableHead>
+                <TableHead className="font-semibold py-1.5 px-2 hidden xl:table-cell">
+                  AWB / Tracking
+                </TableHead>
                 <TableHead 
                   className="text-right font-semibold py-1.5 px-2 cursor-pointer hover:bg-muted/50 transition-colors select-none"
                   onClick={() => handleSort('sellingPrice')}
@@ -727,6 +730,28 @@ export default function Orders() {
                         })
                       ) : (
                         <span className="text-amber-500 text-[9px]">Sync only</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="py-1.5 px-2 hidden xl:table-cell">
+                      {order.trackingNumber ? (
+                        <div className="space-y-0.5">
+                          <div className="text-[10px] font-medium">{order.trackingNumber}</div>
+                          {order.trackingCompany && (
+                            <div className="text-[9px] text-muted-foreground">{order.trackingCompany}</div>
+                          )}
+                          {order.trackingUrl && (
+                            <a 
+                              href={order.trackingUrl} 
+                              target="_blank" 
+                              rel="noopener noreferrer"
+                              className="text-[9px] text-primary hover:underline"
+                            >
+                              Track
+                            </a>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-[9px] text-muted-foreground">-</span>
                       )}
                     </TableCell>
                     <TableCell className="text-right font-medium py-1.5 px-2 text-[11px]">

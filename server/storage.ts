@@ -88,6 +88,7 @@ export interface IStorage {
   getOrders(storeId: number): Promise<Order[]>;
   getOrder(id: number): Promise<Order | undefined>;
   getOrderByOrderId(storeId: number, orderId: string): Promise<Order | undefined>;
+  getOrderByOrderNumberOrTracking(storeId: number, searchTerm: string): Promise<Order | undefined>;
   getOrdersByPattern(orderNumberPattern: string): Promise<Order[]>;
   createOrder(order: InsertOrder): Promise<Order>;
   updateOrder(id: number, order: UpdateOrder): Promise<Order | undefined>;
@@ -484,6 +485,30 @@ export class DatabaseStorage implements IStorage {
     return order;
   }
 
+  async getOrderByOrderNumberOrTracking(storeId: number, searchTerm: string): Promise<Order | undefined> {
+    // Universal search: find by orderNumber, trackingNumber (AWB), or orderId
+    // Case-insensitive and handles various formats
+    const cleanSearch = searchTerm.trim();
+    const searchWithHash = cleanSearch.startsWith('#') ? cleanSearch : `#${cleanSearch}`;
+    const searchWithoutHash = cleanSearch.startsWith('#') ? cleanSearch.slice(1) : cleanSearch;
+    
+    const [order] = await db.select().from(schema.orders)
+      .where(and(
+        eq(schema.orders.storeId, storeId),
+        or(
+          // Exact match on orderNumber (case-insensitive via SQL)
+          drizzleSql`LOWER(${schema.orders.orderNumber}) = LOWER(${cleanSearch})`,
+          drizzleSql`LOWER(${schema.orders.orderNumber}) = LOWER(${searchWithHash})`,
+          drizzleSql`LOWER(${schema.orders.orderNumber}) = LOWER(${searchWithoutHash})`,
+          // Exact match on trackingNumber (AWB) - case-insensitive
+          drizzleSql`LOWER(${schema.orders.trackingNumber}) = LOWER(${cleanSearch})`,
+          // Match by orderId (Shopify internal ID)
+          eq(schema.orders.orderId, cleanSearch)
+        )
+      ));
+    return order;
+  }
+
   async getOrdersByPattern(orderNumberPattern: string): Promise<Order[]> {
     // Search by orderNumber (display name like "#SH1458") not orderId (internal Shopify ID)
     return db.select().from(schema.orders)
@@ -511,6 +536,10 @@ export class DatabaseStorage implements IStorage {
           totalTax: (order as any).totalTax,
           totalShippingPrice: (order as any).totalShippingPrice,
           totalRefunds: (order as any).totalRefunds,
+          // Tracking/AWB fields from fulfillment data
+          trackingNumber: (order as any).trackingNumber,
+          trackingCompany: (order as any).trackingCompany,
+          trackingUrl: (order as any).trackingUrl,
           updatedAt: new Date(),
         }
       })
