@@ -1,0 +1,5 @@
+<svg width="192" height="192" viewBox="0 0 192 192" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="192" height="192" rx="40" fill="#6366f1"/>
+  <path d="M96 36C60.65 36 32 64.65 32 100C32 135.35 60.65 164 96 164C131.35 164 160 135.35 160 100C160 64.65 131.35 36 96 36ZM96 52C122.51 52 144 73.49 144 100C144 126.51 122.51 148 96 148C69.49 148 48 126.51 48 100C48 73.49 69.49 52 96 52Z" fill="white" fill-opacity="0.2"/>
+  <text x="96" y="115" font-family="Arial, sans-serif" font-size="72" font-weight="bold" fill="white" text-anchor="middle">S</text>
+</svg>

@@ -23,6 +23,7 @@ import Admin from "@/pages/admin";
 import AdminLogin from "@/pages/admin-login";
 import OnboardingTour from "@/components/onboarding-tour";
 import { OrderNotificationToast } from "@/components/order-notification";
+import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import Landing from "@/pages/landing";
 import Login from "@/pages/login";
 import ShopifyAuth from "@/pages/shopify-auth";
@@ -626,6 +627,7 @@ export default function App() {
         </Router>
         <OrderNotificationToast />
         <Toaster position="top-right" />
+        <PWAInstallPrompt />
       </ThemeProvider>
     </QueryClientProvider>
   );
