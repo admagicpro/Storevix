@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScanLine, Check, PackageCheck, Camera, X, AlertCircle, Package, CheckCircle2, Barcode } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
-import { Html5Qrcode } from "html5-qrcode";
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchOrderByOrderId, createPackingLog } from "@/lib/api";
 import { useStoreId } from "@/lib/store";
@@ -62,15 +62,32 @@ export default function PackingScanner() {
   useEffect(() => {
     if (isScanning) {
       setCameraError(null);
-      const scanner = new Html5Qrcode("reader");
+      
+      const barcodeFormats = [
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.CODE_93,
+        Html5QrcodeSupportedFormats.CODABAR,
+        Html5QrcodeSupportedFormats.ITF,
+        Html5QrcodeSupportedFormats.QR_CODE,
+      ];
+      
+      const scanner = new Html5Qrcode("reader", { 
+        formatsToSupport: barcodeFormats,
+        verbose: false 
+      });
       scannerRef.current = scanner;
 
       scanner.start(
         { facingMode: "environment" },
         { 
-          fps: 10, 
-          qrbox: { width: 250, height: 250 },
-          aspectRatio: 1.0
+          fps: 15,
+          qrbox: { width: 280, height: 80 },
+          aspectRatio: 1.777
         },
         (decodedText) => {
           if (scanMode === 'order') {
@@ -232,18 +249,28 @@ export default function PackingScanner() {
                 <div className="space-y-4">
                   <div className="text-center mb-2">
                     <Badge className="bg-green-100 text-green-700 border-green-200">
-                      <Camera className="w-3 h-3 mr-1" />
-                      Camera Active - Point at barcode
+                      <Barcode className="w-3 h-3 mr-1" />
+                      Align barcode within the red line
                     </Badge>
                   </div>
-                  <div id="reader" className="overflow-hidden rounded-xl border-2 border-primary/30 bg-black min-h-[300px]"></div>
+                  <div className="relative">
+                    <div id="reader" className="overflow-hidden rounded-xl border-2 border-primary/30 bg-black min-h-[280px]"></div>
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <div className="w-[280px] h-[80px] border-2 border-red-500 rounded-lg flex items-center justify-center">
+                        <div className="w-full h-[2px] bg-red-500 animate-pulse"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <p className="text-xs text-center text-muted-foreground">
+                    Hold steady and align the barcode horizontally within the frame
+                  </p>
                   <Button 
                     variant="outline" 
                     className="w-full" 
                     onClick={() => setIsScanning(false)}
                   >
                     <X className="w-4 h-4 mr-2" />
-                    Stop Camera Scan
+                    Stop Scanning
                   </Button>
                 </div>
               ) : !cameraError && (
@@ -456,18 +483,28 @@ export default function PackingScanner() {
                 <div className="space-y-4">
                   <div className="text-center mb-2">
                     <Badge className="bg-purple-100 text-purple-700 border-purple-200">
-                      <Camera className="w-3 h-3 mr-1" />
-                      Camera Active - Point at product barcode
+                      <Barcode className="w-3 h-3 mr-1" />
+                      Align product barcode within the frame
                     </Badge>
                   </div>
-                  <div id="reader" className="overflow-hidden rounded-xl border-2 border-purple-300 bg-black min-h-[300px]"></div>
+                  <div className="relative">
+                    <div id="reader" className="overflow-hidden rounded-xl border-2 border-purple-300 bg-black min-h-[280px]"></div>
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <div className="w-[280px] h-[80px] border-2 border-purple-500 rounded-lg flex items-center justify-center">
+                        <div className="w-full h-[2px] bg-purple-500 animate-pulse"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <p className="text-xs text-center text-muted-foreground">
+                    Hold steady and align the barcode horizontally
+                  </p>
                   <Button 
                     variant="outline" 
                     className="w-full" 
                     onClick={() => setIsScanning(false)}
                   >
                     <X className="w-4 h-4 mr-2" />
-                    Stop Camera Scan
+                    Stop Scanning
                   </Button>
                 </div>
               ) : !cameraError && (
