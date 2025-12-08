@@ -4,8 +4,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScanLine, Check, PackageCheck, Camera, X, AlertCircle, Package, CheckCircle2, Barcode } from "lucide-react";
-import { useState, useEffect } from "react";
-import { Html5QrcodeScanner } from "html5-qrcode";
+import { useState, useEffect, useRef } from "react";
+import { Html5Qrcode } from "html5-qrcode";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchOrderByOrderId, createPackingLog } from "@/lib/api";
 import { useStoreId } from "@/lib/store";
@@ -29,6 +29,8 @@ export default function PackingScanner() {
   const [verifiedProducts, setVerifiedProducts] = useState<Set<string>>(new Set());
   const [scannedProduct, setScannedProduct] = useState<ScannedProduct | null>(null);
   const [productScanInput, setProductScanInput] = useState("");
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const scannerRef = useRef<Html5Qrcode | null>(null);
 
   const { data: scannedOrder, refetch } = useQuery({
     queryKey: ["scannedOrder", storeId, scannedOrderId],
@@ -59,17 +61,17 @@ export default function PackingScanner() {
 
   useEffect(() => {
     if (isScanning) {
-      const scanner = new Html5QrcodeScanner(
-        "reader",
+      setCameraError(null);
+      const scanner = new Html5Qrcode("reader");
+      scannerRef.current = scanner;
+
+      scanner.start(
+        { facingMode: "environment" },
         { 
           fps: 10, 
           qrbox: { width: 250, height: 250 },
           aspectRatio: 1.0
         },
-        false
-      );
-
-      scanner.render(
         (decodedText) => {
           if (scanMode === 'order') {
             setOrderId(decodedText);
@@ -78,15 +80,22 @@ export default function PackingScanner() {
           } else {
             handleProductScan(decodedText);
           }
-          setIsScanning(false);
-          scanner.clear();
+          scanner.stop().then(() => {
+            setIsScanning(false);
+          }).catch(console.error);
         },
-        (errorMessage) => {
-        }
-      );
+        () => {}
+      ).catch((err) => {
+        console.error("Camera error:", err);
+        setCameraError(err?.message || "Unable to access camera. Please allow camera permissions.");
+        setIsScanning(false);
+      });
 
       return () => {
-        scanner.clear().catch(error => console.error("Failed to clear html5-qrcode scanner. ", error));
+        if (scannerRef.current) {
+          scannerRef.current.stop().catch(() => {});
+          scannerRef.current = null;
+        }
       };
     }
   }, [isScanning, scanMode]);
@@ -198,9 +207,36 @@ export default function PackingScanner() {
         <TabsContent value="order" className="mt-4">
           <Card className="overflow-hidden border-2 border-primary/20 shadow-lg">
             <CardContent className="p-8 space-y-8">
+              {cameraError && (
+                <div className="p-4 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 rounded-lg">
+                  <div className="flex items-center gap-2 text-red-700 dark:text-red-300">
+                    <AlertCircle className="w-5 h-5" />
+                    <span className="font-medium">Camera Error</span>
+                  </div>
+                  <p className="text-sm text-red-600 dark:text-red-400 mt-1">{cameraError}</p>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="mt-3"
+                    onClick={() => {
+                      setCameraError(null);
+                      setIsScanning(true);
+                    }}
+                  >
+                    Try Again
+                  </Button>
+                </div>
+              )}
+              
               {isScanning ? (
                 <div className="space-y-4">
-                  <div id="reader" className="overflow-hidden rounded-lg border bg-black"></div>
+                  <div className="text-center mb-2">
+                    <Badge className="bg-green-100 text-green-700 border-green-200">
+                      <Camera className="w-3 h-3 mr-1" />
+                      Camera Active - Point at barcode
+                    </Badge>
+                  </div>
+                  <div id="reader" className="overflow-hidden rounded-xl border-2 border-primary/30 bg-black min-h-[300px]"></div>
                   <Button 
                     variant="outline" 
                     className="w-full" 
@@ -210,7 +246,7 @@ export default function PackingScanner() {
                     Stop Camera Scan
                   </Button>
                 </div>
-              ) : (
+              ) : !cameraError && (
                 <form onSubmit={handleManualScan} className="flex flex-col gap-4">
                    <div className="flex gap-4">
                      <div className="relative flex-1">
@@ -395,15 +431,36 @@ export default function PackingScanner() {
         <TabsContent value="product" className="mt-4">
           <Card className="overflow-hidden border-2 border-purple-500/20 shadow-lg">
             <CardContent className="p-8 space-y-8">
+              {cameraError && (
+                <div className="p-4 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 rounded-lg">
+                  <div className="flex items-center gap-2 text-red-700 dark:text-red-300">
+                    <AlertCircle className="w-5 h-5" />
+                    <span className="font-medium">Camera Error</span>
+                  </div>
+                  <p className="text-sm text-red-600 dark:text-red-400 mt-1">{cameraError}</p>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="mt-3"
+                    onClick={() => {
+                      setCameraError(null);
+                      setIsScanning(true);
+                    }}
+                  >
+                    Try Again
+                  </Button>
+                </div>
+              )}
+              
               {isScanning ? (
                 <div className="space-y-4">
-                  <div className="text-center mb-4">
-                    <Badge variant="secondary" className="bg-purple-100 text-purple-700">
-                      <Barcode className="w-3 h-3 mr-1" />
-                      Scanning Product Barcode
+                  <div className="text-center mb-2">
+                    <Badge className="bg-purple-100 text-purple-700 border-purple-200">
+                      <Camera className="w-3 h-3 mr-1" />
+                      Camera Active - Point at product barcode
                     </Badge>
                   </div>
-                  <div id="reader" className="overflow-hidden rounded-lg border bg-black"></div>
+                  <div id="reader" className="overflow-hidden rounded-xl border-2 border-purple-300 bg-black min-h-[300px]"></div>
                   <Button 
                     variant="outline" 
                     className="w-full" 
@@ -413,7 +470,7 @@ export default function PackingScanner() {
                     Stop Camera Scan
                   </Button>
                 </div>
-              ) : (
+              ) : !cameraError && (
                 <form onSubmit={handleManualScan} className="flex flex-col gap-4">
                    <div className="flex gap-4">
                      <div className="relative flex-1">
