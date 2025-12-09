@@ -78,6 +78,7 @@ const getDateRange = (range: DateRange): { startDate: string | null; endDate: st
 export default function Analytics() {
   const [activeTab, setActiveTab] = useState("deliveryRates");
   const [productSort, setProductSort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'netProfit', direction: 'desc' });
+  const [deliverySort, setDeliverySort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'netProfit', direction: 'desc' });
   const [stateSort, setStateSort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'netProfit', direction: 'desc' });
   
   // Filters for suggestions tab
@@ -223,9 +224,14 @@ export default function Analytics() {
     });
   };
 
-  const handleSort = (field: SortField, isProduct: boolean) => {
-    if (isProduct) {
+  const handleSort = (field: SortField, sortType: 'product' | 'delivery' | 'state') => {
+    if (sortType === 'product') {
       setProductSort(prev => ({
+        field,
+        direction: prev.field === field && prev.direction === 'desc' ? 'asc' : 'desc'
+      }));
+    } else if (sortType === 'delivery') {
+      setDeliverySort(prev => ({
         field,
         direction: prev.field === field && prev.direction === 'desc' ? 'asc' : 'desc'
       }));
@@ -288,13 +294,13 @@ export default function Analytics() {
     return matchesSearch;
   });
 
-  const SortButton = ({ field, current, isProduct }: { field: SortField; current: { field: SortField; direction: SortDirection }; isProduct: boolean }) => (
+  const SortButton = ({ field, current, sortType }: { field: SortField; current: { field: SortField; direction: SortDirection }; sortType: 'product' | 'delivery' | 'state' }) => (
     <Button 
       variant="ghost" 
       size="sm" 
       className="h-5 w-5 p-0 hover:bg-slate-200 dark:hover:bg-slate-700"
-      onClick={() => handleSort(field, isProduct)}
-      data-testid={`sort-${field}-${isProduct ? 'product' : 'state'}`}
+      onClick={() => handleSort(field, sortType)}
+      data-testid={`sort-${field}-${sortType}`}
     >
       {current.field === field ? (
         current.direction === 'desc' ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />
@@ -448,19 +454,37 @@ export default function Analytics() {
                 <>
                   {/* Table Header - Same as Products Tab */}
                   <div className="grid grid-cols-16 gap-1 px-2 py-2.5 bg-slate-100 dark:bg-slate-800 rounded text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                    <div className="col-span-3 flex items-center gap-1 h-8">Product</div>
+                    <div className="col-span-3 flex items-center gap-1 h-8">
+                      Product
+                      <SortButton field="name" current={deliverySort} sortType="delivery" />
+                    </div>
                     <div className="col-span-2 text-center flex items-center justify-center h-8">COGS</div>
                     <div className="col-span-1 text-center flex items-center justify-center h-8">Total</div>
-                    <div className="col-span-2 text-center flex items-center justify-center h-8">Delivered</div>
-                    <div className="col-span-2 text-center flex items-center justify-center h-8">RTO</div>
-                    <div className="col-span-2 text-center flex items-center justify-center h-8 text-amber-600 dark:text-amber-400">NDR</div>
-                    <div className="col-span-2 text-center flex items-center justify-center h-8">Del %</div>
-                    <div className="col-span-2 text-right flex items-center justify-end h-8 pr-2">Net Profit</div>
+                    <div className="col-span-2 text-center flex items-center justify-center h-8">
+                      Delivered
+                      <SortButton field="delivered" current={deliverySort} sortType="delivery" />
+                    </div>
+                    <div className="col-span-2 text-center flex items-center justify-center h-8">
+                      RTO
+                      <SortButton field="rto" current={deliverySort} sortType="delivery" />
+                    </div>
+                    <div className="col-span-2 text-center flex items-center justify-center h-8 text-amber-600 dark:text-amber-400">
+                      NDR
+                      <SortButton field="deliveryRate" current={deliverySort} sortType="delivery" />
+                    </div>
+                    <div className="col-span-2 text-center flex items-center justify-center h-8">
+                      Del %
+                      <SortButton field="deliveryRate" current={deliverySort} sortType="delivery" />
+                    </div>
+                    <div className="col-span-2 text-right flex items-center justify-end h-8 pr-2">
+                      Net Profit
+                      <SortButton field="netProfit" current={deliverySort} sortType="delivery" />
+                    </div>
                   </div>
 
                   <ScrollArea className="h-[400px]">
                     <div className="space-y-1">
-                      {deliveryData.products.map((product: any, idx: number) => {
+                      {sortData(deliveryData.products, deliverySort, false).map((product: any, idx: number) => {
                         const productTotal = (product.delivered || 0) + (product.rto || 0) + (product.ndr || 0);
                         const productNetProfit = (product.profit || 0) - (product.loss || 0);
                         return (
@@ -578,18 +602,35 @@ export default function Analytics() {
                             <CollapsibleContent>
                               <div className="ml-6 mr-2 mt-1 mb-2 bg-slate-50 dark:bg-slate-800/30 rounded-lg p-2">
                                 <div className="grid grid-cols-16 gap-1 px-2 py-2.5 h-8 text-xs font-bold text-slate-600 dark:text-slate-400 bg-slate-200 dark:bg-slate-700/50 border-b border-slate-300 dark:border-slate-600 mb-1 rounded">
-                                  <div className="col-span-3 flex items-center gap-1 h-full">State</div>
+                                  <div className="col-span-3 flex items-center gap-1 h-full">
+                                    State
+                                    <SortButton field="name" current={stateSort} sortType="state" />
+                                  </div>
                                   <div className="col-span-2 text-center flex items-center justify-center h-full">COGS</div>
                                   <div className="col-span-1 text-center flex items-center justify-center h-full">Total</div>
-                                  <div className="col-span-2 text-center flex items-center justify-center h-full">Delivered</div>
-                                  <div className="col-span-2 text-center flex items-center justify-center h-full">RTO</div>
-                                  <div className="col-span-2 text-center flex items-center justify-center h-full text-amber-600 dark:text-amber-400">NDR</div>
-                                  <div className="col-span-2 text-center flex items-center justify-center h-full">Del %</div>
-                                  <div className="col-span-2 text-right flex items-center justify-end h-full pr-2">Net Profit</div>
+                                  <div className="col-span-2 text-center flex items-center justify-center h-full">
+                                    Delivered
+                                    <SortButton field="delivered" current={stateSort} sortType="state" />
+                                  </div>
+                                  <div className="col-span-2 text-center flex items-center justify-center h-full">
+                                    RTO
+                                    <SortButton field="rto" current={stateSort} sortType="state" />
+                                  </div>
+                                  <div className="col-span-2 text-center flex items-center justify-center h-full text-amber-600 dark:text-amber-400">
+                                    NDR
+                                  </div>
+                                  <div className="col-span-2 text-center flex items-center justify-center h-full">
+                                    Del %
+                                    <SortButton field="deliveryRate" current={stateSort} sortType="state" />
+                                  </div>
+                                  <div className="col-span-2 text-right flex items-center justify-end h-full pr-2">
+                                    Net Profit
+                                    <SortButton field="netProfit" current={stateSort} sortType="state" />
+                                  </div>
                                 </div>
                                 {product.states?.length > 0 ? (
                                   <div className="space-y-0.5 max-h-[200px] overflow-y-auto">
-                                    {product.states.map((state: any, stateIdx: number) => {
+                                    {sortData(product.states, stateSort, false).map((state: any, stateIdx: number) => {
                                       const stateTotal = (state.delivered || 0) + (state.rto || 0) + (state.ndr || 0);
                                       const stateNetProfit = (state.profit || 0) - (state.loss || 0);
                                       return (
@@ -714,7 +755,7 @@ export default function Analytics() {
               <div className="grid grid-cols-16 gap-1 px-2 py-2.5 bg-slate-100 dark:bg-slate-800 rounded text-xs font-bold text-slate-600 dark:text-slate-400 mb-1 h-8">
                 <div className="col-span-3 flex items-center gap-1 h-full">
                   Product
-                  <SortButton field="name" current={productSort} isProduct={true} />
+                  <SortButton field="name" current={productSort} sortType="product" />
                 </div>
                 <div className="col-span-2 text-center flex items-center justify-center h-full">
                   COGS
@@ -724,22 +765,22 @@ export default function Analytics() {
                 </div>
                 <div className="col-span-2 text-center flex items-center justify-center gap-0.5 h-full">
                   Delivered
-                  <SortButton field="delivered" current={productSort} isProduct={true} />
+                  <SortButton field="delivered" current={productSort} sortType="product" />
                 </div>
                 <div className="col-span-2 text-center flex items-center justify-center gap-0.5 h-full">
                   RTO
-                  <SortButton field="rto" current={productSort} isProduct={true} />
+                  <SortButton field="rto" current={productSort} sortType="product" />
                 </div>
                 <div className="col-span-2 text-center flex items-center justify-center h-full text-amber-600 dark:text-amber-400">
                   NDR
                 </div>
                 <div className="col-span-2 text-center flex items-center justify-center gap-0.5 h-full">
                   Del %
-                  <SortButton field="deliveryRate" current={productSort} isProduct={true} />
+                  <SortButton field="deliveryRate" current={productSort} sortType="product" />
                 </div>
                 <div className="col-span-2 text-right flex items-center justify-end gap-0.5 h-full pr-2">
                   Net Profit
-                  <SortButton field="netProfit" current={productSort} isProduct={true} />
+                  <SortButton field="netProfit" current={productSort} sortType="product" />
                 </div>
               </div>
 
