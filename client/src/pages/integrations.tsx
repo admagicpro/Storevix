@@ -59,6 +59,10 @@ export default function Integrations() {
   const [isShopifyEditing, setIsShopifyEditing] = useState(false);
   const [isMetaEditing, setIsMetaEditing] = useState(false);
   
+  // Manual Meta connection state
+  const [metaAccessToken, setMetaAccessToken] = useState("");
+  const [metaAdAccountId, setMetaAdAccountId] = useState("");
+  
   // Subscribe to SSE for live sync updates
   const subscribeSyncUpdates = useCallback(() => {
     // Don't connect if no store ID
@@ -434,6 +438,39 @@ export default function Integrations() {
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to disconnect Meta Ads");
+    },
+  });
+
+  // Manual Meta connection
+  const connectMetaManualMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/meta/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          storeId,
+          accessToken: metaAccessToken,
+          adAccountId: metaAdAccountId,
+        }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to connect Meta Ads");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setMetaAccessToken("");
+      setMetaAdAccountId("");
+      queryClient.invalidateQueries({ queryKey: ["metaConnection", storeId] });
+      toast.success("Meta Ads connected! Syncing ad spend data...");
+      // Auto-sync after connection
+      setTimeout(() => {
+        fullHistorySyncMutation.mutate();
+      }, 500);
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to connect Meta Ads");
     },
   });
 
@@ -1011,30 +1048,112 @@ export default function Integrations() {
               <p className="text-[10px] text-muted-foreground">Ad spend is automatically synced and distributed across orders by date.</p>
             </div>
           ) : (
-            <div className="space-y-3">
-              <div className="rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900 p-3">
-                <h4 className="text-xs font-semibold text-blue-800 dark:text-blue-200 mb-2">Connect with Facebook</h4>
-                <p className="text-[10px] text-blue-700 dark:text-blue-300 mb-3">
-                  Click the button below to securely connect your Meta Ads account. We'll only request read access to your ad spend data.
-                </p>
+            <div className="space-y-4">
+              {/* Instructions */}
+              <Collapsible defaultOpen>
+                <CollapsibleTrigger className="flex items-center justify-between w-full text-left">
+                  <h4 className="text-xs font-semibold text-foreground">How to get your Meta Access Token</h4>
+                  <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                </CollapsibleTrigger>
+                <CollapsibleContent className="pt-2">
+                  <div className="rounded-lg bg-muted/50 border p-3 space-y-2 text-[10px]">
+                    <div className="flex items-start gap-2">
+                      <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">1</span>
+                      <div>
+                        <p className="font-medium">Go to Meta Business Settings</p>
+                        <a 
+                          href="https://business.facebook.com/settings/system-users" 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          className="text-primary hover:underline inline-flex items-center gap-1"
+                        >
+                          Open System Users <ExternalLink className="w-2.5 h-2.5" />
+                        </a>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">2</span>
+                      <div>
+                        <p className="font-medium">Create a System User (if you don't have one)</p>
+                        <p className="text-muted-foreground">Click "Add" → Name it "Storevix" → Role: Admin</p>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">3</span>
+                      <div>
+                        <p className="font-medium">Assign your Ad Account to the System User</p>
+                        <p className="text-muted-foreground">Click on your system user → Add Assets → Ad Accounts → Select your account</p>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">4</span>
+                      <div>
+                        <p className="font-medium">Generate Access Token</p>
+                        <p className="text-muted-foreground">Click "Generate New Token" → Select your App → Check "ads_read" permission → Generate</p>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">5</span>
+                      <div>
+                        <p className="font-medium">Get your Ad Account ID</p>
+                        <p className="text-muted-foreground">
+                          Go to <a href="https://adsmanager.facebook.com/adsmanager/manage/accounts" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Ads Manager</a> → Your Account ID is in the dropdown (starts with "act_")
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
+
+              {/* Manual Entry Form */}
+              <div className="space-y-3">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="meta-access-token" className="text-xs">Access Token</Label>
+                  <Input
+                    id="meta-access-token"
+                    type="password"
+                    placeholder="EAAxxxxxxx..."
+                    value={metaAccessToken}
+                    onChange={(e) => setMetaAccessToken(e.target.value)}
+                    className="h-8 text-xs font-mono"
+                    data-testid="input-meta-access-token"
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="meta-ad-account-id" className="text-xs">Ad Account ID</Label>
+                  <Input
+                    id="meta-ad-account-id"
+                    placeholder="act_123456789"
+                    value={metaAdAccountId}
+                    onChange={(e) => setMetaAdAccountId(e.target.value)}
+                    className="h-8 text-xs font-mono"
+                    data-testid="input-meta-ad-account-id"
+                  />
+                  <p className="text-[9px] text-muted-foreground">Include the "act_" prefix</p>
+                </div>
+                
                 <Button
-                  onClick={startMetaOAuth}
-                  disabled={isStartingOAuth}
-                  className="w-full bg-[#1877F2] hover:bg-[#166FE5] text-white gap-2 h-9"
-                  data-testid="button-connect-facebook"
+                  onClick={() => connectMetaManualMutation.mutate()}
+                  disabled={!metaAccessToken || !metaAdAccountId || connectMetaManualMutation.isPending}
+                  className="w-full h-9 gap-2"
+                  data-testid="button-connect-meta-manual"
                 >
-                  {isStartingOAuth ? (
-                    <Loader className="w-4 h-4 animate-spin" />
+                  {connectMetaManualMutation.isPending ? (
+                    <>
+                      <Loader className="w-4 h-4 animate-spin" />
+                      Validating & Connecting...
+                    </>
                   ) : (
-                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
-                    </svg>
+                    <>
+                      <CheckCircle className="w-4 h-4" />
+                      Connect Meta Ads
+                    </>
                   )}
-                  {isStartingOAuth ? "Connecting..." : "Continue with Facebook"}
                 </Button>
               </div>
+
               <p className="text-[9px] text-muted-foreground text-center">
-                Your credentials are securely stored and we only access read-only ad data.
+                Your access token is securely stored and only used to read ad spend data.
               </p>
             </div>
           )}
@@ -1086,13 +1205,16 @@ export default function Integrations() {
             {metaConnection?.isExpired && (
               <Button
                 size="sm"
-                onClick={startMetaOAuth}
-                disabled={isStartingOAuth}
+                onClick={() => {
+                  disconnectMetaMutation.mutate();
+                  toast.info("Please reconnect with a new access token");
+                }}
+                disabled={disconnectMetaMutation.isPending}
                 className="gap-1 h-6 text-[10px] px-2"
                 data-testid="button-reconnect-meta"
               >
                 <RefreshCw className="w-3 h-3" />
-                Reconnect
+                Update Token
               </Button>
             )}
           </div>
