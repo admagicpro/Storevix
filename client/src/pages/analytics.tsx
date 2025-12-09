@@ -627,7 +627,7 @@ export default function Analytics() {
             </CardHeader>
             <CardContent className="px-2 pb-3">
               {/* Table Header */}
-              <div className="grid grid-cols-14 gap-1 px-2 py-1.5 bg-slate-100 dark:bg-slate-800 rounded text-[9px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+              <div className="grid grid-cols-16 gap-1 px-2 py-2 bg-slate-100 dark:bg-slate-800 rounded text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 <div className="col-span-3 flex items-center gap-1">
                   Product
                   <SortButton field="name" current={productSort} isProduct={true} />
@@ -646,6 +646,9 @@ export default function Analytics() {
                   RTO
                   <SortButton field="rto" current={productSort} isProduct={true} />
                 </div>
+                <div className="col-span-2 text-center text-amber-600 dark:text-amber-400">
+                  NDR
+                </div>
                 <div className="col-span-2 text-center flex items-center justify-center gap-0.5">
                   Del %
                   <SortButton field="deliveryRate" current={productSort} isProduct={true} />
@@ -662,7 +665,7 @@ export default function Analytics() {
                     <div 
                       key={product.productId || idx} 
                       className={cn(
-                        "grid grid-cols-14 gap-1 px-2 py-2 rounded transition-colors",
+                        "grid grid-cols-16 gap-1 px-2 py-2.5 rounded transition-colors",
                         product.netProfit < 0 
                           ? "bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900"
                           : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
@@ -670,22 +673,22 @@ export default function Analytics() {
                       data-testid={`product-row-${idx}`}
                     >
                       <div className="col-span-3 flex items-center gap-2">
-                        <div className="h-8 w-8 rounded bg-slate-100 dark:bg-slate-700 flex-shrink-0 overflow-hidden">
+                        <div className="h-10 w-10 rounded bg-slate-100 dark:bg-slate-700 flex-shrink-0 overflow-hidden">
                           {product.image ? (
                             <img src={product.image} alt={product.name} className="h-full w-full object-cover" />
                           ) : (
                             <div className="h-full w-full flex items-center justify-center">
-                              <Package className="h-3.5 w-3.5 text-slate-400" />
+                              <Package className="h-4 w-4 text-slate-400" />
                             </div>
                           )}
                         </div>
-                        <p className="text-[10px] font-medium truncate" title={product.name}>
+                        <p className="text-sm font-medium truncate" title={product.name}>
                           {product.name?.length > 18 ? product.name.slice(0, 18) + '...' : product.name}
                         </p>
                       </div>
                       <div className="col-span-2 flex items-center justify-center">
                         <Input 
-                          className="w-20 h-6 text-[10px] px-2 text-right" 
+                          className="w-24 h-8 text-sm px-2 text-right" 
                           placeholder="₹0" 
                           type="number"
                           value={editingCogs[product.productId] ?? (product.cogs || '')} 
@@ -709,23 +712,28 @@ export default function Analytics() {
                         />
                       </div>
                       <div className="col-span-1 flex items-center justify-center">
-                        <span className="text-[10px] font-bold text-indigo-600">
-                          {(product.delivered || 0) + (product.rto || 0)}
+                        <span className="text-sm font-bold text-indigo-600">
+                          {(product.delivered || 0) + (product.rto || 0) + (product.ndr || 0)}
                         </span>
                       </div>
                       <div className="col-span-2 flex items-center justify-center">
-                        <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
                           {product.delivered}
                         </span>
                       </div>
                       <div className="col-span-2 flex items-center justify-center">
-                        <span className="text-[10px] font-semibold text-rose-500">
+                        <span className="text-sm font-semibold text-rose-500">
                           {product.rto}
                         </span>
                       </div>
                       <div className="col-span-2 flex items-center justify-center">
-                        <div className="flex items-center gap-1">
-                          <div className="w-8 h-1 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                        <span className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                          {product.ndr || 0}
+                        </span>
+                      </div>
+                      <div className="col-span-2 flex items-center justify-center">
+                        <div className="flex items-center gap-1.5">
+                          <div className="w-10 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                             <div 
                               className={cn(
                                 "h-full rounded-full",
@@ -734,18 +742,18 @@ export default function Analytics() {
                               style={{ width: `${Math.min(product.deliveryRate || 0, 100)}%` }}
                             />
                           </div>
-                          <span className="text-[9px] font-medium">{product.deliveryRate?.toFixed(0)}%</span>
+                          <span className="text-sm font-medium">{product.deliveryRate?.toFixed(0)}%</span>
                         </div>
                       </div>
                       <div className="col-span-2 flex items-center justify-end">
-                        <div className="flex items-center gap-0.5">
+                        <div className="flex items-center gap-1">
                           {product.netProfit >= 0 ? (
-                            <TrendingUp className="h-3 w-3 text-emerald-500" />
+                            <TrendingUp className="h-4 w-4 text-emerald-500" />
                           ) : (
-                            <TrendingDown className="h-3 w-3 text-rose-500" />
+                            <TrendingDown className="h-4 w-4 text-rose-500" />
                           )}
                           <span className={cn(
-                            "text-[10px] font-bold",
+                            "text-sm font-bold",
                             product.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"
                           )}>
                             {formatIndianNumber(product.netProfit)}
