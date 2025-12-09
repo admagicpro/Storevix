@@ -447,15 +447,15 @@ export default function Analytics() {
               ) : deliveryData?.products?.length > 0 ? (
                 <>
                   {/* Table Header - Same as Products Tab */}
-                  <div className="grid grid-cols-16 gap-1 px-2 py-2 bg-slate-100 dark:bg-slate-800 rounded text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                    <div className="col-span-3 flex items-center gap-1">Product</div>
-                    <div className="col-span-2 text-center">COGS</div>
-                    <div className="col-span-1 text-center">Total</div>
-                    <div className="col-span-2 text-center">Delivered</div>
-                    <div className="col-span-2 text-center">RTO</div>
-                    <div className="col-span-2 text-center text-amber-600 dark:text-amber-400">NDR</div>
-                    <div className="col-span-2 text-center">Del %</div>
-                    <div className="col-span-2 text-right">Net Profit</div>
+                  <div className="grid grid-cols-16 gap-1 px-2 py-2.5 bg-slate-100 dark:bg-slate-800 rounded text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    <div className="col-span-3 flex items-center gap-1 h-8">Product</div>
+                    <div className="col-span-2 text-center flex items-center justify-center h-8">COGS</div>
+                    <div className="col-span-1 text-center flex items-center justify-center h-8">Total</div>
+                    <div className="col-span-2 text-center flex items-center justify-center h-8">Delivered</div>
+                    <div className="col-span-2 text-center flex items-center justify-center h-8">RTO</div>
+                    <div className="col-span-2 text-center flex items-center justify-center h-8 text-amber-600 dark:text-amber-400">NDR</div>
+                    <div className="col-span-2 text-center flex items-center justify-center h-8">Del %</div>
+                    <div className="col-span-2 text-right flex items-center justify-end h-8 pr-2">Net Profit</div>
                   </div>
 
                   <ScrollArea className="h-[400px]">
@@ -686,33 +686,33 @@ export default function Analytics() {
             </CardHeader>
             <CardContent className="px-2 pb-3">
               {/* Table Header */}
-              <div className="grid grid-cols-16 gap-1 px-2 py-2 bg-slate-100 dark:bg-slate-800 rounded text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                <div className="col-span-3 flex items-center gap-1">
+              <div className="grid grid-cols-16 gap-1 px-2 py-2.5 bg-slate-100 dark:bg-slate-800 rounded text-xs font-bold text-slate-600 dark:text-slate-400 mb-1 h-8">
+                <div className="col-span-3 flex items-center gap-1 h-full">
                   Product
                   <SortButton field="name" current={productSort} isProduct={true} />
                 </div>
-                <div className="col-span-2 text-center">
+                <div className="col-span-2 text-center flex items-center justify-center h-full">
                   COGS
                 </div>
-                <div className="col-span-1 text-center">
+                <div className="col-span-1 text-center flex items-center justify-center h-full">
                   Total
                 </div>
-                <div className="col-span-2 text-center flex items-center justify-center gap-0.5">
+                <div className="col-span-2 text-center flex items-center justify-center gap-0.5 h-full">
                   Delivered
                   <SortButton field="delivered" current={productSort} isProduct={true} />
                 </div>
-                <div className="col-span-2 text-center flex items-center justify-center gap-0.5">
+                <div className="col-span-2 text-center flex items-center justify-center gap-0.5 h-full">
                   RTO
                   <SortButton field="rto" current={productSort} isProduct={true} />
                 </div>
-                <div className="col-span-2 text-center text-amber-600 dark:text-amber-400">
+                <div className="col-span-2 text-center flex items-center justify-center h-full text-amber-600 dark:text-amber-400">
                   NDR
                 </div>
-                <div className="col-span-2 text-center flex items-center justify-center gap-0.5">
+                <div className="col-span-2 text-center flex items-center justify-center gap-0.5 h-full">
                   Del %
                   <SortButton field="deliveryRate" current={productSort} isProduct={true} />
                 </div>
-                <div className="col-span-2 text-right flex items-center justify-end gap-0.5">
+                <div className="col-span-2 text-right flex items-center justify-end gap-0.5 h-full pr-2">
                   Net Profit
                   <SortButton field="netProfit" current={productSort} isProduct={true} />
                 </div>
