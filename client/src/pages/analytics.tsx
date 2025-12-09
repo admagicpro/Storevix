@@ -445,172 +445,193 @@ export default function Analytics() {
                   <Loader2 className="h-6 w-6 animate-spin text-indigo-500" />
                 </div>
               ) : deliveryData?.products?.length > 0 ? (
-                <ScrollArea className="h-[450px]">
-                  <div className="space-y-1.5">
-                    {deliveryData.products.map((product: any) => (
-                      <Collapsible
-                        key={product.productId}
-                        open={expandedProducts.has(product.productId)}
-                        onOpenChange={() => toggleProductExpand(product.productId)}
-                      >
-                        <CollapsibleTrigger className="w-full">
-                          <div className={cn(
-                            "flex items-center gap-3 p-2 rounded-lg transition-all cursor-pointer",
-                            "hover:bg-slate-50 dark:hover:bg-slate-800/50",
-                            expandedProducts.has(product.productId) && "bg-slate-50 dark:bg-slate-800/50"
-                          )}>
-                            <ChevronRight className={cn(
-                              "h-4 w-4 text-slate-400 transition-transform flex-shrink-0",
-                              expandedProducts.has(product.productId) && "rotate-90"
-                            )} />
-                            <div className="h-9 w-9 rounded bg-slate-100 dark:bg-slate-700 flex-shrink-0 overflow-hidden">
-                              {product.imageUrl ? (
-                                <img src={product.imageUrl} alt="" className="h-full w-full object-cover" />
-                              ) : (
-                                <div className="h-full w-full flex items-center justify-center">
-                                  <Package className="h-4 w-4 text-slate-400" />
-                                </div>
+                <>
+                  {/* Table Header - Same as Products Tab */}
+                  <div className="grid grid-cols-16 gap-1 px-2 py-2 bg-slate-100 dark:bg-slate-800 rounded text-sm font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                    <div className="col-span-3 flex items-center gap-1">Product</div>
+                    <div className="col-span-2 text-center">COGS</div>
+                    <div className="col-span-1 text-center">Total</div>
+                    <div className="col-span-2 text-center">Delivered</div>
+                    <div className="col-span-2 text-center">RTO</div>
+                    <div className="col-span-2 text-center text-amber-600 dark:text-amber-400">NDR</div>
+                    <div className="col-span-2 text-center">Del %</div>
+                    <div className="col-span-2 text-right">Net Profit</div>
+                  </div>
+
+                  <ScrollArea className="h-[400px]">
+                    <div className="space-y-1">
+                      {deliveryData.products.map((product: any, idx: number) => {
+                        const productTotal = (product.delivered || 0) + (product.rto || 0) + (product.ndr || 0);
+                        const productNetProfit = (product.profit || 0) - (product.loss || 0);
+                        return (
+                          <Collapsible
+                            key={product.productId}
+                            open={expandedProducts.has(product.productId)}
+                            onOpenChange={() => toggleProductExpand(product.productId)}
+                          >
+                            <CollapsibleTrigger className="w-full">
+                              <div className={cn(
+                                "grid grid-cols-16 gap-1 px-2 py-2.5 rounded transition-colors cursor-pointer",
+                                productNetProfit < 0 
+                                  ? "bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900"
+                                  : "hover:bg-slate-50 dark:hover:bg-slate-800/50",
+                                expandedProducts.has(product.productId) && "bg-slate-100 dark:bg-slate-800"
                               )}
-                            </div>
-                            <div className="flex-1 text-left min-w-0">
-                              <p className="text-xs font-medium truncate">{product.productTitle}</p>
-                              <p className="text-[10px] text-muted-foreground">
-                                {product.totalOrders} orders • {product.states?.length || 0} states
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-3 flex-shrink-0">
-                              <div className="text-right">
-                                <p className="text-[10px] text-muted-foreground">Total</p>
-                                <p className="text-xs font-bold text-indigo-600">{product.totalOrders}</p>
-                              </div>
-                              <div className="text-right">
-                                <p className="text-[10px] text-muted-foreground">Delivered</p>
-                                <p className="text-xs font-semibold text-emerald-600">
-                                  {product.delivered} <span className="text-[9px] opacity-70">({product.deliveryRate}%)</span>
-                                </p>
-                              </div>
-                              <div className="text-right">
-                                <p className="text-[10px] text-muted-foreground">RTO</p>
-                                <p className="text-xs font-semibold text-rose-500">
-                                  {product.rto} <span className="text-[9px] opacity-70">({product.totalOrders > 0 ? Math.round((product.rto / product.totalOrders) * 100) : 0}%)</span>
-                                </p>
-                              </div>
-                              <div className="text-right min-w-[50px]">
-                                <p className="text-[10px] text-muted-foreground">Del Rate</p>
-                                <div className="flex items-center gap-1 justify-end">
-                                  <div className="w-8 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                                    <div 
-                                      className={cn(
-                                        "h-full rounded-full",
-                                        product.deliveryRate >= 70 ? "bg-emerald-500" : product.deliveryRate >= 50 ? "bg-amber-500" : "bg-rose-500"
-                                      )}
-                                      style={{ width: `${Math.min(product.deliveryRate || 0, 100)}%` }}
-                                    />
+                              data-testid={`delivery-row-${idx}`}
+                            >
+                                <div className="col-span-3 flex items-center gap-2">
+                                  <ChevronRight className={cn(
+                                    "h-4 w-4 text-slate-400 transition-transform flex-shrink-0",
+                                    expandedProducts.has(product.productId) && "rotate-90"
+                                  )} />
+                                  <div className="h-10 w-10 rounded bg-slate-100 dark:bg-slate-700 flex-shrink-0 overflow-hidden">
+                                    {product.imageUrl ? (
+                                      <img src={product.imageUrl} alt="" className="h-full w-full object-cover" />
+                                    ) : (
+                                      <div className="h-full w-full flex items-center justify-center">
+                                        <Package className="h-4 w-4 text-slate-400" />
+                                      </div>
+                                    )}
                                   </div>
-                                  <span className={cn(
-                                    "text-[10px] font-bold",
-                                    product.deliveryRate >= 70 ? "text-emerald-600" : product.deliveryRate >= 50 ? "text-amber-600" : "text-rose-600"
-                                  )}>{product.deliveryRate}%</span>
+                                  <p className="text-sm font-medium truncate" title={product.productTitle}>
+                                    {product.productTitle?.length > 18 ? product.productTitle.slice(0, 18) + '...' : product.productTitle}
+                                  </p>
                                 </div>
-                              </div>
-                            </div>
-                          </div>
-                        </CollapsibleTrigger>
-                        <CollapsibleContent>
-                          <div className="ml-6 mr-2 mt-1 mb-2 bg-slate-50 dark:bg-slate-800/30 rounded-lg p-2">
-                            <div className="flex items-center justify-between px-2 py-1.5 mb-2 border-b border-slate-200 dark:border-slate-700">
-                              <div className="flex items-center gap-2">
-                                <span className="text-[10px] font-medium text-slate-600 dark:text-slate-400">COGS:</span>
-                                <Input 
-                                  className="w-20 h-6 text-[10px] px-1.5" 
-                                  placeholder="₹" 
-                                  type="number"
-                                  value={editingCogs[product.productId] ?? (product.cogs || '')} 
-                                  onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter' && product.dbProductId) {
+                                <div className="col-span-2 flex items-center justify-center">
+                                  <Input 
+                                    className="w-24 h-8 text-sm px-2 text-right" 
+                                    placeholder="₹0" 
+                                    type="number"
+                                    value={editingCogs[product.productId] ?? (product.cogs || '')} 
+                                    onChange={(e) => {
                                       e.stopPropagation();
-                                      const cogsValue = editingCogs[product.productId] ?? product.cogs;
-                                      if (cogsValue && cogsValue !== product.cogs) {
+                                      setEditingCogs({ ...editingCogs, [product.productId]: e.target.value });
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' && product.dbProductId) {
+                                        e.stopPropagation();
+                                        const cogsValue = editingCogs[product.productId] ?? product.cogs;
+                                        if (cogsValue && cogsValue !== product.cogs) {
+                                          updateCogsMutation.mutate({ id: product.dbProductId, cogs: cogsValue });
+                                        }
+                                      }
+                                    }}
+                                    onBlur={() => {
+                                      const cogsValue = editingCogs[product.productId];
+                                      if (product.dbProductId && cogsValue && cogsValue !== product.cogs) {
                                         updateCogsMutation.mutate({ id: product.dbProductId, cogs: cogsValue });
                                       }
-                                    }
-                                  }}
-                                  onClick={(e) => e.stopPropagation()}
-                                  data-testid={`input-cogs-delivery-${product.productId}`}
-                                />
-                                <Button 
-                                  variant="ghost" 
-                                  size="icon" 
-                                  className="h-6 w-6"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    const cogsValue = editingCogs[product.productId];
-                                    if (product.dbProductId && cogsValue && cogsValue !== product.cogs) {
-                                      updateCogsMutation.mutate({ id: product.dbProductId, cogs: cogsValue });
-                                    }
-                                  }}
-                                  disabled={!editingCogs[product.productId] || !product.dbProductId || editingCogs[product.productId] === product.cogs}
-                                  data-testid={`button-save-cogs-delivery-${product.productId}`}
-                                >
-                                  <Save className="h-3 w-3" />
-                                </Button>
-                              </div>
-                              <span className="text-[9px] text-muted-foreground">Press Enter to save</span>
-                            </div>
-                            <div className="grid grid-cols-12 gap-1 px-2 py-1 text-[9px] font-semibold text-slate-500 border-b border-slate-200 dark:border-slate-700 mb-1">
-                              <div className="col-span-3">State</div>
-                              <div className="col-span-2 text-center">Total</div>
-                              <div className="col-span-2 text-center">Delivered</div>
-                              <div className="col-span-2 text-center">RTO</div>
-                              <div className="col-span-1 text-center">Del %</div>
-                              <div className="col-span-2 text-right">Net Profit</div>
-                            </div>
-                            {product.states?.length > 0 ? (
-                              <div className="space-y-0.5 max-h-[200px] overflow-y-auto">
-                                {product.states.map((state: any, idx: number) => {
-                                  const stateTotal = (state.delivered || 0) + (state.rto || 0);
-                                  const stateNetProfit = (state.profit || 0) - (state.loss || 0);
-                                  return (
-                                    <div key={idx} className="grid grid-cols-12 gap-1 px-2 py-1.5 rounded hover:bg-white dark:hover:bg-slate-800">
-                                      <div className="col-span-3 flex items-center gap-1">
-                                        <MapPin className="h-3 w-3 text-slate-400 flex-shrink-0" />
-                                        <span className="text-[10px] font-medium truncate">{state.state}</span>
-                                      </div>
-                                      <div className="col-span-2 text-center">
-                                        <span className="text-[10px] font-bold text-indigo-600">{stateTotal}</span>
-                                      </div>
-                                      <div className="col-span-2 text-center">
-                                        <span className="text-[10px] font-semibold text-emerald-600">{state.delivered}</span>
-                                      </div>
-                                      <div className="col-span-2 text-center">
-                                        <span className="text-[10px] font-semibold text-rose-500">{state.rto}</span>
-                                      </div>
-                                      <div className="col-span-1 text-center">
-                                        <span className={cn(
-                                          "text-[9px] font-bold",
-                                          state.deliveryRate >= 70 ? "text-emerald-600" : state.deliveryRate >= 50 ? "text-amber-600" : "text-rose-600"
-                                        )}>{state.deliveryRate}%</span>
-                                      </div>
-                                      <div className="col-span-2 text-right">
-                                        <span className={cn(
-                                          "text-[10px] font-bold",
-                                          stateNetProfit >= 0 ? "text-emerald-600" : "text-rose-500"
-                                        )}>{formatIndianNumber(stateNetProfit)}</span>
-                                      </div>
+                                    }}
+                                    onClick={(e) => e.stopPropagation()}
+                                    data-testid={`input-cogs-delivery-${product.productId}`}
+                                  />
+                                </div>
+                                <div className="col-span-1 flex items-center justify-center">
+                                  <span className="text-sm font-bold text-indigo-600">{productTotal}</span>
+                                </div>
+                                <div className="col-span-2 flex items-center justify-center">
+                                  <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                                    {product.delivered || 0}
+                                  </span>
+                                </div>
+                                <div className="col-span-2 flex items-center justify-center">
+                                  <span className="text-sm font-semibold text-rose-500">
+                                    {product.rto || 0}
+                                  </span>
+                                </div>
+                                <div className="col-span-2 flex items-center justify-center">
+                                  <span className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                                    {product.ndr || 0}
+                                  </span>
+                                </div>
+                                <div className="col-span-2 flex items-center justify-center">
+                                  <div className="flex items-center gap-1.5">
+                                    <div className="w-10 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                                      <div 
+                                        className={cn(
+                                          "h-full rounded-full",
+                                          product.deliveryRate >= 70 ? "bg-emerald-500" : product.deliveryRate >= 50 ? "bg-amber-500" : "bg-rose-500"
+                                        )}
+                                        style={{ width: `${Math.min(product.deliveryRate || 0, 100)}%` }}
+                                      />
                                     </div>
-                                  );
-                                })}
+                                    <span className="text-sm font-medium">{product.deliveryRate?.toFixed(0) || 0}%</span>
+                                  </div>
+                                </div>
+                                <div className="col-span-2 flex items-center justify-end">
+                                  <div className="flex items-center gap-1">
+                                    {productNetProfit >= 0 ? (
+                                      <TrendingUp className="h-4 w-4 text-emerald-500" />
+                                    ) : (
+                                      <TrendingDown className="h-4 w-4 text-rose-500" />
+                                    )}
+                                    <span className={cn(
+                                      "text-sm font-bold",
+                                      productNetProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"
+                                    )}>
+                                      {formatIndianNumber(productNetProfit)}
+                                    </span>
+                                  </div>
+                                </div>
                               </div>
-                            ) : (
-                              <p className="text-[10px] text-muted-foreground text-center py-2">No state data available</p>
-                            )}
-                          </div>
-                        </CollapsibleContent>
-                      </Collapsible>
-                    ))}
-                  </div>
-                </ScrollArea>
+                            </CollapsibleTrigger>
+                            <CollapsibleContent>
+                              <div className="ml-6 mr-2 mt-1 mb-2 bg-slate-50 dark:bg-slate-800/30 rounded-lg p-2">
+                                <div className="grid grid-cols-12 gap-1 px-2 py-1 text-[9px] font-semibold text-slate-500 border-b border-slate-200 dark:border-slate-700 mb-1">
+                                  <div className="col-span-3">State</div>
+                                  <div className="col-span-2 text-center">Total</div>
+                                  <div className="col-span-2 text-center">Delivered</div>
+                                  <div className="col-span-2 text-center">RTO</div>
+                                  <div className="col-span-1 text-center">Del %</div>
+                                  <div className="col-span-2 text-right">Net Profit</div>
+                                </div>
+                                {product.states?.length > 0 ? (
+                                  <div className="space-y-0.5 max-h-[200px] overflow-y-auto">
+                                    {product.states.map((state: any, stateIdx: number) => {
+                                      const stateTotal = (state.delivered || 0) + (state.rto || 0);
+                                      const stateNetProfit = (state.profit || 0) - (state.loss || 0);
+                                      return (
+                                        <div key={stateIdx} className="grid grid-cols-12 gap-1 px-2 py-1.5 rounded hover:bg-white dark:hover:bg-slate-800">
+                                          <div className="col-span-3 flex items-center gap-1">
+                                            <MapPin className="h-3 w-3 text-slate-400 flex-shrink-0" />
+                                            <span className="text-[10px] font-medium truncate">{state.state}</span>
+                                          </div>
+                                          <div className="col-span-2 text-center">
+                                            <span className="text-[10px] font-bold text-indigo-600">{stateTotal}</span>
+                                          </div>
+                                          <div className="col-span-2 text-center">
+                                            <span className="text-[10px] font-semibold text-emerald-600">{state.delivered}</span>
+                                          </div>
+                                          <div className="col-span-2 text-center">
+                                            <span className="text-[10px] font-semibold text-rose-500">{state.rto}</span>
+                                          </div>
+                                          <div className="col-span-1 text-center">
+                                            <span className={cn(
+                                              "text-[9px] font-bold",
+                                              state.deliveryRate >= 70 ? "text-emerald-600" : state.deliveryRate >= 50 ? "text-amber-600" : "text-rose-600"
+                                            )}>{state.deliveryRate}%</span>
+                                          </div>
+                                          <div className="col-span-2 text-right">
+                                            <span className={cn(
+                                              "text-[10px] font-bold",
+                                              stateNetProfit >= 0 ? "text-emerald-600" : "text-rose-500"
+                                            )}>{formatIndianNumber(stateNetProfit)}</span>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                ) : (
+                                  <p className="text-[10px] text-muted-foreground text-center py-2">No state data available</p>
+                                )}
+                              </div>
+                            </CollapsibleContent>
+                          </Collapsible>
+                        );
+                      })}
+                    </div>
+                  </ScrollArea>
+                </>
               ) : (
                 <div className="text-center py-12">
                   <BarChart3 className="h-12 w-12 text-slate-300 mx-auto mb-4" />
