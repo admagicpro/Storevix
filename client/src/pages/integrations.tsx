@@ -9,7 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { ShoppingCart, AlertCircle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X } from "lucide-react";
+import { ShoppingCart, AlertCircle, AlertTriangle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -62,6 +62,65 @@ export default function Integrations() {
   // Manual Meta connection state
   const [metaAccessToken, setMetaAccessToken] = useState("");
   const [metaAdAccountId, setMetaAdAccountId] = useState("");
+  const [fetchedAdAccounts, setFetchedAdAccounts] = useState<{ id: string; name: string; currency: string }[]>([]);
+  const [isFetchingAccounts, setIsFetchingAccounts] = useState(false);
+  const [fetchAccountsError, setFetchAccountsError] = useState<string | null>(null);
+  const tokenFetchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Auto-fetch ad accounts when access token is entered (debounced)
+  useEffect(() => {
+    // Clear previous timeout
+    if (tokenFetchTimeoutRef.current) {
+      clearTimeout(tokenFetchTimeoutRef.current);
+    }
+    
+    // Reset fetched accounts when token changes (but preserve manual input)
+    setFetchedAdAccounts([]);
+    setFetchAccountsError(null);
+    
+    // Only fetch if token looks valid (starts with EAA and has sufficient length)
+    if (!metaAccessToken || metaAccessToken.length < 50 || !metaAccessToken.startsWith("EAA")) {
+      setIsFetchingAccounts(false);
+      return;
+    }
+    
+    // Debounce the API call
+    tokenFetchTimeoutRef.current = setTimeout(async () => {
+      setIsFetchingAccounts(true);
+      setFetchAccountsError(null);
+      
+      try {
+        const res = await fetch(`/api/meta/ad-accounts?accessToken=${encodeURIComponent(metaAccessToken)}`);
+        if (!res.ok) {
+          const error = await res.json();
+          throw new Error(error.error || "Failed to fetch ad accounts");
+        }
+        const accounts = await res.json();
+        setFetchedAdAccounts(accounts);
+        
+        // Only clear selection when successfully fetching new accounts
+        // Auto-select if only one account, otherwise reset selection
+        if (accounts.length === 1) {
+          setMetaAdAccountId(accounts[0].id);
+        } else if (accounts.length > 1) {
+          setMetaAdAccountId("");
+        }
+      } catch (error) {
+        console.error("Error fetching ad accounts:", error);
+        setFetchAccountsError(error instanceof Error ? error.message : "Failed to fetch ad accounts");
+        setFetchedAdAccounts([]);
+        // Preserve metaAdAccountId for manual entry fallback
+      } finally {
+        setIsFetchingAccounts(false);
+      }
+    }, 500);
+    
+    return () => {
+      if (tokenFetchTimeoutRef.current) {
+        clearTimeout(tokenFetchTimeoutRef.current);
+      }
+    };
+  }, [metaAccessToken]);
   
   // Subscribe to SSE for live sync updates
   const subscribeSyncUpdates = useCallback(() => {
@@ -1095,9 +1154,9 @@ export default function Integrations() {
                     <div className="flex items-start gap-2">
                       <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">5</span>
                       <div>
-                        <p className="font-medium">Get your Ad Account ID</p>
+                        <p className="font-medium">Paste the token below</p>
                         <p className="text-muted-foreground">
-                          Go to <a href="https://adsmanager.facebook.com/adsmanager/manage/accounts" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Ads Manager</a> → Your Account ID is in the dropdown (starts with "act_")
+                          Your ad accounts will be loaded automatically
                         </p>
                       </div>
                     </div>
@@ -1120,16 +1179,58 @@ export default function Integrations() {
                   />
                 </div>
                 <div className="grid gap-1.5">
-                  <Label htmlFor="meta-ad-account-id" className="text-xs">Ad Account ID</Label>
-                  <Input
-                    id="meta-ad-account-id"
-                    placeholder="act_123456789"
-                    value={metaAdAccountId}
-                    onChange={(e) => setMetaAdAccountId(e.target.value)}
-                    className="h-8 text-xs font-mono"
-                    data-testid="input-meta-ad-account-id"
-                  />
-                  <p className="text-[9px] text-muted-foreground">Include the "act_" prefix</p>
+                  <Label htmlFor="meta-ad-account-id" className="text-xs">Ad Account</Label>
+                  {isFetchingAccounts ? (
+                    <div className="flex items-center gap-2 h-8 px-3 border rounded-md bg-muted/50">
+                      <Loader className="w-3 h-3 animate-spin text-muted-foreground" />
+                      <span className="text-xs text-muted-foreground">Loading ad accounts...</span>
+                    </div>
+                  ) : fetchAccountsError ? (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2 h-8 px-3 border border-destructive/50 rounded-md bg-destructive/10">
+                        <AlertTriangle className="w-3 h-3 text-destructive" />
+                        <span className="text-xs text-destructive">{fetchAccountsError}</span>
+                      </div>
+                      <Input
+                        id="meta-ad-account-id"
+                        placeholder="act_123456789 (enter manually)"
+                        value={metaAdAccountId}
+                        onChange={(e) => setMetaAdAccountId(e.target.value)}
+                        className="h-8 text-xs font-mono"
+                        data-testid="input-meta-ad-account-id-fallback"
+                      />
+                    </div>
+                  ) : fetchedAdAccounts.length > 0 ? (
+                    <Select value={metaAdAccountId} onValueChange={setMetaAdAccountId}>
+                      <SelectTrigger className="h-8 text-xs" data-testid="select-meta-ad-account">
+                        <SelectValue placeholder="Select an ad account" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {fetchedAdAccounts.map((account) => (
+                          <SelectItem key={account.id} value={account.id} className="text-xs">
+                            <div className="flex items-center gap-2">
+                              <span>{account.name || account.id}</span>
+                              <span className="text-muted-foreground">({account.currency})</span>
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : metaAccessToken ? (
+                    <div className="flex items-center gap-2 h-8 px-3 border rounded-md bg-muted/50">
+                      <span className="text-xs text-muted-foreground">Enter a valid access token to see available ad accounts</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 h-8 px-3 border rounded-md bg-muted/50">
+                      <span className="text-xs text-muted-foreground">Enter access token first</span>
+                    </div>
+                  )}
+                  {fetchedAdAccounts.length > 0 && (
+                    <p className="text-[9px] text-muted-foreground flex items-center gap-1">
+                      <CheckCircle className="w-2.5 h-2.5 text-green-500" />
+                      Found {fetchedAdAccounts.length} ad account{fetchedAdAccounts.length !== 1 ? 's' : ''}
+                    </p>
+                  )}
                 </div>
                 
                 <Button
