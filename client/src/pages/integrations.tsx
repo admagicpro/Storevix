@@ -1119,45 +1119,52 @@ export default function Integrations() {
                     <div className="flex items-start gap-2">
                       <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">1</span>
                       <div>
-                        <p className="font-medium">Go to Meta Business Settings</p>
+                        <p className="font-medium">Open Graph API Explorer</p>
                         <a 
-                          href="https://business.facebook.com/settings/system-users" 
+                          href="https://developers.facebook.com/tools/explorer" 
                           target="_blank" 
                           rel="noopener noreferrer"
                           className="text-primary hover:underline inline-flex items-center gap-1"
                         >
-                          Open System Users <ExternalLink className="w-2.5 h-2.5" />
+                          developers.facebook.com/tools/explorer <ExternalLink className="w-2.5 h-2.5" />
                         </a>
                       </div>
                     </div>
                     <div className="flex items-start gap-2">
                       <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">2</span>
                       <div>
-                        <p className="font-medium">Create a System User (if you don't have one)</p>
-                        <p className="text-muted-foreground">Click "Add" → Name it "Storevix" → Role: Admin</p>
+                        <p className="font-medium">Select your App (or create one)</p>
+                        <p className="text-muted-foreground">Use the "Meta App" dropdown at the top. If you don't have an app, click "Create App"</p>
                       </div>
                     </div>
                     <div className="flex items-start gap-2">
                       <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">3</span>
                       <div>
-                        <p className="font-medium">Assign your Ad Account to the System User</p>
-                        <p className="text-muted-foreground">Click on your system user → Add Assets → Ad Accounts → Select your account</p>
+                        <p className="font-medium">Add ads_read permission</p>
+                        <p className="text-muted-foreground">Click "Add Permission" → Ads Management → Check "ads_read"</p>
                       </div>
                     </div>
                     <div className="flex items-start gap-2">
                       <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">4</span>
                       <div>
                         <p className="font-medium">Generate Access Token</p>
-                        <p className="text-muted-foreground">Click "Generate New Token" → Select your App → Check "ads_read" permission → Generate</p>
+                        <p className="text-muted-foreground">Click "Generate Access Token" → Authorize the permissions</p>
                       </div>
                     </div>
                     <div className="flex items-start gap-2">
                       <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">5</span>
                       <div>
-                        <p className="font-medium">Paste the token below</p>
+                        <p className="font-medium">Extend token to never expire (optional)</p>
                         <p className="text-muted-foreground">
-                          Your ad accounts will be loaded automatically
+                          Go to <a href="https://developers.facebook.com/tools/debug/accesstoken" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Access Token Debugger</a> → Paste token → Click "Extend Access Token"
                         </p>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">6</span>
+                      <div>
+                        <p className="font-medium">Paste the token below</p>
+                        <p className="text-muted-foreground">Your ad accounts will be loaded automatically</p>
                       </div>
                     </div>
                   </div>
