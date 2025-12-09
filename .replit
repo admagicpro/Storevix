@@ -48,12 +48,12 @@ localPort = 39147
 externalPort = 5000
 
 [[ports]]
-localPort = 40267
-externalPort = 8080
+localPort = 39899
+externalPort = 9000
 
 [[ports]]
-localPort = 40801
-externalPort = 9000
+localPort = 40267
+externalPort = 8080
 
 [[ports]]
 localPort = 41305
