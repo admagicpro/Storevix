@@ -917,24 +917,26 @@ export default function Analytics() {
             </CardHeader>
             <CardContent className="px-2 pb-3">
               {/* Table Header */}
-              <div className="grid grid-cols-12 gap-1 px-2 py-1.5 bg-slate-100 dark:bg-slate-800 rounded text-[9px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                <div className="col-span-4 flex items-center gap-1">
+              <div className="grid grid-cols-16 gap-1 px-2 py-2.5 bg-slate-100 dark:bg-slate-800 rounded text-xs font-bold text-slate-600 dark:text-slate-400 mb-1 h-8">
+                <div className="col-span-3 flex items-center gap-1 h-full">
                   State
                   <SortButton field="name" current={stateSort} sortType="state" />
                 </div>
-                <div className="col-span-2 text-center flex items-center justify-center gap-0.5">
+                <div className="col-span-2 text-center flex items-center justify-center h-full">Total</div>
+                <div className="col-span-2 text-center flex items-center justify-center gap-0.5 h-full">
                   Delivered
                   <SortButton field="delivered" current={stateSort} sortType="state" />
                 </div>
-                <div className="col-span-2 text-center flex items-center justify-center gap-0.5">
+                <div className="col-span-2 text-center flex items-center justify-center gap-0.5 h-full">
                   RTO
                   <SortButton field="rto" current={stateSort} sortType="state" />
                 </div>
-                <div className="col-span-2 text-center flex items-center justify-center gap-0.5">
+                <div className="col-span-2 text-center flex items-center justify-center h-full text-amber-600 dark:text-amber-400">NDR</div>
+                <div className="col-span-2 text-center flex items-center justify-center gap-0.5 h-full">
                   Del %
                   <SortButton field="deliveryRate" current={stateSort} sortType="state" />
                 </div>
-                <div className="col-span-2 text-right flex items-center justify-end gap-0.5">
+                <div className="col-span-2 text-right flex items-center justify-end gap-0.5 h-full pr-2">
                   Net Profit
                   <SortButton field="netProfit" current={stateSort} sortType="state" />
                 </div>
@@ -942,38 +944,46 @@ export default function Analytics() {
 
               <ScrollArea className="h-[400px]">
                 <div className="space-y-1">
-                  {sortedStates.map((state: any, idx: number) => (
+                  {sortedStates.map((state: any, idx: number) => {
+                    const stateTotal = (state.delivered || 0) + (state.rto || 0) + (state.ndr || 0);
+                    return (
                     <div 
                       key={state.state || idx} 
                       className={cn(
-                        "grid grid-cols-12 gap-1 px-2 py-2 rounded transition-colors",
+                        "grid grid-cols-16 gap-1 px-2 py-2.5 rounded transition-colors",
                         state.netProfit < 0 
                           ? "bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900"
                           : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
                       )}
                       data-testid={`state-row-${idx}`}
                     >
-                      <div className="col-span-4 flex items-center gap-2">
-                        <div className="h-8 w-8 rounded bg-gradient-to-br from-blue-100 to-blue-200 dark:from-blue-900 dark:to-blue-800 flex-shrink-0 flex items-center justify-center">
-                          <MapPin className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                        </div>
-                        <p className="text-[10px] font-medium truncate" title={state.state}>
-                          {state.state?.length > 15 ? state.state.slice(0, 15) + '...' : state.state}
+                      <div className="col-span-3 flex items-center gap-2">
+                        <MapPin className="h-4 w-4 text-slate-400 flex-shrink-0" />
+                        <p className="text-sm font-medium truncate" title={state.state}>
+                          {state.state}
                         </p>
                       </div>
                       <div className="col-span-2 flex items-center justify-center">
-                        <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                          {state.delivered}
+                        <span className="text-sm font-bold text-indigo-600">{stateTotal}</span>
+                      </div>
+                      <div className="col-span-2 flex items-center justify-center">
+                        <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                          {state.delivered || 0}
                         </span>
                       </div>
                       <div className="col-span-2 flex items-center justify-center">
-                        <span className="text-[10px] font-semibold text-rose-500">
-                          {state.rto}
+                        <span className="text-sm font-semibold text-rose-500">
+                          {state.rto || 0}
                         </span>
                       </div>
                       <div className="col-span-2 flex items-center justify-center">
-                        <div className="flex items-center gap-1">
-                          <div className="w-8 h-1 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                        <span className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                          {state.ndr || 0}
+                        </span>
+                      </div>
+                      <div className="col-span-2 flex items-center justify-center">
+                        <div className="flex items-center gap-1.5">
+                          <div className="w-10 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                             <div 
                               className={cn(
                                 "h-full rounded-full",
@@ -982,18 +992,18 @@ export default function Analytics() {
                               style={{ width: `${Math.min(state.deliveryRate || 0, 100)}%` }}
                             />
                           </div>
-                          <span className="text-[9px] font-medium">{state.deliveryRate?.toFixed(0)}%</span>
+                          <span className="text-sm font-medium">{state.deliveryRate?.toFixed(0) || 0}%</span>
                         </div>
                       </div>
                       <div className="col-span-2 flex items-center justify-end">
-                        <div className="flex items-center gap-0.5">
+                        <div className="flex items-center gap-1">
                           {state.netProfit >= 0 ? (
-                            <TrendingUp className="h-3 w-3 text-emerald-500" />
+                            <TrendingUp className="h-4 w-4 text-emerald-500" />
                           ) : (
-                            <TrendingDown className="h-3 w-3 text-rose-500" />
+                            <TrendingDown className="h-4 w-4 text-rose-500" />
                           )}
                           <span className={cn(
-                            "text-[10px] font-bold",
+                            "text-sm font-bold",
                             state.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"
                           )}>
                             {formatIndianNumber(state.netProfit)}
@@ -1001,7 +1011,8 @@ export default function Analytics() {
                         </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </ScrollArea>
 
