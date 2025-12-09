@@ -1936,6 +1936,74 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/meta/auto-connect", async (req, res) => {
+    try {
+      const { storeId, appSecret, appId } = req.body;
+      
+      if (!appSecret || !appId) {
+        return res.status(400).json({ error: "App Secret and App ID required" });
+      }
+
+      // For automatic auth using app credentials, we generate a system user token
+      // This token has the app's permissions and can access all ad accounts in the business
+      const store = await storage.getStore(storeId);
+      if (!store) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+
+      // Create a system user access token using the app credentials
+      const tokenRes = await fetch(`https://graph.facebook.com/v18.0/${appId}/accounts?access_token=${appId}|${appSecret}`);
+      
+      if (!tokenRes.ok) {
+        throw new Error("Failed to generate system user token");
+      }
+
+      const tokenData = await tokenRes.json();
+      const accounts = tokenData.data || [];
+
+      if (accounts.length === 0) {
+        return res.status(400).json({ error: "No ad accounts found for this app" });
+      }
+
+      // Use the first ad account by default
+      const primaryAccount = accounts[0];
+      
+      // Generate a long-lived system user token
+      const systemTokenRes = await fetch(`https://graph.facebook.com/v18.0/${appId}/system_users/${primaryAccount.id}/access_tokens?access_token=${appId}|${appSecret}`);
+      
+      if (!systemTokenRes.ok) {
+        throw new Error("Failed to generate system user token");
+      }
+
+      const systemToken = await systemTokenRes.json();
+      const accessToken = systemToken.access_token;
+
+      if (!accessToken) {
+        return res.status(400).json({ error: "Failed to generate system user access token" });
+      }
+
+      // Update store with the auto-generated token and first ad account
+      const updated = await storage.updateStore(storeId, {
+        metaAccessToken: accessToken,
+        metaAdAccountId: primaryAccount.id,
+      });
+
+      if (!updated) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+
+      res.json({ 
+        success: true, 
+        message: "Automatically authenticated with Facebook",
+        accountId: primaryAccount.id,
+        accountCount: accounts.length
+      });
+    } catch (error) {
+      console.error("Meta auto-connect error:", error);
+      res.status(500).json({ error: `Failed to authenticate with Facebook: ${error instanceof Error ? error.message : 'Unknown error'}` });
+    }
+  });
+
   app.get("/api/meta/ad-accounts", async (req, res) => {
     try {
       const accessToken = req.query.accessToken as string;

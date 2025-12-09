@@ -66,6 +66,10 @@ export default function Integrations() {
   const [isFetchingAccounts, setIsFetchingAccounts] = useState(false);
   const [fetchAccountsError, setFetchAccountsError] = useState<string | null>(null);
   const tokenFetchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  
+  // Automatic Meta auth state
+  const [metaAppSecret, setMetaAppSecret] = useState("");
+  const [metaAppId, setMetaAppId] = useState("");
 
   // Auto-fetch ad accounts when access token is entered (debounced)
   useEffect(() => {
@@ -530,6 +534,39 @@ export default function Integrations() {
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to connect Meta Ads");
+    },
+  });
+
+  // Automatic Meta authentication with app secret
+  const connectMetaAutoMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/meta/auto-connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          storeId,
+          appSecret: metaAppSecret,
+          appId: metaAppId,
+        }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to authenticate with Facebook");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setMetaAppSecret("");
+      setMetaAppId("");
+      queryClient.invalidateQueries({ queryKey: ["metaConnection", storeId] });
+      toast.success("Facebook auto-authenticated! Connected to Meta Ads");
+      // Auto-sync after connection
+      setTimeout(() => {
+        fullHistorySyncMutation.mutate();
+      }, 500);
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to authenticate with Facebook");
     },
   });
 
@@ -1327,6 +1364,72 @@ export default function Integrations() {
             )}
           </div>
         </CardFooter>
+      </Card>
+
+      {/* Automatic Facebook Authentication Card */}
+      <Card data-testid="card-meta-auto-auth">
+        <CardHeader className="py-3 px-4">
+          <div className="flex items-center gap-2">
+            <div className="rounded-lg bg-gradient-to-br from-blue-400 to-blue-600 p-1.5">
+              <Megaphone className="w-4 h-4 text-white" />
+            </div>
+            <div>
+              <CardTitle className="text-sm">Automatic Facebook Login</CardTitle>
+              <CardDescription className="text-[10px]">One-click authentication with app credentials</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3 px-4 pb-4">
+          <Separator />
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground">
+              Connect using your Facebook App credentials for automatic authentication with all ad accounts.
+            </p>
+            <div className="grid gap-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="meta-app-id" className="text-xs">App ID</Label>
+                <Input
+                  id="meta-app-id"
+                  placeholder="Your app ID"
+                  value={metaAppId}
+                  onChange={(e) => setMetaAppId(e.target.value)}
+                  className="h-8 text-xs font-mono"
+                  data-testid="input-meta-app-id"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="meta-app-secret" className="text-xs">App Secret</Label>
+                <Input
+                  id="meta-app-secret"
+                  type="password"
+                  placeholder="Your app secret"
+                  value={metaAppSecret}
+                  onChange={(e) => setMetaAppSecret(e.target.value)}
+                  className="h-8 text-xs font-mono"
+                  data-testid="input-meta-app-secret"
+                />
+              </div>
+              <Button
+                onClick={() => connectMetaAutoMutation.mutate()}
+                disabled={!metaAppId || !metaAppSecret || connectMetaAutoMutation.isPending}
+                className="w-full h-9 gap-2 bg-blue-600 hover:bg-blue-700"
+                data-testid="button-connect-meta-auto"
+              >
+                {connectMetaAutoMutation.isPending ? (
+                  <>
+                    <Loader className="w-4 h-4 animate-spin" />
+                    Authenticating...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle className="w-4 h-4" />
+                    Connect with Facebook
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        </CardContent>
       </Card>
 
       {/* Ad Account Selection Dialog */}
