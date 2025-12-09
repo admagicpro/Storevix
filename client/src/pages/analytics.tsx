@@ -715,7 +715,7 @@ export default function Analytics() {
         <TabsContent value="products" className="mt-3">
           <Card className="border-0 shadow-md">
             <CardHeader className="pb-3 pt-3 px-4">
-              <CardTitle className="text-sm flex items-center justify-between mb-3">
+              <CardTitle className="text-sm flex items-center justify-between mb-3 text-slate-700 dark:text-slate-300 font-semibold">
                 <span>Product-wise Profitability</span>
                 <span className={cn(
                   "text-xs font-semibold",
@@ -920,23 +920,23 @@ export default function Analytics() {
               <div className="grid grid-cols-12 gap-1 px-2 py-1.5 bg-slate-100 dark:bg-slate-800 rounded text-[9px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 <div className="col-span-4 flex items-center gap-1">
                   State
-                  <SortButton field="name" current={stateSort} isProduct={false} />
+                  <SortButton field="name" current={stateSort} sortType="state" />
                 </div>
                 <div className="col-span-2 text-center flex items-center justify-center gap-0.5">
                   Delivered
-                  <SortButton field="delivered" current={stateSort} isProduct={false} />
+                  <SortButton field="delivered" current={stateSort} sortType="state" />
                 </div>
                 <div className="col-span-2 text-center flex items-center justify-center gap-0.5">
                   RTO
-                  <SortButton field="rto" current={stateSort} isProduct={false} />
+                  <SortButton field="rto" current={stateSort} sortType="state" />
                 </div>
                 <div className="col-span-2 text-center flex items-center justify-center gap-0.5">
                   Del %
-                  <SortButton field="deliveryRate" current={stateSort} isProduct={false} />
+                  <SortButton field="deliveryRate" current={stateSort} sortType="state" />
                 </div>
                 <div className="col-span-2 text-right flex items-center justify-end gap-0.5">
                   Net Profit
-                  <SortButton field="netProfit" current={stateSort} isProduct={false} />
+                  <SortButton field="netProfit" current={stateSort} sortType="state" />
                 </div>
               </div>
 
