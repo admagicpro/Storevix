@@ -591,29 +591,29 @@ export default function Analytics() {
                                       const stateTotal = (state.delivered || 0) + (state.rto || 0);
                                       const stateNetProfit = (state.profit || 0) - (state.loss || 0);
                                       return (
-                                        <div key={stateIdx} className="grid grid-cols-12 gap-1 px-2 py-1.5 rounded hover:bg-white dark:hover:bg-slate-800">
-                                          <div className="col-span-3 flex items-center gap-1">
-                                            <MapPin className="h-3 w-3 text-slate-400 flex-shrink-0" />
-                                            <span className="text-[10px] font-medium truncate">{state.state}</span>
+                                        <div key={stateIdx} className="grid grid-cols-12 gap-1 px-2 py-2 h-8 rounded hover:bg-white dark:hover:bg-slate-800 flex items-center">
+                                          <div className="col-span-3 flex items-center gap-1 h-full">
+                                            <MapPin className="h-4 w-4 text-slate-400 flex-shrink-0" />
+                                            <span className="text-sm font-medium truncate">{state.state}</span>
                                           </div>
-                                          <div className="col-span-2 text-center">
-                                            <span className="text-[10px] font-bold text-indigo-600">{stateTotal}</span>
+                                          <div className="col-span-2 text-center flex items-center justify-center h-full">
+                                            <span className="text-sm font-bold text-indigo-600">{stateTotal}</span>
                                           </div>
-                                          <div className="col-span-2 text-center">
-                                            <span className="text-[10px] font-semibold text-emerald-600">{state.delivered}</span>
+                                          <div className="col-span-2 text-center flex items-center justify-center h-full">
+                                            <span className="text-sm font-semibold text-emerald-600">{state.delivered}</span>
                                           </div>
-                                          <div className="col-span-2 text-center">
-                                            <span className="text-[10px] font-semibold text-rose-500">{state.rto}</span>
+                                          <div className="col-span-2 text-center flex items-center justify-center h-full">
+                                            <span className="text-sm font-semibold text-rose-500">{state.rto}</span>
                                           </div>
-                                          <div className="col-span-1 text-center">
+                                          <div className="col-span-1 text-center flex items-center justify-center h-full">
                                             <span className={cn(
-                                              "text-[9px] font-bold",
+                                              "text-sm font-bold",
                                               state.deliveryRate >= 70 ? "text-emerald-600" : state.deliveryRate >= 50 ? "text-amber-600" : "text-rose-600"
                                             )}>{state.deliveryRate}%</span>
                                           </div>
-                                          <div className="col-span-2 text-right">
+                                          <div className="col-span-2 text-right flex items-center justify-end h-full pr-2">
                                             <span className={cn(
-                                              "text-[10px] font-bold",
+                                              "text-sm font-bold",
                                               stateNetProfit >= 0 ? "text-emerald-600" : "text-rose-500"
                                             )}>{formatIndianNumber(stateNetProfit)}</span>
                                           </div>
