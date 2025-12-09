@@ -577,39 +577,47 @@ export default function Analytics() {
                             </CollapsibleTrigger>
                             <CollapsibleContent>
                               <div className="ml-6 mr-2 mt-1 mb-2 bg-slate-50 dark:bg-slate-800/30 rounded-lg p-2">
-                                <div className="grid grid-cols-12 gap-1 px-2 py-2.5 h-8 text-xs font-bold text-slate-600 dark:text-slate-400 bg-slate-200 dark:bg-slate-700/50 border-b border-slate-300 dark:border-slate-600 mb-1 rounded">
+                                <div className="grid grid-cols-16 gap-1 px-2 py-2.5 h-8 text-xs font-bold text-slate-600 dark:text-slate-400 bg-slate-200 dark:bg-slate-700/50 border-b border-slate-300 dark:border-slate-600 mb-1 rounded">
                                   <div className="col-span-3 flex items-center gap-1 h-full">State</div>
-                                  <div className="col-span-2 text-center flex items-center justify-center h-full">Total</div>
+                                  <div className="col-span-2 text-center flex items-center justify-center h-full">COGS</div>
+                                  <div className="col-span-1 text-center flex items-center justify-center h-full">Total</div>
                                   <div className="col-span-2 text-center flex items-center justify-center h-full">Delivered</div>
                                   <div className="col-span-2 text-center flex items-center justify-center h-full">RTO</div>
-                                  <div className="col-span-1 text-center flex items-center justify-center h-full">Del %</div>
+                                  <div className="col-span-2 text-center flex items-center justify-center h-full text-amber-600 dark:text-amber-400">NDR</div>
+                                  <div className="col-span-2 text-center flex items-center justify-center h-full">Del %</div>
                                   <div className="col-span-2 text-right flex items-center justify-end h-full pr-2">Net Profit</div>
                                 </div>
                                 {product.states?.length > 0 ? (
                                   <div className="space-y-0.5 max-h-[200px] overflow-y-auto">
                                     {product.states.map((state: any, stateIdx: number) => {
-                                      const stateTotal = (state.delivered || 0) + (state.rto || 0);
+                                      const stateTotal = (state.delivered || 0) + (state.rto || 0) + (state.ndr || 0);
                                       const stateNetProfit = (state.profit || 0) - (state.loss || 0);
                                       return (
-                                        <div key={stateIdx} className="grid grid-cols-12 gap-1 px-2 py-2 h-8 rounded hover:bg-white dark:hover:bg-slate-800 flex items-center">
+                                        <div key={stateIdx} className="grid grid-cols-16 gap-1 px-2 py-2 h-8 rounded hover:bg-white dark:hover:bg-slate-800 flex items-center">
                                           <div className="col-span-3 flex items-center gap-1 h-full">
                                             <MapPin className="h-4 w-4 text-slate-400 flex-shrink-0" />
                                             <span className="text-sm font-medium truncate">{state.state}</span>
                                           </div>
                                           <div className="col-span-2 text-center flex items-center justify-center h-full">
+                                            <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{state.cogs || '—'}</span>
+                                          </div>
+                                          <div className="col-span-1 text-center flex items-center justify-center h-full">
                                             <span className="text-sm font-bold text-indigo-600">{stateTotal}</span>
                                           </div>
                                           <div className="col-span-2 text-center flex items-center justify-center h-full">
-                                            <span className="text-sm font-semibold text-emerald-600">{state.delivered}</span>
+                                            <span className="text-sm font-semibold text-emerald-600">{state.delivered || 0}</span>
                                           </div>
                                           <div className="col-span-2 text-center flex items-center justify-center h-full">
-                                            <span className="text-sm font-semibold text-rose-500">{state.rto}</span>
+                                            <span className="text-sm font-semibold text-rose-500">{state.rto || 0}</span>
                                           </div>
-                                          <div className="col-span-1 text-center flex items-center justify-center h-full">
+                                          <div className="col-span-2 text-center flex items-center justify-center h-full">
+                                            <span className="text-sm font-semibold text-amber-600 dark:text-amber-400">{state.ndr || 0}</span>
+                                          </div>
+                                          <div className="col-span-2 text-center flex items-center justify-center h-full">
                                             <span className={cn(
                                               "text-sm font-bold",
                                               state.deliveryRate >= 70 ? "text-emerald-600" : state.deliveryRate >= 50 ? "text-amber-600" : "text-rose-600"
-                                            )}>{state.deliveryRate}%</span>
+                                            )}>{state.deliveryRate || 0}%</span>
                                           </div>
                                           <div className="col-span-2 text-right flex items-center justify-end h-full pr-2">
                                             <span className={cn(
@@ -686,7 +694,7 @@ export default function Analytics() {
             </CardHeader>
             <CardContent className="px-2 pb-3">
               {/* Table Header */}
-              <div className="grid grid-cols-16 gap-1 px-2 py-2.5 bg-slate-100 dark:bg-slate-800 rounded text-xs font-bold text-slate-600 dark:text-slate-400 mb-1 h-8">
+              <div className="grid grid-cols-16 gap-1 px-2 py-2.5 bg-slate-100 dark:bg-slate-800 rounded text-xs font-bold text-slate-600 dark:text-slate-400 mb-1 h-8 overflow-hidden">
                 <div className="col-span-3 flex items-center gap-1 h-full">
                   Product
                   <SortButton field="name" current={productSort} isProduct={true} />
