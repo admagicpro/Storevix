@@ -32,11 +32,13 @@ export default function PackingScanner() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
 
-  const { data: scannedOrder, refetch } = useQuery({
+  const { data: scannedOrder, refetch, isLoading: isLoadingOrder, isFetching: isFetchingOrder } = useQuery({
     queryKey: ["scannedOrder", storeId, scannedOrderId],
     queryFn: () => fetchOrderByUniversalScan(storeId!, scannedOrderId),
     enabled: !!storeId && !!scannedOrderId && scannedOrderId.length >= 2,
   });
+  
+  const isOrderLoading = (isLoadingOrder || isFetchingOrder) && !!scannedOrderId;
 
   const { data: products } = useQuery({
     queryKey: ["products", storeId],
@@ -437,7 +439,15 @@ export default function PackingScanner() {
                 </div>
               )}
 
-              {!scannedOrder && !isScanning && scannedOrderId && (
+              {isOrderLoading && !isScanning && (
+                <div className="py-8 text-center text-muted-foreground">
+                   <div className="h-12 w-12 border-3 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+                   <p className="font-medium">Looking up order...</p>
+                   <p className="text-sm">{scannedOrderId}</p>
+                </div>
+              )}
+
+              {!scannedOrder && !isScanning && scannedOrderId && !isOrderLoading && (
                 <div className="py-8 text-center text-muted-foreground">
                    <AlertCircle className="w-16 h-16 mx-auto mb-4 text-destructive" />
                    <p className="font-medium">Order not found</p>
@@ -445,7 +455,7 @@ export default function PackingScanner() {
                 </div>
               )}
 
-              {!scannedOrder && !isScanning && !scannedOrderId && (
+              {!scannedOrder && !isScanning && !scannedOrderId && !isOrderLoading && (
                 <div className="py-8 text-center text-muted-foreground">
                    <PackageCheck className="w-16 h-16 mx-auto mb-4 opacity-20" />
                    <p>Ready to scan an order</p>
