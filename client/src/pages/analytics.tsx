@@ -577,13 +577,13 @@ export default function Analytics() {
                             </CollapsibleTrigger>
                             <CollapsibleContent>
                               <div className="ml-6 mr-2 mt-1 mb-2 bg-slate-50 dark:bg-slate-800/30 rounded-lg p-2">
-                                <div className="grid grid-cols-12 gap-1 px-2 py-1 text-[9px] font-semibold text-slate-500 border-b border-slate-200 dark:border-slate-700 mb-1">
-                                  <div className="col-span-3">State</div>
-                                  <div className="col-span-2 text-center">Total</div>
-                                  <div className="col-span-2 text-center">Delivered</div>
-                                  <div className="col-span-2 text-center">RTO</div>
-                                  <div className="col-span-1 text-center">Del %</div>
-                                  <div className="col-span-2 text-right">Net Profit</div>
+                                <div className="grid grid-cols-12 gap-1 px-2 py-2.5 h-8 text-xs font-bold text-slate-600 dark:text-slate-400 bg-slate-200 dark:bg-slate-700/50 border-b border-slate-300 dark:border-slate-600 mb-1 rounded">
+                                  <div className="col-span-3 flex items-center gap-1 h-full">State</div>
+                                  <div className="col-span-2 text-center flex items-center justify-center h-full">Total</div>
+                                  <div className="col-span-2 text-center flex items-center justify-center h-full">Delivered</div>
+                                  <div className="col-span-2 text-center flex items-center justify-center h-full">RTO</div>
+                                  <div className="col-span-1 text-center flex items-center justify-center h-full">Del %</div>
+                                  <div className="col-span-2 text-right flex items-center justify-end h-full pr-2">Net Profit</div>
                                 </div>
                                 {product.states?.length > 0 ? (
                                   <div className="space-y-0.5 max-h-[200px] overflow-y-auto">
