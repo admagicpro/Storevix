@@ -593,37 +593,54 @@ export default function Analytics() {
                                       const stateTotal = (state.delivered || 0) + (state.rto || 0) + (state.ndr || 0);
                                       const stateNetProfit = (state.profit || 0) - (state.loss || 0);
                                       return (
-                                        <div key={stateIdx} className="grid grid-cols-16 gap-1 px-2 py-2 h-8 rounded hover:bg-white dark:hover:bg-slate-800 flex items-center">
-                                          <div className="col-span-3 flex items-center gap-1 h-full">
-                                            <MapPin className="h-4 w-4 text-slate-400 flex-shrink-0" />
+                                        <div key={stateIdx} className="grid grid-cols-16 gap-1 px-2 py-2.5 rounded transition-colors hover:bg-white dark:hover:bg-slate-800" data-testid={`state-row-${stateIdx}`}>
+                                          <div className="col-span-3 flex items-center gap-2">
+                                            <MapPin className="h-5 w-5 text-slate-400 flex-shrink-0" />
                                             <span className="text-sm font-medium truncate">{state.state}</span>
                                           </div>
-                                          <div className="col-span-2 text-center flex items-center justify-center h-full">
+                                          <div className="col-span-2 flex items-center justify-center">
                                             <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{state.cogs || '—'}</span>
                                           </div>
-                                          <div className="col-span-1 text-center flex items-center justify-center h-full">
+                                          <div className="col-span-1 flex items-center justify-center">
                                             <span className="text-sm font-bold text-indigo-600">{stateTotal}</span>
                                           </div>
-                                          <div className="col-span-2 text-center flex items-center justify-center h-full">
-                                            <span className="text-sm font-semibold text-emerald-600">{state.delivered || 0}</span>
+                                          <div className="col-span-2 flex items-center justify-center">
+                                            <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">{state.delivered || 0}</span>
                                           </div>
-                                          <div className="col-span-2 text-center flex items-center justify-center h-full">
+                                          <div className="col-span-2 flex items-center justify-center">
                                             <span className="text-sm font-semibold text-rose-500">{state.rto || 0}</span>
                                           </div>
-                                          <div className="col-span-2 text-center flex items-center justify-center h-full">
+                                          <div className="col-span-2 flex items-center justify-center">
                                             <span className="text-sm font-semibold text-amber-600 dark:text-amber-400">{state.ndr || 0}</span>
                                           </div>
-                                          <div className="col-span-2 text-center flex items-center justify-center h-full">
-                                            <span className={cn(
-                                              "text-sm font-bold",
-                                              state.deliveryRate >= 70 ? "text-emerald-600" : state.deliveryRate >= 50 ? "text-amber-600" : "text-rose-600"
-                                            )}>{state.deliveryRate || 0}%</span>
+                                          <div className="col-span-2 flex items-center justify-center">
+                                            <div className="flex items-center gap-1.5">
+                                              <div className="w-10 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                                                <div 
+                                                  className={cn(
+                                                    "h-full rounded-full",
+                                                    state.deliveryRate >= 70 ? "bg-emerald-500" : state.deliveryRate >= 50 ? "bg-amber-500" : "bg-rose-500"
+                                                  )}
+                                                  style={{ width: `${Math.min(state.deliveryRate || 0, 100)}%` }}
+                                                />
+                                              </div>
+                                              <span className="text-sm font-medium">{state.deliveryRate?.toFixed(0) || 0}%</span>
+                                            </div>
                                           </div>
-                                          <div className="col-span-2 text-right flex items-center justify-end h-full pr-2">
-                                            <span className={cn(
-                                              "text-sm font-bold",
-                                              stateNetProfit >= 0 ? "text-emerald-600" : "text-rose-500"
-                                            )}>{formatIndianNumber(stateNetProfit)}</span>
+                                          <div className="col-span-2 flex items-center justify-end">
+                                            <div className="flex items-center gap-1">
+                                              {stateNetProfit >= 0 ? (
+                                                <TrendingUp className="h-4 w-4 text-emerald-500" />
+                                              ) : (
+                                                <TrendingDown className="h-4 w-4 text-rose-500" />
+                                              )}
+                                              <span className={cn(
+                                                "text-sm font-bold",
+                                                stateNetProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"
+                                              )}>
+                                                {formatIndianNumber(stateNetProfit)}
+                                              </span>
+                                            </div>
                                           </div>
                                         </div>
                                       );
