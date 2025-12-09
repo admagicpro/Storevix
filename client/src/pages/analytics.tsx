@@ -83,6 +83,10 @@ export default function Analytics() {
   // Filters for suggestions tab
   const [dateRange, setDateRange] = useState<DateRange>('30days');
   
+  // Filters for products tab
+  const [productSearchQuery, setProductSearchQuery] = useState('');
+  const [productDateRange, setProductDateRange] = useState<DateRange>('all');
+  
   // Expanded products for delivery rates tab
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
   
@@ -274,6 +278,15 @@ export default function Analytics() {
 
   const sortedProducts = sortData(productsWithCogs, productSort, true);
   const sortedStates = sortData(kpiData?.stateWiseDeliveryAll || [], stateSort, false);
+
+  // Filter products by search and date range
+  const { startDate: productStartDate, endDate: productEndDate } = getDateRange(productDateRange);
+  const filteredProducts = sortedProducts.filter((p: any) => {
+    const matchesSearch = p.name?.toLowerCase().includes(productSearchQuery.toLowerCase()) || 
+                          p.productId?.toString().includes(productSearchQuery) || 
+                          false;
+    return matchesSearch;
+  });
 
   const SortButton = ({ field, current, isProduct }: { field: SortField; current: { field: SortField; direction: SortDirection }; isProduct: boolean }) => (
     <Button 
@@ -614,8 +627,8 @@ export default function Analytics() {
         {/* Products Tab */}
         <TabsContent value="products" className="mt-3">
           <Card className="border-0 shadow-md">
-            <CardHeader className="pb-2 pt-3 px-4">
-              <CardTitle className="text-sm flex items-center justify-between">
+            <CardHeader className="pb-3 pt-3 px-4">
+              <CardTitle className="text-sm flex items-center justify-between mb-3">
                 <span>Product-wise Profitability</span>
                 <span className={cn(
                   "text-xs font-semibold",
@@ -624,6 +637,31 @@ export default function Analytics() {
                   Net: {formatIndianNumber(totalProductProfit)}
                 </span>
               </CardTitle>
+              
+              {/* Search and Date Filter */}
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Search products..."
+                  value={productSearchQuery}
+                  onChange={(e) => setProductSearchQuery(e.target.value)}
+                  className="h-8 text-xs"
+                  data-testid="input-product-search"
+                />
+                <Select value={productDateRange} onValueChange={(val) => setProductDateRange(val as DateRange)}>
+                  <SelectTrigger className="h-8 w-40 text-xs" data-testid="select-product-date-range">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="today" className="text-xs">Today</SelectItem>
+                    <SelectItem value="yesterday" className="text-xs">Yesterday</SelectItem>
+                    <SelectItem value="7days" className="text-xs">Last 7 days</SelectItem>
+                    <SelectItem value="30days" className="text-xs">Last 30 days</SelectItem>
+                    <SelectItem value="thisMonth" className="text-xs">This Month</SelectItem>
+                    <SelectItem value="lastMonth" className="text-xs">Last Month</SelectItem>
+                    <SelectItem value="all" className="text-xs">All Time</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </CardHeader>
             <CardContent className="px-2 pb-3">
               {/* Table Header */}
@@ -661,7 +699,7 @@ export default function Analytics() {
 
               <ScrollArea className="h-[400px]">
                 <div className="space-y-1">
-                  {sortedProducts.map((product: any, idx: number) => (
+                  {filteredProducts.map((product: any, idx: number) => (
                     <div 
                       key={product.productId || idx} 
                       className={cn(
@@ -765,10 +803,10 @@ export default function Analytics() {
                 </div>
               </ScrollArea>
 
-              {sortedProducts.length === 0 && (
+              {filteredProducts.length === 0 && (
                 <div className="text-center py-12">
                   <Package className="h-10 w-10 text-slate-300 mx-auto mb-3" />
-                  <p className="text-sm text-muted-foreground">No product data available</p>
+                  <p className="text-sm text-muted-foreground">{productSearchQuery || productDateRange !== 'all' ? 'No matching products found' : 'No product data available'}</p>
                   <p className="text-xs text-muted-foreground mt-1">Sync orders from Shopify to see analytics</p>
                 </div>
               )}
