@@ -1,0 +1,50 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Gradient Definition -->
+  <defs>
+    <linearGradient id="primaryGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#6366f1;stop-opacity:1" />
+      <stop offset="50%" style="stop-color:#a855f7;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#ec4899;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="256" height="256" fill="#ffffff"/>
+  
+  <!-- Main Icon Container -->
+  <g>
+    <!-- Rounded Square Background -->
+    <rect x="32" y="32" width="192" height="192" rx="44" fill="url(#primaryGradient)"/>
+    
+    <!-- Trending Up Arrow -->
+    <g>
+      <!-- Arrow stem -->
+      <line x1="92" y1="156" x2="92" y2="100" stroke="white" stroke-width="12" stroke-linecap="round"/>
+      
+      <!-- Arrow line 1 -->
+      <line x1="92" y1="100" x2="140" y2="100" stroke="white" stroke-width="12" stroke-linecap="round"/>
+      
+      <!-- Arrow line 2 -->
+      <line x1="140" y1="100" x2="164" y2="76" stroke="white" stroke-width="12" stroke-linecap="round"/>
+      
+      <!-- Arrow head top -->
+      <line x1="164" y1="76" x2="172" y2="68" stroke="white" stroke-width="12" stroke-linecap="round"/>
+      
+      <!-- Dollar sign accent -->
+      <circle cx="180" cy="140" r="16" fill="white" opacity="0.9"/>
+      <text x="180" y="148" font-family="Inter, sans-serif" font-size="24" font-weight="bold" fill="url(#primaryGradient)" text-anchor="middle">$</text>
+    </g>
+  </g>
+  
+  <!-- Glow effect -->
+  <defs>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="4" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect x="32" y="32" width="192" height="192" rx="44" fill="none" stroke="url(#primaryGradient)" stroke-width="2" opacity="0.3" filter="url(#glow)"/>
+</svg>

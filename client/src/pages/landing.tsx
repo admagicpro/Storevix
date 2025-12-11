@@ -97,6 +97,7 @@ export default function Landing() {
                 <div className="absolute -bottom-0.5 -right-0.5 h-3 w-3 bg-emerald-500 rounded-full border-2 border-background" />
               </div>
               <span className="font-display font-bold text-xl tracking-tight">Storevix</span>
+              <span className="hidden sm:inline text-xs text-muted-foreground ml-2 px-2 py-1 rounded-full bg-primary/5 border border-primary/10">Enterprise</span>
             </div>
             <div className="flex items-center gap-2">
               <ThemeToggle />
