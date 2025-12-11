@@ -229,6 +229,46 @@ export const userDiscounts = pgTable("user_discounts", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const webhookConfigs = pgTable("webhook_configs", {
+  id: serial("id").primaryKey(),
+  storeId: integer("store_id").references(() => stores.id).notNull().unique(),
+  secretKey: text("secret_key").notNull(),
+  isEnabled: boolean("is_enabled").default(true).notNull(),
+  fieldMappings: json("field_mappings").$type<{
+    orderNumber?: string;
+    awb?: string;
+    status?: string;
+  }>(),
+  statusMappings: json("status_mappings").$type<Record<string, string>>(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const webhookLogs = pgTable("webhook_logs", {
+  id: serial("id").primaryKey(),
+  storeId: integer("store_id").references(() => stores.id).notNull(),
+  source: text("source"),
+  requestBody: json("request_body"),
+  orderNumber: text("order_number"),
+  awb: text("awb"),
+  statusReceived: text("status_received"),
+  statusMapped: text("status_mapped"),
+  success: boolean("success").default(false).notNull(),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertWebhookConfigSchema = createInsertSchema(webhookConfigs).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertWebhookLogSchema = createInsertSchema(webhookLogs).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const insertUserSchema = createInsertSchema(users).pick({
   email: true,
 });
