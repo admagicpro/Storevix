@@ -1222,8 +1222,9 @@ export class DatabaseStorage implements IStorage {
       totalOrders: number;
       delivered: number;
       rto: number;
+      ndr: number;
       lost: number;
-      stateStats: Map<string, { total: number; delivered: number; rto: number; lost: number; profit: number; loss: number }>;
+      stateStats: Map<string, { total: number; delivered: number; rto: number; ndr: number; lost: number; profit: number; loss: number }>;
     };
 
     const productStats = new Map<string, ProductStats>();
@@ -1233,6 +1234,7 @@ export class DatabaseStorage implements IStorage {
       const isDelivered = statusLower === 'delivered';
       const isRto = statusLower === 'rto';
       const isLost = statusLower === 'lost';
+      const isNdr = statusLower === 'ndr' || statusLower === 'in transit' || statusLower === 'intransit';
 
       const state = order.customerState || 'Unknown';
       
@@ -1284,6 +1286,7 @@ export class DatabaseStorage implements IStorage {
             totalOrders: 0,
             delivered: 0,
             rto: 0,
+            ndr: 0,
             lost: 0,
             stateStats: new Map(),
           });
@@ -1293,12 +1296,13 @@ export class DatabaseStorage implements IStorage {
         stats.totalOrders++;
         if (isDelivered) stats.delivered++;
         if (isRto) stats.rto++;
+        if (isNdr) stats.ndr++;
         if (isLost) stats.lost++;
 
-        // Update state stats (only for finalized orders: Delivered, RTO, Lost)
-        if (isDelivered || isRto || isLost) {
+        // Update state stats (only for finalized orders: Delivered, RTO, NDR, Lost)
+        if (isDelivered || isRto || isNdr || isLost) {
           if (!stats.stateStats.has(state)) {
-            stats.stateStats.set(state, { total: 0, delivered: 0, rto: 0, lost: 0, profit: 0, loss: 0 });
+            stats.stateStats.set(state, { total: 0, delivered: 0, rto: 0, ndr: 0, lost: 0, profit: 0, loss: 0 });
           }
           const stateData = stats.stateStats.get(state)!;
           stateData.total++;
@@ -1310,6 +1314,9 @@ export class DatabaseStorage implements IStorage {
             stateData.rto++;
             stateData.loss += orderLoss;
           }
+          if (isNdr) {
+            stateData.ndr++;
+          }
           if (isLost) {
             stateData.lost++;
             stateData.loss += orderLoss;
@@ -1320,7 +1327,8 @@ export class DatabaseStorage implements IStorage {
 
     // Convert to array and calculate delivery rates
     const result = Array.from(productStats.values()).map(stats => {
-      const finalizedOrders = stats.delivered + stats.rto + stats.lost;
+      // Delivery rate = Delivered / (Delivered + RTO) - NDR excluded from calculation
+      const finalizedOrders = stats.delivered + stats.rto;
       return {
         productId: stats.productId,
         productTitle: stats.productTitle,
@@ -1330,22 +1338,35 @@ export class DatabaseStorage implements IStorage {
         totalOrders: stats.totalOrders,
         delivered: stats.delivered,
         rto: stats.rto,
+        ndr: stats.ndr,
         lost: stats.lost,
         deliveryRate: finalizedOrders > 0 ? Math.round((stats.delivered / finalizedOrders) * 100) : 0,
+        profit: 0,
+        loss: 0,
         states: Array.from(stats.stateStats.entries())
-          .map(([state, data]) => ({
-            state,
-            totalOrders: data.total,
-            delivered: data.delivered,
-            rto: data.rto,
-            lost: data.lost,
-            deliveryRate: data.total > 0 ? Math.round((data.delivered / data.total) * 100) : 0,
-            profit: data.profit,
-            loss: data.loss,
-          }))
+          .map(([state, data]) => {
+            const stateFinalizedOrders = data.delivered + data.rto;
+            return {
+              state,
+              totalOrders: data.total,
+              delivered: data.delivered,
+              rto: data.rto,
+              ndr: data.ndr,
+              lost: data.lost,
+              deliveryRate: stateFinalizedOrders > 0 ? Math.round((data.delivered / stateFinalizedOrders) * 100) : 0,
+              profit: data.profit,
+              loss: data.loss,
+            };
+          })
           .sort((a, b) => b.totalOrders - a.totalOrders),
       };
     });
+    
+    // Calculate profit/loss totals for each product
+    for (const product of result) {
+      product.profit = product.states.reduce((sum, s) => sum + s.profit, 0);
+      product.loss = product.states.reduce((sum, s) => sum + s.loss, 0);
+    }
 
     // Sort by total orders descending
     result.sort((a, b) => b.totalOrders - a.totalOrders);

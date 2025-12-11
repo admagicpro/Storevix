@@ -20,14 +20,8 @@ import {
   ChevronDown,
   ChevronRight,
   AlertTriangle,
-  Lightbulb,
-  Target,
-  XCircle,
-  Sparkles,
   Calendar,
-  Filter,
-  BarChart3,
-  Save
+  BarChart3
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStoreId } from "@/lib/store";
@@ -81,12 +75,15 @@ export default function Analytics() {
   const [deliverySort, setDeliverySort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'netProfit', direction: 'desc' });
   const [stateSort, setStateSort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'netProfit', direction: 'desc' });
   
-  // Filters for suggestions tab
-  const [dateRange, setDateRange] = useState<DateRange>('30days');
+  // Filters for delivery rates tab
+  const [dateRange, setDateRange] = useState<DateRange>('all');
   
   // Filters for products tab
   const [productSearchQuery, setProductSearchQuery] = useState('');
   const [productDateRange, setProductDateRange] = useState<DateRange>('all');
+  
+  // Filters for states tab
+  const [stateDateRange, setStateDateRange] = useState<DateRange>('all');
   
   // Expanded products for delivery rates tab
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
@@ -183,13 +180,13 @@ export default function Analytics() {
     }
   };
   
-  // Suggestions query with filters
+  // Delivery rates query with date filter
   const { startDate, endDate } = getDateRange(dateRange);
-  const { data: suggestionsData, isLoading: suggestionsLoading } = useQuery({
-    queryKey: ["/api/analytics/suggestions", storeId, startDate, endDate],
+  const { data: deliveryData, isLoading: deliveryLoading } = useQuery({
+    queryKey: ["/api/analytics/product-delivery", storeId, startDate, endDate],
     queryFn: async () => {
       if (!storeId) return null;
-      let url = `/api/analytics/suggestions?storeId=${storeId}`;
+      let url = `/api/analytics/product-delivery?storeId=${storeId}`;
       if (startDate) url += `&startDate=${startDate}`;
       if (endDate) url += `&endDate=${endDate}`;
       const res = await fetch(url);
@@ -198,14 +195,30 @@ export default function Analytics() {
     enabled: !!storeId,
   });
   
-  // Product delivery analytics with state breakdown
-  const { data: deliveryData, isLoading: deliveryLoading } = useQuery({
-    queryKey: ["/api/analytics/product-delivery", storeId, startDate, endDate],
+  // Products tab query with separate date filter
+  const { startDate: productStartDate, endDate: productEndDate } = getDateRange(productDateRange);
+  const { data: productData, isLoading: productLoading } = useQuery({
+    queryKey: ["/api/analytics/product-delivery", storeId, productStartDate, productEndDate, "products"],
     queryFn: async () => {
       if (!storeId) return null;
       let url = `/api/analytics/product-delivery?storeId=${storeId}`;
-      if (startDate) url += `&startDate=${startDate}`;
-      if (endDate) url += `&endDate=${endDate}`;
+      if (productStartDate) url += `&startDate=${productStartDate}`;
+      if (productEndDate) url += `&endDate=${productEndDate}`;
+      const res = await fetch(url);
+      return res.json();
+    },
+    enabled: !!storeId,
+  });
+  
+  // States tab query with separate date filter
+  const { startDate: stateStartDate, endDate: stateEndDate } = getDateRange(stateDateRange);
+  const { data: stateData, isLoading: stateLoading } = useQuery({
+    queryKey: ["/api/analytics/product-delivery", storeId, stateStartDate, stateEndDate, "states"],
+    queryFn: async () => {
+      if (!storeId) return null;
+      let url = `/api/analytics/product-delivery?storeId=${storeId}`;
+      if (stateStartDate) url += `&startDate=${stateStartDate}`;
+      if (stateEndDate) url += `&endDate=${stateEndDate}`;
       const res = await fetch(url);
       return res.json();
     },
@@ -272,27 +285,55 @@ export default function Analytics() {
     });
   }
 
-  // Merge COGS data into product analytics
-  const productsWithCogs = (kpiData?.productWiseDeliveryAll || []).map((p: any) => {
-    const cogsData = productCogsMap.get(p.productId) || productCogsMap.get(p.name);
+  // Products tab - Merge COGS data into product analytics from productData query
+  const productsWithCogs = (productData?.products || []).map((p: any) => {
+    const cogsData = productCogsMap.get(p.productId) || productCogsMap.get(p.productTitle);
+    const netProfit = (p.profit || 0) - (p.loss || 0);
     return {
       ...p,
-      cogs: cogsData?.cogs || '',
-      id: cogsData?.id || null,
+      name: p.productTitle,
+      image: p.imageUrl,
+      cogs: cogsData?.cogs || p.cogs || '',
+      id: cogsData?.id || p.dbProductId || null,
+      netProfit,
     };
   });
 
-  const sortedProducts = sortData(productsWithCogs, productSort, true);
-  const sortedStates = sortData(kpiData?.stateWiseDeliveryAll || [], stateSort, false);
-
-  // Filter products by search and date range
-  const { startDate: productStartDate, endDate: productEndDate } = getDateRange(productDateRange);
-  const filteredProducts = sortedProducts.filter((p: any) => {
+  const sortedProductsForTab = sortData(productsWithCogs, productSort, true);
+  
+  // Filter products by search
+  const filteredProducts = sortedProductsForTab.filter((p: any) => {
     const matchesSearch = p.name?.toLowerCase().includes(productSearchQuery.toLowerCase()) || 
                           p.productId?.toString().includes(productSearchQuery) || 
                           false;
     return matchesSearch;
   });
+  
+  // Aggregate states from stateData query
+  const aggregatedStates = (() => {
+    const stateMap = new Map<string, { state: string; delivered: number; rto: number; ndr: number; profit: number; loss: number }>();
+    const products = stateData?.products || [];
+    
+    for (const product of products) {
+      for (const s of product.states || []) {
+        const existing = stateMap.get(s.state) || { state: s.state, delivered: 0, rto: 0, ndr: 0, profit: 0, loss: 0 };
+        existing.delivered += s.delivered || 0;
+        existing.rto += s.rto || 0;
+        existing.ndr += s.ndr || 0;
+        existing.profit += s.profit || 0;
+        existing.loss += s.loss || 0;
+        stateMap.set(s.state, existing);
+      }
+    }
+    
+    return Array.from(stateMap.values()).map(s => ({
+      ...s,
+      netProfit: s.profit - s.loss,
+      deliveryRate: (s.delivered + s.rto) > 0 ? Math.round((s.delivered / (s.delivered + s.rto)) * 100) : 0,
+    }));
+  })();
+  
+  const sortedStates = sortData(aggregatedStates, stateSort, false);
 
   const SortButton = ({ field, current, sortType }: { field: SortField; current: { field: SortField; direction: SortDirection }; sortType: 'product' | 'delivery' | 'state' }) => (
     <Button 
@@ -318,9 +359,9 @@ export default function Analytics() {
     );
   }
 
-  const totalProductProfit = sortedProducts.reduce((acc: number, p: any) => acc + (p.netProfit || 0), 0);
+  const totalProductProfit = filteredProducts.reduce((acc: number, p: any) => acc + (p.netProfit || 0), 0);
   const totalStateProfit = sortedStates.reduce((acc: number, s: any) => acc + (s.netProfit || 0), 0);
-  const lossProducts = sortedProducts.filter((p: any) => p.netProfit < 0);
+  const lossProducts = filteredProducts.filter((p: any) => p.netProfit < 0);
   const lossStates = sortedStates.filter((s: any) => s.netProfit < 0);
 
   return (
@@ -369,7 +410,7 @@ export default function Analytics() {
               <Package className="h-4 w-4 opacity-80" />
               <span className="text-[10px] opacity-90">Total Products</span>
             </div>
-            <p className="text-lg font-bold mt-1" data-testid="total-products">{sortedProducts.length}</p>
+            <p className="text-lg font-bold mt-1" data-testid="total-products">{filteredProducts.length}</p>
           </CardContent>
         </Card>
         <Card className="bg-gradient-to-br from-blue-500 to-blue-600 text-white border-0">
@@ -402,7 +443,7 @@ export default function Analytics() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-4 h-9">
+        <TabsList className="grid w-full grid-cols-3 h-9">
           <TabsTrigger value="deliveryRates" className="text-xs" data-testid="tab-delivery-rates">
             <BarChart3 className="h-3.5 w-3.5 mr-1.5" />
             Delivery Rates
@@ -414,10 +455,6 @@ export default function Analytics() {
           <TabsTrigger value="states" className="text-xs" data-testid="tab-states">
             <MapPin className="h-3.5 w-3.5 mr-1.5" />
             States
-          </TabsTrigger>
-          <TabsTrigger value="suggestions" className="text-xs" data-testid="tab-suggestions">
-            <Lightbulb className="h-3.5 w-3.5 mr-1.5" />
-            Suggestions
           </TabsTrigger>
         </TabsList>
 
@@ -905,15 +942,32 @@ export default function Analytics() {
         <TabsContent value="states" className="mt-3">
           <Card className="border-0 shadow-md">
             <CardHeader className="pb-2 pt-3 px-4">
-              <CardTitle className="text-sm flex items-center justify-between">
-                <span>State-wise Profitability</span>
-                <span className={cn(
-                  "text-xs font-semibold",
-                  totalStateProfit >= 0 ? "text-emerald-600" : "text-rose-500"
-                )}>
-                  Net: {formatIndianNumber(totalStateProfit)}
-                </span>
-              </CardTitle>
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-sm text-slate-700 dark:text-slate-300 font-semibold">State-wise Profitability</CardTitle>
+                <div className="flex items-center gap-2">
+                  <span className={cn(
+                    "text-xs font-semibold",
+                    totalStateProfit >= 0 ? "text-emerald-600" : "text-rose-500"
+                  )}>
+                    Net: {formatIndianNumber(totalStateProfit)}
+                  </span>
+                  <Select value={stateDateRange} onValueChange={(v) => setStateDateRange(v as DateRange)}>
+                    <SelectTrigger className="w-[130px] h-7 text-xs">
+                      <Calendar className="h-3 w-3 mr-1" />
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="today">Today</SelectItem>
+                      <SelectItem value="yesterday">Yesterday</SelectItem>
+                      <SelectItem value="7days">Last 7 Days</SelectItem>
+                      <SelectItem value="30days">Last 30 Days</SelectItem>
+                      <SelectItem value="thisMonth">This Month</SelectItem>
+                      <SelectItem value="lastMonth">Last Month</SelectItem>
+                      <SelectItem value="all">All Time</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
             </CardHeader>
             <CardContent className="px-2 pb-3">
               {/* Table Header */}
@@ -1027,157 +1081,6 @@ export default function Analytics() {
           </Card>
         </TabsContent>
 
-        {/* Suggestions Tab - Ad Targeting Recommendations */}
-        <TabsContent value="suggestions" className="mt-3">
-          <Card className="border-0 shadow-md">
-            <CardHeader className="pb-2 pt-3 px-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-amber-500" />
-                  Ad Targeting Recommendations
-                </CardTitle>
-                <div className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-muted-foreground" />
-                  <Select value={dateRange} onValueChange={(v) => setDateRange(v as DateRange)}>
-                    <SelectTrigger className="w-[140px] h-8 text-xs" data-testid="filter-date-range">
-                      <SelectValue placeholder="Date Range" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="today">Today</SelectItem>
-                      <SelectItem value="yesterday">Yesterday</SelectItem>
-                      <SelectItem value="7days">Last 7 Days</SelectItem>
-                      <SelectItem value="30days">Last 30 Days</SelectItem>
-                      <SelectItem value="thisMonth">This Month</SelectItem>
-                      <SelectItem value="lastMonth">Last Month</SelectItem>
-                      <SelectItem value="all">All Time</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                Smart insights to help you optimize your ad spend based on delivery performance
-              </p>
-            </CardHeader>
-            <CardContent className="px-3 pb-4">
-              {suggestionsLoading ? (
-                <div className="flex items-center justify-center py-12">
-                  <Loader2 className="h-6 w-6 animate-spin text-indigo-500" />
-                </div>
-              ) : (
-                <ScrollArea className="h-[450px]">
-                  <div className="space-y-3">
-                    {suggestionsData?.suggestions?.length > 0 ? (
-                      suggestionsData.suggestions.map((suggestion: any, idx: number) => (
-                        <div 
-                          key={idx}
-                          className={cn(
-                            "p-4 rounded-xl border transition-all",
-                            suggestion.type === 'scale' 
-                              ? "bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/30 border-emerald-200 dark:border-emerald-800"
-                              : suggestion.type === 'avoid'
-                              ? "bg-gradient-to-r from-rose-50 to-orange-50 dark:from-rose-950/30 dark:to-orange-950/30 border-rose-200 dark:border-rose-800"
-                              : "bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/30 dark:to-indigo-950/30 border-blue-200 dark:border-blue-800"
-                          )}
-                          data-testid={`suggestion-${idx}`}
-                        >
-                          <div className="flex items-start gap-3">
-                            <div className={cn(
-                              "h-10 w-10 rounded-xl flex items-center justify-center flex-shrink-0",
-                              suggestion.type === 'scale' 
-                                ? "bg-emerald-500/20"
-                                : suggestion.type === 'avoid'
-                                ? "bg-rose-500/20"
-                                : "bg-blue-500/20"
-                            )}>
-                              {suggestion.type === 'scale' ? (
-                                <Target className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                              ) : suggestion.type === 'avoid' ? (
-                                <XCircle className="h-5 w-5 text-rose-600 dark:text-rose-400" />
-                              ) : (
-                                <MapPin className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                              )}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-1">
-                                <span className={cn(
-                                  "text-[10px] font-bold uppercase px-2 py-0.5 rounded-full",
-                                  suggestion.type === 'scale' 
-                                    ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
-                                    : suggestion.type === 'avoid'
-                                    ? "bg-rose-500/20 text-rose-700 dark:text-rose-300"
-                                    : "bg-blue-500/20 text-blue-700 dark:text-blue-300"
-                                )}>
-                                  {suggestion.type === 'scale' ? '🚀 Scale' : suggestion.type === 'avoid' ? '⚠️ Avoid' : '📍 Insight'}
-                                </span>
-                                <span className={cn(
-                                  "text-[10px] font-semibold",
-                                  suggestion.priority === 'high' ? "text-amber-600" : "text-slate-500"
-                                )}>
-                                  {suggestion.priority === 'high' ? '★ High Priority' : ''}
-                                </span>
-                              </div>
-                              <p className="text-sm font-medium text-foreground mb-1">
-                                {suggestion.message}
-                              </p>
-                              <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground mb-2">
-                                <span className="flex items-center gap-1">
-                                  <span className={cn(
-                                    "font-bold",
-                                    suggestion.deliveryRate >= 70 ? "text-emerald-600" : suggestion.deliveryRate >= 50 ? "text-amber-600" : "text-rose-600"
-                                  )}>
-                                    {suggestion.deliveryRate}%
-                                  </span>
-                                  delivery rate
-                                </span>
-                                <span>•</span>
-                                <span>{suggestion.totalOrders} orders</span>
-                                {suggestion.productName && (
-                                  <>
-                                    <span>•</span>
-                                    <span className="truncate max-w-[150px]" title={suggestion.productName}>
-                                      {suggestion.productName}
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-                              <div className={cn(
-                                "text-xs font-medium p-2 rounded-lg",
-                                suggestion.type === 'scale' 
-                                  ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300"
-                                  : suggestion.type === 'avoid'
-                                  ? "bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300"
-                                  : "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300"
-                              )}>
-                                💡 {suggestion.action}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="text-center py-12">
-                        <Lightbulb className="h-12 w-12 text-slate-300 mx-auto mb-4" />
-                        <p className="text-sm font-medium text-muted-foreground">No suggestions available yet</p>
-                        <p className="text-xs text-muted-foreground mt-2 max-w-sm mx-auto">
-                          Suggestions are generated based on your delivery data. 
-                          Import more orders with delivery status and state information to get actionable insights.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </ScrollArea>
-              )}
-              
-              {suggestionsData?.suggestions?.length > 0 && (
-                <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-700">
-                  <p className="text-[10px] text-muted-foreground text-center">
-                    Based on {suggestionsData.totalOrders} finalized orders across {suggestionsData.totalProducts} products in {suggestionsData.totalStates} states
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
       </Tabs>
     </div>
   );
