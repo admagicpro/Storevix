@@ -1096,36 +1096,19 @@ export async function registerRoutes(
     }
   }
 
-  // Shiprocket-style webhook (header auth) - for Shiprocket, Delhivery etc.
-  // Accepts multiple header names: x-api-key, X-Token, token, Authorization
+  // Shiprocket-style webhook (x-api-key header auth) - for Shiprocket, Delhivery etc.
   app.post("/api/webhooks/shipping/:storeId", async (req, res) => {
     const startTime = Date.now();
     try {
       const storeId = parseInt(req.params.storeId);
-      
-      // Accept multiple header names for token authentication
-      const headerKey = (
-        req.headers["x-api-key"] || 
-        req.headers["x-token"] || 
-        req.headers["token"] ||
-        (req.headers["authorization"]?.toString().replace(/^Bearer\s+/i, ""))
-      ) as string;
-
-      console.log(`[shipping-webhook] Received request for store ${storeId}, headers:`, {
-        "x-api-key": req.headers["x-api-key"] ? "present" : "missing",
-        "x-token": req.headers["x-token"] ? "present" : "missing",
-        "token": req.headers["token"] ? "present" : "missing",
-        "authorization": req.headers["authorization"] ? "present" : "missing",
-        "content-type": req.headers["content-type"],
-        "body-keys": req.body ? Object.keys(req.body) : "empty",
-      });
+      const headerKey = req.headers["x-api-key"] as string;
 
       if (!storeId) {
         return res.status(400).json({ error: "Invalid webhook URL" });
       }
 
       if (!headerKey) {
-        return res.status(401).json({ error: "Missing authentication token. Use x-api-key or X-Token header." });
+        return res.status(401).json({ error: "Missing x-api-key header" });
       }
 
       const config = await getWebhookConfig(storeId);
@@ -1134,10 +1117,6 @@ export async function registerRoutes(
       }
 
       if (config.secretKey !== headerKey) {
-        console.warn(`[shipping-webhook] Invalid token for store ${storeId}.`);
-        console.warn(`  Expected: ${config.secretKey}`);
-        console.warn(`  Got:      ${headerKey}`);
-        console.warn(`  Match: ${config.secretKey === headerKey}`);
         return res.status(401).json({ error: "Invalid API key" });
       }
 
