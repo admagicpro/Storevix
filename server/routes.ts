@@ -1952,9 +1952,21 @@ export async function registerRoutes(
         metaAdAccountId: primaryAccountId,
       });
       
+      // Trigger background sync immediately after connection
+      (async () => {
+        try {
+          console.log(`[meta-sync] Starting auto-sync for store ${storeId} after connection...`);
+          const { syncFullMetaHistory } = await import("./sync-service");
+          const result = await syncFullMetaHistory(storeId);
+          console.log(`[meta-sync] Auto-sync complete: ${result.totalDays} days, ₹${result.totalSpend.toFixed(2)} total`);
+        } catch (syncErr) {
+          console.error(`[meta-sync] Auto-sync failed:`, syncErr);
+        }
+      })();
+      
       res.json({ 
         success: true, 
-        message: `Connected ${accountIds.length} ad account${accountIds.length > 1 ? 's' : ''}`,
+        message: `Connected ${accountIds.length} ad account${accountIds.length > 1 ? 's' : ''}. Syncing ad data in background...`,
         accountCount: accountIds.length 
       });
     } catch (error) {
@@ -2194,14 +2206,17 @@ export async function registerRoutes(
         return res.status(401).json({ error: "Authentication required" });
       }
       
-      const userStore = await storage.getStoreByUserId(req.session.userId);
       const requestedStoreId = parseInt(req.body.storeId);
       
-      if (!userStore || userStore.id !== requestedStoreId) {
+      // Check if user owns this store (handles multi-store users)
+      const userStores = await storage.getStoresByUserId(req.session.userId);
+      const userOwnsStore = userStores.some(s => s.id === requestedStoreId);
+      
+      if (!userOwnsStore) {
         return res.status(403).json({ error: "Unauthorized access to store" });
       }
       
-      const storeId = userStore.id;
+      const storeId = requestedStoreId;
       let adAccountId = req.body.adAccountId as string | undefined;
       
       // Normalize adAccountId to include act_ prefix if provided
