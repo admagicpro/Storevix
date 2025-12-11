@@ -1125,7 +1125,10 @@ export async function registerRoutes(
       }
 
       if (config.secretKey !== headerKey) {
-        console.warn(`[shipping-webhook] Invalid token for store ${storeId}. Expected: ${config.secretKey.substring(0, 8)}..., Got: ${headerKey.substring(0, 8)}...`);
+        console.warn(`[shipping-webhook] Invalid token for store ${storeId}.`);
+        console.warn(`  Expected: ${config.secretKey}`);
+        console.warn(`  Got:      ${headerKey}`);
+        console.warn(`  Match: ${config.secretKey === headerKey}`);
         return res.status(401).json({ error: "Invalid API key" });
       }
 
