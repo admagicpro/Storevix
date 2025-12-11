@@ -636,14 +636,14 @@ export default function Integrations() {
   };
 
   return (
-    <div className="max-w-2xl space-y-4">
+    <div className="max-w-xl space-y-3">
       <div>
-        <h2 className="text-lg font-bold tracking-tight font-display">Integrations</h2>
-        <p className="text-xs text-muted-foreground mt-1">Connect external services.</p>
+        <h2 className="text-base font-bold tracking-tight font-display">Integrations</h2>
+        <p className="text-[10px] text-muted-foreground">Connect external services.</p>
       </div>
 
-      <Card className={isConnected && !isShopifyEditing ? "bg-muted/30" : ""}>
-        <CardHeader className="py-3 px-4">
+      <Card className={cn("shadow-sm", isConnected && !isShopifyEditing ? "bg-muted/30" : "")}>
+        <CardHeader className="py-2 px-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className={`rounded-lg p-1.5 ${isConnected ? "bg-gradient-to-br from-emerald-500 to-emerald-600" : "bg-gradient-to-br from-blue-500 to-blue-600"}`}>
@@ -699,7 +699,7 @@ export default function Integrations() {
               className="overflow-hidden"
             >
               <Separator />
-              <CardContent className="pt-4 space-y-3 px-4">
+              <CardContent className="pt-3 space-y-2 px-3">
                 {!isConnected && (
                   <>
                     {/* One-Click OAuth Connect */}
@@ -1019,7 +1019,7 @@ export default function Integrations() {
         
         {/* Collapsed state sync button */}
         {isConnected && !isShopifyEditing && (
-          <CardFooter className="bg-muted/30 px-4 py-2 flex justify-between">
+          <CardFooter className="bg-muted/30 px-3 py-1.5 flex justify-between">
             <Button
               variant="outline"
               size="sm"
@@ -1041,8 +1041,8 @@ export default function Integrations() {
       </Card>
 
       {/* Meta Ads Integration */}
-      <Card data-testid="card-meta-integration">
-        <CardHeader className="py-3 px-4">
+      <Card className="shadow-sm" data-testid="card-meta-integration">
+        <CardHeader className="py-2 px-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 p-1.5">
@@ -1074,7 +1074,7 @@ export default function Integrations() {
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-3 px-4 pb-4">
+        <CardContent className="space-y-2 px-3 pb-3">
           <Separator />
 
           {/* Syncing Banner with Warning */}
@@ -1367,8 +1367,8 @@ export default function Integrations() {
       </Card>
 
       {/* Automatic Facebook Authentication Card */}
-      <Card data-testid="card-meta-auto-auth">
-        <CardHeader className="py-3 px-4">
+      <Card className="shadow-sm" data-testid="card-meta-auto-auth">
+        <CardHeader className="py-2 px-3">
           <div className="flex items-center gap-2">
             <div className="rounded-lg bg-gradient-to-br from-blue-400 to-blue-600 p-1.5">
               <Megaphone className="w-4 h-4 text-white" />
@@ -1379,7 +1379,7 @@ export default function Integrations() {
             </div>
           </div>
         </CardHeader>
-        <CardContent className="space-y-3 px-4 pb-4">
+        <CardContent className="space-y-2 px-3 pb-3">
           <Separator />
           <div className="space-y-3">
             <p className="text-xs text-muted-foreground">
