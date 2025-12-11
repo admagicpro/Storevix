@@ -20,6 +20,15 @@ import { fromZodError } from "zod-validation-error";
 import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, validateShopifyCredentials, verifyShopifyWebhookSignature, registerShopifyWebhooks, getShopifyWebhooks } from "./shopify";
 import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken, getMetaAdAccountBalance } from "./meta-ads";
 import { sendOtpEmail, generateOtp } from "./email";
+import { 
+  getWebhookConfig, 
+  createOrUpdateWebhookConfig, 
+  regenerateSecretKey, 
+  getWebhookLogs, 
+  processWebhookPayload, 
+  processBatchWebhook,
+  normalizeStatus 
+} from "./shipping-webhook";
 
 // WebSocket clients for real-time notifications
 const wsClients = new Set<WebSocket>();
@@ -932,6 +941,186 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Get webhooks error:", error);
       res.status(500).json({ error: "Failed to get webhooks" });
+    }
+  });
+
+  // ==========================================
+  // Universal Shipping Partner Webhook System
+  // ==========================================
+
+  // Get webhook config for a store
+  app.get("/api/shipping-webhook/config", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      let config = await getWebhookConfig(storeId);
+      if (!config) {
+        config = await createOrUpdateWebhookConfig(storeId);
+      }
+
+      const appUrl = process.env.APP_URL || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+      const webhookUrl = `${appUrl}/api/webhooks/shipping/${storeId}/${config.secretKey}`;
+
+      res.json({
+        ...config,
+        webhookUrl,
+        supportedStatuses: ["Delivered", "RTO", "In Transit", "NDR", "Cancelled", "Created"],
+      });
+    } catch (error) {
+      console.error("Get webhook config error:", error);
+      res.status(500).json({ error: "Failed to get webhook config" });
+    }
+  });
+
+  // Update webhook config
+  app.put("/api/shipping-webhook/config", async (req, res) => {
+    try {
+      const { storeId, isEnabled, fieldMappings, statusMappings } = req.body;
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      const config = await createOrUpdateWebhookConfig(storeId, {
+        isEnabled,
+        fieldMappings,
+        statusMappings,
+      });
+
+      res.json(config);
+    } catch (error) {
+      console.error("Update webhook config error:", error);
+      res.status(500).json({ error: "Failed to update webhook config" });
+    }
+  });
+
+  // Regenerate secret key
+  app.post("/api/shipping-webhook/regenerate-key", async (req, res) => {
+    try {
+      const { storeId } = req.body;
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      const newKey = await regenerateSecretKey(storeId);
+      const appUrl = process.env.APP_URL || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+      const webhookUrl = `${appUrl}/api/webhooks/shipping/${storeId}/${newKey}`;
+
+      res.json({ secretKey: newKey, webhookUrl });
+    } catch (error) {
+      console.error("Regenerate key error:", error);
+      res.status(500).json({ error: "Failed to regenerate key" });
+    }
+  });
+
+  // Get webhook logs
+  app.get("/api/shipping-webhook/logs", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      const limit = parseInt(req.query.limit as string) || 50;
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      const logs = await getWebhookLogs(storeId, limit);
+      res.json({ logs });
+    } catch (error) {
+      console.error("Get webhook logs error:", error);
+      res.status(500).json({ error: "Failed to get webhook logs" });
+    }
+  });
+
+  // Universal Shipping Webhook Endpoint (public - no auth required)
+  app.post("/api/webhooks/shipping/:storeId/:secretKey", async (req, res) => {
+    const startTime = Date.now();
+    try {
+      const storeId = parseInt(req.params.storeId);
+      const secretKey = req.params.secretKey;
+      const source = req.headers["x-webhook-source"] as string || req.headers["user-agent"] as string || "unknown";
+
+      if (!storeId || !secretKey) {
+        return res.status(400).json({ error: "Invalid webhook URL" });
+      }
+
+      const config = await getWebhookConfig(storeId);
+      if (!config) {
+        return res.status(404).json({ error: "Webhook not configured for this store" });
+      }
+
+      if (config.secretKey !== secretKey) {
+        console.warn(`[shipping-webhook] Invalid secret key for store ${storeId}`);
+        return res.status(401).json({ error: "Invalid secret key" });
+      }
+
+      if (!config.isEnabled) {
+        return res.status(403).json({ error: "Webhook is disabled" });
+      }
+
+      const payload = req.body;
+      if (!payload || Object.keys(payload).length === 0) {
+        return res.status(400).json({ error: "Empty payload" });
+      }
+
+      // Check if payload is an array (batch update)
+      if (Array.isArray(payload)) {
+        const result = await processBatchWebhook(storeId, config, payload, source);
+        return res.json({
+          success: true,
+          processed: result.success + result.failed,
+          updated: result.success,
+          failed: result.failed,
+          errors: result.errors.slice(0, 5),
+          processingTime: Date.now() - startTime,
+        });
+      }
+
+      // Single payload
+      const result = await processWebhookPayload(storeId, config, payload, source);
+      
+      if (result.success) {
+        return res.json({
+          success: true,
+          message: result.message,
+          orderUpdated: result.orderUpdated,
+          processingTime: Date.now() - startTime,
+        });
+      } else {
+        return res.status(400).json({
+          success: false,
+          error: result.message,
+          processingTime: Date.now() - startTime,
+        });
+      }
+    } catch (error: any) {
+      console.error("[shipping-webhook] Error:", error);
+      res.status(500).json({ 
+        error: "Webhook processing failed", 
+        message: error.message,
+        processingTime: Date.now() - startTime,
+      });
+    }
+  });
+
+  // Test webhook endpoint (for UI testing)
+  app.post("/api/shipping-webhook/test", async (req, res) => {
+    try {
+      const { storeId, payload } = req.body;
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      const config = await getWebhookConfig(storeId);
+      if (!config) {
+        return res.status(404).json({ error: "Webhook not configured" });
+      }
+
+      const result = await processWebhookPayload(storeId, config, payload, "test");
+      res.json(result);
+    } catch (error: any) {
+      console.error("Test webhook error:", error);
+      res.status(500).json({ error: error.message || "Test failed" });
     }
   });
 
