@@ -1125,18 +1125,35 @@ export default function Integrations() {
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-2 p-2 bg-white dark:bg-gray-900 rounded border border-green-100 dark:border-green-900/50">
-                    <div className="text-[10px] text-green-700 dark:text-green-300 space-y-0.5">
-                      {metaConnection?.metaUserName && (
-                        <p className="font-medium">{metaConnection.metaUserName}</p>
-                      )}
-                      <p className="font-mono text-[9px]">{metaConnection?.adAccountName || metaConnection?.adAccountId}</p>
-                      {metaConnection?.tokenExpiresAt && (
-                        <p className={metaConnection.isExpired ? "text-red-600 text-[9px]" : "text-[9px]"}>
-                          Expires: {new Date(metaConnection.tokenExpiresAt).toLocaleDateString()}
-                          {metaConnection.isExpired && " (Expired)"}
-                        </p>
-                      )}
+                  <div className="mt-2 space-y-2">
+                    <div className="p-2 bg-white dark:bg-gray-900 rounded border border-green-100 dark:border-green-900/50">
+                      <div className="text-[10px] text-green-700 dark:text-green-300 space-y-0.5">
+                        {metaConnection?.allAccounts && metaConnection.allAccounts.length > 0 ? (
+                          <>
+                            <p className="font-medium">{metaConnection.allAccounts.length} account{metaConnection.allAccounts.length !== 1 ? 's' : ''} connected</p>
+                            <div className="space-y-1 mt-1">
+                              {metaConnection.allAccounts.map((account: any) => (
+                                <p key={account.id} className="font-mono text-[9px] text-green-600 dark:text-green-400">
+                                  • {account.name || account.id}
+                                </p>
+                              ))}
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            {metaConnection?.metaUserName && (
+                              <p className="font-medium">{metaConnection.metaUserName}</p>
+                            )}
+                            <p className="font-mono text-[9px]">{metaConnection?.adAccountName || metaConnection?.adAccountId}</p>
+                          </>
+                        )}
+                        {metaConnection?.tokenExpiresAt && (
+                          <p className={metaConnection.isExpired ? "text-red-600 text-[9px]" : "text-[9px]"}>
+                            Expires: {new Date(metaConnection.tokenExpiresAt).toLocaleDateString()}
+                            {metaConnection.isExpired && " (Expired)"}
+                          </p>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}

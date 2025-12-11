@@ -2910,6 +2910,20 @@ export async function registerRoutes(
       const isExpired = connection.tokenExpiresAt && new Date(connection.tokenExpiresAt) < new Date();
       const isActive = connection.status === "active" && !isExpired;
 
+      // Parse all connected accounts from JSON
+      let allAccounts: any[] = [];
+      try {
+        if (connection.adAccountsJson) {
+          allAccounts = JSON.parse(connection.adAccountsJson);
+        }
+      } catch (e) {
+        // Fallback to single account if JSON parse fails
+        allAccounts = [{
+          id: connection.adAccountId,
+          name: connection.adAccountName,
+        }];
+      }
+
       res.json({
         connected: isActive,
         adAccountId: connection.adAccountId,
@@ -2918,16 +2932,7 @@ export async function registerRoutes(
         tokenExpiresAt: connection.tokenExpiresAt,
         isExpired,
         status: connection.status,
-        // For multi-account compatibility (single account as array)
-        accounts: [{
-          id: connection.id,
-          adAccountId: connection.adAccountId,
-          adAccountName: connection.adAccountName,
-          metaUserName: connection.metaUserName,
-          tokenExpiresAt: connection.tokenExpiresAt,
-          isExpired,
-          status: connection.status,
-        }],
+        allAccounts,
       });
     } catch (error) {
       console.error("Meta connection status error:", error);
