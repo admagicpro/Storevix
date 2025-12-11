@@ -2,6 +2,9 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
+import { neon } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/neon-http";
+import { eq } from "drizzle-orm";
 import { 
   insertStoreSchema, 
   insertProductSchema, 
@@ -13,8 +16,13 @@ import {
   insertUserSchema,
   insertCouponSchema,
   insertUserDiscountSchema,
-  ADMIN_EMAIL
+  ADMIN_EMAIL,
+  stores,
+  orders
 } from "@shared/schema";
+
+const sql = neon(process.env.DATABASE_URL!);
+const db = drizzle(sql);
 import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
 import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, validateShopifyCredentials, verifyShopifyWebhookSignature, registerShopifyWebhooks, getShopifyWebhooks } from "./shopify";
@@ -883,7 +891,7 @@ export async function registerRoutes(
       // Determine the webhook base URL - use actual request origin
       const protocol = req.protocol || 'https';
       const host = req.get('host');
-      const webhookBaseUrl = host ? `${protocol}://${host}` : process.env.APP_URL;
+      const webhookBaseUrl = host ? `${protocol}://${host}` : (process.env.APP_URL || 'https://localhost:5000');
 
       const result = await registerShopifyWebhooks(
         store.shopifyUrl,

@@ -9,7 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { ShoppingCart, AlertCircle, AlertTriangle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X, Webhook, Copy, Eye, EyeOff, RotateCw, Truck, History, Play, TestTube } from "lucide-react";
+import { ShoppingCart, AlertCircle, AlertTriangle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X, Webhook, Copy, Eye, EyeOff, RotateCw, Truck, History, Play, TestTube, Link2 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -1588,6 +1588,20 @@ export default function Integrations() {
 function ShiprocketCard({ storeId }: { storeId: number }) {
   const queryClient = useQueryClient();
   const [showToken, setShowToken] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [activeTab, setActiveTab] = useState<"api" | "webhook">("api");
+
+  const { data: shiprocketStatus, isLoading: statusLoading } = useQuery({
+    queryKey: ["/api/shiprocket/status", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/shiprocket/status?storeId=${storeId}`);
+      if (!res.ok) throw new Error("Failed to fetch status");
+      return res.json();
+    },
+    enabled: !!storeId,
+  });
 
   const { data: webhookConfig, isLoading } = useQuery({
     queryKey: ["/api/shipping-webhook/config", storeId],
@@ -1599,12 +1613,74 @@ function ShiprocketCard({ storeId }: { storeId: number }) {
     enabled: !!storeId,
   });
 
+  const connectMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/shiprocket/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId, email, password }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to connect");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      toast.success("Shiprocket connected successfully!");
+      setEmail("");
+      setPassword("");
+      queryClient.invalidateQueries({ queryKey: ["/api/shiprocket/status", storeId] });
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to connect Shiprocket");
+    },
+  });
+
+  const disconnectMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/shiprocket/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId }),
+      });
+      if (!res.ok) throw new Error("Failed to disconnect");
+      return res.json();
+    },
+    onSuccess: () => {
+      toast.success("Shiprocket disconnected");
+      queryClient.invalidateQueries({ queryKey: ["/api/shiprocket/status", storeId] });
+    },
+  });
+
+  const syncMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/shiprocket/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Sync failed");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      toast.success(`Synced ${data.synced} orders from Shiprocket`);
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Sync failed");
+    },
+  });
+
   const copyToClipboard = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
     toast.success(`${label} copied to clipboard`);
   };
 
-  if (isLoading) {
+  if (isLoading || statusLoading) {
     return (
       <Card>
         <CardContent className="p-6 flex items-center justify-center">
@@ -1613,6 +1689,8 @@ function ShiprocketCard({ storeId }: { storeId: number }) {
       </Card>
     );
   }
+
+  const isConnected = shiprocketStatus?.connected;
 
   return (
     <Card className="shadow-sm">
@@ -1632,9 +1710,13 @@ function ShiprocketCard({ storeId }: { storeId: number }) {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                {webhookConfig?.isEnabled ? (
+                {isConnected ? (
                   <Badge variant="secondary" className="text-[10px] px-1.5 py-0.5 bg-green-100 text-green-700 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-400">
-                    <CheckCircle className="w-2.5 h-2.5 mr-0.5" /> Ready
+                    <CheckCircle className="w-2.5 h-2.5 mr-0.5" /> Connected
+                  </Badge>
+                ) : webhookConfig?.isEnabled ? (
+                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0.5 bg-yellow-100 text-yellow-700 hover:bg-yellow-100 dark:bg-yellow-900/30 dark:text-yellow-400">
+                    Webhook Only
                   </Badge>
                 ) : (
                   <Badge variant="outline" className="text-[10px] px-1.5 py-0.5">
@@ -1649,104 +1731,232 @@ function ShiprocketCard({ storeId }: { storeId: number }) {
 
         <CollapsibleContent>
           <CardContent className="space-y-4 pt-2">
-            <div className="p-4 bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 rounded-lg space-y-4">
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 bg-white dark:bg-slate-800 rounded-full flex items-center justify-center text-sm font-bold text-purple-600 shrink-0">
-                  1
-                </div>
-                <div className="flex-1">
-                  <p className="text-xs font-medium mb-2">Copy this URL and paste in Shiprocket's "URL" field</p>
-                  <div className="flex gap-2">
-                    <Input
-                      value={webhookConfig?.shiprocketUrl || ""}
-                      readOnly
-                      className="text-[11px] font-mono bg-white dark:bg-slate-900 h-9 flex-1"
-                      data-testid="input-shiprocket-url"
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-9 px-3 gap-1.5 bg-white dark:bg-slate-900"
-                      onClick={() => copyToClipboard(webhookConfig?.shiprocketUrl || "", "URL")}
-                      data-testid="button-copy-shiprocket-url"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      Copy URL
-                    </Button>
-                  </div>
-                </div>
-              </div>
+            {/* Tab selector */}
+            <div className="flex gap-2 p-1 bg-muted/50 rounded-lg">
+              <button
+                onClick={() => setActiveTab("api")}
+                className={`flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors ${
+                  activeTab === "api" 
+                    ? "bg-white dark:bg-slate-800 shadow-sm text-purple-600" 
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                API Connection (Recommended)
+              </button>
+              <button
+                onClick={() => setActiveTab("webhook")}
+                className={`flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors ${
+                  activeTab === "webhook" 
+                    ? "bg-white dark:bg-slate-800 shadow-sm text-purple-600" 
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Webhook Setup
+              </button>
+            </div>
 
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 bg-white dark:bg-slate-800 rounded-full flex items-center justify-center text-sm font-bold text-purple-600 shrink-0">
-                  2
-                </div>
-                <div className="flex-1">
-                  <p className="text-xs font-medium mb-2">Copy this Token and paste in Shiprocket's "Token" field</p>
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <Input
-                        value={showToken ? (webhookConfig?.token || "") : "••••••••••••••••••••••••"}
-                        readOnly
-                        className="text-[11px] font-mono bg-white dark:bg-slate-900 h-9 pr-10"
-                        data-testid="input-shiprocket-token"
-                      />
+            {activeTab === "api" && (
+              <div className="space-y-4">
+                {isConnected ? (
+                  <div className="space-y-3">
+                    <div className="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
+                      <div className="flex items-center gap-2 mb-2">
+                        <CheckCircle className="w-4 h-4 text-green-600" />
+                        <span className="text-sm font-medium text-green-700 dark:text-green-300">Connected to Shiprocket</span>
+                      </div>
+                      <p className="text-xs text-green-600 dark:text-green-400">
+                        Email: {shiprocketStatus?.email}
+                      </p>
+                      {shiprocketStatus?.expiresAt && (
+                        <p className="text-xs text-green-600 dark:text-green-400 mt-1">
+                          Token expires: {new Date(shiprocketStatus.expiresAt).toLocaleDateString()}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex gap-2">
                       <Button
-                        variant="ghost"
-                        size="sm"
-                        className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0"
-                        onClick={() => setShowToken(!showToken)}
+                        onClick={() => syncMutation.mutate()}
+                        disabled={syncMutation.isPending}
+                        className="flex-1 gap-2"
+                        data-testid="button-sync-shiprocket"
                       >
-                        {showToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        {syncMutation.isPending ? (
+                          <Loader className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <RefreshCw className="w-4 h-4" />
+                        )}
+                        Sync Tracking Status
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => disconnectMutation.mutate()}
+                        disabled={disconnectMutation.isPending}
+                        data-testid="button-disconnect-shiprocket"
+                      >
+                        Disconnect
                       </Button>
                     </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-9 px-3 gap-1.5 bg-white dark:bg-slate-900"
-                      onClick={() => copyToClipboard(webhookConfig?.token || "", "Token")}
-                      data-testid="button-copy-shiprocket-token"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      Copy Token
-                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="p-3 bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-lg">
+                      <p className="text-xs text-purple-800 dark:text-purple-200">
+                        <span className="font-medium">API Connection is recommended.</span> We'll pull tracking updates directly from Shiprocket - no webhook setup needed!
+                      </p>
+                    </div>
+
+                    <div className="space-y-3">
+                      <div>
+                        <Label className="text-xs">Shiprocket API Email</Label>
+                        <Input
+                          type="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="your-api-user@email.com"
+                          className="mt-1"
+                          data-testid="input-shiprocket-email"
+                        />
+                        <p className="text-[10px] text-muted-foreground mt-1">
+                          Create an API user in Shiprocket: Settings → API → Create API User
+                        </p>
+                      </div>
+
+                      <div>
+                        <Label className="text-xs">Shiprocket API Password</Label>
+                        <div className="relative mt-1">
+                          <Input
+                            type={showPassword ? "text" : "password"}
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="Your API password"
+                            className="pr-10"
+                            data-testid="input-shiprocket-password"
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0"
+                            onClick={() => setShowPassword(!showPassword)}
+                          >
+                            {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </Button>
+                        </div>
+                        <p className="text-[10px] text-muted-foreground mt-1">
+                          Password is only used once to get a token. We don't store it.
+                        </p>
+                      </div>
+
+                      <Button
+                        onClick={() => connectMutation.mutate()}
+                        disabled={!email || !password || connectMutation.isPending}
+                        className="w-full gap-2"
+                        data-testid="button-connect-shiprocket"
+                      >
+                        {connectMutation.isPending ? (
+                          <Loader className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Link2 className="w-4 h-4" />
+                        )}
+                        Connect Shiprocket
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === "webhook" && (
+              <div className="space-y-4">
+                <div className="p-4 bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 rounded-lg space-y-4">
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 bg-white dark:bg-slate-800 rounded-full flex items-center justify-center text-sm font-bold text-purple-600 shrink-0">
+                      1
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-xs font-medium mb-2">Copy this URL and paste in Shiprocket's "URL" field</p>
+                      <div className="flex gap-2">
+                        <Input
+                          value={webhookConfig?.shiprocketUrl || ""}
+                          readOnly
+                          className="text-[11px] font-mono bg-white dark:bg-slate-900 h-9 flex-1"
+                          data-testid="input-shiprocket-url"
+                        />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-9 px-3 gap-1.5 bg-white dark:bg-slate-900"
+                          onClick={() => copyToClipboard(webhookConfig?.shiprocketUrl || "", "URL")}
+                          data-testid="button-copy-shiprocket-url"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          Copy
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 bg-white dark:bg-slate-800 rounded-full flex items-center justify-center text-sm font-bold text-purple-600 shrink-0">
+                      2
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-xs font-medium mb-2">Copy this Token for authentication</p>
+                      <div className="flex gap-2">
+                        <div className="relative flex-1">
+                          <Input
+                            value={showToken ? (webhookConfig?.token || "") : "••••••••••••••••••••••••"}
+                            readOnly
+                            className="text-[11px] font-mono bg-white dark:bg-slate-900 h-9 pr-10"
+                            data-testid="input-shiprocket-token"
+                          />
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0"
+                            onClick={() => setShowToken(!showToken)}
+                          >
+                            {showToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </Button>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-9 px-3 gap-1.5 bg-white dark:bg-slate-900"
+                          onClick={() => copyToClipboard(webhookConfig?.token || "", "Token")}
+                          data-testid="button-copy-shiprocket-token"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          Copy
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-yellow-600 dark:text-yellow-400 mt-0.5 shrink-0" />
+                    <div className="text-[10px] text-yellow-800 dark:text-yellow-200">
+                      <p className="font-medium">Webhook can be tricky</p>
+                      <p className="mt-1">If webhook setup doesn't work, use the API Connection tab instead - it's more reliable!</p>
+                    </div>
                   </div>
                 </div>
               </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 bg-white dark:bg-slate-800 rounded-full flex items-center justify-center text-sm font-bold text-purple-600 shrink-0">
-                  3
-                </div>
-                <div className="flex-1">
-                  <p className="text-xs font-medium mb-1">Enable webhook and save in Shiprocket</p>
-                  <p className="text-[10px] text-muted-foreground">
-                    Go to Settings → Additional Settings → Webhooks in your Shiprocket dashboard
-                  </p>
-                </div>
-              </div>
-            </div>
+            )}
 
             <div className="flex items-center justify-between p-3 bg-muted/30 rounded-lg">
               <div>
                 <Label className="text-xs font-medium">Status Mapping</Label>
                 <p className="text-[10px] text-muted-foreground mt-0.5">
-                  Shiprocket statuses are automatically converted to: Delivered, RTO, In Transit, NDR
+                  Shiprocket statuses auto-convert to: Delivered, RTO, In Transit
                 </p>
               </div>
               <Badge variant="outline" className="text-[10px]">
                 Auto-mapped
               </Badge>
-            </div>
-
-            <div className="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
-              <div className="flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-blue-600 dark:text-blue-400 mt-0.5 shrink-0" />
-                <div className="text-[10px] text-blue-800 dark:text-blue-200">
-                  <p className="font-medium">How it works</p>
-                  <p className="mt-1">When Shiprocket marks an order as delivered or RTO, we automatically update the status in your dashboard and recalculate profit/loss.</p>
-                </div>
-              </div>
             </div>
           </CardContent>
         </CollapsibleContent>
