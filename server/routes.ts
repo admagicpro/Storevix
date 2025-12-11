@@ -880,8 +880,10 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Shopify not connected" });
       }
 
-      // Determine the webhook base URL
-      const webhookBaseUrl = process.env.APP_URL || "https://storevix.com";
+      // Determine the webhook base URL - use actual request origin
+      const protocol = req.protocol || 'https';
+      const host = req.get('host');
+      const webhookBaseUrl = host ? `${protocol}://${host}` : process.env.APP_URL;
 
       const result = await registerShopifyWebhooks(
         store.shopifyUrl,
