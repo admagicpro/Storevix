@@ -38,6 +38,10 @@ export const stores = pgTable("stores", {
   shopifyApiSecret: text("shopify_api_secret"),
   metaAdAccountId: text("meta_ad_account_id"),
   metaAccessToken: text("meta_access_token"),
+  // Shiprocket API integration (only store token, not password)
+  shiprocketEmail: text("shiprocket_email"),
+  shiprocketToken: text("shiprocket_token"),
+  shiprocketTokenExpiresAt: timestamp("shiprocket_token_expires_at"),
   lastCsvFilename: text("last_csv_filename"),
   lastCsvUpdateDate: timestamp("last_csv_update_date"),
   createdAt: timestamp("created_at").defaultNow().notNull(),

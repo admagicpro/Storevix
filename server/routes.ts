@@ -1196,6 +1196,194 @@ export async function registerRoutes(
     }
   });
 
+  // ==========================================
+  // Shiprocket API Integration
+  // ==========================================
+
+  // Connect Shiprocket (authenticate and save token)
+  app.post("/api/shiprocket/connect", async (req, res) => {
+    try {
+      const { storeId, email, password } = req.body;
+      
+      if (!storeId || !email || !password) {
+        return res.status(400).json({ error: "storeId, email, and password are required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+
+      // Authenticate with Shiprocket
+      const { authenticateShiprocket } = await import("./shiprocket");
+      const authResult = await authenticateShiprocket(email, password);
+
+      if (!authResult.success) {
+        return res.status(400).json({ error: authResult.error || "Authentication failed" });
+      }
+
+      // Save token to store (not the password)
+      await db.update(stores)
+        .set({
+          shiprocketEmail: email,
+          shiprocketToken: authResult.token,
+          shiprocketTokenExpiresAt: authResult.expiresAt,
+        })
+        .where(eq(stores.id, storeId));
+
+      res.json({
+        success: true,
+        message: "Shiprocket connected successfully",
+        email: email,
+        expiresAt: authResult.expiresAt,
+      });
+    } catch (error: any) {
+      console.error("Shiprocket connect error:", error);
+      res.status(500).json({ error: error.message || "Failed to connect Shiprocket" });
+    }
+  });
+
+  // Disconnect Shiprocket
+  app.post("/api/shiprocket/disconnect", async (req, res) => {
+    try {
+      const { storeId } = req.body;
+      
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      await db.update(stores)
+        .set({
+          shiprocketEmail: null,
+          shiprocketToken: null,
+          shiprocketTokenExpiresAt: null,
+        })
+        .where(eq(stores.id, storeId));
+
+      res.json({ success: true, message: "Shiprocket disconnected" });
+    } catch (error: any) {
+      console.error("Shiprocket disconnect error:", error);
+      res.status(500).json({ error: error.message || "Failed to disconnect" });
+    }
+  });
+
+  // Get Shiprocket connection status
+  app.get("/api/shiprocket/status", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+
+      const isConnected = !!(store.shiprocketToken && store.shiprocketEmail);
+      const isExpired = store.shiprocketTokenExpiresAt 
+        ? new Date(store.shiprocketTokenExpiresAt) < new Date() 
+        : false;
+
+      res.json({
+        connected: isConnected && !isExpired,
+        email: store.shiprocketEmail || null,
+        expiresAt: store.shiprocketTokenExpiresAt || null,
+        expired: isExpired,
+      });
+    } catch (error: any) {
+      console.error("Shiprocket status error:", error);
+      res.status(500).json({ error: error.message || "Failed to get status" });
+    }
+  });
+
+  // Sync orders with Shiprocket tracking
+  app.post("/api/shiprocket/sync", async (req, res) => {
+    try {
+      const { storeId } = req.body;
+      
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+
+      if (!store.shiprocketToken) {
+        return res.status(400).json({ error: "Shiprocket not connected" });
+      }
+
+      // Check if token expired
+      if (store.shiprocketTokenExpiresAt && new Date(store.shiprocketTokenExpiresAt) < new Date()) {
+        return res.status(400).json({ error: "Shiprocket token expired. Please reconnect." });
+      }
+
+      // Get orders that have tracking numbers or are in transit
+      const storeOrders = await db.select({
+        id: orders.id,
+        trackingNumber: orders.trackingNumber,
+        orderNumber: orders.orderNumber,
+        status: orders.status,
+      })
+        .from(orders)
+        .where(eq(orders.storeId, storeId));
+
+      // Filter orders that might need tracking updates (not delivered/RTO/cancelled)
+      const ordersToSync = storeOrders.filter(o => 
+        o.status !== "Delivered" && 
+        o.status !== "RTO" && 
+        o.status !== "Cancelled"
+      );
+
+      if (ordersToSync.length === 0) {
+        return res.json({
+          success: true,
+          message: "No orders to sync",
+          synced: 0,
+          failed: 0,
+        });
+      }
+
+      // Sync with Shiprocket
+      const { syncOrdersWithShiprocket } = await import("./shiprocket");
+      const syncResult = await syncOrdersWithShiprocket(
+        store.shiprocketToken,
+        ordersToSync.map(o => ({
+          id: o.id,
+          trackingNumber: o.trackingNumber,
+          orderNumber: o.orderNumber,
+        }))
+      );
+
+      // Update orders with new statuses
+      for (const update of syncResult.updates) {
+        await db.update(orders)
+          .set({
+            status: update.status,
+            trackingNumber: update.awb || undefined,
+            statusFromCsv: "shiprocket",
+            statusUpdatedAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(orders.id, update.orderId));
+      }
+
+      res.json({
+        success: true,
+        message: `Synced ${syncResult.synced} orders`,
+        synced: syncResult.synced,
+        failed: syncResult.failed,
+        errors: syncResult.errors.slice(0, 5),
+      });
+    } catch (error: any) {
+      console.error("Shiprocket sync error:", error);
+      res.status(500).json({ error: error.message || "Sync failed" });
+    }
+  });
+
   // Shopify OAuth - One-click store connection
   app.get("/api/auth/shopify", (req, res) => {
     const shop = req.query.shop as string;
