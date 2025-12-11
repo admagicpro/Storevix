@@ -9,7 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { ShoppingCart, AlertCircle, AlertTriangle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X } from "lucide-react";
+import { ShoppingCart, AlertCircle, AlertTriangle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X, Webhook, Copy, Eye, EyeOff, RotateCw, Truck, History, Play, TestTube } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -1464,6 +1464,8 @@ export default function Integrations() {
         </CardFooter>
       </Card>
 
+      {/* Shipping Webhook Integration */}
+      {storeId && <ShippingWebhookCard storeId={storeId} />}
 
       {/* Ad Account Selection Dialog */}
       <Dialog open={showAdAccountDialog} onOpenChange={(open) => {
@@ -1559,5 +1561,362 @@ export default function Integrations() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+// Shipping Webhook Card Component
+function ShippingWebhookCard({ storeId }: { storeId: number }) {
+  const queryClient = useQueryClient();
+  const [showSecret, setShowSecret] = useState(false);
+  const [showLogs, setShowLogs] = useState(false);
+  const [testPayload, setTestPayload] = useState('{\n  "order_number": "1001",\n  "status": "Delivered",\n  "awb": "AWB123456"\n}');
+  const [showTestDialog, setShowTestDialog] = useState(false);
+
+  const { data: webhookConfig, isLoading } = useQuery({
+    queryKey: ["/api/shipping-webhook/config", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/shipping-webhook/config?storeId=${storeId}`);
+      if (!res.ok) throw new Error("Failed to fetch webhook config");
+      return res.json();
+    },
+    enabled: !!storeId,
+  });
+
+  const { data: webhookLogs } = useQuery({
+    queryKey: ["/api/shipping-webhook/logs", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/shipping-webhook/logs?storeId=${storeId}&limit=20`);
+      if (!res.ok) throw new Error("Failed to fetch logs");
+      return res.json();
+    },
+    enabled: !!storeId && showLogs,
+  });
+
+  const toggleMutation = useMutation({
+    mutationFn: async (isEnabled: boolean) => {
+      const res = await fetch("/api/shipping-webhook/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId, isEnabled }),
+      });
+      if (!res.ok) throw new Error("Failed to update config");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/shipping-webhook/config", storeId] });
+      toast.success("Webhook settings updated");
+    },
+    onError: (error) => {
+      toast.error(error.message || "Failed to update settings");
+    },
+  });
+
+  const regenerateKeyMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/shipping-webhook/regenerate-key", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId }),
+      });
+      if (!res.ok) throw new Error("Failed to regenerate key");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/shipping-webhook/config", storeId] });
+      toast.success("Webhook URL regenerated - update your shipping partner settings");
+    },
+    onError: (error) => {
+      toast.error(error.message || "Failed to regenerate key");
+    },
+  });
+
+  const testWebhookMutation = useMutation({
+    mutationFn: async (payload: object) => {
+      const res = await fetch("/api/shipping-webhook/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId, payload }),
+      });
+      if (!res.ok) throw new Error("Test failed");
+      return res.json();
+    },
+    onSuccess: (data) => {
+      if (data.success) {
+        toast.success(data.message || "Test successful!");
+        queryClient.invalidateQueries({ queryKey: ["/api/shipping-webhook/logs", storeId] });
+      } else {
+        toast.error(data.message || "Test failed");
+      }
+    },
+    onError: (error) => {
+      toast.error(error.message || "Test failed");
+    },
+  });
+
+  const copyToClipboard = (text: string, label: string) => {
+    navigator.clipboard.writeText(text);
+    toast.success(`${label} copied to clipboard`);
+  };
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="p-6 flex items-center justify-center">
+          <Loader className="w-5 h-5 animate-spin" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <>
+      <Card className="border-2">
+        <Collapsible>
+          <CardHeader className="pb-2 cursor-pointer">
+            <CollapsibleTrigger className="w-full">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-purple-100 dark:bg-purple-900/30 rounded-lg flex items-center justify-center">
+                    <Truck className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                  </div>
+                  <div className="text-left">
+                    <CardTitle className="text-sm">Shipping Webhooks</CardTitle>
+                    <CardDescription className="text-xs">
+                      Auto-update delivery status from any courier
+                    </CardDescription>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {webhookConfig?.isEnabled ? (
+                    <Badge className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                      <CheckCircle className="w-3 h-3 mr-1" />
+                      Active
+                    </Badge>
+                  ) : (
+                    <Badge variant="secondary">
+                      Disabled
+                    </Badge>
+                  )}
+                  <ChevronDown className="w-4 h-4" />
+                </div>
+              </div>
+            </CollapsibleTrigger>
+          </CardHeader>
+
+          <CollapsibleContent>
+            <CardContent className="space-y-4 pt-2">
+              <div className="p-3 bg-muted/50 rounded-lg space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-medium">Webhook URL</Label>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-2 text-xs gap-1"
+                    onClick={() => copyToClipboard(webhookConfig?.webhookUrl || "", "Webhook URL")}
+                    data-testid="button-copy-webhook-url"
+                  >
+                    <Copy className="w-3 h-3" />
+                    Copy
+                  </Button>
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    value={webhookConfig?.webhookUrl || ""}
+                    readOnly
+                    className="text-xs font-mono bg-background"
+                    data-testid="input-webhook-url"
+                  />
+                </div>
+                <p className="text-[10px] text-muted-foreground">
+                  Add this URL in your shipping partner's webhook settings (Shiprocket, Delhivery, Pickify, etc.)
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 bg-muted/30 rounded-lg">
+                  <Label className="text-xs">Supported Fields</Label>
+                  <p className="text-[10px] text-muted-foreground mt-1">
+                    order_number, awb/tracking_number, status
+                  </p>
+                </div>
+                <div className="p-3 bg-muted/30 rounded-lg">
+                  <Label className="text-xs">Auto-Mapped Statuses</Label>
+                  <p className="text-[10px] text-muted-foreground mt-1">
+                    Delivered, RTO, In Transit, NDR, Cancelled
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between p-3 bg-muted/30 rounded-lg">
+                <div>
+                  <Label className="text-xs">Webhook Status</Label>
+                  <p className="text-[10px] text-muted-foreground">
+                    {webhookConfig?.isEnabled ? "Receiving updates from shipping partners" : "Not receiving updates"}
+                  </p>
+                </div>
+                <Button
+                  variant={webhookConfig?.isEnabled ? "destructive" : "default"}
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => toggleMutation.mutate(!webhookConfig?.isEnabled)}
+                  disabled={toggleMutation.isPending}
+                  data-testid="button-toggle-webhook"
+                >
+                  {toggleMutation.isPending ? (
+                    <Loader className="w-3 h-3 animate-spin" />
+                  ) : webhookConfig?.isEnabled ? "Disable" : "Enable"}
+                </Button>
+              </div>
+
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1 h-8 text-xs gap-1"
+                  onClick={() => setShowTestDialog(true)}
+                  data-testid="button-test-webhook"
+                >
+                  <TestTube className="w-3 h-3" />
+                  Test Webhook
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1 h-8 text-xs gap-1"
+                  onClick={() => setShowLogs(!showLogs)}
+                  data-testid="button-view-logs"
+                >
+                  <History className="w-3 h-3" />
+                  {showLogs ? "Hide Logs" : "View Logs"}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs gap-1 text-orange-600 hover:text-orange-700 hover:bg-orange-50"
+                  onClick={() => {
+                    if (confirm("Regenerating the URL will invalidate the current one. You'll need to update your shipping partner settings. Continue?")) {
+                      regenerateKeyMutation.mutate();
+                    }
+                  }}
+                  disabled={regenerateKeyMutation.isPending}
+                  data-testid="button-regenerate-key"
+                >
+                  {regenerateKeyMutation.isPending ? (
+                    <Loader className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <RotateCw className="w-3 h-3" />
+                  )}
+                  Regenerate URL
+                </Button>
+              </div>
+
+              {showLogs && webhookLogs?.logs && (
+                <div className="border rounded-lg">
+                  <div className="p-2 bg-muted/50 border-b">
+                    <Label className="text-xs">Recent Webhook Activity</Label>
+                  </div>
+                  <ScrollArea className="h-48">
+                    {webhookLogs.logs.length === 0 ? (
+                      <div className="p-4 text-center text-xs text-muted-foreground">
+                        No webhook activity yet
+                      </div>
+                    ) : (
+                      <div className="divide-y">
+                        {webhookLogs.logs.map((log: any) => (
+                          <div key={log.id} className="p-2 text-xs">
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="font-medium">{log.orderNumber || log.awb || "Unknown"}</span>
+                              {log.success ? (
+                                <Badge className="bg-green-100 text-green-700 text-[10px] h-5">
+                                  <CheckCircle className="w-2.5 h-2.5 mr-0.5" />
+                                  {log.statusMapped}
+                                </Badge>
+                              ) : (
+                                <Badge variant="destructive" className="text-[10px] h-5">
+                                  <AlertCircle className="w-2.5 h-2.5 mr-0.5" />
+                                  Failed
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="text-muted-foreground text-[10px] flex justify-between">
+                              <span>{log.source || "Unknown source"}</span>
+                              <span>{new Date(log.createdAt).toLocaleString()}</span>
+                            </div>
+                            {!log.success && log.errorMessage && (
+                              <div className="mt-1 text-[10px] text-red-600 dark:text-red-400">
+                                {log.errorMessage}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </ScrollArea>
+                </div>
+              )}
+            </CardContent>
+          </CollapsibleContent>
+        </Collapsible>
+      </Card>
+
+      <Dialog open={showTestDialog} onOpenChange={setShowTestDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <TestTube className="w-5 h-5" />
+              Test Webhook
+            </DialogTitle>
+            <DialogDescription>
+              Send a test payload to verify your webhook is working correctly.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label className="text-xs">Test Payload (JSON)</Label>
+              <textarea
+                value={testPayload}
+                onChange={(e) => setTestPayload(e.target.value)}
+                className="w-full h-32 mt-2 p-3 text-xs font-mono border rounded-lg bg-muted/30 resize-none"
+                placeholder='{ "order_number": "1001", "status": "Delivered" }'
+                data-testid="textarea-test-payload"
+              />
+            </div>
+            <div className="text-[10px] text-muted-foreground">
+              <p className="font-medium mb-1">Example payloads:</p>
+              <ul className="space-y-1 list-disc list-inside">
+                <li>Shiprocket: {`{ "awb": "...", "current_status": "Delivered" }`}</li>
+                <li>Delhivery: {`{ "waybill": "...", "status": "DLVD" }`}</li>
+                <li>Generic: {`{ "order_number": "...", "status": "RTO" }`}</li>
+              </ul>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowTestDialog(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                try {
+                  const payload = JSON.parse(testPayload);
+                  testWebhookMutation.mutate(payload);
+                  setShowTestDialog(false);
+                } catch {
+                  toast.error("Invalid JSON payload");
+                }
+              }}
+              disabled={testWebhookMutation.isPending}
+              data-testid="button-send-test"
+            >
+              {testWebhookMutation.isPending ? (
+                <Loader className="w-4 h-4 animate-spin mr-2" />
+              ) : (
+                <Play className="w-4 h-4 mr-2" />
+              )}
+              Send Test
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
