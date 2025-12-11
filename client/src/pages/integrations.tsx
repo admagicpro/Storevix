@@ -1653,27 +1653,33 @@ function ShiprocketCard({ storeId }: { storeId: number }) {
     },
   });
 
-  const syncMutation = useMutation({
-    mutationFn: async () => {
-      const res = await fetch("/api/shiprocket/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ storeId }),
+  const [isSyncing, setIsSyncing] = useState(false);
+  
+  const startBackgroundSync = () => {
+    setIsSyncing(true);
+    toast.info("Syncing in background...", { duration: 2000 });
+    
+    fetch("/api/shiprocket/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ storeId }),
+    })
+      .then(res => res.json())
+      .then(data => {
+        setIsSyncing(false);
+        if (data.synced > 0) {
+          toast.success(`Synced ${data.synced} orders from Shiprocket`);
+          queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+          queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+        } else {
+          toast.info("No new status updates found");
+        }
+      })
+      .catch(() => {
+        setIsSyncing(false);
+        toast.error("Sync failed");
       });
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || "Sync failed");
-      }
-      return res.json();
-    },
-    onSuccess: (data) => {
-      toast.success(`Synced ${data.synced} orders from Shiprocket`);
-      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
-    },
-    onError: (error: any) => {
-      toast.error(error.message || "Sync failed");
-    },
-  });
+  };
 
   const copyToClipboard = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
@@ -1776,17 +1782,17 @@ function ShiprocketCard({ storeId }: { storeId: number }) {
 
                     <div className="flex gap-2">
                       <Button
-                        onClick={() => syncMutation.mutate()}
-                        disabled={syncMutation.isPending}
+                        onClick={startBackgroundSync}
+                        disabled={isSyncing}
                         className="flex-1 gap-2"
                         data-testid="button-sync-shiprocket"
                       >
-                        {syncMutation.isPending ? (
+                        {isSyncing ? (
                           <Loader className="w-4 h-4 animate-spin" />
                         ) : (
                           <RefreshCw className="w-4 h-4" />
                         )}
-                        Sync Tracking Status
+                        {isSyncing ? "Syncing..." : "Sync Tracking Status"}
                       </Button>
                       <Button
                         variant="outline"
