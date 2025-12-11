@@ -2645,6 +2645,39 @@ export async function registerRoutes(
       // Recompute monthly ad spend aggregations
       await storage.computeMonthlyAdSpend(storeId);
 
+      // Background: Recalculate ad costs for all orders with new Meta data
+      setImmediate(async () => {
+        try {
+          console.log(`[meta-sync] Recalculating order ad costs for store ${storeId}...`);
+          const orders = await storage.getOrders(storeId);
+          const settings = await storage.getCostSettings(storeId);
+          const fallbackAdCost = Number(settings?.manualAdSpend || 0);
+          const shippingCost = Number(settings?.fixedShippingCost || 0);
+          
+          let updated = 0;
+          for (const order of orders) {
+            const adCostPerOrder = await storage.getAdCostForOrderDate(storeId, new Date(order.orderDate), fallbackAdCost);
+            const status = order.status.toLowerCase();
+            const sellingPrice = Number(order.sellingPrice || 0);
+            const cogs = Number(order.cogs || 0);
+            
+            let profit = "0";
+            if (status === "delivered") {
+              profit = (sellingPrice - cogs - shippingCost - adCostPerOrder).toFixed(2);
+            }
+            
+            await storage.updateOrder(order.id, {
+              adCost: adCostPerOrder.toFixed(2),
+              profit: profit
+            });
+            updated++;
+          }
+          console.log(`[meta-sync] Updated ad costs for ${updated} orders`);
+        } catch (err) {
+          console.error("[meta-sync] Failed to recalculate order ad costs:", err);
+        }
+      });
+
       res.json({ 
         success: true, 
         message: `Synced ${totalSyncedDays} days of ad spend from ${successfulAccounts}/${connections.length} account(s)` 
@@ -3976,7 +4009,9 @@ export async function registerRoutes(
               }
             }
             
-            const adCostPerOrder = Number(settings.manualAdSpend || 0);
+            const fallbackAdCost = Number(settings.manualAdSpend || 0);
+            // Use computed Meta ad cost if available, otherwise fallback
+            const adCostPerOrder = await storage.getAdCostForOrderDate(storeId, new Date(order.orderDate), fallbackAdCost);
             const shippingCost = Number(settings.fixedShippingCost || 0);
             
             const status = order.status.toLowerCase();
@@ -4055,7 +4090,9 @@ export async function registerRoutes(
             }
           }
           
-          const adCostPerOrder = Number(settings.manualAdSpend || 0);
+          const fallbackAdCost = Number(settings.manualAdSpend || 0);
+          // Use computed Meta ad cost if available, otherwise fallback
+          const adCostPerOrder = await storage.getAdCostForOrderDate(storeId, new Date(order.orderDate), fallbackAdCost);
           const shippingCost = Number(settings.fixedShippingCost || 0);
           
           // Recalculate profit based on status

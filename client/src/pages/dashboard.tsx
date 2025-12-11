@@ -393,7 +393,7 @@ export default function Dashboard() {
   const syncAdsMutation = useMutation({
     mutationFn: async () => {
       setIsSyncingAds(true);
-      const res = await fetch("/api/meta/sync", {
+      const res = await fetch("/api/meta/sync-spend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ storeId }),
@@ -828,9 +828,11 @@ export default function Dashboard() {
                     </span>
                   )}
                 </div>
-                <p className="text-[9px] text-blue-600 dark:text-blue-400 truncate" title={metaConnection?.adAccountName || metaConnection?.adAccountId}>
+                <p className="text-[9px] text-blue-600 dark:text-blue-400 truncate" title={metaConnection?.allAccounts?.map((a: any) => a.name || a.id).join(', ') || metaConnection?.adAccountName || metaConnection?.adAccountId}>
                   {metaConnection?.connected 
-                    ? (metaConnection.adAccountName || metaConnection.adAccountId || "Meta") 
+                    ? (metaConnection.allAccounts?.length > 1 
+                        ? `${metaConnection.allAccounts.length} accounts` 
+                        : (metaConnection.adAccountName || metaConnection.adAccountId || "Meta"))
                     : (Number(kpiData.actualMetaAdSpend) > 0 ? "From Meta" : "Manual")}
                 </p>
               </div>
