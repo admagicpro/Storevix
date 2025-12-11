@@ -10,8 +10,10 @@ import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCa
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchKPIs, fetchOrders } from "@/lib/api";
+import { RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMonth } from "date-fns";
 import { useState, useMemo, useEffect, useRef } from "react";
@@ -365,12 +367,49 @@ export default function Dashboard() {
     return getDateRange(datePreset);
   }, [datePreset, customDateRange]);
   
+  const queryClient = useQueryClient();
+  
   const { data: kpiData, isLoading: kpiLoading } = useQuery({
     queryKey: ["kpis", storeId, dateRange ? format(dateRange.from, 'yyyy-MM-dd') : 'all', dateRange ? format(dateRange.to, 'yyyy-MM-dd') : 'all'],
     queryFn: () => dateRange ? fetchKPIs(storeId!, format(dateRange.from, 'yyyy-MM-dd'), format(dateRange.to, 'yyyy-MM-dd')) : fetchKPIs(storeId!, '1970-01-01', '2099-12-31'),
     enabled: !!storeId,
     refetchInterval: 30000, // Auto-refresh every 30 seconds for live ad spend and ROAS updates
     staleTime: 10000, // Consider data fresh for 10 seconds
+  });
+
+  // Meta connection info for ad spend card
+  const { data: metaConnection } = useQuery({
+    queryKey: ["metaConnection", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/meta/connection?storeId=${storeId}`);
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!storeId,
+  });
+
+  // Meta ad sync mutation
+  const [isSyncingAds, setIsSyncingAds] = useState(false);
+  const syncAdsMutation = useMutation({
+    mutationFn: async () => {
+      setIsSyncingAds(true);
+      const res = await fetch("/api/meta/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId }),
+      });
+      if (!res.ok) throw new Error("Failed to sync");
+      return res.json();
+    },
+    onSuccess: (data) => {
+      toast.success(data.message || "Ad spend synced");
+      queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      setIsSyncingAds(false);
+    },
+    onError: () => {
+      toast.error("Failed to sync ad spend");
+      setIsSyncingAds(false);
+    },
   });
 
   const { data: orders = [] } = useQuery({
@@ -723,8 +762,23 @@ export default function Dashboard() {
         <Card className="bg-gradient-to-br from-blue-50 via-indigo-50 to-blue-100 dark:from-blue-900/40 dark:via-indigo-900/30 dark:to-blue-800/40 border-0 shadow-sm">
           <CardContent className="p-3">
             <div className="flex items-center justify-between">
-              <div className="flex-1">
-                <p className="text-xs text-blue-600 dark:text-blue-400 font-medium">Ad Spend</p>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1">
+                  <p className="text-xs text-blue-600 dark:text-blue-400 font-medium">Ad Spend</p>
+                  {metaConnection?.connected && (
+                    <button
+                      onClick={() => syncAdsMutation.mutate()}
+                      disabled={isSyncingAds || syncAdsMutation.isPending}
+                      className="p-0.5 rounded hover:bg-blue-200 dark:hover:bg-blue-700/50 transition-colors"
+                      title="Sync ad spend"
+                    >
+                      <RefreshCw className={cn(
+                        "h-2.5 w-2.5 text-blue-500 dark:text-blue-400",
+                        (isSyncingAds || syncAdsMutation.isPending) && "animate-spin"
+                      )} />
+                    </button>
+                  )}
+                </div>
                 <div className="flex items-baseline gap-1">
                   <p className="text-lg font-bold text-blue-900 dark:text-blue-100">
                     ₹<AnimatedNumber value={Number(kpiData.totalAdSpend) || 0} formatter={(n) => formatIndianNumberNoSymbol(n)} />
@@ -739,8 +793,10 @@ export default function Dashboard() {
                     </span>
                   )}
                 </div>
-                <p className="text-[9px] text-blue-600 dark:text-blue-400">
-                  {Number(kpiData.actualMetaAdSpend) > 0 ? "From Meta" : "Manual"}
+                <p className="text-[9px] text-blue-600 dark:text-blue-400 truncate" title={metaConnection?.adAccountName || metaConnection?.adAccountId}>
+                  {metaConnection?.connected 
+                    ? (metaConnection.adAccountName || metaConnection.adAccountId || "Meta") 
+                    : (Number(kpiData.actualMetaAdSpend) > 0 ? "From Meta" : "Manual")}
                 </p>
               </div>
               <div className="p-1.5 rounded-full bg-blue-100 dark:bg-blue-800/30">

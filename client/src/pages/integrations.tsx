@@ -523,11 +523,15 @@ export default function Integrations() {
       setMetaAdAccountId("");
       setSelectedAdAccounts(new Set());
       queryClient.invalidateQueries({ queryKey: ["metaConnection", storeId] });
-      toast.success("Meta Ads connected! Syncing ad spend data...");
-      // Auto-sync after connection
+      toast.success(data.message || "Meta Ads connected!");
+      // Show syncing message while background sync runs
+      setMetaSyncingMessage("Syncing ad spend history in background...");
+      // Clear syncing message after 30 seconds (background sync continues)
       setTimeout(() => {
-        fullHistorySyncMutation.mutate();
-      }, 500);
+        setMetaSyncingMessage(null);
+        queryClient.invalidateQueries({ queryKey: ["metaConnection", storeId] });
+        queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      }, 30000);
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to connect Meta Ads");
