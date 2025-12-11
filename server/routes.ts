@@ -1044,8 +1044,15 @@ export async function registerRoutes(
     }
 
     const payload = req.body;
+    
+    // Handle empty/test payloads - return success for webhook verification
     if (!payload || Object.keys(payload).length === 0) {
-      return res.status(400).json({ error: "Empty payload" });
+      console.log(`[shipping-webhook] Test/ping request received for store ${storeId} - returning success`);
+      return res.json({ 
+        success: true, 
+        message: "Webhook endpoint is active and ready to receive updates",
+        processingTime: Date.now() - startTime,
+      });
     }
 
     // Check if payload is an array (batch update)
@@ -1080,19 +1087,36 @@ export async function registerRoutes(
     }
   }
 
-  // Shiprocket-style webhook (x-api-key header auth) - for Shiprocket, Delhivery etc.
+  // Shiprocket-style webhook (header auth) - for Shiprocket, Delhivery etc.
+  // Accepts multiple header names: x-api-key, X-Token, token, Authorization
   app.post("/api/webhooks/shipping/:storeId", async (req, res) => {
     const startTime = Date.now();
     try {
       const storeId = parseInt(req.params.storeId);
-      const headerKey = req.headers["x-api-key"] as string;
+      
+      // Accept multiple header names for token authentication
+      const headerKey = (
+        req.headers["x-api-key"] || 
+        req.headers["x-token"] || 
+        req.headers["token"] ||
+        (req.headers["authorization"]?.toString().replace(/^Bearer\s+/i, ""))
+      ) as string;
+
+      console.log(`[shipping-webhook] Received request for store ${storeId}, headers:`, {
+        "x-api-key": req.headers["x-api-key"] ? "present" : "missing",
+        "x-token": req.headers["x-token"] ? "present" : "missing",
+        "token": req.headers["token"] ? "present" : "missing",
+        "authorization": req.headers["authorization"] ? "present" : "missing",
+        "content-type": req.headers["content-type"],
+        "body-keys": req.body ? Object.keys(req.body) : "empty",
+      });
 
       if (!storeId) {
         return res.status(400).json({ error: "Invalid webhook URL" });
       }
 
       if (!headerKey) {
-        return res.status(401).json({ error: "Missing x-api-key header" });
+        return res.status(401).json({ error: "Missing authentication token. Use x-api-key or X-Token header." });
       }
 
       const config = await getWebhookConfig(storeId);
@@ -1101,7 +1125,7 @@ export async function registerRoutes(
       }
 
       if (config.secretKey !== headerKey) {
-        console.warn(`[shipping-webhook] Invalid x-api-key for store ${storeId}`);
+        console.warn(`[shipping-webhook] Invalid token for store ${storeId}. Expected: ${config.secretKey.substring(0, 8)}..., Got: ${headerKey.substring(0, 8)}...`);
         return res.status(401).json({ error: "Invalid API key" });
       }
 
