@@ -1598,39 +1598,33 @@ function ShiprocketCard({ storeId }: { storeId: number }) {
   }
 
   return (
-    <Card className="border-2 border-purple-200 dark:border-purple-800">
-      <Collapsible defaultOpen>
-        <CardHeader className="pb-2 cursor-pointer">
+    <Card className="shadow-sm">
+      <Collapsible>
+        <CardHeader className="py-2 px-3">
           <CollapsibleTrigger className="w-full">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-pink-500 rounded-lg flex items-center justify-center">
-                  <Package className="w-5 h-5 text-white" />
+              <div className="flex items-center gap-2">
+                <div className="rounded-lg p-1.5 bg-gradient-to-br from-purple-500 to-pink-500">
+                  <Package className="w-4 h-4 text-white" />
                 </div>
                 <div className="text-left">
-                  <CardTitle className="text-sm flex items-center gap-2">
-                    Shiprocket
-                    <Badge className="bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300 text-[9px]">
-                      Recommended
-                    </Badge>
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    Auto-sync delivery status from Shiprocket
+                  <CardTitle className="text-sm">Shiprocket</CardTitle>
+                  <CardDescription className="text-[10px]">
+                    Auto-sync delivery status
                   </CardDescription>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 {webhookConfig?.isEnabled ? (
-                  <Badge className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
-                    <CheckCircle className="w-3 h-3 mr-1" />
-                    Ready
+                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0.5 bg-green-100 text-green-700 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-400">
+                    <CheckCircle className="w-2.5 h-2.5 mr-0.5" /> Ready
                   </Badge>
                 ) : (
-                  <Badge variant="secondary">
-                    Disabled
+                  <Badge variant="outline" className="text-[10px] px-1.5 py-0.5">
+                    Not Setup
                   </Badge>
                 )}
-                <ChevronDown className="w-4 h-4" />
+                <ChevronDown className="w-4 h-4 text-muted-foreground" />
               </div>
             </div>
           </CollapsibleTrigger>
@@ -1850,34 +1844,33 @@ function ShippingWebhookCard({ storeId }: { storeId: number }) {
 
   return (
     <>
-      <Card className="border-2">
+      <Card className="shadow-sm">
         <Collapsible>
-          <CardHeader className="pb-2 cursor-pointer">
+          <CardHeader className="py-2 px-3">
             <CollapsibleTrigger className="w-full">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-purple-100 dark:bg-purple-900/30 rounded-lg flex items-center justify-center">
-                    <Truck className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                <div className="flex items-center gap-2">
+                  <div className="rounded-lg p-1.5 bg-slate-500">
+                    <Truck className="w-4 h-4 text-white" />
                   </div>
                   <div className="text-left">
-                    <CardTitle className="text-sm">Shipping Webhooks</CardTitle>
-                    <CardDescription className="text-xs">
-                      Auto-update delivery status from any courier
+                    <CardTitle className="text-sm">Other Shipping Partners</CardTitle>
+                    <CardDescription className="text-[10px]">
+                      BlueDart, DTDC, Ecom Express, etc.
                     </CardDescription>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   {webhookConfig?.isEnabled ? (
-                    <Badge className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
-                      <CheckCircle className="w-3 h-3 mr-1" />
-                      Active
+                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0.5 bg-green-100 text-green-700 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-400">
+                      <CheckCircle className="w-2.5 h-2.5 mr-0.5" /> Ready
                     </Badge>
                   ) : (
-                    <Badge variant="secondary">
-                      Disabled
+                    <Badge variant="outline" className="text-[10px] px-1.5 py-0.5">
+                      Not Setup
                     </Badge>
                   )}
-                  <ChevronDown className="w-4 h-4" />
+                  <ChevronDown className="w-4 h-4 text-muted-foreground" />
                 </div>
               </div>
             </CollapsibleTrigger>
