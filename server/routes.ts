@@ -1098,19 +1098,29 @@ export async function registerRoutes(
     }
   }
 
-  // Shiprocket-style webhook (x-api-key header auth) - for Shiprocket, Delhivery etc.
+  // Shiprocket-style webhook - supports Bearer token & x-api-key header auth
   app.post("/api/webhooks/shipping/:storeId", async (req, res) => {
     const startTime = Date.now();
     try {
       const storeId = parseInt(req.params.storeId);
-      const headerKey = req.headers["x-api-key"] as string;
 
       if (!storeId) {
         return res.status(400).json({ error: "Invalid webhook URL" });
       }
 
+      // Extract token from Bearer or x-api-key header
+      let headerKey = "";
+      const authHeader = req.headers["authorization"] as string;
+      const xApiKey = req.headers["x-api-key"] as string;
+
+      if (authHeader && authHeader.startsWith("Bearer ")) {
+        headerKey = authHeader.substring(7); // Remove "Bearer " prefix
+      } else if (xApiKey) {
+        headerKey = xApiKey;
+      }
+
       if (!headerKey) {
-        return res.status(401).json({ error: "Missing x-api-key header" });
+        return res.status(401).json({ error: "Missing authentication. Use 'Authorization: Bearer <token>' or 'x-api-key' header" });
       }
 
       const config = await getWebhookConfig(storeId);
