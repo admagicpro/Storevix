@@ -1193,17 +1193,26 @@ export class DatabaseStorage implements IStorage {
     // Get orders within date range
     let orders = await this.getOrders(storeId);
     
-    // Apply date filters (convert orderDate to Date if string)
-    if (startDate) {
+    // Helper to convert UTC date to IST date string (YYYY-MM-DD)
+    // This matches the dashboard's date filtering logic for consistency
+    const getISTDateString = (utcDate: Date): string => {
+      const istOffset = 5.5 * 60 * 60 * 1000; // 5:30 in milliseconds
+      const istDate = new Date(utcDate.getTime() + istOffset);
+      return istDate.toISOString().split('T')[0]; // YYYY-MM-DD
+    };
+    
+    // Apply date filters using IST date string comparison
+    if (startDate || endDate) {
+      const startDateStr = startDate ? startDate.toISOString().split('T')[0] : null;
+      const endDateStr = endDate ? endDate.toISOString().split('T')[0] : null;
+      
       orders = orders.filter(o => {
         const orderDate = o.orderDate instanceof Date ? o.orderDate : new Date(o.orderDate);
-        return orderDate >= startDate;
-      });
-    }
-    if (endDate) {
-      orders = orders.filter(o => {
-        const orderDate = o.orderDate instanceof Date ? o.orderDate : new Date(o.orderDate);
-        return orderDate <= endDate;
+        const orderDateIST = getISTDateString(orderDate);
+        
+        if (startDateStr && orderDateIST < startDateStr) return false;
+        if (endDateStr && orderDateIST > endDateStr) return false;
+        return true;
       });
     }
 
