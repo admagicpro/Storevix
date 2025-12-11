@@ -420,6 +420,41 @@ export default function Dashboard() {
     staleTime: 10000,
   });
 
+  // Check Shiprocket connection status
+  const { data: shiprocketStatus } = useQuery({
+    queryKey: ["/api/shiprocket/status", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/shiprocket/status?storeId=${storeId}`);
+      if (!res.ok) return { connected: false };
+      return res.json();
+    },
+    enabled: !!storeId,
+    staleTime: 60000,
+  });
+
+  // Auto-sync Shiprocket tracking on dashboard load
+  const shiprocketSyncedRef = useRef(false);
+  
+  useEffect(() => {
+    if (shiprocketStatus?.connected && storeId && !shiprocketSyncedRef.current) {
+      shiprocketSyncedRef.current = true;
+      
+      fetch("/api/shiprocket/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId }),
+      })
+        .then(res => res.json())
+        .then(data => {
+          if (data.synced > 0) {
+            queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+            queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [shiprocketStatus?.connected, storeId, queryClient]);
+
   const chartData = useMemo(() => {
     if (!orders.length) return [];
     

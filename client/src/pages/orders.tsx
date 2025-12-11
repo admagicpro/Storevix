@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchOrders, fetchProducts } from "@/lib/api";
 import { useStoreId } from "@/lib/store";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMonth } from "date-fns";
 import { DateRange } from "react-day-picker";
@@ -222,6 +222,44 @@ export default function Orders() {
       toast.error(error.message || "Failed to sync order");
     },
   });
+
+  // Check Shiprocket connection status
+  const { data: shiprocketStatus } = useQuery({
+    queryKey: ["/api/shiprocket/status", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/shiprocket/status?storeId=${storeId}`);
+      if (!res.ok) return { connected: false };
+      return res.json();
+    },
+    enabled: !!storeId,
+    staleTime: 60000,
+  });
+
+  // Auto-sync Shiprocket tracking on page load
+  const shiprocketSyncedRef = useRef(false);
+  
+  useEffect(() => {
+    if (shiprocketStatus?.connected && storeId && !shiprocketSyncedRef.current) {
+      shiprocketSyncedRef.current = true;
+      
+      fetch("/api/shiprocket/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId }),
+      })
+        .then(res => res.json())
+        .then(data => {
+          if (data.synced > 0) {
+            queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+            queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+            toast.success(`Auto-synced ${data.synced} orders from Shiprocket`);
+          }
+        })
+        .catch(() => {
+          // Silent fail for auto-sync
+        });
+    }
+  }, [shiprocketStatus?.connected, storeId, queryClient]);
 
   // Handle column sorting
   const handleSort = (field: SortField) => {
