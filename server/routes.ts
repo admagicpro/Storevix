@@ -1912,7 +1912,7 @@ export async function registerRoutes(
 
   app.post("/api/meta/connect", async (req, res) => {
     try {
-      const { storeId, accessToken, adAccountId } = req.body;
+      const { storeId, accessToken, adAccountId, adAccountIds, adAccounts } = req.body;
       
       // Validate the token
       const validation = await validateMetaToken(accessToken);
@@ -1920,16 +1920,43 @@ export async function registerRoutes(
         return res.status(400).json({ error: validation.error || "Invalid Meta access token" });
       }
 
-      const store = await storage.updateStore(storeId, {
+      // Support multiple accounts - use adAccountIds array if provided
+      const accountIds = adAccountIds && adAccountIds.length > 0 ? adAccountIds : [adAccountId];
+      const primaryAccountId = accountIds[0];
+      const primaryAccount = adAccounts?.find((a: any) => a.id === primaryAccountId) || { id: primaryAccountId };
+
+      // Delete existing connection for this store first (replace old connection)
+      try {
+        await storage.deleteMetaConnection(storeId);
+      } catch (e) {
+        // Ignore if no existing connections
+      }
+
+      // Create new connection with multi-account support
+      const connection = await storage.createMetaConnection({
+        storeId,
+        metaUserId: validation.userId || "unknown",
+        metaUserName: null,
+        adAccountId: primaryAccountId,
+        adAccountName: primaryAccount.name || primaryAccountId,
+        adAccountIds: accountIds,
+        adAccountsJson: JSON.stringify(adAccounts || [{ id: primaryAccountId }]),
+        accessToken,
+        tokenExpiresAt: null,
+        status: "active",
+      });
+
+      // Also update store for backward compatibility
+      await storage.updateStore(storeId, {
         metaAccessToken: accessToken,
-        metaAdAccountId: adAccountId,
+        metaAdAccountId: primaryAccountId,
       });
       
-      if (!store) {
-        return res.status(404).json({ error: "Store not found" });
-      }
-      
-      res.json({ success: true, message: "Meta Ads integration connected" });
+      res.json({ 
+        success: true, 
+        message: `Connected ${accountIds.length} ad account${accountIds.length > 1 ? 's' : ''}`,
+        accountCount: accountIds.length 
+      });
     } catch (error) {
       console.error("Meta connect error:", error);
       res.status(500).json({ error: "Failed to connect Meta Ads" });
