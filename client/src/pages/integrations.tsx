@@ -1705,31 +1705,101 @@ function ShippingWebhookCard({ storeId }: { storeId: number }) {
 
           <CollapsibleContent>
             <CardContent className="space-y-4 pt-2">
+              {/* Shiprocket Format */}
+              <div className="p-3 bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-lg space-y-3">
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300 text-[10px]">
+                    Shiprocket / Delhivery
+                  </Badge>
+                  <span className="text-[10px] text-muted-foreground">Recommended for these partners</span>
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <Label className="text-xs font-medium">URL</Label>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-5 px-1.5 text-[10px] gap-1"
+                        onClick={() => copyToClipboard(webhookConfig?.shiprocketUrl || "", "URL")}
+                        data-testid="button-copy-shiprocket-url"
+                      >
+                        <Copy className="w-2.5 h-2.5" />
+                        Copy
+                      </Button>
+                    </div>
+                    <Input
+                      value={webhookConfig?.shiprocketUrl || ""}
+                      readOnly
+                      className="text-[11px] font-mono bg-background h-8"
+                      data-testid="input-shiprocket-url"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <Label className="text-xs font-medium">Token</Label>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-5 px-1.5 text-[10px] gap-1"
+                        onClick={() => copyToClipboard(webhookConfig?.token || "", "Token")}
+                        data-testid="button-copy-token"
+                      >
+                        <Copy className="w-2.5 h-2.5" />
+                        Copy
+                      </Button>
+                    </div>
+                    <div className="relative">
+                      <Input
+                        value={showSecret ? (webhookConfig?.token || "") : "••••••••••••••••"}
+                        readOnly
+                        className="text-[11px] font-mono bg-background h-8 pr-8"
+                        data-testid="input-token"
+                      />
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="absolute right-1 top-1/2 -translate-y-1/2 h-6 w-6 p-0"
+                        onClick={() => setShowSecret(!showSecret)}
+                      >
+                        {showSecret ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+                <p className="text-[10px] text-muted-foreground">
+                  Paste URL in "URL" field and Token in "Token" field in Shiprocket's webhook settings
+                </p>
+              </div>
+
+              {/* Universal Format */}
               <div className="p-3 bg-muted/50 rounded-lg space-y-3">
+                <div className="flex items-center gap-2">
+                  <Badge variant="secondary" className="text-[10px]">
+                    Other Partners
+                  </Badge>
+                  <span className="text-[10px] text-muted-foreground">For partners without token field</span>
+                </div>
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs font-medium">Webhook URL</Label>
+                  <Label className="text-xs font-medium">Full Webhook URL (includes secret)</Label>
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-6 px-2 text-xs gap-1"
+                    className="h-5 px-1.5 text-[10px] gap-1"
                     onClick={() => copyToClipboard(webhookConfig?.webhookUrl || "", "Webhook URL")}
                     data-testid="button-copy-webhook-url"
                   >
-                    <Copy className="w-3 h-3" />
+                    <Copy className="w-2.5 h-2.5" />
                     Copy
                   </Button>
                 </div>
-                <div className="flex gap-2">
-                  <Input
-                    value={webhookConfig?.webhookUrl || ""}
-                    readOnly
-                    className="text-xs font-mono bg-background"
-                    data-testid="input-webhook-url"
-                  />
-                </div>
-                <p className="text-[10px] text-muted-foreground">
-                  Add this URL in your shipping partner's webhook settings (Shiprocket, Delhivery, Pickify, etc.)
-                </p>
+                <Input
+                  value={webhookConfig?.webhookUrl || ""}
+                  readOnly
+                  className="text-[11px] font-mono bg-background h-8"
+                  data-testid="input-webhook-url"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">

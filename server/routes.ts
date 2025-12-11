@@ -963,10 +963,13 @@ export async function registerRoutes(
 
       const appUrl = process.env.APP_URL || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
       const webhookUrl = `${appUrl}/api/webhooks/shipping/${storeId}/${config.secretKey}`;
+      const shiprocketUrl = `${appUrl}/api/webhooks/shipping/${storeId}`;
 
       res.json({
         ...config,
         webhookUrl,
+        shiprocketUrl,
+        token: config.secretKey,
         supportedStatuses: ["Delivered", "RTO", "In Transit", "NDR", "Cancelled", "Created"],
       });
     } catch (error) {
@@ -1032,13 +1035,93 @@ export async function registerRoutes(
     }
   });
 
-  // Universal Shipping Webhook Endpoint (public - no auth required)
+  // Helper function to process webhook after auth
+  async function handleShippingWebhook(storeId: number, config: any, req: any, res: any, startTime: number) {
+    const source = req.headers["x-webhook-source"] as string || req.headers["user-agent"] as string || "unknown";
+    
+    if (!config.isEnabled) {
+      return res.status(403).json({ error: "Webhook is disabled" });
+    }
+
+    const payload = req.body;
+    if (!payload || Object.keys(payload).length === 0) {
+      return res.status(400).json({ error: "Empty payload" });
+    }
+
+    // Check if payload is an array (batch update)
+    if (Array.isArray(payload)) {
+      const result = await processBatchWebhook(storeId, config, payload, source);
+      return res.json({
+        success: true,
+        processed: result.success + result.failed,
+        updated: result.success,
+        failed: result.failed,
+        errors: result.errors.slice(0, 5),
+        processingTime: Date.now() - startTime,
+      });
+    }
+
+    // Single payload
+    const result = await processWebhookPayload(storeId, config, payload, source);
+    
+    if (result.success) {
+      return res.json({
+        success: true,
+        message: result.message,
+        orderUpdated: result.orderUpdated,
+        processingTime: Date.now() - startTime,
+      });
+    } else {
+      return res.status(400).json({
+        success: false,
+        error: result.message,
+        processingTime: Date.now() - startTime,
+      });
+    }
+  }
+
+  // Shiprocket-style webhook (x-api-key header auth) - for Shiprocket, Delhivery etc.
+  app.post("/api/webhooks/shipping/:storeId", async (req, res) => {
+    const startTime = Date.now();
+    try {
+      const storeId = parseInt(req.params.storeId);
+      const headerKey = req.headers["x-api-key"] as string;
+
+      if (!storeId) {
+        return res.status(400).json({ error: "Invalid webhook URL" });
+      }
+
+      if (!headerKey) {
+        return res.status(401).json({ error: "Missing x-api-key header" });
+      }
+
+      const config = await getWebhookConfig(storeId);
+      if (!config) {
+        return res.status(404).json({ error: "Webhook not configured for this store" });
+      }
+
+      if (config.secretKey !== headerKey) {
+        console.warn(`[shipping-webhook] Invalid x-api-key for store ${storeId}`);
+        return res.status(401).json({ error: "Invalid API key" });
+      }
+
+      return handleShippingWebhook(storeId, config, req, res, startTime);
+    } catch (error: any) {
+      console.error("[shipping-webhook] Error:", error);
+      res.status(500).json({ 
+        error: "Webhook processing failed", 
+        message: error.message,
+        processingTime: Date.now() - startTime,
+      });
+    }
+  });
+
+  // Universal Shipping Webhook Endpoint (secret key in URL path)
   app.post("/api/webhooks/shipping/:storeId/:secretKey", async (req, res) => {
     const startTime = Date.now();
     try {
       const storeId = parseInt(req.params.storeId);
       const secretKey = req.params.secretKey;
-      const source = req.headers["x-webhook-source"] as string || req.headers["user-agent"] as string || "unknown";
 
       if (!storeId || !secretKey) {
         return res.status(400).json({ error: "Invalid webhook URL" });
@@ -1054,45 +1137,7 @@ export async function registerRoutes(
         return res.status(401).json({ error: "Invalid secret key" });
       }
 
-      if (!config.isEnabled) {
-        return res.status(403).json({ error: "Webhook is disabled" });
-      }
-
-      const payload = req.body;
-      if (!payload || Object.keys(payload).length === 0) {
-        return res.status(400).json({ error: "Empty payload" });
-      }
-
-      // Check if payload is an array (batch update)
-      if (Array.isArray(payload)) {
-        const result = await processBatchWebhook(storeId, config, payload, source);
-        return res.json({
-          success: true,
-          processed: result.success + result.failed,
-          updated: result.success,
-          failed: result.failed,
-          errors: result.errors.slice(0, 5),
-          processingTime: Date.now() - startTime,
-        });
-      }
-
-      // Single payload
-      const result = await processWebhookPayload(storeId, config, payload, source);
-      
-      if (result.success) {
-        return res.json({
-          success: true,
-          message: result.message,
-          orderUpdated: result.orderUpdated,
-          processingTime: Date.now() - startTime,
-        });
-      } else {
-        return res.status(400).json({
-          success: false,
-          error: result.message,
-          processingTime: Date.now() - startTime,
-        });
-      }
+      return handleShippingWebhook(storeId, config, req, res, startTime);
     } catch (error: any) {
       console.error("[shipping-webhook] Error:", error);
       res.status(500).json({ 
