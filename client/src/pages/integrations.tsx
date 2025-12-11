@@ -1142,68 +1142,131 @@ export default function Integrations() {
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Instructions */}
-              <Collapsible defaultOpen>
-                <CollapsibleTrigger className="flex items-center justify-between w-full text-left">
-                  <h4 className="text-xs font-semibold text-foreground">How to get your Meta Access Token</h4>
-                  <ChevronDown className="w-4 h-4 text-muted-foreground" />
-                </CollapsibleTrigger>
-                <CollapsibleContent className="pt-2">
-                  <div className="rounded-lg bg-muted/50 border p-3 space-y-2 text-[10px]">
-                    <div className="flex items-start gap-2">
-                      <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">1</span>
-                      <div>
-                        <p className="font-medium">Open Graph API Explorer</p>
-                        <a 
-                          href="https://developers.facebook.com/tools/explorer" 
-                          target="_blank" 
-                          rel="noopener noreferrer"
-                          className="text-primary hover:underline inline-flex items-center gap-1"
-                        >
-                          developers.facebook.com/tools/explorer <ExternalLink className="w-2.5 h-2.5" />
-                        </a>
-                      </div>
+              {/* Detailed Instructions */}
+              <div className="space-y-2">
+                {/* Step 1: Developer Signup */}
+                <Collapsible>
+                  <CollapsibleTrigger className="flex items-center gap-2 text-left w-full">
+                    <span className="flex-shrink-0 w-5 h-5 rounded-full bg-primary text-primary-foreground text-[10px] flex items-center justify-center font-bold">1</span>
+                    <h4 className="text-xs font-semibold text-foreground flex-1">Create a Meta Developer Account</h4>
+                    <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="mt-2">
+                    <div className="bg-muted/50 border rounded-lg p-3 space-y-2 text-[10px] ml-6">
+                      <p className="text-muted-foreground mb-2">If you don't have a Meta developer account:</p>
+                      <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
+                        <li>Go to <a href="https://developers.facebook.com" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-1">developers.facebook.com <ExternalLink className="w-2.5 h-2.5" /></a></li>
+                        <li>Click "Get Started" or log in with your Facebook account</li>
+                        <li>Complete the registration process</li>
+                      </ol>
                     </div>
-                    <div className="flex items-start gap-2">
-                      <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">2</span>
-                      <div>
-                        <p className="font-medium">Select your App (or create one)</p>
-                        <p className="text-muted-foreground">Use the "Meta App" dropdown at the top. If you don't have an app, click "Create App"</p>
-                      </div>
+                  </CollapsibleContent>
+                </Collapsible>
+
+                {/* Step 2: Create App */}
+                <Collapsible>
+                  <CollapsibleTrigger className="flex items-center gap-2 text-left w-full">
+                    <span className="flex-shrink-0 w-5 h-5 rounded-full bg-primary text-primary-foreground text-[10px] flex items-center justify-center font-bold">2</span>
+                    <h4 className="text-xs font-semibold text-foreground flex-1">Create a Meta App</h4>
+                    <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="mt-2">
+                    <div className="bg-muted/50 border rounded-lg p-3 space-y-2 text-[10px] ml-6">
+                      <p className="text-muted-foreground mb-2">Create an app to get your App ID and Secret:</p>
+                      <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
+                        <li>Go to <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-1">My Apps <ExternalLink className="w-2.5 h-2.5" /></a></li>
+                        <li>Click "Create App"</li>
+                        <li>Choose app type: <span className="font-medium">Business</span></li>
+                        <li>Fill in app name (e.g., "Storevix" or your store name) and contact email</li>
+                        <li>Click "Create App"</li>
+                      </ol>
                     </div>
-                    <div className="flex items-start gap-2">
-                      <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">3</span>
-                      <div>
-                        <p className="font-medium">Add ads_read permission</p>
-                        <p className="text-muted-foreground">Click "Add Permission" → Ads Management → Check "ads_read"</p>
-                      </div>
+                  </CollapsibleContent>
+                </Collapsible>
+
+                {/* Step 3: Add Ads Management */}
+                <Collapsible>
+                  <CollapsibleTrigger className="flex items-center gap-2 text-left w-full">
+                    <span className="flex-shrink-0 w-5 h-5 rounded-full bg-primary text-primary-foreground text-[10px] flex items-center justify-center font-bold">3</span>
+                    <h4 className="text-xs font-semibold text-foreground flex-1">Add Ads Management to Your App</h4>
+                    <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="mt-2">
+                    <div className="bg-muted/50 border rounded-lg p-3 space-y-2 text-[10px] ml-6">
+                      <p className="text-muted-foreground mb-2">Enable Ads Management capabilities:</p>
+                      <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
+                        <li>In your app dashboard, click "+ Add Product"</li>
+                        <li>Find "Ads Manager" and click "Set Up"</li>
+                        <li>Complete the setup wizard</li>
+                      </ol>
                     </div>
-                    <div className="flex items-start gap-2">
-                      <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">4</span>
-                      <div>
-                        <p className="font-medium">Generate Access Token</p>
-                        <p className="text-muted-foreground">Click "Generate Access Token" → Authorize the permissions</p>
-                      </div>
+                  </CollapsibleContent>
+                </Collapsible>
+
+                {/* Step 4: Generate Token */}
+                <Collapsible>
+                  <CollapsibleTrigger className="flex items-center gap-2 text-left w-full">
+                    <span className="flex-shrink-0 w-5 h-5 rounded-full bg-primary text-primary-foreground text-[10px] flex items-center justify-center font-bold">4</span>
+                    <h4 className="text-xs font-semibold text-foreground flex-1">Generate Your Access Token</h4>
+                    <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="mt-2">
+                    <div className="bg-muted/50 border rounded-lg p-3 space-y-2 text-[10px] ml-6">
+                      <p className="text-muted-foreground mb-2">Get your access token from Graph API Explorer:</p>
+                      <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
+                        <li>Go to <a href="https://developers.facebook.com/tools/explorer" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-1">Graph API Explorer <ExternalLink className="w-2.5 h-2.5" /></a></li>
+                        <li>Select your app from the top dropdown</li>
+                        <li>Click "Add Permission" → Search for "ads_read"</li>
+                        <li>Check the "ads_read" checkbox</li>
+                        <li>Click "Generate Access Token"</li>
+                        <li>Authorize the permissions when prompted</li>
+                        <li>Copy the generated token (starts with "EAA")</li>
+                      </ol>
                     </div>
-                    <div className="flex items-start gap-2">
-                      <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">5</span>
-                      <div>
-                        <p className="font-medium">Extend token to never expire (optional)</p>
-                        <p className="text-muted-foreground">
-                          Go to <a href="https://developers.facebook.com/tools/debug/accesstoken" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Access Token Debugger</a> → Paste token → Click "Extend Access Token"
-                        </p>
-                      </div>
+                  </CollapsibleContent>
+                </Collapsible>
+
+                {/* Step 5: Extend Token */}
+                <Collapsible>
+                  <CollapsibleTrigger className="flex items-center gap-2 text-left w-full">
+                    <span className="flex-shrink-0 w-5 h-5 rounded-full bg-primary text-primary-foreground text-[10px] flex items-center justify-center font-bold">5</span>
+                    <h4 className="text-xs font-semibold text-foreground flex-1">Extend Token to 60 Days</h4>
+                    <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="mt-2">
+                    <div className="bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3 space-y-2 text-[10px] ml-6">
+                      <p className="font-medium text-blue-900 dark:text-blue-200 mb-2">Recommended: Extend your token to 60 days (tokens expire after a few hours by default):</p>
+                      <ol className="list-decimal list-inside space-y-1 text-blue-800 dark:text-blue-300">
+                        <li>Go to <a href="https://developers.facebook.com/tools/debug/accesstoken" target="_blank" rel="noopener noreferrer" className="text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1">Access Token Debugger <ExternalLink className="w-2.5 h-2.5" /></a></li>
+                        <li>Paste your access token in the input field</li>
+                        <li>Click "Extend Access Token"</li>
+                        <li>Copy the new extended token</li>
+                      </ol>
                     </div>
-                    <div className="flex items-start gap-2">
-                      <span className="flex-shrink-0 w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] flex items-center justify-center font-bold">6</span>
-                      <div>
-                        <p className="font-medium">Paste the token below</p>
-                        <p className="text-muted-foreground">Your ad accounts will be loaded automatically</p>
-                      </div>
+                  </CollapsibleContent>
+                </Collapsible>
+
+                {/* Step 6: Connect in Storevix */}
+                <Collapsible>
+                  <CollapsibleTrigger className="flex items-center gap-2 text-left w-full">
+                    <span className="flex-shrink-0 w-5 h-5 rounded-full bg-primary text-primary-foreground text-[10px] flex items-center justify-center font-bold">6</span>
+                    <h4 className="text-xs font-semibold text-foreground flex-1">Paste Token & Select Ad Accounts</h4>
+                    <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="mt-2">
+                    <div className="bg-muted/50 border rounded-lg p-3 space-y-2 text-[10px] ml-6">
+                      <p className="text-muted-foreground mb-2">Connect your ad accounts to Storevix:</p>
+                      <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
+                        <li>Paste your token below in the "Access Token" field</li>
+                        <li>Your ad accounts will load automatically</li>
+                        <li><span className="font-medium">Select multiple accounts</span> if you manage multiple ad accounts</li>
+                        <li>Click "Connect" button</li>
+                        <li>Storevix will sync ad spend from all selected accounts</li>
+                      </ol>
                     </div>
-                  </div>
-                </CollapsibleContent>
-              </Collapsible>
+                  </CollapsibleContent>
+                </Collapsible>
+              </div>
 
               {/* Manual Entry Form */}
               <div className="space-y-3">
