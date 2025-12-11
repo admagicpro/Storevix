@@ -961,9 +961,12 @@ export async function registerRoutes(
         config = await createOrUpdateWebhookConfig(storeId);
       }
 
-      const appUrl = process.env.APP_URL || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
-      const webhookUrl = `${appUrl}/api/webhooks/shipping/${storeId}/${config.secretKey}`;
-      const shiprocketUrl = `${appUrl}/api/webhooks/shipping/${storeId}`;
+      // Build URL using actual request origin to support both dev and production
+      const protocol = req.protocol || 'https';
+      const host = req.get('host');
+      const baseUrl = host ? `${protocol}://${host}` : process.env.APP_URL || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+      const webhookUrl = `${baseUrl}/api/webhooks/shipping/${storeId}/${config.secretKey}`;
+      const shiprocketUrl = `${baseUrl}/api/webhooks/shipping/${storeId}`;
 
       res.json({
         ...config,
@@ -1008,8 +1011,14 @@ export async function registerRoutes(
       }
 
       const newKey = await regenerateSecretKey(storeId);
-      const appUrl = process.env.APP_URL || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
-      const webhookUrl = `${appUrl}/api/webhooks/shipping/${storeId}/${newKey}`;
+      
+      // Get the actual request origin to support both dev and production environments
+      const protocol = req.protocol || 'https';
+      const host = req.get('host') || process.env.APP_URL || `localhost:5000`;
+      const baseUrl = host.includes('://') ? host : `${protocol}://${host}`;
+      const webhookUrl = `${baseUrl}/api/webhooks/shipping/${storeId}/${newKey}`;
+
+      console.log(`[webhook-regen] Generated URL for store ${storeId}: ${webhookUrl}`);
 
       res.json({ secretKey: newKey, webhookUrl });
     } catch (error) {
