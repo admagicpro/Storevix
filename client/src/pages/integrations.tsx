@@ -506,15 +506,11 @@ export default function Integrations() {
 
   // Manual Meta connection
   const connectMetaManualMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (data: any) => {
       const res = await fetch("/api/meta/connect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          storeId,
-          accessToken: metaAccessToken,
-          adAccountId: metaAdAccountId,
-        }),
+        body: JSON.stringify(data),
       });
       if (!res.ok) {
         const error = await res.json();
@@ -525,6 +521,7 @@ export default function Integrations() {
     onSuccess: (data) => {
       setMetaAccessToken("");
       setMetaAdAccountId("");
+      setSelectedAdAccounts(new Set());
       queryClient.invalidateQueries({ queryKey: ["metaConnection", storeId] });
       toast.success("Meta Ads connected! Syncing ad spend data...");
       // Auto-sync after connection
@@ -1223,7 +1220,7 @@ export default function Integrations() {
                   />
                 </div>
                 <div className="grid gap-1.5">
-                  <Label htmlFor="meta-ad-account-id" className="text-xs">Ad Account</Label>
+                  <Label className="text-xs">Ad Account(s)</Label>
                   {isFetchingAccounts ? (
                     <div className="flex items-center gap-2 h-8 px-3 border rounded-md bg-muted/50">
                       <Loader className="w-3 h-3 animate-spin text-muted-foreground" />
@@ -1245,21 +1242,33 @@ export default function Integrations() {
                       />
                     </div>
                   ) : fetchedAdAccounts.length > 0 ? (
-                    <Select value={metaAdAccountId} onValueChange={setMetaAdAccountId}>
-                      <SelectTrigger className="h-8 text-xs" data-testid="select-meta-ad-account">
-                        <SelectValue placeholder="Select an ad account" />
-                      </SelectTrigger>
-                      <SelectContent>
+                    <ScrollArea className="h-[150px] border rounded-md p-2 bg-muted/30">
+                      <div className="space-y-1.5">
                         {fetchedAdAccounts.map((account) => (
-                          <SelectItem key={account.id} value={account.id} className="text-xs">
-                            <div className="flex items-center gap-2">
-                              <span>{account.name || account.id}</span>
-                              <span className="text-muted-foreground">({account.currency})</span>
+                          <div
+                            key={account.id}
+                            className={cn(
+                              "flex items-center gap-2 p-2 rounded cursor-pointer transition-colors",
+                              selectedAdAccounts.has(account.id) 
+                                ? "bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800" 
+                                : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                            )}
+                            onClick={() => toggleAdAccountSelection(account.id)}
+                            data-testid={`checkbox-meta-account-${account.id}`}
+                          >
+                            <Checkbox
+                              checked={selectedAdAccounts.has(account.id)}
+                              onCheckedChange={() => toggleAdAccountSelection(account.id)}
+                              className="data-[state=checked]:bg-blue-500 data-[state=checked]:border-blue-500"
+                            />
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-medium truncate">{account.name}</p>
+                              <p className="text-[9px] text-muted-foreground font-mono">{account.id} ({account.currency})</p>
                             </div>
-                          </SelectItem>
+                          </div>
                         ))}
-                      </SelectContent>
-                    </Select>
+                      </div>
+                    </ScrollArea>
                   ) : metaAccessToken ? (
                     <div className="flex items-center gap-2 h-8 px-3 border rounded-md bg-muted/50">
                       <span className="text-xs text-muted-foreground">Enter a valid access token to see available ad accounts</span>
@@ -1272,14 +1281,36 @@ export default function Integrations() {
                   {fetchedAdAccounts.length > 0 && (
                     <p className="text-[9px] text-muted-foreground flex items-center gap-1">
                       <CheckCircle className="w-2.5 h-2.5 text-green-500" />
-                      Found {fetchedAdAccounts.length} ad account{fetchedAdAccounts.length !== 1 ? 's' : ''}
+                      Found {fetchedAdAccounts.length} ad account{fetchedAdAccounts.length !== 1 ? 's' : ''} • {selectedAdAccounts.size} selected
                     </p>
                   )}
                 </div>
                 
                 <Button
-                  onClick={() => connectMetaManualMutation.mutate()}
-                  disabled={!metaAccessToken || !metaAdAccountId || connectMetaManualMutation.isPending}
+                  onClick={() => {
+                    if (selectedAdAccounts.size > 0) {
+                      // Multi-select mode: pass all selected accounts
+                      const selectedAccountIds = Array.from(selectedAdAccounts);
+                      const selectedAccountDetails = fetchedAdAccounts.filter(a => selectedAccountIds.includes(a.id));
+                      const primaryAccount = selectedAccountDetails[0];
+                      
+                      connectMetaManualMutation.mutate({
+                        storeId,
+                        accessToken: metaAccessToken,
+                        adAccountId: primaryAccount?.id || metaAdAccountId,
+                        adAccountIds: selectedAccountIds,
+                        adAccounts: selectedAccountDetails,
+                      });
+                    } else if (metaAdAccountId) {
+                      // Fallback mode: single account entry
+                      connectMetaManualMutation.mutate({
+                        storeId,
+                        accessToken: metaAccessToken,
+                        adAccountId: metaAdAccountId,
+                      });
+                    }
+                  }}
+                  disabled={!metaAccessToken || (selectedAdAccounts.size === 0 && !metaAdAccountId) || connectMetaManualMutation.isPending}
                   className="w-full h-9 gap-2"
                   data-testid="button-connect-meta-manual"
                 >
@@ -1291,7 +1322,7 @@ export default function Integrations() {
                   ) : (
                     <>
                       <CheckCircle className="w-4 h-4" />
-                      Connect Meta Ads
+                      {selectedAdAccounts.size > 0 ? `Connect ${selectedAdAccounts.size} Account${selectedAdAccounts.size > 1 ? 's' : ''}` : 'Connect Meta Ads'}
                     </>
                   )}
                 </Button>
@@ -1366,71 +1397,6 @@ export default function Integrations() {
         </CardFooter>
       </Card>
 
-      {/* Automatic Facebook Authentication Card */}
-      <Card className="shadow-sm" data-testid="card-meta-auto-auth">
-        <CardHeader className="py-2 px-3">
-          <div className="flex items-center gap-2">
-            <div className="rounded-lg bg-gradient-to-br from-blue-400 to-blue-600 p-1.5">
-              <Megaphone className="w-4 h-4 text-white" />
-            </div>
-            <div>
-              <CardTitle className="text-sm">Automatic Facebook Login</CardTitle>
-              <CardDescription className="text-[10px]">One-click authentication with app credentials</CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-2 px-3 pb-3">
-          <Separator />
-          <div className="space-y-3">
-            <p className="text-xs text-muted-foreground">
-              Connect using your Facebook App credentials for automatic authentication with all ad accounts.
-            </p>
-            <div className="grid gap-2">
-              <div className="grid gap-1.5">
-                <Label htmlFor="meta-app-id" className="text-xs">App ID</Label>
-                <Input
-                  id="meta-app-id"
-                  placeholder="Your app ID"
-                  value={metaAppId}
-                  onChange={(e) => setMetaAppId(e.target.value)}
-                  className="h-8 text-xs font-mono"
-                  data-testid="input-meta-app-id"
-                />
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="meta-app-secret" className="text-xs">App Secret</Label>
-                <Input
-                  id="meta-app-secret"
-                  type="password"
-                  placeholder="Your app secret"
-                  value={metaAppSecret}
-                  onChange={(e) => setMetaAppSecret(e.target.value)}
-                  className="h-8 text-xs font-mono"
-                  data-testid="input-meta-app-secret"
-                />
-              </div>
-              <Button
-                onClick={() => connectMetaAutoMutation.mutate()}
-                disabled={!metaAppId || !metaAppSecret || connectMetaAutoMutation.isPending}
-                className="w-full h-9 gap-2 bg-blue-600 hover:bg-blue-700"
-                data-testid="button-connect-meta-auto"
-              >
-                {connectMetaAutoMutation.isPending ? (
-                  <>
-                    <Loader className="w-4 h-4 animate-spin" />
-                    Authenticating...
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle className="w-4 h-4" />
-                    Connect with Facebook
-                  </>
-                )}
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
 
       {/* Ad Account Selection Dialog */}
       <Dialog open={showAdAccountDialog} onOpenChange={(open) => {

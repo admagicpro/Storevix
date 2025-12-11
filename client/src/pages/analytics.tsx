@@ -366,14 +366,14 @@ export default function Analytics() {
 
   return (
     <div className="space-y-4 p-3 md:p-6" data-testid="analytics-page">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="space-y-3">
         <div>
           <h1 className="text-xl md:text-2xl font-bold">Product Performance</h1>
           <p className="text-xs text-muted-foreground">COGS management, delivery analytics, and state-wise profitability</p>
         </div>
         
         {/* Fallback COGS Configuration */}
-        <div className="flex items-center gap-2 bg-muted/50 rounded-lg px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 bg-muted/50 rounded-lg px-3 py-2 w-fit">
           <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">Fallback COGS:</span>
           <Select 
             value={fallbackCogsType} 
