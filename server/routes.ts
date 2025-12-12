@@ -3186,7 +3186,142 @@ export async function registerRoutes(
     }
   });
 
-  // Disconnect Meta ad account
+  // Add another Meta ad account (without deleting existing)
+  app.post("/api/meta/add-account", async (req, res) => {
+    try {
+      const { storeId, accessToken, adAccountId, adAccountName } = req.body;
+      
+      if (!storeId || !accessToken || !adAccountId) {
+        return res.status(400).json({ error: "storeId, accessToken, and adAccountId are required" });
+      }
+
+      // Check if this account is already connected
+      const existingConnections = await storage.getMetaConnections(storeId);
+      const alreadyConnected = existingConnections.some(conn => conn.adAccountId === adAccountId);
+      
+      if (alreadyConnected) {
+        return res.status(400).json({ error: "This ad account is already connected" });
+      }
+
+      // Validate token and get user info
+      const { getMetaAdAccounts, validateMetaToken } = await import("./meta-ads");
+      
+      // Validate the token first
+      const tokenValidation = await validateMetaToken(accessToken);
+      if (!tokenValidation.valid) {
+        return res.status(400).json({ error: tokenValidation.error || "Invalid access token" });
+      }
+      
+      // Get user info from the token
+      let metaUserId = tokenValidation.userId || "";
+      let metaUserName = "";
+      
+      try {
+        // Fetch user name
+        const userRes = await fetch(`https://graph.facebook.com/v21.0/me?fields=id,name&access_token=${accessToken}`);
+        if (userRes.ok) {
+          const userData = await userRes.json();
+          metaUserId = userData.id || metaUserId;
+          metaUserName = userData.name || "";
+        }
+      } catch (e) {
+        console.log("[meta] Could not fetch user name, continuing without it");
+      }
+      
+      // Validate the account exists and belongs to this user
+      let accounts;
+      try {
+        accounts = await getMetaAdAccounts(accessToken);
+        const accountExists = accounts.some((acc: any) => acc.id === adAccountId);
+        if (!accountExists) {
+          return res.status(400).json({ error: "Invalid ad account ID or insufficient permissions" });
+        }
+      } catch (validationError) {
+        console.error("Account validation error:", validationError);
+        return res.status(400).json({ error: "Failed to validate ad account access" });
+      }
+
+      // Add the new account connection with proper metadata
+      await storage.createMetaConnection({
+        storeId,
+        metaUserId,
+        metaUserName,
+        adAccountId,
+        adAccountName: adAccountName || adAccountId,
+        adAccountIds: [adAccountId],
+        adAccountsJson: JSON.stringify([{ id: adAccountId, name: adAccountName || adAccountId }]),
+        accessToken,
+        tokenExpiresAt: null, // Manual tokens don't have expiry info
+        status: "active",
+      });
+
+      // Update store with latest access token (for sync compatibility)
+      await storage.updateStore(storeId, {
+        metaAccessToken: accessToken,
+        metaAdAccountId: existingConnections.length === 0 ? adAccountId : undefined,
+      });
+
+      console.log(`[meta] Added new account: ${adAccountName} (${adAccountId}) for store ${storeId} by user ${metaUserName}`);
+
+      // Start sync in background
+      const { syncFullMetaHistory } = await import("./sync-service");
+      syncFullMetaHistory(storeId, adAccountId).then(result => {
+        console.log(`[meta] Full history sync completed for new account ${adAccountId}: ${result.totalDays} days, ₹${result.totalSpend.toFixed(2)}`);
+      }).catch(err => {
+        console.error(`[meta] Full history sync failed for account ${adAccountId}:`, err);
+      });
+
+      res.json({ 
+        success: true, 
+        message: `Added ${adAccountName || adAccountId} successfully. Syncing data...`,
+      });
+    } catch (error) {
+      console.error("Add Meta account error:", error);
+      res.status(500).json({ error: "Failed to add Meta account" });
+    }
+  });
+
+  // Disconnect a single Meta ad account
+  app.delete("/api/meta/account/:adAccountId", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      const adAccountId = req.params.adAccountId;
+      
+      if (!storeId || !adAccountId) {
+        return res.status(400).json({ error: "storeId and adAccountId are required" });
+      }
+
+      // Delete just this specific account connection
+      await storage.deleteMetaConnectionByAdAccount(storeId, adAccountId);
+      
+      // Delete ad spend data for this specific account
+      await storage.deleteAdSpendByAccountId(storeId, adAccountId);
+
+      console.log(`[meta] Disconnected account ${adAccountId} from store ${storeId}`);
+
+      // Check if any accounts remain
+      const remaining = await storage.getMetaConnections(storeId);
+      if (remaining.length === 0) {
+        // Clear legacy fields if no accounts left
+        await storage.updateStore(storeId, {
+          metaAccessToken: null,
+          metaAdAccountId: null,
+        });
+      }
+
+      // Recompute monthly ad spend aggregates in background (since daily data changed)
+      storage.computeMonthlyAdSpend(storeId).catch(err => {
+        console.error(`[meta] Failed to recompute monthly ad spend for store ${storeId}:`, err);
+      });
+
+      res.json({ success: true, message: "Account disconnected" });
+    } catch (error) {
+      console.error("Disconnect Meta account error:", error);
+      res.status(500).json({ error: "Failed to disconnect account" });
+    }
+  });
+
+  // Disconnect ALL Meta ad accounts
   app.delete("/api/meta/connection", async (req, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
@@ -3207,7 +3342,7 @@ export async function registerRoutes(
       // Clear associated ad spend data from Meta
       await storage.deleteAdSpendBySource(storeId, "meta");
 
-      res.json({ success: true, message: "Meta Ads disconnected" });
+      res.json({ success: true, message: "All Meta Ads accounts disconnected" });
     } catch (error) {
       console.error("Meta disconnect error:", error);
       res.status(500).json({ error: "Failed to disconnect Meta" });

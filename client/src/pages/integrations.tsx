@@ -9,7 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { ShoppingCart, AlertCircle, AlertTriangle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X, Webhook, Copy, Eye, EyeOff, RotateCw, Truck, History, Play, TestTube, Link2 } from "lucide-react";
+import { ShoppingCart, AlertCircle, AlertTriangle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X, Plus, Webhook, Copy, Eye, EyeOff, RotateCw, Truck, History, Play, TestTube, Link2 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -58,6 +58,9 @@ export default function Integrations() {
   // Edit/Collapse state for integration cards
   const [isShopifyEditing, setIsShopifyEditing] = useState(false);
   const [isMetaEditing, setIsMetaEditing] = useState(false);
+  
+  // State for adding another Meta account
+  const [isAddingMetaAccount, setIsAddingMetaAccount] = useState(false);
   
   // Manual Meta connection state
   const [metaAccessToken, setMetaAccessToken] = useState("");
@@ -503,6 +506,60 @@ export default function Integrations() {
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to disconnect Meta Ads");
+    },
+  });
+
+  // Add another Meta account (without deleting existing)
+  const addMetaAccountMutation = useMutation({
+    mutationFn: async (data: { accessToken: string; adAccountId: string; adAccountName?: string }) => {
+      const res = await fetch("/api/meta/add-account", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId, ...data }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to add account");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setMetaAccessToken("");
+      setMetaAdAccountId("");
+      setSelectedAdAccounts(new Set());
+      setFetchedAdAccounts([]);
+      setIsAddingMetaAccount(false);
+      queryClient.invalidateQueries({ queryKey: ["metaConnection", storeId] });
+      toast.success(data.message || "Account added!");
+      // Refresh KPIs after sync
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      }, 5000);
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to add account");
+    },
+  });
+
+  // Disconnect a single Meta account
+  const disconnectSingleAccountMutation = useMutation({
+    mutationFn: async (adAccountId: string) => {
+      const res = await fetch(`/api/meta/account/${encodeURIComponent(adAccountId)}?storeId=${storeId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to disconnect account");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["metaConnection", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      toast.success("Account removed");
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to remove account");
     },
   });
 
@@ -1132,12 +1189,24 @@ export default function Integrations() {
                       <div className="text-[10px] text-green-700 dark:text-green-300 space-y-0.5">
                         {metaConnection?.allAccounts && metaConnection.allAccounts.length > 0 ? (
                           <>
-                            <p className="font-medium">{metaConnection.allAccounts.length} account{metaConnection.allAccounts.length !== 1 ? 's' : ''} connected</p>
-                            <div className="space-y-1 mt-1">
+                            <p className="font-medium mb-2">{metaConnection.allAccounts.length} account{metaConnection.allAccounts.length !== 1 ? 's' : ''} connected</p>
+                            <div className="space-y-1.5">
                               {metaConnection.allAccounts.map((account: any) => (
-                                <p key={account.id} className="font-mono text-[9px] text-green-600 dark:text-green-400">
-                                  • {account.name || account.id}
-                                </p>
+                                <div key={account.id} className="flex items-center justify-between gap-2 p-1.5 rounded bg-green-50/50 dark:bg-green-900/20">
+                                  <span className="font-mono text-[9px] text-green-600 dark:text-green-400 truncate">
+                                    {account.name || account.id}
+                                  </span>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => disconnectSingleAccountMutation.mutate(account.id)}
+                                    disabled={disconnectSingleAccountMutation.isPending}
+                                    className="h-5 w-5 p-0 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                                    data-testid={`button-disconnect-account-${account.id}`}
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </Button>
+                                </div>
                               ))}
                             </div>
                           </>
@@ -1157,6 +1226,107 @@ export default function Integrations() {
                         )}
                       </div>
                     </div>
+                    
+                    {/* Add Another Account Button */}
+                    {!isAddingMetaAccount && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setIsAddingMetaAccount(true)}
+                        className="w-full h-7 text-[10px] gap-1 border-dashed"
+                        data-testid="button-add-another-meta-account"
+                      >
+                        <Plus className="w-3 h-3" />
+                        Add Another Account
+                      </Button>
+                    )}
+                    
+                    {/* Add Account Form */}
+                    {isAddingMetaAccount && (
+                      <div className="p-3 border rounded-lg bg-muted/30 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-medium">Add Another Ad Account</h4>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setIsAddingMetaAccount(false);
+                              setMetaAccessToken("");
+                              setMetaAdAccountId("");
+                              setFetchedAdAccounts([]);
+                              setSelectedAdAccounts(new Set());
+                            }}
+                            className="h-5 w-5 p-0"
+                          >
+                            <X className="w-3 h-3" />
+                          </Button>
+                        </div>
+                        
+                        <div className="space-y-2">
+                          <Label htmlFor="add-meta-token" className="text-[10px]">Access Token</Label>
+                          <Input
+                            id="add-meta-token"
+                            type="password"
+                            placeholder="Paste your access token (EAA...)"
+                            value={metaAccessToken}
+                            onChange={(e) => setMetaAccessToken(e.target.value)}
+                            className="h-8 text-xs font-mono"
+                            data-testid="input-add-meta-token"
+                          />
+                        </div>
+                        
+                        {isFetchingAccounts && (
+                          <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                            <Loader className="w-3 h-3 animate-spin" />
+                            <span>Finding ad accounts...</span>
+                          </div>
+                        )}
+                        
+                        {fetchedAdAccounts.length > 0 && (
+                          <div className="space-y-2">
+                            <Label className="text-[10px]">Select Account</Label>
+                            <Select value={metaAdAccountId} onValueChange={setMetaAdAccountId}>
+                              <SelectTrigger className="h-8 text-xs">
+                                <SelectValue placeholder="Choose an account" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {fetchedAdAccounts.map((account) => (
+                                  <SelectItem key={account.id} value={account.id} className="text-xs">
+                                    {account.name} ({account.currency})
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
+                        
+                        <Button
+                          onClick={() => {
+                            const account = fetchedAdAccounts.find(a => a.id === metaAdAccountId);
+                            addMetaAccountMutation.mutate({
+                              accessToken: metaAccessToken,
+                              adAccountId: metaAdAccountId,
+                              adAccountName: account?.name,
+                            });
+                          }}
+                          disabled={!metaAccessToken || !metaAdAccountId || addMetaAccountMutation.isPending}
+                          className="w-full h-8 text-xs gap-1"
+                          data-testid="button-submit-add-account"
+                        >
+                          {addMetaAccountMutation.isPending ? (
+                            <>
+                              <Loader className="w-3 h-3 animate-spin" />
+                              Adding...
+                            </>
+                          ) : (
+                            <>
+                              <Plus className="w-3 h-3" />
+                              Add Account
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

@@ -116,6 +116,7 @@ export interface IStorage {
   upsertAdSpend(adSpend: InsertAdSpend): Promise<AdSpend>;
   deleteAdSpendByDateRange(storeId: number, startDate: Date, endDate: Date): Promise<void>;
   deleteAdSpendBySource(storeId: number, source: string): Promise<void>;
+  deleteAdSpendByAccountId(storeId: number, adAccountId: string): Promise<void>;
 
   // Meta Connections (supports multiple ad accounts per store)
   getMetaConnection(storeId: number): Promise<MetaConnection | undefined>;
@@ -738,6 +739,14 @@ export class DatabaseStorage implements IStorage {
       .where(and(
         eq(schema.adSpend.storeId, storeId),
         eq(schema.adSpend.source, source)
+      ));
+  }
+
+  async deleteAdSpendByAccountId(storeId: number, adAccountId: string): Promise<void> {
+    await db.delete(schema.adSpend)
+      .where(and(
+        eq(schema.adSpend.storeId, storeId),
+        eq(schema.adSpend.adAccountId, adAccountId)
       ));
   }
 
