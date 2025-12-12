@@ -620,8 +620,8 @@ export default function Integrations() {
   });
 
   const isConnected = shopifyAuth?.isConnected;
-  // Only show connected when we have actual confirmed connection (not during sync)
-  const isMetaConnected = metaConnection?.connected && !isSyncingMeta;
+  // Show connected if we have actual connection OR optimistic connected state (show syncing indicator)
+  const isMetaConnected = (metaConnection?.connected || metaOptimisticConnected) && metaConnection?.connected !== false;
   
   // Toggle ad account selection
   const toggleAdAccountSelection = (accountId: string) => {
@@ -1078,23 +1078,23 @@ export default function Integrations() {
         <CardContent className="space-y-2 px-3 pb-3">
           <Separator />
 
-          {/* Syncing Banner with Warning */}
-          {isSyncingMeta && (
-            <div className="rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 p-3">
-              <div className="flex items-center gap-2 mb-2">
-                <Loader className="w-4 h-4 animate-spin text-amber-600" />
-                <span className="text-sm font-medium text-amber-800 dark:text-amber-200">
-                  Syncing Meta Ads Data...
-                </span>
-              </div>
-              <p className="text-[10px] text-amber-700 dark:text-amber-300">
-                Please don't refresh the page. This may take a few moments as we fetch your ad spend history.
-              </p>
-            </div>
-          )}
-
           {isMetaConnected ? (
             <div className="space-y-3">
+              {/* Syncing Banner - Show during sync */}
+              {isSyncingMeta && (
+                <div className="rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900 p-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Loader className="w-4 h-4 animate-spin text-blue-600" />
+                    <span className="text-sm font-medium text-blue-800 dark:text-blue-200">
+                      Syncing Meta Ads Data...
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-blue-700 dark:text-blue-300">
+                    Your account is connected. Fetching ad spend history in the background.
+                  </p>
+                </div>
+              )}
+
               <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900 rounded-lg p-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -1107,7 +1107,7 @@ export default function Integrations() {
                     variant="ghost"
                     size="sm"
                     onClick={() => disconnectMetaMutation.mutate()}
-                    disabled={disconnectMetaMutation.isPending || !!metaSyncingMessage}
+                    disabled={disconnectMetaMutation.isPending || isSyncingMeta}
                     className="h-6 px-2 text-[9px] text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20"
                     data-testid="button-disconnect-meta"
                   >
@@ -1116,12 +1116,12 @@ export default function Integrations() {
                   </Button>
                 </div>
                 
-                {/* Show syncing message or account details */}
-                {metaSyncingMessage ? (
-                  <div className="mt-2 p-2 bg-blue-50 dark:bg-blue-900/20 rounded border border-blue-200 dark:border-blue-800">
-                    <div className="flex items-center gap-2 text-[10px] text-blue-700 dark:text-blue-300">
+                {/* Show account details or loading state */}
+                {isSyncingMeta || metaSyncingMessage ? (
+                  <div className="mt-2 p-2 bg-white dark:bg-gray-900 rounded border border-gray-200 dark:border-gray-800 text-center">
+                    <div className="flex items-center justify-center gap-2 text-[10px] text-gray-600 dark:text-gray-300">
                       <Loader className="w-3 h-3 animate-spin" />
-                      <span>{metaSyncingMessage}</span>
+                      <span>Loading account details...</span>
                     </div>
                   </div>
                 ) : (
