@@ -2,7 +2,7 @@ import { Router, Route, Switch, useLocation, Link } from "wouter";
 import { QueryClientProvider, QueryClient, useQuery } from "@tanstack/react-query";
 import { Toaster, toast } from "sonner";
 import { ThemeProvider, useTheme } from "next-themes";
-import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, Sparkles, Search, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -17,8 +17,6 @@ import PackingScanner from "@/pages/packing-scanner";
 import ImportCSV from "@/pages/import-csv";
 import Integrations from "@/pages/integrations";
 import Analytics from "@/pages/analytics";
-import TargetingIntelligence from "@/pages/targeting-intelligence";
-import ProductResearch from "@/pages/product-research";
 import Admin from "@/pages/admin";
 import AdminLogin from "@/pages/admin-login";
 import OnboardingTour from "@/components/onboarding-tour";
@@ -515,8 +513,6 @@ function AuthenticatedContent({
           <div className="border-t border-border p-3">
             {!sidebarCollapsed && <p className="px-3 py-1 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Tools</p>}
             <div className="space-y-1">
-              <NavLink href="/targeting-intelligence" icon={Sparkles} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "AI Targeting"}</NavLink>
-              <NavLink href="/product-research" icon={Search} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Product Research"}</NavLink>
               <NavLink href="/packing-scanner" icon={QrCode} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Packing Scanner"}</NavLink>
             </div>
           </div>
@@ -602,8 +598,6 @@ function AuthenticatedContent({
               <Route path="/" component={Dashboard} />
               <Route path="/dashboard" component={Dashboard} />
               <Route path="/analytics" component={Analytics} />
-              <Route path="/targeting-intelligence" component={TargetingIntelligence} />
-              <Route path="/product-research" component={ProductResearch} />
               <Route path="/orders" component={Orders} />
               <Route path="/products" component={Products} />
               <Route path="/packing-scanner" component={PackingScanner} />
