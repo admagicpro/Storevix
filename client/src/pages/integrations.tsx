@@ -443,12 +443,14 @@ export default function Integrations() {
       return { ...await res.json(), accounts: selectedAccountDetails };
     },
     onMutate: async () => {
-      // Show syncing state with warning
+      // Show syncing state with warning - immediately show as connected
       setIsSyncingMeta(true);
+      setMetaOptimisticConnected(true);
       setShowAdAccountDialog(false);
     },
     onSuccess: (data) => {
       toast.success("Meta Ads connected! Syncing ad spend data...");
+      setMetaOptimisticConnected(true);
       // Clear selections
       setSelectedAdAccounts(new Set());
       setPendingOAuthData(null);
