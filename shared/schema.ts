@@ -146,7 +146,7 @@ export const adSpend = pgTable("ad_spend", {
 
 export const metaConnections = pgTable("meta_connections", {
   id: serial("id").primaryKey(),
-  storeId: integer("store_id").references(() => stores.id).notNull().unique(),
+  storeId: integer("store_id").references(() => stores.id).notNull(),
   metaUserId: text("meta_user_id").notNull(),
   metaUserName: text("meta_user_name"),
   adAccountId: text("ad_account_id").notNull(),
