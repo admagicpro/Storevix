@@ -3156,39 +3156,43 @@ export async function registerRoutes(
         return res.status(400).json({ error: "storeId is required" });
       }
 
-      // Get connection regardless of status (so users can see errors too)
-      const connection = await storage.getMetaConnection(storeId);
+      // Get ALL connections for this store (multiple ad accounts)
+      const connections = await storage.getMetaConnections(storeId);
       
-      if (!connection) {
+      if (!connections || connections.length === 0) {
         return res.json({ connected: false });
       }
 
-      const isExpired = connection.tokenExpiresAt && new Date(connection.tokenExpiresAt) < new Date();
-      const isActive = connection.status === "active" && !isExpired;
+      // Build allAccounts array from all connections
+      const allAccounts: any[] = connections.map(conn => ({
+        id: conn.adAccountId,
+        name: conn.adAccountName || conn.adAccountId,
+        status: conn.status,
+        lastSyncedAt: conn.lastSyncedAt,
+      }));
 
-      // Parse all connected accounts from JSON
-      let allAccounts: any[] = [];
-      try {
-        if (connection.adAccountsJson) {
-          allAccounts = JSON.parse(connection.adAccountsJson);
-        }
-      } catch (e) {
-        // Fallback to single account if JSON parse fails
-        allAccounts = [{
-          id: connection.adAccountId,
-          name: connection.adAccountName,
-        }];
-      }
+      // Check if any connection is active
+      const activeConnections = connections.filter(conn => {
+        const isExpired = conn.tokenExpiresAt && new Date(conn.tokenExpiresAt) < new Date();
+        return conn.status === "active" && !isExpired;
+      });
+      
+      const isConnected = activeConnections.length > 0;
+      
+      // Use first connection for primary fields (for backward compatibility)
+      const primaryConnection = connections[0];
+      const isExpired = primaryConnection.tokenExpiresAt && new Date(primaryConnection.tokenExpiresAt) < new Date();
 
       res.json({
-        connected: isActive,
-        adAccountId: connection.adAccountId,
-        adAccountName: connection.adAccountName,
-        metaUserName: connection.metaUserName,
-        tokenExpiresAt: connection.tokenExpiresAt,
+        connected: isConnected,
+        adAccountId: primaryConnection.adAccountId,
+        adAccountName: primaryConnection.adAccountName,
+        metaUserName: primaryConnection.metaUserName,
+        tokenExpiresAt: primaryConnection.tokenExpiresAt,
         isExpired,
-        status: connection.status,
+        status: primaryConnection.status,
         allAccounts,
+        totalAccounts: allAccounts.length,
       });
     } catch (error) {
       console.error("Meta connection status error:", error);
