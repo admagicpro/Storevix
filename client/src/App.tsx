@@ -253,7 +253,8 @@ function AuthenticatedApp() {
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+  const [sidebarHovered, setSidebarHovered] = useState(false);
   const [showTour, setShowTour] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
 
@@ -346,6 +347,8 @@ function AuthenticatedApp() {
         setSidebarOpen={setSidebarOpen}
         sidebarCollapsed={sidebarCollapsed}
         setSidebarCollapsed={setSidebarCollapsed}
+        sidebarHovered={sidebarHovered}
+        setSidebarHovered={setSidebarHovered}
         closeSidebar={closeSidebar}
         handleTourComplete={handleTourComplete}
         handleTourSkip={handleTourSkip}
@@ -363,6 +366,8 @@ function AuthenticatedContent({
   setSidebarOpen, 
   sidebarCollapsed,
   setSidebarCollapsed,
+  sidebarHovered,
+  setSidebarHovered,
   closeSidebar, 
   handleTourComplete, 
   handleTourSkip, 
@@ -375,6 +380,8 @@ function AuthenticatedContent({
   setSidebarOpen: (open: boolean) => void;
   sidebarCollapsed: boolean;
   setSidebarCollapsed: (collapsed: boolean) => void;
+  sidebarHovered: boolean;
+  setSidebarHovered: (hovered: boolean) => void;
   closeSidebar: () => void;
   handleTourComplete: () => void;
   handleTourSkip: () => void;
@@ -467,10 +474,12 @@ function AuthenticatedContent({
         {/* Sidebar */}
         <aside 
           className={cn(
-            "fixed lg:static inset-y-0 left-0 z-50 bg-card border-r border-border flex flex-col transition-all duration-200",
+            "fixed lg:static inset-y-0 left-0 z-50 bg-card border-r border-border flex flex-col transition-all duration-300",
             sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
-            sidebarCollapsed ? "lg:w-16" : "w-64"
+            sidebarCollapsed && !sidebarHovered ? "lg:w-16" : "w-64"
           )}
+          onMouseEnter={() => setSidebarHovered(true)}
+          onMouseLeave={() => setSidebarHovered(false)}
           aria-label="Main navigation"
         >
           {/* Logo with Collapse Toggle */}
@@ -480,7 +489,7 @@ function AuthenticatedContent({
                 <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary via-purple-500 to-pink-500 flex items-center justify-center shadow-md flex-shrink-0">
                   <TrendingUp className="h-4 w-4 text-white" />
                 </div>
-                {!sidebarCollapsed && <h1 className="text-lg font-bold font-display">Storevix</h1>}
+                {(!sidebarCollapsed || sidebarHovered) && <h1 className="text-lg font-bold font-display">Storevix</h1>}
               </div>
               <button
                 onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
@@ -494,26 +503,26 @@ function AuthenticatedContent({
 
           {/* Navigation */}
           <nav className="flex-1 p-3 space-y-1 overflow-y-auto" role="navigation">
-            <NavLink href="/" icon={LayoutDashboard} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Dashboard"}</NavLink>
-            <NavLink href="/analytics" icon={Package} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Product Performance"}</NavLink>
-            <NavLink href="/orders" icon={ShoppingCart} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Orders"}</NavLink>
-            <NavLink href="/import-csv" icon={Upload} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Update Status"}</NavLink>
-            <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Integrations"}</NavLink>
-            <NavLink href="/settings" icon={IndianRupee} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Cost Settings"}</NavLink>
+            <NavLink href="/" icon={LayoutDashboard} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Dashboard"}</NavLink>
+            <NavLink href="/analytics" icon={Package} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Product Performance"}</NavLink>
+            <NavLink href="/orders" icon={ShoppingCart} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Orders"}</NavLink>
+            <NavLink href="/import-csv" icon={Upload} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Update Status"}</NavLink>
+            <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Integrations"}</NavLink>
+            <NavLink href="/settings" icon={IndianRupee} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Cost Settings"}</NavLink>
             
             {isAdmin && (
               <>
                 <div className="my-2 border-t border-border" />
-                <NavLink href="/admin" icon={Shield} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Admin"}</NavLink>
+                <NavLink href="/admin" icon={Shield} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Admin"}</NavLink>
               </>
             )}
           </nav>
 
           {/* Tools Section */}
           <div className="border-t border-border p-3">
-            {!sidebarCollapsed && <p className="px-3 py-1 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Tools</p>}
+            {(!sidebarCollapsed || sidebarHovered) && <p className="px-3 py-1 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">Tools</p>}
             <div className="space-y-1">
-              <NavLink href="/packing-scanner" icon={QrCode} onNavigate={closeSidebar}>{sidebarCollapsed ? "" : "Packing Scanner"}</NavLink>
+              <NavLink href="/packing-scanner" icon={QrCode} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Packing Scanner"}</NavLink>
             </div>
           </div>
 
@@ -523,13 +532,13 @@ function AuthenticatedContent({
               onClick={handleLogout}
               className={cn(
                 "flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors",
-                sidebarCollapsed && "justify-center"
+                (sidebarCollapsed && !sidebarHovered) && "justify-center"
               )}
               data-testid="button-logout"
               aria-label="Log out of your account"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              {!sidebarCollapsed && "Logout"}
+              {(!sidebarCollapsed || sidebarHovered) && "Logout"}
             </button>
           </div>
         </aside>
