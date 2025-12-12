@@ -3068,46 +3068,32 @@ export async function registerRoutes(
         return res.status(400).json({ error: `Invalid ad account selection: ${invalidAccounts.join(', ')}` });
       }
 
-      // Primary account is the first selected
-      const primaryAccountId = selectedAccountIds[0];
-      const primaryAccount = selectedAccounts.find((a: any) => a.id === primaryAccountId) || { id: primaryAccountId, name: primaryAccountId };
+      // Delete existing connections for this store (fresh connect)
+      await storage.deleteMetaConnection(storeId);
 
-      // Check if connection already exists
-      const existingConnection = await storage.getMetaConnection(storeId);
-
-      // Store all selected accounts as JSON array
-      const accountsJson = JSON.stringify(selectedAccounts);
-
-      if (existingConnection) {
-        // Update existing connection with all accounts
-        await storage.updateMetaConnection(storeId, {
-          metaUserId,
-          metaUserName,
-          adAccountId: primaryAccountId,
-          adAccountName: primaryAccount.name,
-          adAccountIds: selectedAccountIds,
-          adAccountsJson: accountsJson,
-          accessToken: tempToken,
-          tokenExpiresAt: tokenExpiry ? new Date(tokenExpiry) : null,
-          status: "active",
-        });
-      } else {
-        // Create new connection with all accounts
+      // Create SEPARATE database row for EACH selected ad account
+      for (const account of selectedAccounts) {
+        const accountId = account.id;
+        const accountName = account.name || accountId;
+        
         await storage.createMetaConnection({
           storeId,
           metaUserId: metaUserId || "",
           metaUserName: metaUserName || "",
-          adAccountId: primaryAccountId,
-          adAccountName: primaryAccount.name,
-          adAccountIds: selectedAccountIds,
-          adAccountsJson: accountsJson,
+          adAccountId: accountId,
+          adAccountName: accountName,
+          adAccountIds: [accountId], // Single account per row
+          adAccountsJson: JSON.stringify([account]),
           accessToken: tempToken,
           tokenExpiresAt: tokenExpiry ? new Date(tokenExpiry) : null,
           status: "active",
         });
+        
+        console.log(`[oauth] Created connection for ad account: ${accountName} (${accountId})`);
       }
 
-      // Also update the store's legacy fields for backward compatibility (primary account only)
+      // Also update the store's legacy fields for backward compatibility (first account)
+      const primaryAccountId = selectedAccountIds[0];
       await storage.updateStore(storeId, {
         metaAccessToken: tempToken,
         metaAdAccountId: primaryAccountId,
