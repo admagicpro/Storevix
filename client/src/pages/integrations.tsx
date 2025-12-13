@@ -711,8 +711,11 @@ export default function Integrations() {
         <CardHeader className="py-2 px-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className={`rounded-lg p-1.5 ${isConnected ? "bg-gradient-to-br from-emerald-500 to-emerald-600" : "bg-gradient-to-br from-blue-500 to-blue-600"}`}>
-                <ShoppingCart className="w-4 h-4 text-white" />
+              <div className={`rounded-lg p-1.5 ${isConnected ? "bg-[#96bf48]" : "bg-[#96bf48]"}`}>
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="white">
+                  <path d="M15.337 3.415c-.122-.09-.253-.123-.384-.105-.131.017-2.155.328-2.155.328s-1.431-1.408-1.587-1.564c-.156-.156-.459-.11-.577-.073-.017 0-.298.091-.76.236-.453-1.307-1.252-2.506-2.655-2.506-.038 0-.078.003-.117.006C6.751-.694 6.283-.269 5.877.254 4.977 1.435 4.273 3.208 4.042 4.578c-1.166.361-1.986.614-2.09.646-.651.204-.671.224-.755.838C1.121 6.6 0 15.375 0 15.375l11.207 2.104 6.07-1.313s-1.823-12.617-1.94-12.751zM10.838 4.417l-1.648.51c0-.034.003-.065.003-.099 0-.762-.105-1.371-.279-1.87.693.091 1.156.88 1.924 1.459zm-2.749.851L5.982 5.969c.231-1.108.791-2.199 1.426-2.923.247-.282.594-.593 1-.797-.252.858-.319 2.064-.319 3.019zm1.3-4.165c.327 0 .599.069.826.192-.379.2-.746.515-1.085.917-.452.535-.8 1.368-1.013 2.182l-1.374.426c.333-1.566 1.646-3.717 2.646-3.717z"/>
+                  <path d="M14.953 3.31c-.131.017-2.155.328-2.155.328s-1.431-1.408-1.587-1.564c-.061-.061-.142-.095-.229-.11L11.207 17.479l6.07-1.313s-1.823-12.617-1.94-12.751c-.122-.09-.253-.123-.384-.105z" fillOpacity="0.2"/>
+                </svg>
               </div>
               <div>
                 <CardTitle className="text-sm">Shopify</CardTitle>
@@ -1110,8 +1113,10 @@ export default function Integrations() {
         <CardHeader className="py-2 px-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 p-1.5">
-                <Megaphone className="w-4 h-4 text-white" />
+              <div className="rounded-lg bg-[#1877f2] p-1.5">
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="white">
+                  <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                </svg>
               </div>
               <div>
                 <CardTitle className="text-sm">Meta Ads</CardTitle>
@@ -1950,8 +1955,12 @@ function ShiprocketCard({ storeId }: { storeId: number }) {
           <CollapsibleTrigger className="w-full">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="rounded-lg p-1.5 bg-gradient-to-br from-purple-500 to-pink-500">
-                  <Package className="w-4 h-4 text-white" />
+                <div className="rounded-lg p-1.5 bg-[#8b5cf6]">
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="white">
+                    <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+                    <path d="M20 7v10M4 7v10" stroke="white" strokeWidth="1.5" fill="none"/>
+                    <circle cx="12" cy="12" r="3" fill="white"/>
+                  </svg>
                 </div>
                 <div className="text-left">
                   <CardTitle className="text-sm">Shiprocket</CardTitle>
@@ -2328,8 +2337,10 @@ function ShippingWebhookCard({ storeId }: { storeId: number }) {
             <CollapsibleTrigger className="w-full">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="rounded-lg p-1.5 bg-slate-500">
-                    <Truck className="w-4 h-4 text-white" />
+                  <div className="rounded-lg p-1.5 bg-gradient-to-br from-orange-500 to-red-500">
+                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="white">
+                      <path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/>
+                    </svg>
                   </div>
                   <div className="text-left">
                     <CardTitle className="text-sm">Other Shipping Partners</CardTitle>
