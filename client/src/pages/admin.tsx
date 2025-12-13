@@ -451,6 +451,8 @@ export default function Admin() {
   const [showTransactionsDialog, setShowTransactionsDialog] = useState(false);
   const [showBillingLogsDialog, setShowBillingLogsDialog] = useState(false);
   const [showSlabsDialog, setShowSlabsDialog] = useState(false);
+  const [showAddUserDialog, setShowAddUserDialog] = useState(false);
+  const [addUserSearch, setAddUserSearch] = useState("");
   const [walletAmount, setWalletAmount] = useState("");
   const [walletDescription, setWalletDescription] = useState("");
   const [editingMinFee, setEditingMinFee] = useState<string>("");
@@ -1249,6 +1251,15 @@ export default function Admin() {
                   <Button 
                     variant="outline" 
                     size="sm"
+                    onClick={() => setShowAddUserDialog(true)}
+                    data-testid="btn-add-marketing-user"
+                  >
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add User
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm"
                     onClick={() => setShowSlabsDialog(true)}
                     data-testid="btn-manage-slabs"
                   >
@@ -1883,6 +1894,96 @@ export default function Admin() {
           <DialogFooter>
             <Button onClick={() => setShowSlabsDialog(false)}>Close</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add User to Marketing Dialog */}
+      <Dialog open={showAddUserDialog} onOpenChange={(open) => {
+        setShowAddUserDialog(open);
+        if (!open) setAddUserSearch("");
+      }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Plus className="h-5 w-5 text-emerald-500" />
+              Add User to Marketing
+            </DialogTitle>
+            <DialogDescription>
+              Search and select a user to enable marketing services
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-4">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search by email..."
+                value={addUserSearch}
+                onChange={(e) => setAddUserSearch(e.target.value)}
+                className="pl-9"
+                data-testid="input-add-user-search"
+              />
+            </div>
+            <ScrollArea className="h-[300px]">
+              <div className="space-y-2">
+                {users?.filter(u => {
+                  const searchLower = addUserSearch.toLowerCase();
+                  const matchesSearch = !addUserSearch || 
+                    (u.email?.toLowerCase().includes(searchLower)) ||
+                    (u.username?.toLowerCase().includes(searchLower));
+                  const alreadyHasWallet = marketingWallets?.some(w => w.userId === u.id);
+                  return matchesSearch && !alreadyHasWallet;
+                }).map((user) => (
+                  <div
+                    key={user.id}
+                    className="flex items-center justify-between p-3 border rounded-lg hover:bg-accent/50 cursor-pointer transition-colors"
+                    data-testid={`add-user-row-${user.id}`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center text-white font-medium text-xs">
+                        {(user.email || user.username || "?")[0].toUpperCase()}
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium">{user.email || user.username}</p>
+                        <p className="text-xs text-muted-foreground">{user.plan} plan</p>
+                      </div>
+                    </div>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        enableServiceMutation.mutate(user.id, {
+                          onSuccess: () => {
+                            setShowAddUserDialog(false);
+                            setAddUserSearch("");
+                          }
+                        });
+                      }}
+                      disabled={enableServiceMutation.isPending}
+                      data-testid={`btn-enable-user-${user.id}`}
+                    >
+                      {enableServiceMutation.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Plus className="h-4 w-4 mr-1" />
+                      )}
+                      Enable
+                    </Button>
+                  </div>
+                ))}
+                {users?.filter(u => {
+                  const searchLower = addUserSearch.toLowerCase();
+                  const matchesSearch = !addUserSearch || 
+                    (u.email?.toLowerCase().includes(searchLower)) ||
+                    (u.username?.toLowerCase().includes(searchLower));
+                  const alreadyHasWallet = marketingWallets?.some(w => w.userId === u.id);
+                  return matchesSearch && !alreadyHasWallet;
+                }).length === 0 && (
+                  <p className="text-center text-muted-foreground py-8 text-sm">
+                    {addUserSearch ? "No matching users found" : "All users already have marketing enabled"}
+                  </p>
+                )}
+              </div>
+            </ScrollArea>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
