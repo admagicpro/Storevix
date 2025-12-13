@@ -434,3 +434,131 @@ export type UserDiscount = typeof userDiscounts.$inferSelect;
 export type InsertUserDiscount = z.infer<typeof insertUserDiscountSchema>;
 
 export const ADMIN_EMAIL = "osmgrowthfactory@gmail.com";
+
+// Marketing Services Billing System
+export const marketingWallets = pgTable("marketing_wallets", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id).notNull().unique(),
+  balance: numeric("balance", { precision: 12, scale: 2 }).default("0").notNull(),
+  isEnabled: boolean("is_enabled").default(false).notNull(),
+  minimumFee: numeric("minimum_fee", { precision: 10, scale: 2 }).default("20000"), // ₹20,000 default
+  status: text("status").default("active").notNull(), // active, paused (low balance), disabled
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const walletTransactions = pgTable("wallet_transactions", {
+  id: serial("id").primaryKey(),
+  walletId: integer("wallet_id").references(() => marketingWallets.id).notNull(),
+  type: text("type").notNull(), // credit, debit, fee_deduction, reconciliation_credit, reconciliation_debit
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  balanceAfter: numeric("balance_after", { precision: 12, scale: 2 }).notNull(),
+  reason: text("reason"),
+  performedBy: varchar("performed_by").references(() => users.id), // Admin who made the change
+  relatedMonth: timestamp("related_month"), // For fee deductions, which month it's for
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const revenueSlabs = pgTable("revenue_slabs", {
+  id: serial("id").primaryKey(),
+  minRevenue: numeric("min_revenue", { precision: 14, scale: 2 }).notNull(), // e.g., 0
+  maxRevenue: numeric("max_revenue", { precision: 14, scale: 2 }), // null = unlimited
+  feePercent: numeric("fee_percent", { precision: 5, scale: 2 }).notNull(), // e.g., 3.00 for 3%
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const userSlabOverrides = pgTable("user_slab_overrides", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id).notNull().unique(),
+  customSlabs: json("custom_slabs").$type<Array<{
+    minRevenue: number;
+    maxRevenue: number | null;
+    feePercent: number;
+  }>>(),
+  customMinimumFee: numeric("custom_minimum_fee", { precision: 10, scale: 2 }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const dailyBillingLogs = pgTable("daily_billing_logs", {
+  id: serial("id").primaryKey(),
+  walletId: integer("wallet_id").references(() => marketingWallets.id).notNull(),
+  billingDate: timestamp("billing_date").notNull(),
+  mtdRevenue: numeric("mtd_revenue", { precision: 14, scale: 2 }).notNull(), // Month-to-date revenue
+  applicableSlab: text("applicable_slab").notNull(), // e.g., "0-10L at 3%"
+  feePercent: numeric("fee_percent", { precision: 5, scale: 2 }).notNull(),
+  expectedMonthlyFee: numeric("expected_monthly_fee", { precision: 12, scale: 2 }).notNull(),
+  dailyDeduction: numeric("daily_deduction", { precision: 12, scale: 2 }).notNull(),
+  cumulativeDeductions: numeric("cumulative_deductions", { precision: 12, scale: 2 }).notNull(),
+  success: boolean("success").default(true).notNull(),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const monthlyBillingReconciliation = pgTable("monthly_billing_reconciliation", {
+  id: serial("id").primaryKey(),
+  walletId: integer("wallet_id").references(() => marketingWallets.id).notNull(),
+  billingMonth: timestamp("billing_month").notNull(), // First day of month
+  totalRevenue: numeric("total_revenue", { precision: 14, scale: 2 }).notNull(),
+  finalFeePercent: numeric("final_fee_percent", { precision: 5, scale: 2 }).notNull(),
+  calculatedFee: numeric("calculated_fee", { precision: 12, scale: 2 }).notNull(),
+  totalDeducted: numeric("total_deducted", { precision: 12, scale: 2 }).notNull(),
+  adjustment: numeric("adjustment", { precision: 12, scale: 2 }).notNull(), // positive = credit, negative = debit
+  adjustmentType: text("adjustment_type"), // credit, debit, none
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// Insert schemas for Marketing Services
+export const insertMarketingWalletSchema = createInsertSchema(marketingWallets).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertWalletTransactionSchema = createInsertSchema(walletTransactions).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertRevenueSlabSchema = createInsertSchema(revenueSlabs).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertUserSlabOverrideSchema = createInsertSchema(userSlabOverrides).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertDailyBillingLogSchema = createInsertSchema(dailyBillingLogs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertMonthlyReconciliationSchema = createInsertSchema(monthlyBillingReconciliation).omit({
+  id: true,
+  createdAt: true,
+});
+
+// Types for Marketing Services
+export type MarketingWallet = typeof marketingWallets.$inferSelect;
+export type InsertMarketingWallet = z.infer<typeof insertMarketingWalletSchema>;
+
+export type WalletTransaction = typeof walletTransactions.$inferSelect;
+export type InsertWalletTransaction = z.infer<typeof insertWalletTransactionSchema>;
+
+export type RevenueSlab = typeof revenueSlabs.$inferSelect;
+export type InsertRevenueSlab = z.infer<typeof insertRevenueSlabSchema>;
+
+export type UserSlabOverride = typeof userSlabOverrides.$inferSelect;
+export type InsertUserSlabOverride = z.infer<typeof insertUserSlabOverrideSchema>;
+
+export type DailyBillingLog = typeof dailyBillingLogs.$inferSelect;
+export type InsertDailyBillingLog = z.infer<typeof insertDailyBillingLogSchema>;
+
+export type MonthlyBillingReconciliation = typeof monthlyBillingReconciliation.$inferSelect;
+export type InsertMonthlyReconciliation = z.infer<typeof insertMonthlyReconciliationSchema>;
