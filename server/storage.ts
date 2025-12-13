@@ -960,9 +960,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAdCostForOrderDate(storeId: number, orderDate: Date, fallbackAdCost: number): Promise<number> {
-    // First check if Meta is actually connected for this store
-    const metaConnection = await this.getMetaConnection(storeId);
-    const isMetaConnected = metaConnection?.status === 'active' && metaConnection?.accessToken;
+    // Check if ANY Meta account is connected for this store (supports multiple accounts)
+    const metaConnections = await this.getMetaConnections(storeId);
+    const isMetaConnected = metaConnections.length > 0 && 
+      metaConnections.some(conn => conn.accessToken && 
+        (conn.status === 'active' || conn.status === 'connected' || conn.status === 'syncing'));
     
     // Only use historical Meta data if Meta is currently connected
     if (isMetaConnected) {
