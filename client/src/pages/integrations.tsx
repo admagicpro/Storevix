@@ -1118,27 +1118,59 @@ export default function Integrations() {
                 <CardDescription className="text-[10px]">Track advertising costs</CardDescription>
               </div>
             </div>
-            {metaLoading ? (
-              <Loader className="w-4 h-4 animate-spin text-muted-foreground" />
-            ) : isSyncingMeta ? (
-              <Badge className="bg-blue-500/10 text-blue-500 border-blue-500/20 gap-0.5 text-[10px] px-1.5 py-0.5">
-                <Loader className="w-2.5 h-2.5 animate-spin" />
-                Syncing...
-              </Badge>
-            ) : isMetaConnected ? (
-              <Badge className="bg-green-500/10 text-green-500 border-green-500/20 gap-0.5 text-[10px] px-1.5 py-0.5">
-                <CheckCircle className="w-2.5 h-2.5" />
-                Connected
-              </Badge>
-            ) : (
-              <Badge variant="secondary" className="gap-0.5 text-[10px] px-1.5 py-0.5">
-                <AlertCircle className="w-2.5 h-2.5" />
-                Not Connected
-              </Badge>
-            )}
+            <div className="flex items-center gap-2">
+              {metaLoading ? (
+                <Loader className="w-4 h-4 animate-spin text-muted-foreground" />
+              ) : isSyncingMeta ? (
+                <Badge className="bg-blue-500/10 text-blue-500 border-blue-500/20 gap-0.5 text-[10px] px-1.5 py-0.5">
+                  <Loader className="w-2.5 h-2.5 animate-spin" />
+                  Syncing...
+                </Badge>
+              ) : isMetaConnected ? (
+                <Badge className="bg-green-500/10 text-green-500 border-green-500/20 gap-0.5 text-[10px] px-1.5 py-0.5">
+                  <CheckCircle className="w-2.5 h-2.5" />
+                  Connected
+                </Badge>
+              ) : (
+                <Badge variant="secondary" className="gap-0.5 text-[10px] px-1.5 py-0.5">
+                  <AlertCircle className="w-2.5 h-2.5" />
+                  Not Connected
+                </Badge>
+              )}
+              {isMetaConnected && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setIsMetaEditing(!isMetaEditing)}
+                  className="h-6 px-2 text-[10px] gap-1"
+                  data-testid="button-toggle-meta-edit"
+                >
+                  {isMetaEditing ? (
+                    <>
+                      <X className="w-3 h-3" />
+                      Close
+                    </>
+                  ) : (
+                    <>
+                      <Edit className="w-3 h-3" />
+                      Edit
+                    </>
+                  )}
+                </Button>
+              )}
+            </div>
           </div>
         </CardHeader>
 
+        <AnimatePresence>
+          {(!isMetaConnected || isMetaEditing) && (
+            <motion.div
+              initial={isMetaConnected ? { height: 0, opacity: 0 } : false}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="overflow-hidden"
+            >
         <CardContent className="space-y-2 px-3 pb-3">
           <Separator />
 
