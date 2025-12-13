@@ -42,6 +42,10 @@ export const stores = pgTable("stores", {
   shiprocketEmail: text("shiprocket_email"),
   shiprocketToken: text("shiprocket_token"),
   shiprocketTokenExpiresAt: timestamp("shiprocket_token_expires_at"),
+  // ExpressFly API integration (only store token, not password)
+  expressflyEmail: text("expressfly_email"),
+  expressflyToken: text("expressfly_token"),
+  expressflyTokenExpiresAt: timestamp("expressfly_token_expires_at"),
   lastCsvFilename: text("last_csv_filename"),
   lastCsvUpdateDate: timestamp("last_csv_update_date"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
