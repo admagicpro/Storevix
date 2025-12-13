@@ -5,7 +5,6 @@ import {
   Link2, 
   FileInput, 
   PackageCheck, 
-  Settings, 
   Tag,
   Store
 } from "lucide-react";
