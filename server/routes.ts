@@ -1399,6 +1399,194 @@ export async function registerRoutes(
     }
   });
 
+  // ==========================================
+  // ExpressFly Integration
+  // ==========================================
+
+  // Connect ExpressFly (authenticate and save token)
+  app.post("/api/expressfly/connect", async (req, res) => {
+    try {
+      const { storeId, email, password } = req.body;
+      
+      if (!storeId || !email || !password) {
+        return res.status(400).json({ error: "storeId, email, and password are required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+
+      // Authenticate with ExpressFly
+      const { authenticateExpressfly } = await import("./expressfly");
+      const authResult = await authenticateExpressfly(email, password);
+
+      if (!authResult.success) {
+        return res.status(400).json({ error: authResult.error || "Authentication failed" });
+      }
+
+      // Save token to store (not the password)
+      await db.update(stores)
+        .set({
+          expressflyEmail: email,
+          expressflyToken: authResult.token,
+          expressflyTokenExpiresAt: authResult.expiresAt,
+        })
+        .where(eq(stores.id, storeId));
+
+      res.json({
+        success: true,
+        message: "ExpressFly connected successfully",
+        email: email,
+        expiresAt: authResult.expiresAt,
+      });
+    } catch (error: any) {
+      console.error("ExpressFly connect error:", error);
+      res.status(500).json({ error: error.message || "Failed to connect ExpressFly" });
+    }
+  });
+
+  // Disconnect ExpressFly
+  app.post("/api/expressfly/disconnect", async (req, res) => {
+    try {
+      const { storeId } = req.body;
+      
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      await db.update(stores)
+        .set({
+          expressflyEmail: null,
+          expressflyToken: null,
+          expressflyTokenExpiresAt: null,
+        })
+        .where(eq(stores.id, storeId));
+
+      res.json({ success: true, message: "ExpressFly disconnected" });
+    } catch (error: any) {
+      console.error("ExpressFly disconnect error:", error);
+      res.status(500).json({ error: error.message || "Failed to disconnect" });
+    }
+  });
+
+  // Get ExpressFly connection status
+  app.get("/api/expressfly/status", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+
+      const isConnected = !!(store as any).expressflyToken;
+      const isExpired = (store as any).expressflyTokenExpiresAt 
+        ? new Date((store as any).expressflyTokenExpiresAt) < new Date() 
+        : false;
+
+      res.json({
+        connected: isConnected && !isExpired,
+        email: (store as any).expressflyEmail || null,
+        expiresAt: (store as any).expressflyTokenExpiresAt || null,
+        expired: isExpired,
+      });
+    } catch (error: any) {
+      console.error("ExpressFly status error:", error);
+      res.status(500).json({ error: error.message || "Failed to get status" });
+    }
+  });
+
+  // Sync orders with ExpressFly tracking
+  app.post("/api/expressfly/sync", async (req, res) => {
+    try {
+      const { storeId } = req.body;
+      
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+
+      if (!(store as any).expressflyToken) {
+        return res.status(400).json({ error: "ExpressFly not connected" });
+      }
+
+      // Check if token expired
+      if ((store as any).expressflyTokenExpiresAt && new Date((store as any).expressflyTokenExpiresAt) < new Date()) {
+        return res.status(400).json({ error: "ExpressFly token expired. Please reconnect." });
+      }
+
+      // Get orders that might need tracking updates
+      const storeOrders = await db.select({
+        id: orders.id,
+        trackingNumber: orders.trackingNumber,
+        orderNumber: orders.orderNumber,
+        status: orders.status,
+      })
+        .from(orders)
+        .where(eq(orders.storeId, storeId));
+
+      // Filter orders that need tracking updates (not delivered/RTO/cancelled)
+      const ordersToSync = storeOrders.filter(o => 
+        o.status !== "Delivered" && 
+        o.status !== "RTO" && 
+        o.status !== "Cancelled"
+      );
+
+      if (ordersToSync.length === 0) {
+        return res.json({
+          success: true,
+          message: "No orders to sync",
+          synced: 0,
+          failed: 0,
+        });
+      }
+
+      // Sync with ExpressFly
+      const { syncOrdersWithExpressfly } = await import("./expressfly");
+      const syncResult = await syncOrdersWithExpressfly(
+        (store as any).expressflyToken,
+        ordersToSync.map(o => ({
+          id: o.id,
+          trackingNumber: o.trackingNumber,
+          orderNumber: o.orderNumber,
+        }))
+      );
+
+      // Update orders with new statuses
+      for (const update of syncResult.updates) {
+        await db.update(orders)
+          .set({
+            status: update.status,
+            trackingNumber: update.awb || undefined,
+            statusFromCsv: "expressfly",
+            statusUpdatedAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(orders.id, update.orderId));
+      }
+
+      res.json({
+        success: true,
+        message: `Synced ${syncResult.synced} orders`,
+        synced: syncResult.synced,
+        failed: syncResult.failed,
+        errors: syncResult.errors.slice(0, 5),
+      });
+    } catch (error: any) {
+      console.error("ExpressFly sync error:", error);
+      res.status(500).json({ error: error.message || "Sync failed" });
+    }
+  });
+
   // Shopify OAuth - One-click store connection
   app.get("/api/auth/shopify", (req, res) => {
     const shop = req.query.shop as string;
