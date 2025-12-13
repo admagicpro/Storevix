@@ -18,7 +18,6 @@ const NAV_ITEMS = [
   { icon: FileInput, label: "Update Status", href: "/import-csv" },
   { icon: PackageCheck, label: "Packing Scanner", href: "/packing-scanner" },
   { icon: Tag, label: "Products", href: "/products" },
-  { icon: Settings, label: "Cost Settings", href: "/settings" },
 ];
 
 export function AppSidebar() {
