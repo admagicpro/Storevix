@@ -390,6 +390,7 @@ function AuthenticatedContent({
 }) {
   const [location] = useLocation();
   const isPolicyPage = ['/refund-policy', '/terms', '/shipping-policy', '/privacy-policy', '/contact'].includes(location);
+  const isAdminPage = location.startsWith('/admin');
   const { storeId } = useStoreId();
 
   const { data: metaBalance } = useQuery({
@@ -427,6 +428,11 @@ function AuthenticatedContent({
         <Route path="/contact" component={ContactUs} />
       </Switch>
     );
+  }
+
+  // Admin page uses its own full-screen layout with sidebar
+  if (isAdminPage) {
+    return <Admin />;
   }
 
   return (
