@@ -1,11 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Wallet, TrendingUp, Receipt, Calendar, IndianRupee, AlertCircle, Clock, CheckCircle2, ArrowDown, ArrowUp } from "lucide-react";
-import { format } from "date-fns";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Wallet, TrendingUp, Receipt, Calendar, IndianRupee, AlertCircle, Clock, CheckCircle2, ArrowDown, ArrowUp, FileText } from "lucide-react";
+import { format, startOfMonth, subMonths } from "date-fns";
 import { cn } from "@/lib/utils";
+import { useState, useMemo } from "react";
 
 export default function Marketing() {
+  const [selectedInvoiceMonth, setSelectedInvoiceMonth] = useState<string>(() => {
+    const now = new Date();
+    return format(startOfMonth(now), "yyyy-MM");
+  });
+
   const { data: walletData, isLoading: walletLoading } = useQuery({
     queryKey: ["my-wallet"],
     queryFn: async () => {
@@ -40,6 +47,43 @@ export default function Marketing() {
     },
     enabled: walletData?.enabled,
   });
+
+  const { data: invoiceBillingLogs } = useQuery({
+    queryKey: ["my-billing-logs", selectedInvoiceMonth],
+    queryFn: async () => {
+      const res = await fetch(`/api/marketing/my-billing-logs?month=${selectedInvoiceMonth}-01`);
+      return res.json();
+    },
+    enabled: walletData?.enabled,
+  });
+
+  const invoiceSummary = useMemo(() => {
+    const logs = invoiceBillingLogs?.logs || [];
+    if (logs.length === 0) return null;
+    
+    const totalRevenue = logs.reduce((sum: number, log: any) => 
+      sum + parseFloat(log.dailyRevenue || "0"), 0);
+    const totalFees = logs.reduce((sum: number, log: any) => 
+      sum + parseFloat(log.feeAmount || "0"), 0);
+    const avgFeePercent = totalRevenue > 0 
+      ? (totalFees / totalRevenue) * 100 
+      : 0;
+    
+    return { totalRevenue, totalFees, avgFeePercent, billingDays: logs.length };
+  }, [invoiceBillingLogs]);
+
+  const monthOptions = useMemo(() => {
+    const options = [];
+    const now = new Date();
+    for (let i = 0; i < 6; i++) {
+      const date = subMonths(now, i);
+      options.push({
+        value: format(startOfMonth(date), "yyyy-MM"),
+        label: format(date, "MMMM yyyy"),
+      });
+    }
+    return options;
+  }, []);
 
   if (walletLoading) {
     return (
@@ -300,6 +344,100 @@ export default function Marketing() {
           </CardContent>
         </Card>
       </div>
+
+      <Card data-testid="monthly-invoices-card">
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <FileText className="h-5 w-5" />
+                Monthly Invoices
+              </CardTitle>
+              <CardDescription>View billing summary by month</CardDescription>
+            </div>
+            <Select value={selectedInvoiceMonth} onValueChange={setSelectedInvoiceMonth}>
+              <SelectTrigger className="w-[180px]" data-testid="invoice-month-select">
+                <SelectValue placeholder="Select month" />
+              </SelectTrigger>
+              <SelectContent>
+                {monthOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {invoiceSummary ? (
+            <div className="space-y-6">
+              <div className="grid gap-4 md:grid-cols-4">
+                <div className="p-4 rounded-lg bg-muted/50">
+                  <p className="text-sm text-muted-foreground">Total Revenue</p>
+                  <p className="text-xl font-bold text-green-600">
+                    ₹{invoiceSummary.totalRevenue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                  </p>
+                </div>
+                <div className="p-4 rounded-lg bg-muted/50">
+                  <p className="text-sm text-muted-foreground">Total Fees Deducted</p>
+                  <p className="text-xl font-bold text-red-600">
+                    ₹{invoiceSummary.totalFees.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                  </p>
+                </div>
+                <div className="p-4 rounded-lg bg-muted/50">
+                  <p className="text-sm text-muted-foreground">Avg Fee Rate</p>
+                  <p className="text-xl font-bold">
+                    {invoiceSummary.avgFeePercent.toFixed(1)}%
+                  </p>
+                </div>
+                <div className="p-4 rounded-lg bg-muted/50">
+                  <p className="text-sm text-muted-foreground">Billing Days</p>
+                  <p className="text-xl font-bold">
+                    {invoiceSummary.billingDays}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <h4 className="font-medium mb-3">Daily Breakdown</h4>
+                <div className="space-y-2 max-h-[300px] overflow-y-auto">
+                  {(invoiceBillingLogs?.logs || []).map((log: any) => (
+                    <div
+                      key={log.id}
+                      className="flex items-center justify-between p-3 rounded-lg bg-muted/30"
+                      data-testid={`invoice-log-${log.id}`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Calendar className="h-4 w-4 text-muted-foreground" />
+                        <div>
+                          <p className="font-medium text-sm">
+                            {format(new Date(log.billingDate), "MMM d, yyyy")}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            Revenue: ₹{parseFloat(log.dailyRevenue || "0").toLocaleString("en-IN", { maximumFractionDigits: 0 })} | 
+                            Rate: {log.feePercent}%
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-semibold text-red-600">
+                          -₹{parseFloat(log.feeAmount).toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                        </p>
+                        <Badge variant={log.status === "success" ? "default" : "destructive"} className="text-xs">
+                          {log.status}
+                        </Badge>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <p className="text-muted-foreground text-center py-8">No billing data for this month</p>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
