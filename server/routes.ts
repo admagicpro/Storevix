@@ -6880,5 +6880,94 @@ export async function registerRoutes(
     });
   });
 
+  // Admin - Marketing analytics overview
+  app.get("/api/admin/marketing-analytics", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const now = new Date();
+        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+        const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+        
+        const wallets = await storage.getAllMarketingWallets();
+        const enabledWallets = wallets.filter(w => w.isEnabled);
+        
+        let totalRevenue = 0;
+        let totalFees = 0;
+        let totalBalance = 0;
+        let activeClients = 0;
+        let pausedClients = 0;
+        
+        const clients: Array<{
+          userId: string;
+          email: string;
+          username: string;
+          mtdRevenue: number;
+          expectedFee: number;
+          cumulativeDeductions: number;
+          balance: number;
+          status: string;
+          feePercent: number;
+          minimumFee: number;
+        }> = [];
+        
+        for (const wallet of enabledWallets) {
+          const user = await storage.getUser(parseInt(wallet.userId));
+          if (!user) continue;
+          
+          const userRevenue = await storage.getUserMtdRevenue(wallet.userId, monthStart, monthEnd);
+          const calculation = await calculateDailyFee(wallet.userId);
+          
+          const balance = parseFloat(wallet.balance || "0");
+          const minimumFee = parseFloat(wallet.minimumFee || "20000");
+          const expectedFee = calculation?.expectedMonthlyFee || minimumFee;
+          const cumulativeDeductions = calculation?.cumulativeDeductions || 0;
+          const feePercent = calculation?.feePercent || 0;
+          
+          totalRevenue += userRevenue;
+          totalFees += expectedFee;
+          totalBalance += balance;
+          
+          if (wallet.status === "active") {
+            activeClients++;
+          } else if (wallet.status === "paused") {
+            pausedClients++;
+          }
+          
+          clients.push({
+            userId: wallet.userId,
+            email: user.email || "",
+            username: user.username || "",
+            mtdRevenue: userRevenue,
+            expectedFee,
+            cumulativeDeductions,
+            balance,
+            status: wallet.status || "active",
+            feePercent,
+            minimumFee,
+          });
+        }
+        
+        const avgFeePercent = totalRevenue > 0 ? (totalFees / totalRevenue) * 100 : 0;
+        
+        res.json({
+          summary: {
+            totalClients: enabledWallets.length,
+            activeClients,
+            pausedClients,
+            totalRevenue,
+            totalExpectedFees: totalFees,
+            totalWalletBalance: totalBalance,
+            avgFeePercent: avgFeePercent.toFixed(2),
+            month: monthStart.toISOString(),
+          },
+          clients: clients.sort((a, b) => b.mtdRevenue - a.mtdRevenue),
+        });
+      } catch (error) {
+        console.error("Marketing analytics error:", error);
+        res.status(500).json({ error: "Failed to get marketing analytics" });
+      }
+    });
+  });
+
   return httpServer;
 }

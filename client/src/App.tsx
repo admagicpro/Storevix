@@ -929,7 +929,7 @@ function AuthenticatedContent({
             >
               I Understand, Dismiss
             </Button>
-            <Link href="/marketing" className="w-full sm:w-auto sm:order-2">
+            <Link href="/marketing" className="w-full sm:w-auto sm:order-2" onClick={() => setForceRechargeAcknowledged(true)}>
               <Button className="w-full" variant="destructive" data-testid="force-modal-recharge">
                 <Wallet className="h-4 w-4 mr-2" />
                 Recharge Wallet Now

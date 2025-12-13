@@ -13,7 +13,7 @@ import {
   Shield, Store, Calendar, Loader2, ArrowLeft, UserCheck, 
   Eye, EyeOff, Ticket, Settings, BarChart3, TrendingUp,
   Plus, Trash2, Edit, LogIn, ChevronDown, X, AlertTriangle, User,
-  Wallet, CreditCard, RefreshCw, History, Percent, Play, CheckCircle, XCircle, Pause, FileText, ExternalLink
+  Wallet, CreditCard, RefreshCw, History, Percent, Play, CheckCircle, XCircle, Pause, FileText, ExternalLink, IndianRupee
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import { format } from "date-fns";
@@ -157,9 +157,40 @@ interface FeePreview {
   canDeduct: boolean;
 }
 
+interface MarketingAnalytics {
+  summary: {
+    totalClients: number;
+    activeClients: number;
+    pausedClients: number;
+    totalRevenue: number;
+    totalExpectedFees: number;
+    totalWalletBalance: number;
+    avgFeePercent: string;
+    month: string;
+  };
+  clients: Array<{
+    userId: string;
+    email: string;
+    username: string;
+    mtdRevenue: number;
+    expectedFee: number;
+    cumulativeDeductions: number;
+    balance: number;
+    status: string;
+    feePercent: number;
+    minimumFee: number;
+  }>;
+}
+
 async function fetchMarketingWallets(): Promise<MarketingWalletWithUser[]> {
   const res = await fetch("/api/admin/marketing/wallets");
   if (!res.ok) throw new Error("Failed to fetch wallets");
+  return res.json();
+}
+
+async function fetchMarketingAnalytics(): Promise<MarketingAnalytics> {
+  const res = await fetch("/api/admin/marketing-analytics");
+  if (!res.ok) throw new Error("Failed to fetch marketing analytics");
   return res.json();
 }
 
@@ -516,6 +547,12 @@ export default function Admin() {
   const { data: globalSlabs } = useQuery({
     queryKey: ["admin-global-slabs"],
     queryFn: fetchGlobalSlabs,
+    enabled: isAdmin && activeSection === "marketing",
+  });
+
+  const { data: marketingAnalytics, isLoading: analyticsLoading } = useQuery({
+    queryKey: ["admin-marketing-analytics"],
+    queryFn: fetchMarketingAnalytics,
     enabled: isAdmin && activeSection === "marketing",
   });
 
@@ -1295,6 +1332,56 @@ export default function Admin() {
               <h2 className="text-2xl font-bold">Marketing Services</h2>
               <p className="text-sm text-muted-foreground">Manage user wallets, fee slabs, and billing</p>
             </div>
+
+            {/* Analytics KPIs */}
+            {analyticsLoading ? (
+              <div className="flex justify-center py-4">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : marketingAnalytics && (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <Card className="bg-gradient-to-br from-emerald-500/10 to-teal-500/10 border-emerald-500/20">
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 mb-1">
+                      <Users className="h-4 w-4" />
+                      <span className="text-xs font-medium">Active Clients</span>
+                    </div>
+                    <p className="text-2xl font-bold">{marketingAnalytics.summary.activeClients}</p>
+                    <p className="text-xs text-muted-foreground">of {marketingAnalytics.summary.totalClients} total</p>
+                  </CardContent>
+                </Card>
+                <Card className="bg-gradient-to-br from-blue-500/10 to-indigo-500/10 border-blue-500/20">
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 mb-1">
+                      <IndianRupee className="h-4 w-4" />
+                      <span className="text-xs font-medium">MTD Revenue</span>
+                    </div>
+                    <p className="text-2xl font-bold">₹{(marketingAnalytics.summary.totalRevenue / 100000).toFixed(1)}L</p>
+                    <p className="text-xs text-muted-foreground">Across all clients</p>
+                  </CardContent>
+                </Card>
+                <Card className="bg-gradient-to-br from-purple-500/10 to-pink-500/10 border-purple-500/20">
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-2 text-purple-600 dark:text-purple-400 mb-1">
+                      <TrendingUp className="h-4 w-4" />
+                      <span className="text-xs font-medium">Expected Fees</span>
+                    </div>
+                    <p className="text-2xl font-bold">₹{(marketingAnalytics.summary.totalExpectedFees / 1000).toFixed(0)}K</p>
+                    <p className="text-xs text-muted-foreground">Avg: {marketingAnalytics.summary.avgFeePercent}%</p>
+                  </CardContent>
+                </Card>
+                <Card className="bg-gradient-to-br from-amber-500/10 to-orange-500/10 border-amber-500/20">
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 mb-1">
+                      <Wallet className="h-4 w-4" />
+                      <span className="text-xs font-medium">Total Balance</span>
+                    </div>
+                    <p className="text-2xl font-bold">₹{(marketingAnalytics.summary.totalWalletBalance / 1000).toFixed(0)}K</p>
+                    <p className="text-xs text-muted-foreground">{marketingAnalytics.summary.pausedClients} paused</p>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
             
             {/* Global Actions */}
             <div className="flex items-center justify-between">
