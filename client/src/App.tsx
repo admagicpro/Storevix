@@ -583,6 +583,18 @@ function AuthenticatedContent({
 
   const hasMarketing = marketingWallet?.enabled ?? false;
 
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [forceRechargeAcknowledged, setForceRechargeAcknowledged] = useState(false);
+
+  const walletBalance = hasMarketing && marketingWallet?.wallet 
+    ? parseFloat(marketingWallet.wallet.balance || "0") 
+    : null;
+  const walletStatus = marketingWallet?.wallet?.status;
+  const showLowBalanceBanner = hasMarketing && walletBalance !== null && 
+    (walletBalance < 20000 || walletStatus === "paused") && !bannerDismissed;
+  const showForceRechargeModal = hasMarketing && walletBalance !== null && 
+    (walletBalance < -10000 || walletStatus === "paused") && !forceRechargeAcknowledged;
+
   // Policy pages render without the sidebar layout
   if (isPolicyPage) {
     return (
@@ -824,6 +836,50 @@ function AuthenticatedContent({
             <StoreDropdown user={user} onLogout={handleLogout} />
           </div>
           <div className="p-2 sm:p-4 lg:p-6 max-w-7xl mx-auto">
+            {showLowBalanceBanner && (
+              <div className={cn(
+                "mb-4 p-3 rounded-lg border flex items-center justify-between gap-3",
+                walletBalance !== null && walletBalance < 5000
+                  ? "bg-red-500/10 border-red-500/30"
+                  : "bg-yellow-500/10 border-yellow-500/30"
+              )} data-testid="low-balance-banner">
+                <div className="flex items-center gap-3">
+                  <AlertTriangle className={cn(
+                    "h-5 w-5 flex-shrink-0",
+                    walletBalance !== null && walletBalance < 5000 ? "text-red-500" : "text-yellow-500"
+                  )} />
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+                    <span className={cn(
+                      "font-medium text-sm",
+                      walletBalance !== null && walletBalance < 5000 ? "text-red-600 dark:text-red-400" : "text-yellow-600 dark:text-yellow-400"
+                    )}>
+                      {walletStatus === "paused" ? "Billing Paused" : walletBalance !== null && walletBalance < 0 ? "Negative Balance" : "Low Wallet Balance"}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {walletStatus === "paused" 
+                        ? "Your marketing services are paused. Recharge to resume."
+                        : "Pausing ads disrupts Meta's algorithm learning and hurts your ROAS."}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <Link href="/marketing">
+                    <Button size="sm" variant={walletBalance !== null && walletBalance < 5000 ? "destructive" : "default"} className="text-xs" data-testid="banner-recharge-button">
+                      Recharge Now
+                    </Button>
+                  </Link>
+                  <Button 
+                    size="sm" 
+                    variant="ghost" 
+                    className="h-7 w-7 p-0" 
+                    onClick={() => setBannerDismissed(true)}
+                    data-testid="banner-dismiss-button"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
             <Switch>
               <Route path="/" component={Dashboard} />
               <Route path="/dashboard" component={Dashboard} />
@@ -841,6 +897,47 @@ function AuthenticatedContent({
           </div>
         </main>
       </div>
+
+      <Dialog open={showForceRechargeModal} onOpenChange={() => {}}>
+        <DialogContent className="sm:max-w-md" onPointerDownOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-500">
+              <AlertCircle className="h-5 w-5" />
+              Urgent: Wallet Requires Recharge
+            </DialogTitle>
+            <DialogDescription>
+              Your wallet balance is critically low (₹{walletBalance?.toLocaleString('en-IN', { maximumFractionDigits: 0 }) || 0}). 
+              Marketing services may be interrupted.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20">
+              <p className="text-sm text-red-600 dark:text-red-400 font-medium">
+                Pausing ads severely impacts Meta's algorithm learning and significantly hurts your ROAS.
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                It can take 3-7 days for ad performance to recover after restarting.
+              </p>
+            </div>
+          </div>
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            <Button 
+              variant="outline" 
+              onClick={() => setForceRechargeAcknowledged(true)}
+              className="sm:order-1"
+              data-testid="force-modal-dismiss"
+            >
+              I Understand, Dismiss
+            </Button>
+            <Link href="/marketing" className="w-full sm:w-auto sm:order-2">
+              <Button className="w-full" variant="destructive" data-testid="force-modal-recharge">
+                <Wallet className="h-4 w-4 mr-2" />
+                Recharge Wallet Now
+              </Button>
+            </Link>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
