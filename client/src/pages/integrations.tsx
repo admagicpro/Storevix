@@ -1688,6 +1688,29 @@ export default function Integrations() {
             )}
           </div>
         </CardFooter>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        
+        {/* Collapsed state - show when connected and not editing */}
+        {isMetaConnected && !isMetaEditing && (
+          <CardFooter className="bg-muted/30 px-3 py-1.5 flex justify-between">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => metaSyncMutation.mutate()}
+              disabled={metaSyncMutation.isPending || fullHistorySyncMutation.isPending}
+              className="gap-1 h-6 text-[10px] px-2"
+              data-testid="button-sync-meta-collapsed"
+            >
+              <RefreshCw className={`w-3 h-3 ${metaSyncMutation.isPending ? "animate-spin" : ""}`} />
+              {metaSyncMutation.isPending ? "Syncing..." : "Sync Now"}
+            </Button>
+            <span className="text-[9px] text-muted-foreground">
+              {metaConnection?.allAccounts?.length || 1} account{(metaConnection?.allAccounts?.length || 1) !== 1 ? 's' : ''}
+            </span>
+          </CardFooter>
+        )}
       </Card>
         </div>
       </div>
