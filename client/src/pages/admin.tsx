@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -14,13 +13,14 @@ import {
   Shield, Store, Calendar, Loader2, ArrowLeft, UserCheck, 
   Eye, EyeOff, Ticket, Settings, BarChart3, TrendingUp,
   Plus, Trash2, Edit, LogIn, ChevronDown, X, AlertTriangle, User,
-  Wallet, CreditCard, RefreshCw, History, Percent, Play, CheckCircle, XCircle, Pause, FileText
+  Wallet, CreditCard, RefreshCw, History, Percent, Play, CheckCircle, XCircle, Pause, FileText, ExternalLink
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from "recharts";
+import { AdminLayout } from "@/components/admin-layout";
 
 const ADMIN_EMAIL = "osmgrowthfactory@gmail.com";
 
@@ -429,7 +429,7 @@ function PlanBadge({ plan, isOnTrial }: { plan: string; isOnTrial: boolean }) {
 export default function Admin() {
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
-  const [activeTab, setActiveTab] = useState("users");
+  const [activeSection, setActiveSection] = useState("dashboard");
   const [searchQuery, setSearchQuery] = useState("");
   const [planFilter, setPlanFilter] = useState<string>("all");
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
@@ -510,13 +510,13 @@ export default function Admin() {
   const { data: marketingWallets, isLoading: walletsLoading } = useQuery({
     queryKey: ["admin-marketing-wallets"],
     queryFn: fetchMarketingWallets,
-    enabled: isAdmin && activeTab === "marketing",
+    enabled: isAdmin && activeSection === "marketing",
   });
 
   const { data: globalSlabs } = useQuery({
     queryKey: ["admin-global-slabs"],
     queryFn: fetchGlobalSlabs,
-    enabled: isAdmin && activeTab === "marketing",
+    enabled: isAdmin && activeSection === "marketing",
   });
 
   const { data: walletTransactions } = useQuery({
@@ -638,6 +638,15 @@ export default function Admin() {
     },
   });
 
+  const viewAsUserMutation = useMutation({
+    mutationFn: impersonateUser,
+    onSuccess: () => {
+      toast.success("Opened user view in new tab");
+      queryClient.invalidateQueries({ queryKey: ["impersonation-status"] });
+      window.open("/dashboard", "_blank");
+    },
+  });
+
   const stopImpersonationMutation = useMutation({
     mutationFn: stopImpersonation,
     onSuccess: () => {
@@ -751,7 +760,7 @@ export default function Admin() {
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 md:p-6">
+    <AdminLayout activeSection={activeSection} onSectionChange={setActiveSection}>
       {impersonationStatus?.impersonating && (
         <div className="fixed top-0 left-0 right-0 z-50 bg-amber-500 text-white p-2 flex items-center justify-center gap-4">
           <Eye className="h-4 w-4" />
@@ -767,61 +776,87 @@ export default function Admin() {
         </div>
       )}
 
-      <div className={`max-w-7xl mx-auto ${impersonationStatus?.impersonating ? 'mt-12' : ''}`}>
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" onClick={() => setLocation("/dashboard")}>
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
+      <div className={`p-6 ${impersonationStatus?.impersonating ? 'pt-16' : ''}`}>
+        {/* Dashboard Section */}
+        {activeSection === "dashboard" && (
+          <div className="space-y-6">
             <div>
-              <h1 className="text-2xl font-bold flex items-center gap-2">
-                <Shield className="h-6 w-6 text-red-500" />
-                Admin Dashboard
-              </h1>
-              <p className="text-sm text-muted-foreground">Manage users, pricing, and platform settings</p>
+              <h2 className="text-2xl font-bold">Dashboard Overview</h2>
+              <p className="text-sm text-muted-foreground">Platform metrics and recent activity</p>
             </div>
-          </div>
-        </div>
+            
+            {overview && (
+              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+                <StatCard title="Total Users" value={overview.totalUsers} icon={Users} color="bg-blue-500" />
+                <StatCard title="Free" value={overview.freeUsers} icon={Users} color="bg-gray-500" />
+                <StatCard title="Starter" value={overview.starterUsers} subtitle="$19/mo" icon={Sparkles} color="bg-blue-500" />
+                <StatCard title="Pro" value={overview.proUsers} subtitle="$35/mo" icon={Crown} color="bg-purple-500" />
+                <StatCard title="Trials" value={overview.activeTrials} icon={Calendar} color="bg-amber-500" />
+                <StatCard title="MRR" value={formatCurrency(overview.mrr)} icon={DollarSign} color="bg-emerald-500" />
+                <StatCard title="Orders" value={overview.totalOrders.toLocaleString()} icon={ShoppingCart} color="bg-indigo-500" />
+              </div>
+            )}
 
-        {/* Overview Stats */}
-        {overview && (
-          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 mb-6">
-            <StatCard title="Total Users" value={overview.totalUsers} icon={Users} color="bg-blue-500" />
-            <StatCard title="Free" value={overview.freeUsers} icon={Users} color="bg-gray-500" />
-            <StatCard title="Starter" value={overview.starterUsers} subtitle="$19/mo" icon={Sparkles} color="bg-blue-500" />
-            <StatCard title="Pro" value={overview.proUsers} subtitle="$35/mo" icon={Crown} color="bg-purple-500" />
-            <StatCard title="Trials" value={overview.activeTrials} icon={Calendar} color="bg-amber-500" />
-            <StatCard title="MRR" value={formatCurrency(overview.mrr)} icon={DollarSign} color="bg-emerald-500" />
-            <StatCard title="Orders" value={overview.totalOrders.toLocaleString()} icon={ShoppingCart} color="bg-indigo-500" />
+            {/* Charts in Dashboard */}
+            <div className="grid md:grid-cols-2 gap-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <TrendingUp className="h-4 w-4 text-emerald-500" />
+                    Monthly Revenue
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-[250px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={stats?.monthlyRevenue || []}>
+                        <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                        <XAxis dataKey="month" tick={{ fontSize: 10 }} />
+                        <YAxis tick={{ fontSize: 10 }} />
+                        <Tooltip 
+                          formatter={(value: number) => [`$${value}`, "Revenue"]}
+                          contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))" }}
+                        />
+                        <Line type="monotone" dataKey="revenue" stroke="#10b981" strokeWidth={2} dot={false} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <Users className="h-4 w-4 text-blue-500" />
+                    Daily Signups (30 days)
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-[250px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={stats?.dailySignups || []}>
+                        <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                        <XAxis dataKey="date" tick={{ fontSize: 10 }} tickFormatter={(d) => d.slice(5)} />
+                        <YAxis tick={{ fontSize: 10 }} />
+                        <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))" }} />
+                        <Bar dataKey="count" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
           </div>
         )}
 
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-5 mb-6">
-            <TabsTrigger value="users" className="text-xs">
-              <Users className="h-3.5 w-3.5 mr-1.5" />
-              Users
-            </TabsTrigger>
-            <TabsTrigger value="charts" className="text-xs">
-              <BarChart3 className="h-3.5 w-3.5 mr-1.5" />
-              Charts
-            </TabsTrigger>
-            <TabsTrigger value="coupons" className="text-xs">
-              <Ticket className="h-3.5 w-3.5 mr-1.5" />
-              Coupons
-            </TabsTrigger>
-            <TabsTrigger value="pricing" className="text-xs">
-              <Settings className="h-3.5 w-3.5 mr-1.5" />
-              Pricing
-            </TabsTrigger>
-            <TabsTrigger value="marketing" className="text-xs">
-              <Wallet className="h-3.5 w-3.5 mr-1.5" />
-              Marketing
-            </TabsTrigger>
-          </TabsList>
-
-          {/* Users Tab */}
-          <TabsContent value="users">
+        {/* Users Section */}
+        {activeSection === "users" && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold">User Management</h2>
+              <p className="text-sm text-muted-foreground">View and manage platform users</p>
+            </div>
+            
             <Card>
               <CardHeader className="pb-3">
                 <div className="flex flex-col sm:flex-row gap-3 justify-between">
@@ -887,13 +922,15 @@ export default function Admin() {
                             </Badge>
                           )}
                           <Button
-                            variant="ghost"
+                            variant="outline"
                             size="sm"
-                            onClick={() => impersonateMutation.mutate(user.id)}
-                            disabled={impersonateMutation.isPending}
-                            data-testid={`btn-impersonate-${user.id}`}
+                            onClick={() => viewAsUserMutation.mutate(user.id)}
+                            disabled={viewAsUserMutation.isPending}
+                            className="text-xs"
+                            data-testid={`btn-view-as-user-${user.id}`}
                           >
-                            <LogIn className="h-3.5 w-3.5" />
+                            <ExternalLink className="h-3.5 w-3.5 mr-1" />
+                            View as User
                           </Button>
                           <Button
                             variant="ghost"
@@ -925,10 +962,17 @@ export default function Admin() {
                 </ScrollArea>
               </CardContent>
             </Card>
-          </TabsContent>
+          </div>
+        )}
 
-          {/* Charts Tab */}
-          <TabsContent value="charts">
+        {/* Analytics Section */}
+        {activeSection === "analytics" && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold">Analytics</h2>
+              <p className="text-sm text-muted-foreground">Platform statistics and charts</p>
+            </div>
+            
             <div className="grid md:grid-cols-2 gap-6">
               <Card>
                 <CardHeader>
@@ -999,10 +1043,17 @@ export default function Admin() {
                 </CardContent>
               </Card>
             </div>
-          </TabsContent>
+          </div>
+        )}
 
-          {/* Coupons Tab */}
-          <TabsContent value="coupons">
+        {/* Plans & Billing Section */}
+        {activeSection === "plans" && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold">Plans & Billing</h2>
+              <p className="text-sm text-muted-foreground">Manage coupons, discounts, and pricing configuration</p>
+            </div>
+            
             <div className="grid lg:grid-cols-2 gap-6">
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between">
@@ -1085,10 +1136,8 @@ export default function Admin() {
                 </CardContent>
               </Card>
             </div>
-          </TabsContent>
 
-          {/* Pricing Tab */}
-          <TabsContent value="pricing">
+            {/* Pricing Configuration */}
             <Card>
               <CardHeader>
                 <CardTitle className="text-sm flex items-center gap-2">
@@ -1231,22 +1280,28 @@ export default function Admin() {
                 </div>
               </CardContent>
             </Card>
-          </TabsContent>
+          </div>
+        )}
 
-          {/* Marketing Services Tab */}
-          <TabsContent value="marketing">
-            <div className="space-y-6">
-              {/* Global Actions */}
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-lg font-semibold flex items-center gap-2">
-                    <Wallet className="h-5 w-5 text-emerald-500" />
-                    Marketing Services Billing
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    Manage user wallets, fee slabs, and billing
-                  </p>
-                </div>
+        {/* Marketing Section */}
+        {activeSection === "marketing" && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold">Marketing Services</h2>
+              <p className="text-sm text-muted-foreground">Manage user wallets, fee slabs, and billing</p>
+            </div>
+            
+            {/* Global Actions */}
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-semibold flex items-center gap-2">
+                  <Wallet className="h-5 w-5 text-emerald-500" />
+                  Marketing Services Billing
+                </h3>
+                <p className="text-sm text-muted-foreground">
+                  Manage user wallets, fee slabs, and billing
+                </p>
+              </div>
                 <div className="flex gap-2">
                   <Button 
                     variant="outline" 
@@ -1440,9 +1495,27 @@ export default function Admin() {
                   </CardContent>
                 </Card>
               )}
+          </div>
+        )}
+
+        {/* Settings Section */}
+        {activeSection === "settings" && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-bold">Settings</h2>
+              <p className="text-sm text-muted-foreground">Admin settings and configuration</p>
             </div>
-          </TabsContent>
-        </Tabs>
+            
+            <Card>
+              <CardContent className="py-8">
+                <div className="text-center text-muted-foreground">
+                  <Settings className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                  <p>Settings coming soon</p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
       </div>
 
       {/* Edit User Dialog */}
@@ -1986,6 +2059,6 @@ export default function Admin() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </AdminLayout>
   );
 }
