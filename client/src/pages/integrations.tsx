@@ -1735,6 +1735,7 @@ export default function Integrations() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {storeId && <ShiprocketCard storeId={storeId} />}
           {storeId && <ExpressflyCard storeId={storeId} />}
+          {storeId && <DelhiveryCard storeId={storeId} />}
           {storeId && <ShippingWebhookCard storeId={storeId} />}
         </div>
       </div>
@@ -2459,6 +2460,224 @@ function ExpressflyCard({ storeId }: { storeId: number }) {
 
                 <p className="text-[9px] text-muted-foreground text-center">
                   Use your ExpressFly login credentials
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </CollapsibleContent>
+      </Collapsible>
+    </Card>
+  );
+}
+
+// Delhivery Integration Card
+function DelhiveryCard({ storeId }: { storeId: number }) {
+  const queryClient = useQueryClient();
+  const [apiToken, setApiToken] = useState("");
+  const [showToken, setShowToken] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const { data: delhiveryStatus, isLoading: statusLoading } = useQuery({
+    queryKey: ["/api/delhivery/status", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/delhivery/status?storeId=${storeId}`);
+      if (!res.ok) throw new Error("Failed to fetch status");
+      return res.json();
+    },
+    enabled: !!storeId,
+  });
+
+  const connectMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/delhivery/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId, apiToken }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to connect");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      toast.success("Delhivery connected successfully!");
+      setApiToken("");
+      queryClient.invalidateQueries({ queryKey: ["/api/delhivery/status", storeId] });
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to connect Delhivery");
+    },
+  });
+
+  const disconnectMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/delhivery/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId }),
+      });
+      if (!res.ok) throw new Error("Failed to disconnect");
+      return res.json();
+    },
+    onSuccess: () => {
+      toast.success("Delhivery disconnected");
+      queryClient.invalidateQueries({ queryKey: ["/api/delhivery/status", storeId] });
+    },
+  });
+
+  const startBackgroundSync = () => {
+    setIsSyncing(true);
+    toast.info("Syncing in background...", { duration: 2000 });
+    
+    fetch("/api/delhivery/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ storeId }),
+    })
+      .then(res => res.json())
+      .then(data => {
+        setIsSyncing(false);
+        if (data.synced > 0) {
+          toast.success(`Synced ${data.synced} orders from Delhivery`);
+          queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+          queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+        } else {
+          toast.info("No new status updates found");
+        }
+      })
+      .catch(() => {
+        setIsSyncing(false);
+        toast.error("Sync failed");
+      });
+  };
+
+  if (statusLoading) {
+    return (
+      <Card>
+        <CardContent className="p-6 flex items-center justify-center">
+          <Loader className="w-5 h-5 animate-spin" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const isConnected = delhiveryStatus?.connected;
+
+  return (
+    <Card className="shadow-sm">
+      <Collapsible>
+        <CardHeader className="py-2 px-3">
+          <CollapsibleTrigger className="w-full">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="rounded-lg bg-red-500 p-1 w-7 h-7 flex items-center justify-center">
+                  <Truck className="w-4 h-4 text-white" />
+                </div>
+                <div className="text-left">
+                  <CardTitle className="text-sm">Delhivery</CardTitle>
+                  <CardDescription className="text-[10px]">Auto-sync delivery status</CardDescription>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {isConnected ? (
+                  <Badge className="bg-green-500/10 text-green-500 border-green-500/20 gap-0.5 text-[10px] px-1.5 py-0.5">
+                    <CheckCircle className="w-2.5 h-2.5" />
+                    Connected
+                  </Badge>
+                ) : (
+                  <Badge variant="secondary" className="gap-0.5 text-[10px] px-1.5 py-0.5">
+                    <AlertCircle className="w-2.5 h-2.5" />
+                    Not Connected
+                  </Badge>
+                )}
+                <ChevronDown className="w-4 h-4 text-muted-foreground" />
+              </div>
+            </div>
+          </CollapsibleTrigger>
+        </CardHeader>
+
+        <CollapsibleContent>
+          <CardContent className="px-3 pb-3 space-y-3">
+            <Separator />
+
+            {isConnected ? (
+              <div className="space-y-3">
+                <div className="p-3 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle className="w-4 h-4 text-green-600" />
+                      <span className="text-sm font-medium text-green-800 dark:text-green-200">Connected</span>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => disconnectMutation.mutate()}
+                      disabled={disconnectMutation.isPending}
+                      className="h-6 px-2 text-[10px] text-red-600 hover:text-red-700 hover:bg-red-50"
+                      data-testid="button-disconnect-delhivery"
+                    >
+                      <LogOut className="w-3 h-3 mr-1" />
+                      Disconnect
+                    </Button>
+                  </div>
+                  <p className="text-[10px] text-green-700 dark:text-green-300 mt-1">
+                    API Token configured
+                  </p>
+                </div>
+
+                <Button
+                  onClick={startBackgroundSync}
+                  disabled={isSyncing}
+                  className="w-full h-8 text-xs gap-2"
+                  data-testid="button-sync-delhivery"
+                >
+                  <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
+                  {isSyncing ? "Syncing..." : "Sync Tracking Status"}
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <Label htmlFor="delhivery-token" className="text-xs">API Token</Label>
+                  <div className="relative">
+                    <Input
+                      id="delhivery-token"
+                      type={showToken ? "text" : "password"}
+                      placeholder="Your Delhivery API Token"
+                      value={apiToken}
+                      onChange={(e) => setApiToken(e.target.value)}
+                      className="h-8 text-xs pr-8"
+                      data-testid="input-delhivery-token"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="absolute right-0 top-0 h-8 w-8 p-0"
+                      onClick={() => setShowToken(!showToken)}
+                    >
+                      {showToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                    </Button>
+                  </div>
+                </div>
+
+                <Button
+                  onClick={() => connectMutation.mutate()}
+                  disabled={!apiToken || connectMutation.isPending}
+                  className="w-full h-8 text-xs gap-2"
+                  data-testid="button-connect-delhivery"
+                >
+                  {connectMutation.isPending ? (
+                    <Loader className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Link2 className="w-3 h-3" />
+                  )}
+                  {connectMutation.isPending ? "Connecting..." : "Connect Delhivery"}
+                </Button>
+
+                <p className="text-[9px] text-muted-foreground text-center">
+                  Get your API token from Delhivery One portal
                 </p>
               </div>
             )}

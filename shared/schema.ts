@@ -46,6 +46,8 @@ export const stores = pgTable("stores", {
   expressflyEmail: text("expressfly_email"),
   expressflyToken: text("expressfly_token"),
   expressflyTokenExpiresAt: timestamp("expressfly_token_expires_at"),
+  // Delhivery API integration (token-based, no password stored)
+  delhiveryApiToken: text("delhivery_api_token"),
   lastCsvFilename: text("last_csv_filename"),
   lastCsvUpdateDate: timestamp("last_csv_update_date"),
   createdAt: timestamp("created_at").defaultNow().notNull(),

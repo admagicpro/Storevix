@@ -1587,6 +1587,193 @@ export async function registerRoutes(
     }
   });
 
+  // Delhivery Integration Routes
+  app.post("/api/delhivery/connect", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const { storeId, apiToken } = req.body;
+      if (!storeId || !apiToken) {
+        return res.status(400).json({ error: "Store ID and API Token are required" });
+      }
+
+      // Verify store ownership
+      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      if (!store.length || store[0].userId !== req.session.userId.toString()) {
+        return res.status(403).json({ error: "Store not found or access denied" });
+      }
+
+      // Validate token by attempting a tracking request
+      const { validateApiToken } = await import("./delhivery");
+      const validation = await validateApiToken(apiToken);
+      
+      if (!validation.valid) {
+        return res.status(401).json({ error: validation.error || "Invalid API token" });
+      }
+
+      // Save token to store
+      await db.update(stores)
+        .set({
+          delhiveryApiToken: apiToken,
+        })
+        .where(eq(stores.id, storeId));
+
+      res.json({
+        success: true,
+        message: "Delhivery connected successfully",
+      });
+    } catch (error: any) {
+      console.error("Delhivery connect error:", error);
+      res.status(500).json({ error: error.message || "Connection failed" });
+    }
+  });
+
+  app.post("/api/delhivery/disconnect", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const { storeId } = req.body;
+      if (!storeId) {
+        return res.status(400).json({ error: "Store ID is required" });
+      }
+
+      // Verify store ownership
+      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      if (!store.length || store[0].userId !== req.session.userId.toString()) {
+        return res.status(403).json({ error: "Store not found or access denied" });
+      }
+
+      // Clear Delhivery credentials
+      await db.update(stores)
+        .set({
+          delhiveryApiToken: null,
+        })
+        .where(eq(stores.id, storeId));
+
+      res.json({ success: true, message: "Delhivery disconnected" });
+    } catch (error: any) {
+      console.error("Delhivery disconnect error:", error);
+      res.status(500).json({ error: error.message || "Disconnect failed" });
+    }
+  });
+
+  app.get("/api/delhivery/status", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "Store ID is required" });
+      }
+
+      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      if (!store.length || store[0].userId !== req.session.userId.toString()) {
+        return res.status(403).json({ error: "Store not found or access denied" });
+      }
+
+      const isConnected = !!(store[0] as any).delhiveryApiToken;
+
+      res.json({
+        connected: isConnected,
+      });
+    } catch (error: any) {
+      console.error("Delhivery status error:", error);
+      res.status(500).json({ error: error.message || "Status check failed" });
+    }
+  });
+
+  app.post("/api/delhivery/sync", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const { storeId } = req.body;
+      if (!storeId) {
+        return res.status(400).json({ error: "Store ID is required" });
+      }
+
+      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      if (!store.length || store[0].userId !== req.session.userId.toString()) {
+        return res.status(403).json({ error: "Store not found or access denied" });
+      }
+
+      if (!(store[0] as any).delhiveryApiToken) {
+        return res.status(400).json({ error: "Delhivery not connected" });
+      }
+
+      // Get orders with tracking numbers that are In Transit or pending
+      const ordersToSync = await db.select({
+        id: orders.id,
+        trackingNumber: orders.trackingNumber,
+        orderNumber: orders.orderNumber,
+      })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.storeId, storeId),
+            or(
+              eq(orders.status, "In Transit"),
+              eq(orders.status, "Pending"),
+              eq(orders.status, "Fulfilled")
+            ),
+            isNotNull(orders.trackingNumber)
+          )
+        )
+        .limit(100);
+
+      if (ordersToSync.length === 0) {
+        return res.json({
+          success: true,
+          message: "No orders to sync",
+          synced: 0,
+          failed: 0,
+        });
+      }
+
+      // Sync with Delhivery
+      const { syncOrdersWithDelhivery } = await import("./delhivery");
+      const syncResult = await syncOrdersWithDelhivery(
+        (store[0] as any).delhiveryApiToken,
+        ordersToSync.map(o => ({
+          id: o.id,
+          trackingNumber: o.trackingNumber,
+          orderNumber: o.orderNumber,
+        }))
+      );
+
+      // Update orders with new statuses
+      for (const update of syncResult.updates) {
+        await db.update(orders)
+          .set({
+            status: update.status,
+            trackingNumber: update.awb || undefined,
+            statusFromCsv: "delhivery",
+            statusUpdatedAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(orders.id, update.orderId));
+      }
+
+      res.json({
+        success: true,
+        message: `Synced ${syncResult.synced} orders`,
+        synced: syncResult.synced,
+        failed: syncResult.failed,
+        errors: syncResult.errors.slice(0, 5),
+      });
+    } catch (error: any) {
+      console.error("Delhivery sync error:", error);
+      res.status(500).json({ error: error.message || "Sync failed" });
+    }
+  });
+
   // Shopify OAuth - One-click store connection
   app.get("/api/auth/shopify", (req, res) => {
     const shop = req.query.shop as string;
