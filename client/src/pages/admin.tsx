@@ -651,9 +651,12 @@ export default function Admin() {
     mutationFn: stopImpersonation,
     onSuccess: () => {
       toast.success("Returned to admin");
-      queryClient.invalidateQueries({ queryKey: ["impersonation-status"] });
+      // Immediately update the cache to remove the banner
+      queryClient.setQueryData(["impersonation-status"], { impersonating: false });
       queryClient.invalidateQueries({ queryKey: ["admin-check"] });
-      setTimeout(() => window.location.reload(), 300);
+      queryClient.refetchQueries({ queryKey: ["impersonation-status"] });
+      // Reload after a short delay to ensure all data is refreshed
+      setTimeout(() => window.location.reload(), 500);
     },
   });
 
