@@ -711,10 +711,11 @@ export default function Integrations() {
         <CardHeader className="py-2 px-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className={`rounded-lg p-1.5 ${isConnected ? "bg-[#96bf48]" : "bg-[#96bf48]"}`}>
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="white">
-                  <path d="M15.337 3.415c-.122-.09-.253-.123-.384-.105-.131.017-2.155.328-2.155.328s-1.431-1.408-1.587-1.564c-.156-.156-.459-.11-.577-.073-.017 0-.298.091-.76.236-.453-1.307-1.252-2.506-2.655-2.506-.038 0-.078.003-.117.006C6.751-.694 6.283-.269 5.877.254 4.977 1.435 4.273 3.208 4.042 4.578c-1.166.361-1.986.614-2.09.646-.651.204-.671.224-.755.838C1.121 6.6 0 15.375 0 15.375l11.207 2.104 6.07-1.313s-1.823-12.617-1.94-12.751zM10.838 4.417l-1.648.51c0-.034.003-.065.003-.099 0-.762-.105-1.371-.279-1.87.693.091 1.156.88 1.924 1.459zm-2.749.851L5.982 5.969c.231-1.108.791-2.199 1.426-2.923.247-.282.594-.593 1-.797-.252.858-.319 2.064-.319 3.019zm1.3-4.165c.327 0 .599.069.826.192-.379.2-.746.515-1.085.917-.452.535-.8 1.368-1.013 2.182l-1.374.426c.333-1.566 1.646-3.717 2.646-3.717z"/>
-                  <path d="M14.953 3.31c-.131.017-2.155.328-2.155.328s-1.431-1.408-1.587-1.564c-.061-.061-.142-.095-.229-.11L11.207 17.479l6.07-1.313s-1.823-12.617-1.94-12.751c-.122-.09-.253-.123-.384-.105z" fillOpacity="0.2"/>
+              <div className="rounded-lg p-1 bg-[#95bf47]">
+                <svg className="w-5 h-5" viewBox="0 0 109 124" fill="none">
+                  <path d="M95.6 23.9c-.1-.7-.7-1-1.1-1.1-.5-.1-9.3-.2-9.3-.2s-6.2-6-6.9-6.7c-.7-.7-2-.5-2.5-.3-.1 0-1.3.4-3.5 1.1-2.1-6-5.7-11.5-12.2-11.5h-.6C57.3 2.2 54.4.6 52 .6c-15.4 0-22.8 19.3-25.1 29.1-6 1.9-10.3 3.2-10.8 3.3-3.4 1-3.5 1.1-3.9 4.4C11.8 40.3 0 123.5 0 123.5l76.8 13.2 41.5-10.5S95.7 24.5 95.6 23.9zM67.3 19l-5.7 1.8c0-3-.4-7.4-1.8-11.1 4.5.9 6.7 5.9 7.5 9.3zm-9.5 2.9L46 25.5c1.8-6.9 5.2-10.3 8.2-11.6 1.2 2.9 1.6 7 1.6 8zm-8.4-10.3c.9 0 1.6.3 2.4.9-3.9 1.8-8.1 6.4-9.9 15.6l-9 2.8c2.5-8.4 8.4-19.3 16.5-19.3z" fill="#95BF47"/>
+                  <path d="M94.5 22.8c-.5-.1-9.3-.2-9.3-.2s-6.2-6-6.9-6.7c-.3-.3-.6-.4-.9-.4l-5.8 118.9 41.5-10.5S95.7 24.5 95.6 23.9c-.1-.7-.7-1-1.1-1.1z" fill="#5E8E3E"/>
+                  <path d="M59.6 41.9l-4.4 13.1s-3.9-2.1-8.6-2.1c-7 0-7.3 4.4-7.3 5.5 0 6 15.7 8.3 15.7 22.4 0 11.1-7 18.2-16.5 18.2-11.4 0-17.2-7.1-17.2-7.1l3-10s6 5.1 11.1 5.1c3.3 0 4.7-2.6 4.7-4.5 0-7.8-12.9-8.2-12.9-21.1 0-10.9 7.8-21.4 23.5-21.4 6.1-.1 9-.1 9-.1z" fill="#fff"/>
                 </svg>
               </div>
               <div>
@@ -1113,9 +1114,10 @@ export default function Integrations() {
         <CardHeader className="py-2 px-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="rounded-lg bg-[#1877f2] p-1.5">
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="white">
-                  <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+              <div className="rounded-full bg-[#0081fb] p-1">
+                <svg className="w-5 h-5" viewBox="0 0 36 36" fill="white">
+                  <path d="M18 2C9.163 2 2 9.163 2 18s7.163 16 16 16 16-7.163 16-16S26.837 2 18 2zm8.73 20.41c-1.54 2.66-4.34 4.31-7.42 4.31-2.38 0-4.65-.96-6.31-2.67-1.66-1.71-2.55-3.99-2.49-6.37.12-4.8 4.08-8.69 8.83-8.69 2.38 0 4.65.96 6.31 2.67.42.43.8.9 1.13 1.4l-3.54 2.04c-.21-.32-.46-.61-.74-.87-.98-1.01-2.32-1.58-3.76-1.58-2.81 0-5.15 2.3-5.22 5.14-.03 1.4.49 2.75 1.47 3.76.98 1.01 2.32 1.58 3.76 1.58 2.03 0 3.85-1.08 4.85-2.81l3.13 1.79z"/>
+                  <path d="M29.12 13.59c.42.43.8.9 1.13 1.4l-3.54 2.04c.45-.78.7-1.67.7-2.62 0-1.44-.56-2.78-1.58-3.76-.98-1.01-2.32-1.58-3.76-1.58-.95 0-1.84.25-2.62.7l2.04-3.54c.5.33.97.71 1.4 1.13 1.66 1.71 2.55 3.99 2.49 6.37-.01.63-.09 1.24-.24 1.82l4.48-2.59c-.13-.48-.3-.94-.5-1.37z"/>
                 </svg>
               </div>
               <div>
@@ -1955,11 +1957,13 @@ function ShiprocketCard({ storeId }: { storeId: number }) {
           <CollapsibleTrigger className="w-full">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="rounded-lg p-1.5 bg-[#8b5cf6]">
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="white">
-                    <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
-                    <path d="M20 7v10M4 7v10" stroke="white" strokeWidth="1.5" fill="none"/>
-                    <circle cx="12" cy="12" r="3" fill="white"/>
+                <div className="rounded-lg p-1 bg-white border">
+                  <svg className="w-5 h-5" viewBox="0 0 40 40" fill="none">
+                    <path d="M20 4L8 12v8l12 8 12-8v-8L20 4z" fill="#5B2D8F" stroke="#5B2D8F" strokeWidth="2"/>
+                    <path d="M20 20l12-8" stroke="#00E676" strokeWidth="3" strokeLinecap="round"/>
+                    <path d="M20 20L8 12" stroke="#5B2D8F" strokeWidth="2"/>
+                    <path d="M20 20v12" stroke="#5B2D8F" strokeWidth="2"/>
+                    <polygon points="20,14 26,18 20,22 14,18" fill="#00E676"/>
                   </svg>
                 </div>
                 <div className="text-left">
@@ -2670,8 +2674,12 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
           <CollapsibleTrigger className="w-full">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="rounded-lg p-1.5 bg-gradient-to-br from-amber-500 to-orange-500">
-                  <Settings className="w-4 h-4 text-white" />
+                <div className="rounded-lg p-1.5 bg-gradient-to-br from-blue-500 to-blue-600">
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M6 3h12M6 8h12"/>
+                    <path d="M6 3v3c0 4.5 3.5 8 8 8"/>
+                    <path d="M14 14l-8 7"/>
+                  </svg>
                 </div>
                 <div className="text-left">
                   <CardTitle className="text-sm">Cost Settings</CardTitle>
