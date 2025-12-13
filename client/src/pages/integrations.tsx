@@ -9,7 +9,8 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { ShoppingCart, AlertCircle, AlertTriangle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X, Plus, Webhook, Copy, Eye, EyeOff, RotateCw, Truck, History, Play, TestTube, Link2 } from "lucide-react";
+import { ShoppingCart, AlertCircle, AlertTriangle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X, Plus, Webhook, Copy, Eye, EyeOff, RotateCw, Truck, History, Play, TestTube, Link2, Save, Settings } from "lucide-react";
+import { fetchCostSettings, updateCostSettings } from "@/lib/api";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -1659,6 +1660,9 @@ export default function Integrations() {
       {/* Other Shipping Partners */}
       {storeId && <ShippingWebhookCard storeId={storeId} />}
 
+      {/* Cost Settings */}
+      {storeId && <CostSettingsCard storeId={storeId} />}
+
       {/* Ad Account Selection Dialog */}
       <Dialog open={showAdAccountDialog} onOpenChange={(open) => {
         setShowAdAccountDialog(open);
@@ -2495,5 +2499,198 @@ function ShippingWebhookCard({ storeId }: { storeId: number }) {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+// Cost Settings Card Component
+function CostSettingsCard({ storeId }: { storeId: number }) {
+  const queryClient = useQueryClient();
+  const [shippingCost, setShippingCost] = useState("100");
+  const [fallbackCogs, setFallbackCogs] = useState("30");
+  const [fallbackCogsType, setFallbackCogsType] = useState("percentage");
+  const [manualAdSpend, setManualAdSpend] = useState("500");
+
+  const { data: settings, isLoading } = useQuery({
+    queryKey: ["costSettings", storeId],
+    queryFn: () => fetchCostSettings(storeId),
+    enabled: !!storeId,
+  });
+
+  useEffect(() => {
+    if (settings) {
+      setShippingCost(settings.fixedShippingCost || "100");
+      setFallbackCogs(settings.fallbackCogs || "30");
+      setFallbackCogsType(settings.fallbackCogsType || "percentage");
+      setManualAdSpend(settings.manualAdSpend || "500");
+    }
+  }, [settings]);
+
+  const updateMutation = useMutation({
+    mutationFn: (data: any) => updateCostSettings(storeId, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["costSettings", storeId] });
+      toast.success("Settings saved! Orders are syncing in the background.");
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+        queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      }, 2000);
+    },
+    onError: (error: any) => {
+      toast.error(`Failed to save settings: ${error.message || 'Unknown error'}`);
+    }
+  });
+
+  const syncMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/cost-settings/sync?storeId=${storeId}`, {
+        method: "POST",
+      });
+      if (!res.ok) throw new Error("Failed to sync orders");
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      toast.success(`Synced ${data.count} orders with current settings!`);
+    },
+    onError: (error) => {
+      toast.error(`Failed to sync: ${error.message}`);
+    }
+  });
+
+  const handleSave = () => {
+    updateMutation.mutate({
+      fixedShippingCost: shippingCost,
+      fallbackCogs,
+      fallbackCogsType,
+      manualAdSpend,
+    });
+  };
+
+  const isConfigured = settings && (
+    settings.fixedShippingCost !== "100" || 
+    settings.fallbackCogs !== "30" || 
+    settings.manualAdSpend !== "500"
+  );
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="p-6 flex items-center justify-center">
+          <Loader className="w-5 h-5 animate-spin" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="shadow-sm">
+      <Collapsible defaultOpen={!isConfigured}>
+        <CardHeader className="py-2 px-3">
+          <CollapsibleTrigger className="w-full">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="rounded-lg p-1.5 bg-gradient-to-br from-amber-500 to-orange-500">
+                  <Settings className="w-4 h-4 text-white" />
+                </div>
+                <div className="text-left">
+                  <CardTitle className="text-sm">Cost Settings</CardTitle>
+                  <CardDescription className="text-[10px]">
+                    Shipping, COGS & ad spend defaults
+                  </CardDescription>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {isConfigured ? (
+                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0.5 bg-green-100 text-green-700 hover:bg-green-100 dark:bg-green-900/30 dark:text-green-400">
+                    <CheckCircle className="w-2.5 h-2.5 mr-0.5" /> Configured
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-[10px] px-1.5 py-0.5">
+                    Using Defaults
+                  </Badge>
+                )}
+                <ChevronDown className="w-4 h-4 text-muted-foreground" />
+              </div>
+            </div>
+          </CollapsibleTrigger>
+        </CardHeader>
+
+        <CollapsibleContent>
+          <CardContent className="space-y-4 pt-2">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="p-3 bg-muted/30 rounded-lg space-y-2">
+                <Label className="text-xs font-medium">Fixed Shipping Cost (₹)</Label>
+                <Input 
+                  type="number" 
+                  value={shippingCost}
+                  onChange={(e) => setShippingCost(e.target.value)}
+                  className="h-8 text-sm"
+                  data-testid="input-shipping-cost"
+                />
+                <p className="text-[10px] text-muted-foreground">Deducted from Delivered/RTO orders</p>
+              </div>
+
+              <div className="p-3 bg-muted/30 rounded-lg space-y-2">
+                <Label className="text-xs font-medium">Ad Spend Per Order (₹)</Label>
+                <Input 
+                  type="number" 
+                  value={manualAdSpend}
+                  onChange={(e) => setManualAdSpend(e.target.value)}
+                  className="h-8 text-sm"
+                  data-testid="input-manual-ad-spend"
+                />
+                <p className="text-[10px] text-muted-foreground">Used when Meta Ads not connected</p>
+              </div>
+            </div>
+
+            <div className="p-3 bg-muted/30 rounded-lg space-y-3">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-medium">Fallback COGS</Label>
+                <Select value={fallbackCogsType} onValueChange={setFallbackCogsType}>
+                  <SelectTrigger className="h-7 text-xs w-[180px]" data-testid="select-cogs-type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="percentage">Percentage of Price</SelectItem>
+                    <SelectItem value="fixed">Fixed Amount (₹)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <Input 
+                type="number" 
+                value={fallbackCogs}
+                onChange={(e) => setFallbackCogs(e.target.value)}
+                className="h-8 text-sm"
+                data-testid="input-fallback-cogs"
+              />
+              <p className="text-[10px] text-muted-foreground">
+                {fallbackCogsType === "percentage" 
+                  ? `COGS = ${fallbackCogs}% of selling price when product COGS is 0` 
+                  : `Fixed ₹${fallbackCogs} COGS when product COGS is 0`}
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              <Button 
+                onClick={() => syncMutation.mutate()} 
+                disabled={syncMutation.isPending} 
+                variant="outline"
+                size="sm" 
+                className="h-7 text-xs gap-1"
+                data-testid="button-sync-orders-settings"
+              >
+                <RefreshCw className={`h-3 w-3 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
+                {syncMutation.isPending ? "Syncing..." : "Recalculate All"}
+              </Button>
+              <Button onClick={handleSave} disabled={updateMutation.isPending} size="sm" className="h-7 text-xs gap-1" data-testid="button-save-cost-settings">
+                <Save className="h-3 w-3" />
+                {updateMutation.isPending ? "Saving..." : "Save Settings"}
+              </Button>
+            </div>
+          </CardContent>
+        </CollapsibleContent>
+      </Collapsible>
+    </Card>
   );
 }
