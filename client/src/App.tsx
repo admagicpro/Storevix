@@ -1,12 +1,12 @@
 import { Router, Route, Switch, useLocation, Link } from "wouter";
-import { QueryClientProvider, QueryClient, useQuery } from "@tanstack/react-query";
+import { QueryClientProvider, QueryClient, useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { Toaster, toast } from "sonner";
 import { ThemeProvider, useTheme } from "next-themes";
-import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown, Wallet } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown, Wallet, Lock, Eye, EyeOff, AlertCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import Dashboard from "@/pages/dashboard";
@@ -98,6 +98,63 @@ function StoreDropdown({ user, onLogout }: { user: any; onLogout: () => void }) 
   const [newStoreName, setNewStoreName] = useState("");
   const [newStoreUrl, setNewStoreUrl] = useState("");
   const [adding, setAdding] = useState(false);
+  const [showPasswordDialog, setShowPasswordDialog] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+  const queryClient = useQueryClient();
+
+  const { data: passwordStatus } = useQuery({
+    queryKey: ["hasPassword"],
+    queryFn: async () => {
+      const res = await fetch("/api/auth/has-password");
+      if (!res.ok) throw new Error("Failed to check password status");
+      return res.json();
+    },
+  });
+
+  const passwordMutation = useMutation({
+    mutationFn: async (data: { currentPassword?: string; newPassword: string }) => {
+      const res = await fetch("/api/auth/set-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || "Failed to set password");
+      return result;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["hasPassword"] });
+      toast.success(data.message);
+      setNewPassword("");
+      setConfirmPassword("");
+      setCurrentPassword("");
+      setPasswordError("");
+      setShowPasswordDialog(false);
+    },
+    onError: (error: any) => {
+      setPasswordError(error.message);
+    }
+  });
+
+  const handlePasswordSave = () => {
+    setPasswordError("");
+    if (newPassword.length < 6) {
+      setPasswordError("Password must be at least 6 characters");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("Passwords do not match");
+      return;
+    }
+    passwordMutation.mutate({
+      currentPassword: passwordStatus?.hasPassword ? currentPassword : undefined,
+      newPassword,
+    });
+  };
 
   const handleSwitchStore = async (id: number) => {
     if (id !== storeId) {
@@ -196,6 +253,14 @@ function StoreDropdown({ user, onLogout }: { user: any; onLogout: () => void }) 
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem 
+            onClick={() => setShowPasswordDialog(true)}
+            className="flex items-center gap-2 cursor-pointer"
+            data-testid="menu-password-settings"
+          >
+            <Lock className="h-4 w-4" />
+            <span>{passwordStatus?.hasPassword ? "Change Password" : "Set Password"}</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem 
             onClick={onLogout}
             className="flex items-center gap-2 cursor-pointer text-red-500 focus:text-red-500"
             data-testid="logout-button"
@@ -242,6 +307,95 @@ function StoreDropdown({ user, onLogout }: { user: any; onLogout: () => void }) 
             </Button>
             <Button onClick={handleAddStore} disabled={adding || !newStoreName.trim()}>
               {adding ? "Adding..." : "Add Store"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showPasswordDialog} onOpenChange={setShowPasswordDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Lock className="w-5 h-5" />
+              {passwordStatus?.hasPassword ? "Change Password" : "Set Password"}
+            </DialogTitle>
+            <DialogDescription>
+              {passwordStatus?.hasPassword 
+                ? "Update your login password" 
+                : "Add a password to enable email/password login"}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            {passwordError && (
+              <div className="flex items-center gap-2 p-2 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs">
+                <AlertCircle className="w-3 h-3 flex-shrink-0" />
+                <span>{passwordError}</span>
+              </div>
+            )}
+            {passwordStatus?.hasPassword && (
+              <div className="grid gap-1.5">
+                <Label className="text-xs">Current Password</Label>
+                <div className="relative">
+                  <Input 
+                    type={showPassword ? "text" : "password"}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Enter current password"
+                    className="h-8 text-sm pr-8"
+                    data-testid="dialog-input-current-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+              </div>
+            )}
+            <div className="grid gap-1.5">
+              <Label className="text-xs">New Password</Label>
+              <div className="relative">
+                <Input 
+                  type={showPassword ? "text" : "password"}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Min 6 characters"
+                  className="h-8 text-sm pr-8"
+                  data-testid="dialog-input-new-password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+            </div>
+            <div className="grid gap-1.5">
+              <Label className="text-xs">Confirm New Password</Label>
+              <Input 
+                type={showPassword ? "text" : "password"}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Confirm password"
+                className="h-8 text-sm"
+                data-testid="dialog-input-confirm-password"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowPasswordDialog(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handlePasswordSave} 
+              disabled={passwordMutation.isPending || !newPassword || !confirmPassword || (passwordStatus?.hasPassword && !currentPassword)}
+              data-testid="dialog-button-save-password"
+            >
+              {passwordMutation.isPending ? "Saving..." : "Save Password"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -526,7 +680,6 @@ function AuthenticatedContent({
             <NavLink href="/orders" icon={ShoppingCart} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Orders"}</NavLink>
             <NavLink href="/import-csv" icon={Upload} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Update Status"}</NavLink>
             <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Integrations"}</NavLink>
-            <NavLink href="/settings" icon={IndianRupee} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Cost Settings"}</NavLink>
             
             {hasMarketing && (
               <NavLink href="/marketing" icon={Wallet} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Billing"}</NavLink>
