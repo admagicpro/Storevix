@@ -1774,6 +1774,188 @@ export async function registerRoutes(
     }
   });
 
+  // iThinkLogistics Integration Routes
+  app.post("/api/ithinklogistics/connect", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const { storeId, accessToken, secretKey } = req.body;
+      if (!storeId || !accessToken || !secretKey) {
+        return res.status(400).json({ error: "Store ID, Access Token, and Secret Key are required" });
+      }
+
+      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      if (!store.length || store[0].userId !== req.session.userId.toString()) {
+        return res.status(403).json({ error: "Store not found or access denied" });
+      }
+
+      const { validateCredentials } = await import("./ithinklogistics");
+      const validation = await validateCredentials(accessToken, secretKey);
+      
+      if (!validation.valid) {
+        return res.status(401).json({ error: validation.error || "Invalid credentials" });
+      }
+
+      await db.update(stores)
+        .set({
+          ithinkAccessToken: accessToken,
+          ithinkSecretKey: secretKey,
+        })
+        .where(eq(stores.id, storeId));
+
+      res.json({
+        success: true,
+        message: "iThinkLogistics connected successfully",
+      });
+    } catch (error: any) {
+      console.error("iThinkLogistics connect error:", error);
+      res.status(500).json({ error: error.message || "Connection failed" });
+    }
+  });
+
+  app.post("/api/ithinklogistics/disconnect", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const { storeId } = req.body;
+      if (!storeId) {
+        return res.status(400).json({ error: "Store ID is required" });
+      }
+
+      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      if (!store.length || store[0].userId !== req.session.userId.toString()) {
+        return res.status(403).json({ error: "Store not found or access denied" });
+      }
+
+      await db.update(stores)
+        .set({
+          ithinkAccessToken: null,
+          ithinkSecretKey: null,
+        })
+        .where(eq(stores.id, storeId));
+
+      res.json({ success: true, message: "iThinkLogistics disconnected" });
+    } catch (error: any) {
+      console.error("iThinkLogistics disconnect error:", error);
+      res.status(500).json({ error: error.message || "Disconnect failed" });
+    }
+  });
+
+  app.get("/api/ithinklogistics/status", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "Store ID is required" });
+      }
+
+      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      if (!store.length || store[0].userId !== req.session.userId.toString()) {
+        return res.status(403).json({ error: "Store not found or access denied" });
+      }
+
+      const isConnected = !!(store[0] as any).ithinkAccessToken && !!(store[0] as any).ithinkSecretKey;
+
+      res.json({
+        connected: isConnected,
+      });
+    } catch (error: any) {
+      console.error("iThinkLogistics status error:", error);
+      res.status(500).json({ error: error.message || "Status check failed" });
+    }
+  });
+
+  app.post("/api/ithinklogistics/sync", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const { storeId } = req.body;
+      if (!storeId) {
+        return res.status(400).json({ error: "Store ID is required" });
+      }
+
+      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      if (!store.length || store[0].userId !== req.session.userId.toString()) {
+        return res.status(403).json({ error: "Store not found or access denied" });
+      }
+
+      if (!(store[0] as any).ithinkAccessToken || !(store[0] as any).ithinkSecretKey) {
+        return res.status(400).json({ error: "iThinkLogistics not connected" });
+      }
+
+      const ordersToSync = await db.select({
+        id: orders.id,
+        trackingNumber: orders.trackingNumber,
+        orderNumber: orders.orderNumber,
+      })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.storeId, storeId),
+            or(
+              eq(orders.status, "In Transit"),
+              eq(orders.status, "Pending"),
+              eq(orders.status, "Fulfilled")
+            ),
+            isNotNull(orders.trackingNumber)
+          )
+        )
+        .limit(100);
+
+      if (ordersToSync.length === 0) {
+        return res.json({
+          success: true,
+          message: "No orders to sync",
+          synced: 0,
+          failed: 0,
+        });
+      }
+
+      const { syncOrdersWithIThink } = await import("./ithinklogistics");
+      const syncResult = await syncOrdersWithIThink(
+        (store[0] as any).ithinkAccessToken,
+        (store[0] as any).ithinkSecretKey,
+        ordersToSync.map(o => ({
+          id: o.id,
+          trackingNumber: o.trackingNumber,
+          orderNumber: o.orderNumber,
+        }))
+      );
+
+      for (const update of syncResult.updates) {
+        await db.update(orders)
+          .set({
+            status: update.status,
+            trackingNumber: update.awb || undefined,
+            statusFromCsv: "ithinklogistics",
+            statusUpdatedAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(orders.id, update.orderId));
+      }
+
+      res.json({
+        success: true,
+        message: `Synced ${syncResult.synced} orders`,
+        synced: syncResult.synced,
+        failed: syncResult.failed,
+        errors: syncResult.errors.slice(0, 5),
+      });
+    } catch (error: any) {
+      console.error("iThinkLogistics sync error:", error);
+      res.status(500).json({ error: error.message || "Sync failed" });
+    }
+  });
+
   // Shopify OAuth - One-click store connection
   app.get("/api/auth/shopify", (req, res) => {
     const shop = req.query.shop as string;

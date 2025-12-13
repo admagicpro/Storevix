@@ -1736,6 +1736,7 @@ export default function Integrations() {
           {storeId && <ShiprocketCard storeId={storeId} />}
           {storeId && <ExpressflyCard storeId={storeId} />}
           {storeId && <DelhiveryCard storeId={storeId} />}
+          {storeId && <IThinkLogisticsCard storeId={storeId} />}
           {storeId && <ShippingWebhookCard storeId={storeId} />}
         </div>
       </div>
@@ -2678,6 +2679,251 @@ function DelhiveryCard({ storeId }: { storeId: number }) {
 
                 <p className="text-[9px] text-muted-foreground text-center">
                   Get your API token from Delhivery One portal
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </CollapsibleContent>
+      </Collapsible>
+    </Card>
+  );
+}
+
+// iThinkLogistics Integration Card
+function IThinkLogisticsCard({ storeId }: { storeId: number }) {
+  const queryClient = useQueryClient();
+  const [accessToken, setAccessToken] = useState("");
+  const [secretKey, setSecretKey] = useState("");
+  const [showToken, setShowToken] = useState(false);
+  const [showSecret, setShowSecret] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const { data: ithinkStatus, isLoading: statusLoading } = useQuery({
+    queryKey: ["/api/ithinklogistics/status", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/ithinklogistics/status?storeId=${storeId}`);
+      if (!res.ok) throw new Error("Failed to fetch status");
+      return res.json();
+    },
+    enabled: !!storeId,
+  });
+
+  const connectMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/ithinklogistics/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId, accessToken, secretKey }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to connect");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      toast.success("iThinkLogistics connected successfully!");
+      setAccessToken("");
+      setSecretKey("");
+      queryClient.invalidateQueries({ queryKey: ["/api/ithinklogistics/status", storeId] });
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to connect iThinkLogistics");
+    },
+  });
+
+  const disconnectMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/ithinklogistics/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId }),
+      });
+      if (!res.ok) throw new Error("Failed to disconnect");
+      return res.json();
+    },
+    onSuccess: () => {
+      toast.success("iThinkLogistics disconnected");
+      queryClient.invalidateQueries({ queryKey: ["/api/ithinklogistics/status", storeId] });
+    },
+  });
+
+  const startBackgroundSync = () => {
+    setIsSyncing(true);
+    toast.info("Syncing in background...", { duration: 2000 });
+    
+    fetch("/api/ithinklogistics/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ storeId }),
+    })
+      .then(res => res.json())
+      .then(data => {
+        setIsSyncing(false);
+        if (data.synced > 0) {
+          toast.success(`Synced ${data.synced} orders from iThinkLogistics`);
+          queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+          queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+        } else {
+          toast.info("No new status updates found");
+        }
+      })
+      .catch(() => {
+        setIsSyncing(false);
+        toast.error("Sync failed");
+      });
+  };
+
+  if (statusLoading) {
+    return (
+      <Card>
+        <CardContent className="p-6 flex items-center justify-center">
+          <Loader className="w-5 h-5 animate-spin" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const isConnected = ithinkStatus?.connected;
+
+  return (
+    <Card className="shadow-sm">
+      <Collapsible>
+        <CardHeader className="py-2 px-3">
+          <CollapsibleTrigger className="w-full">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="rounded-lg bg-blue-600 p-1 w-7 h-7 flex items-center justify-center">
+                  <Truck className="w-4 h-4 text-white" />
+                </div>
+                <div className="text-left">
+                  <CardTitle className="text-sm">iThinkLogistics</CardTitle>
+                  <CardDescription className="text-[10px]">Multi-carrier tracking aggregator</CardDescription>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {isConnected ? (
+                  <Badge className="bg-green-500/10 text-green-500 border-green-500/20 gap-0.5 text-[10px] px-1.5 py-0.5">
+                    <CheckCircle className="w-2.5 h-2.5" />
+                    Connected
+                  </Badge>
+                ) : (
+                  <Badge variant="secondary" className="gap-0.5 text-[10px] px-1.5 py-0.5">
+                    <AlertCircle className="w-2.5 h-2.5" />
+                    Not Connected
+                  </Badge>
+                )}
+                <ChevronDown className="w-4 h-4 text-muted-foreground" />
+              </div>
+            </div>
+          </CollapsibleTrigger>
+        </CardHeader>
+
+        <CollapsibleContent>
+          <CardContent className="px-3 pb-3 space-y-3">
+            <Separator />
+
+            {isConnected ? (
+              <div className="space-y-3">
+                <div className="p-3 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle className="w-4 h-4 text-green-600" />
+                      <span className="text-sm font-medium text-green-800 dark:text-green-200">Connected</span>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => disconnectMutation.mutate()}
+                      disabled={disconnectMutation.isPending}
+                      className="h-6 px-2 text-[10px] text-red-600 hover:text-red-700 hover:bg-red-50"
+                      data-testid="button-disconnect-ithinklogistics"
+                    >
+                      <LogOut className="w-3 h-3 mr-1" />
+                      Disconnect
+                    </Button>
+                  </div>
+                  <p className="text-[10px] text-green-700 dark:text-green-300 mt-1">
+                    Credentials configured
+                  </p>
+                </div>
+
+                <Button
+                  onClick={startBackgroundSync}
+                  disabled={isSyncing}
+                  className="w-full h-8 text-xs gap-2"
+                  data-testid="button-sync-ithinklogistics"
+                >
+                  <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
+                  {isSyncing ? "Syncing..." : "Sync Tracking Status"}
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <Label htmlFor="ithink-token" className="text-xs">Access Token</Label>
+                  <div className="relative">
+                    <Input
+                      id="ithink-token"
+                      type={showToken ? "text" : "password"}
+                      placeholder="Your Access Token"
+                      value={accessToken}
+                      onChange={(e) => setAccessToken(e.target.value)}
+                      className="h-8 text-xs pr-8"
+                      data-testid="input-ithink-token"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="absolute right-0 top-0 h-8 w-8 p-0"
+                      onClick={() => setShowToken(!showToken)}
+                    >
+                      {showToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="ithink-secret" className="text-xs">Secret Key</Label>
+                  <div className="relative">
+                    <Input
+                      id="ithink-secret"
+                      type={showSecret ? "text" : "password"}
+                      placeholder="Your Secret Key"
+                      value={secretKey}
+                      onChange={(e) => setSecretKey(e.target.value)}
+                      className="h-8 text-xs pr-8"
+                      data-testid="input-ithink-secret"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="absolute right-0 top-0 h-8 w-8 p-0"
+                      onClick={() => setShowSecret(!showSecret)}
+                    >
+                      {showSecret ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                    </Button>
+                  </div>
+                </div>
+
+                <Button
+                  onClick={() => connectMutation.mutate()}
+                  disabled={!accessToken || !secretKey || connectMutation.isPending}
+                  className="w-full h-8 text-xs gap-2"
+                  data-testid="button-connect-ithinklogistics"
+                >
+                  {connectMutation.isPending ? (
+                    <Loader className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Link2 className="w-3 h-3" />
+                  )}
+                  {connectMutation.isPending ? "Connecting..." : "Connect iThinkLogistics"}
+                </Button>
+
+                <p className="text-[9px] text-muted-foreground text-center">
+                  Get credentials from iThinkLogistics team
                 </p>
               </div>
             )}

@@ -48,6 +48,9 @@ export const stores = pgTable("stores", {
   expressflyTokenExpiresAt: timestamp("expressfly_token_expires_at"),
   // Delhivery API integration (token-based, no password stored)
   delhiveryApiToken: text("delhivery_api_token"),
+  // iThinkLogistics API integration
+  ithinkAccessToken: text("ithink_access_token"),
+  ithinkSecretKey: text("ithink_secret_key"),
   lastCsvFilename: text("last_csv_filename"),
   lastCsvUpdateDate: timestamp("last_csv_update_date"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
