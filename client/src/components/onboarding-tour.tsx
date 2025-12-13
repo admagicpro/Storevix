@@ -61,20 +61,20 @@ const tourSteps: TourStep[] = [
     highlight: "import-csv",
   },
   {
-    title: "Connect Shopify",
-    description: "In Integrations, connect your Shopify store using your store URL and access token. This enables automatic order syncing every 5 minutes.",
+    title: "Integrate Your Services",
+    description: "In Integrations, connect at least ONE service: Shopify for orders, Meta Ads for marketing costs, or a Shipping provider for delivery status. This enables automatic syncing and accurate profit tracking.",
     icon: Zap,
     highlight: "integrations",
   },
   {
     title: "Configure Costs",
-    description: "Set your fixed shipping cost, fallback COGS, and ad spend per order in Cost Settings. These values are used when calculating profit for each order.",
+    description: "Set your fixed shipping cost, fallback COGS, and ad spend per order in Settings. These values are used when calculating profit for each order.",
     icon: Settings,
     highlight: "settings",
   },
   {
     title: "You're All Set!",
-    description: "Start by connecting your Shopify store, then configure your costs. Import delivery statuses via CSV to see accurate profit calculations. Happy selling!",
+    description: "Connect at least one integration (Shopify, Meta Ads, or Shipping), then configure your costs. Import delivery statuses via CSV to see accurate profit calculations. Happy selling!",
     icon: CheckCircle,
   },
 ];

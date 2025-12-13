@@ -703,11 +703,12 @@ export default function Integrations() {
         <p className="text-[10px] text-muted-foreground">Connect external services.</p>
       </div>
 
-      {/* E-commerce & Advertising Section */}
+      {/* Orders Section */}
       <div>
-        <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Data Sources</h3>
+        <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Orders</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Card className={cn("shadow-sm", isConnected && !isShopifyEditing ? "bg-muted/30" : "")}>
+          {storeId && (
+            <Card className={cn("shadow-sm", isConnected && !isShopifyEditing ? "bg-muted/30" : "")}>
         <CardHeader className="py-2 px-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -1108,9 +1109,16 @@ export default function Integrations() {
           </CardFooter>
         )}
       </Card>
+          )}
+        </div>
+      </div>
 
-      {/* Meta Ads Integration */}
-      <Card className="shadow-sm" data-testid="card-meta-integration">
+      {/* Marketing Section */}
+      <div>
+        <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Marketing</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Meta Ads Integration */}
+          <Card className="shadow-sm" data-testid="card-meta-integration">
         <CardHeader className="py-2 px-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -1717,7 +1725,7 @@ export default function Integrations() {
             </span>
           </CardFooter>
         )}
-      </Card>
+          </Card>
         </div>
       </div>
 
