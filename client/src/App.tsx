@@ -755,6 +755,52 @@ function AuthenticatedContent({
                   </TooltipContent>
                 </Tooltip>
               )}
+              {hasMarketing && marketingWallet?.wallet && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Link href="/marketing">
+                      <div className={cn(
+                        "flex items-center gap-2 px-3 py-1.5 rounded-lg border cursor-pointer transition-colors hover:opacity-80",
+                        parseFloat(marketingWallet.wallet.balance || "0") < 5000
+                          ? "bg-red-500/10 border-red-500/30 animate-pulse"
+                          : parseFloat(marketingWallet.wallet.balance || "0") < 20000
+                            ? "bg-yellow-500/10 border-yellow-500/30"
+                            : "bg-green-500/10 border-green-500/20"
+                      )} data-testid="header-wallet-balance">
+                        <Wallet className={cn(
+                          "h-4 w-4",
+                          parseFloat(marketingWallet.wallet.balance || "0") < 5000
+                            ? "text-red-500"
+                            : parseFloat(marketingWallet.wallet.balance || "0") < 20000
+                              ? "text-yellow-500"
+                              : "text-green-500"
+                        )} />
+                        <span className={cn(
+                          "text-sm font-medium",
+                          parseFloat(marketingWallet.wallet.balance || "0") < 5000 && "text-red-500",
+                          parseFloat(marketingWallet.wallet.balance || "0") >= 5000 && parseFloat(marketingWallet.wallet.balance || "0") < 20000 && "text-yellow-600 dark:text-yellow-400",
+                          parseFloat(marketingWallet.wallet.balance || "0") >= 20000 && "text-green-600 dark:text-green-400"
+                        )}>
+                          ₹{parseFloat(marketingWallet.wallet.balance || "0").toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                        </span>
+                        {parseFloat(marketingWallet.wallet.balance || "0") < 5000 && (
+                          <AlertTriangle className="h-3.5 w-3.5 text-red-500" />
+                        )}
+                      </div>
+                    </Link>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-xs">
+                    {parseFloat(marketingWallet.wallet.balance || "0") < 5000 ? (
+                      <div className="space-y-1">
+                        <p className="font-medium text-red-400">Low Wallet Balance!</p>
+                        <p className="text-xs">Add funds to avoid service pause. Pausing ads hurts Meta's algorithm learning.</p>
+                      </div>
+                    ) : (
+                      <p>Marketing Wallet Balance - Click to view details</p>
+                    )}
+                  </TooltipContent>
+                </Tooltip>
+              )}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <div className={cn(
