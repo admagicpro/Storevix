@@ -652,6 +652,8 @@ export default function Admin() {
     onSuccess: () => {
       toast.success("Returned to admin");
       queryClient.invalidateQueries({ queryKey: ["impersonation-status"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-check"] });
+      setTimeout(() => window.location.reload(), 300);
     },
   });
 
