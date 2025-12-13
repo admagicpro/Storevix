@@ -2,7 +2,7 @@ import { Router, Route, Switch, useLocation, Link } from "wouter";
 import { QueryClientProvider, QueryClient, useQuery } from "@tanstack/react-query";
 import { Toaster, toast } from "sonner";
 import { ThemeProvider, useTheme } from "next-themes";
-import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -19,6 +19,7 @@ import Integrations from "@/pages/integrations";
 import Analytics from "@/pages/analytics";
 import Admin from "@/pages/admin";
 import AdminLogin from "@/pages/admin-login";
+import Marketing from "@/pages/marketing";
 import OnboardingTour from "@/components/onboarding-tour";
 import { OrderNotificationToast } from "@/components/order-notification";
 import { PWAInstallPrompt, PWAInstallGate } from "@/components/pwa-install-prompt";
@@ -417,6 +418,17 @@ function AuthenticatedContent({
 
   const deliveryRate = deliveryStats?.deliveryRate ?? 0;
 
+  const { data: marketingWallet } = useQuery({
+    queryKey: ["marketing-wallet-status"],
+    queryFn: async () => {
+      const res = await fetch("/api/marketing/my-wallet");
+      return res.json();
+    },
+    staleTime: 60000,
+  });
+
+  const hasMarketing = marketingWallet?.enabled ?? false;
+
   // Policy pages render without the sidebar layout
   if (isPolicyPage) {
     return (
@@ -515,6 +527,10 @@ function AuthenticatedContent({
             <NavLink href="/import-csv" icon={Upload} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Update Status"}</NavLink>
             <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Integrations"}</NavLink>
             <NavLink href="/settings" icon={IndianRupee} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Cost Settings"}</NavLink>
+            
+            {hasMarketing && (
+              <NavLink href="/marketing" icon={Wallet} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Billing"}</NavLink>
+            )}
             
             {isAdmin && (
               <>
@@ -619,6 +635,7 @@ function AuthenticatedContent({
               <Route path="/import-csv" component={ImportCSV} />
               <Route path="/integrations" component={Integrations} />
               <Route path="/settings" component={Settings} />
+              <Route path="/marketing" component={Marketing} />
               <Route path="/admin" component={Admin} />
               <Route component={NotFound} />
             </Switch>

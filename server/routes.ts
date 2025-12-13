@@ -6112,6 +6112,103 @@ export async function registerRoutes(
     }
   });
 
+  // User endpoint to get all transactions
+  app.get("/api/marketing/my-transactions", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+
+    try {
+      const wallet = await storage.getMarketingWallet(req.session.userId);
+      if (!wallet || !wallet.isEnabled) {
+        return res.json({ enabled: false, transactions: [] });
+      }
+
+      const transactions = await storage.getWalletTransactions(wallet.id);
+      res.json({
+        enabled: true,
+        transactions,
+      });
+    } catch (error) {
+      console.error("Get my transactions error:", error);
+      res.status(500).json({ error: "Failed to get transactions" });
+    }
+  });
+
+  // User endpoint to get billing logs
+  app.get("/api/marketing/my-billing-logs", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+
+    try {
+      const wallet = await storage.getMarketingWallet(req.session.userId);
+      if (!wallet || !wallet.isEnabled) {
+        return res.json({ enabled: false, logs: [] });
+      }
+
+      const { month } = req.query;
+      const monthStart = month ? new Date(month as string) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+      const logs = await storage.getDailyBillingLogs(wallet.id, monthStart);
+      res.json({
+        enabled: true,
+        logs,
+      });
+    } catch (error) {
+      console.error("Get my billing logs error:", error);
+      res.status(500).json({ error: "Failed to get billing logs" });
+    }
+  });
+
+  // User endpoint to get fee preview
+  app.get("/api/marketing/my-fee-preview", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+
+    try {
+      const wallet = await storage.getMarketingWallet(req.session.userId);
+      if (!wallet || !wallet.isEnabled) {
+        return res.json({ enabled: false });
+      }
+
+      const calculation = await calculateDailyFee(req.session.userId);
+      
+      const now = new Date();
+      const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      const currentDay = now.getDate();
+      const remainingDays = Math.max(1, daysInMonth - currentDay + 1);
+      
+      const currentBalance = parseFloat(wallet.balance || "0");
+      const minimumFee = parseFloat(wallet.minimumFee || "20000");
+      
+      const mtdRevenue = Number(calculation?.mtdRevenue || 0);
+      const feePercent = Number(calculation?.feePercent || 0);
+      const expectedMonthlyFee = Number(calculation?.expectedMonthlyFee || minimumFee);
+      const cumulativeDeductions = Number(calculation?.cumulativeDeductions || 0);
+      const dailyDeduction = Number(calculation?.dailyDeduction || 0);
+      const finalFee = Math.max(expectedMonthlyFee, minimumFee);
+
+      res.json({
+        enabled: true,
+        mtdRevenue,
+        feePercent,
+        expectedMonthlyFee,
+        minimumFee,
+        finalFee,
+        cumulativeDeductions,
+        remainingDays,
+        dailyDeduction,
+        currentBalance,
+        canDeduct: currentBalance >= dailyDeduction,
+        walletStatus: wallet.status,
+      });
+    } catch (error) {
+      console.error("Get my fee preview error:", error);
+      res.status(500).json({ error: "Failed to get fee preview" });
+    }
+  });
+
   // Admin - Trigger daily billing for a user (testing)
   app.post("/api/admin/marketing/billing/run/:userId", async (req, res) => {
     await requireAdmin(req, res, async () => {
