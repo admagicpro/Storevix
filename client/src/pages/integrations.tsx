@@ -697,13 +697,17 @@ export default function Integrations() {
   };
 
   return (
-    <div className="max-w-xl space-y-3">
+    <div className="space-y-6">
       <div>
         <h2 className="text-base font-bold tracking-tight font-display">Integrations</h2>
         <p className="text-[10px] text-muted-foreground">Connect external services.</p>
       </div>
 
-      <Card className={cn("shadow-sm", isConnected && !isShopifyEditing ? "bg-muted/30" : "")}>
+      {/* E-commerce & Advertising Section */}
+      <div>
+        <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Data Sources</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Card className={cn("shadow-sm", isConnected && !isShopifyEditing ? "bg-muted/30" : "")}>
         <CardHeader className="py-2 px-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -1653,15 +1657,25 @@ export default function Integrations() {
           </div>
         </CardFooter>
       </Card>
+        </div>
+      </div>
 
-      {/* Shiprocket Integration */}
-      {storeId && <ShiprocketCard storeId={storeId} />}
+      {/* Shipping Section */}
+      <div>
+        <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Shipping</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {storeId && <ShiprocketCard storeId={storeId} />}
+          {storeId && <ShippingWebhookCard storeId={storeId} />}
+        </div>
+      </div>
 
-      {/* Other Shipping Partners */}
-      {storeId && <ShippingWebhookCard storeId={storeId} />}
-
-      {/* Cost Settings */}
-      {storeId && <CostSettingsCard storeId={storeId} />}
+      {/* Settings Section */}
+      <div>
+        <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Settings</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {storeId && <CostSettingsCard storeId={storeId} />}
+        </div>
+      </div>
 
       {/* Ad Account Selection Dialog */}
       <Dialog open={showAdAccountDialog} onOpenChange={(open) => {
