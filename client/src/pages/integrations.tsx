@@ -711,7 +711,7 @@ export default function Integrations() {
         <CardHeader className="py-2 px-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="rounded-lg p-1 bg-[#95bf47]">
+              <div className="rounded-lg p-1 bg-[#95bf47] w-7 h-7 flex items-center justify-center">
                 <svg className="w-5 h-5" viewBox="0 0 109 124" fill="none">
                   <path d="M95.6 23.9c-.1-.7-.7-1-1.1-1.1-.5-.1-9.3-.2-9.3-.2s-6.2-6-6.9-6.7c-.7-.7-2-.5-2.5-.3-.1 0-1.3.4-3.5 1.1-2.1-6-5.7-11.5-12.2-11.5h-.6C57.3 2.2 54.4.6 52 .6c-15.4 0-22.8 19.3-25.1 29.1-6 1.9-10.3 3.2-10.8 3.3-3.4 1-3.5 1.1-3.9 4.4C11.8 40.3 0 123.5 0 123.5l76.8 13.2 41.5-10.5S95.7 24.5 95.6 23.9zM67.3 19l-5.7 1.8c0-3-.4-7.4-1.8-11.1 4.5.9 6.7 5.9 7.5 9.3zm-9.5 2.9L46 25.5c1.8-6.9 5.2-10.3 8.2-11.6 1.2 2.9 1.6 7 1.6 8zm-8.4-10.3c.9 0 1.6.3 2.4.9-3.9 1.8-8.1 6.4-9.9 15.6l-9 2.8c2.5-8.4 8.4-19.3 16.5-19.3z" fill="#95BF47"/>
                   <path d="M94.5 22.8c-.5-.1-9.3-.2-9.3-.2s-6.2-6-6.9-6.7c-.3-.3-.6-.4-.9-.4l-5.8 118.9 41.5-10.5S95.7 24.5 95.6 23.9c-.1-.7-.7-1-1.1-1.1z" fill="#5E8E3E"/>
@@ -1114,7 +1114,7 @@ export default function Integrations() {
         <CardHeader className="py-2 px-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="rounded-full bg-[#0a66c2] p-1">
+              <div className="rounded-lg bg-[#0a66c2] p-1 w-7 h-7 flex items-center justify-center">
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="white">
                   <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
                 </svg>
@@ -1956,8 +1956,8 @@ function ShiprocketCard({ storeId }: { storeId: number }) {
           <CollapsibleTrigger className="w-full">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="rounded-lg p-0.5 bg-white border overflow-hidden">
-                  <img src="/shiprocket-logo.png" alt="Shiprocket" className="w-6 h-6 rounded" />
+                <div className="rounded-lg p-0.5 bg-white border overflow-hidden w-7 h-7 flex items-center justify-center">
+                  <img src="/shiprocket-logo.png" alt="Shiprocket" className="w-6 h-6" />
                 </div>
                 <div className="text-left">
                   <CardTitle className="text-sm">Shiprocket</CardTitle>
@@ -2334,7 +2334,7 @@ function ShippingWebhookCard({ storeId }: { storeId: number }) {
             <CollapsibleTrigger className="w-full">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="rounded-lg p-1.5 bg-gradient-to-br from-orange-500 to-red-500">
+                  <div className="rounded-lg p-1.5 bg-gradient-to-br from-orange-500 to-red-500 w-7 h-7 flex items-center justify-center">
                     <svg className="w-4 h-4" viewBox="0 0 24 24" fill="white">
                       <path d="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4zM6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm13.5-9l1.96 2.5H17V9.5h2.5zm-1.5 9c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/>
                     </svg>
@@ -2667,7 +2667,7 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
           <CollapsibleTrigger className="w-full">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="rounded-lg p-1.5 bg-gradient-to-br from-blue-500 to-blue-600">
+                <div className="rounded-lg p-1.5 bg-gradient-to-br from-blue-500 to-blue-600 w-7 h-7 flex items-center justify-center">
                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M6 3h12M6 8h12"/>
                     <path d="M6 3v3c0 4.5 3.5 8 8 8"/>
