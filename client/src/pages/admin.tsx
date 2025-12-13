@@ -13,7 +13,8 @@ import {
   Users, DollarSign, ShoppingCart, Crown, Sparkles, Search, 
   Shield, Store, Calendar, Loader2, ArrowLeft, UserCheck, 
   Eye, EyeOff, Ticket, Settings, BarChart3, TrendingUp,
-  Plus, Trash2, Edit, LogIn, ChevronDown, X, AlertTriangle, User
+  Plus, Trash2, Edit, LogIn, ChevronDown, X, AlertTriangle, User,
+  Wallet, CreditCard, RefreshCw, History, Percent, Play, CheckCircle, XCircle, Pause, FileText
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import { format } from "date-fns";
@@ -95,6 +96,151 @@ interface AdminStats {
   dailySignups: Array<{ date: string; count: number }>;
   dailyOrders: Array<{ date: string; count: number }>;
   monthlyRevenue: Array<{ month: string; revenue: number }>;
+}
+
+interface MarketingWalletWithUser {
+  id: number;
+  userId: string;
+  balance: string;
+  isEnabled: boolean;
+  minimumFee: string;
+  status: string;
+  createdAt: string;
+  username?: string;
+  email?: string;
+}
+
+interface WalletTransaction {
+  id: number;
+  walletId: number;
+  type: string;
+  amount: string;
+  balanceAfter: string;
+  description: string | null;
+  referenceId: string | null;
+  createdAt: string;
+}
+
+interface RevenueSlab {
+  id: number;
+  minRevenue: string;
+  maxRevenue: string | null;
+  feePercent: string;
+  createdAt: string;
+}
+
+interface BillingLog {
+  id: number;
+  walletId: number;
+  billingDate: string;
+  mtdRevenue: string;
+  applicableSlab: string;
+  feePercent: string;
+  expectedMonthlyFee: string;
+  dailyDeduction: string;
+  cumulativeDeductions: string;
+  success: boolean;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+interface FeePreview {
+  mtdRevenue: number;
+  applicableSlab: { feePercent: string; minRevenue: string; maxRevenue: string | null } | null;
+  expectedMonthlyFee: number;
+  minimumFee: number;
+  finalFee: number;
+  cumulativeDeductions: number;
+  remainingDays: number;
+  dailyDeduction: number;
+  currentBalance: number;
+  canDeduct: boolean;
+}
+
+async function fetchMarketingWallets(): Promise<MarketingWalletWithUser[]> {
+  const res = await fetch("/api/admin/marketing/wallets");
+  if (!res.ok) throw new Error("Failed to fetch wallets");
+  return res.json();
+}
+
+async function fetchGlobalSlabs(): Promise<RevenueSlab[]> {
+  const res = await fetch("/api/admin/marketing/slabs");
+  if (!res.ok) throw new Error("Failed to fetch slabs");
+  return res.json();
+}
+
+async function fetchWalletTransactions(userId: string): Promise<WalletTransaction[]> {
+  const res = await fetch(`/api/admin/marketing/wallet/${userId}/transactions`);
+  if (!res.ok) throw new Error("Failed to fetch transactions");
+  return res.json();
+}
+
+async function fetchBillingLogs(userId: string): Promise<BillingLog[]> {
+  const res = await fetch(`/api/admin/marketing/wallet/${userId}/billing-logs`);
+  if (!res.ok) throw new Error("Failed to fetch billing logs");
+  return res.json();
+}
+
+async function fetchFeePreview(userId: string): Promise<FeePreview> {
+  const res = await fetch(`/api/admin/marketing/billing/preview/${userId}`);
+  if (!res.ok) throw new Error("Failed to fetch fee preview");
+  return res.json();
+}
+
+async function enableMarketingService(userId: string): Promise<void> {
+  const res = await fetch(`/api/admin/marketing/enable/${userId}`, { method: "POST" });
+  if (!res.ok) throw new Error("Failed to enable service");
+}
+
+async function disableMarketingService(userId: string): Promise<void> {
+  const res = await fetch(`/api/admin/marketing/disable/${userId}`, { method: "POST" });
+  if (!res.ok) throw new Error("Failed to disable service");
+}
+
+async function rechargeWallet(userId: string, amount: number, description: string): Promise<void> {
+  const res = await fetch(`/api/admin/marketing/wallet/${userId}/recharge`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ amount, description }),
+  });
+  if (!res.ok) throw new Error("Failed to recharge wallet");
+}
+
+async function deductWallet(userId: string, amount: number, description: string): Promise<void> {
+  const res = await fetch(`/api/admin/marketing/wallet/${userId}/deduct`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ amount, description }),
+  });
+  if (!res.ok) throw new Error("Failed to deduct from wallet");
+}
+
+async function updateMinimumFee(userId: string, minimumFee: number): Promise<void> {
+  const res = await fetch(`/api/admin/marketing/wallet/${userId}/minimum-fee`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ minimumFee }),
+  });
+  if (!res.ok) throw new Error("Failed to update minimum fee");
+}
+
+async function updateGlobalSlabs(slabs: Array<{ minRevenue: number; maxRevenue: number | null; feePercent: number }>): Promise<void> {
+  const res = await fetch("/api/admin/marketing/slabs", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ slabs }),
+  });
+  if (!res.ok) throw new Error("Failed to update slabs");
+}
+
+async function runDailyBilling(userId: string): Promise<void> {
+  const res = await fetch(`/api/admin/marketing/billing/run/${userId}`, { method: "POST" });
+  if (!res.ok) throw new Error("Failed to run billing");
+}
+
+async function runAllBilling(): Promise<void> {
+  const res = await fetch("/api/admin/marketing/billing/run-all", { method: "POST" });
+  if (!res.ok) throw new Error("Failed to run billing for all");
 }
 
 async function fetchAdminCheck(): Promise<{ isAdmin: boolean; email?: string }> {
@@ -299,6 +445,16 @@ export default function Admin() {
   
   const [pricingModel, setPricingModel] = useState("fixed");
 
+  const [selectedWalletUser, setSelectedWalletUser] = useState<MarketingWalletWithUser | null>(null);
+  const [showRechargeDialog, setShowRechargeDialog] = useState(false);
+  const [showDeductDialog, setShowDeductDialog] = useState(false);
+  const [showTransactionsDialog, setShowTransactionsDialog] = useState(false);
+  const [showBillingLogsDialog, setShowBillingLogsDialog] = useState(false);
+  const [showSlabsDialog, setShowSlabsDialog] = useState(false);
+  const [walletAmount, setWalletAmount] = useState("");
+  const [walletDescription, setWalletDescription] = useState("");
+  const [editingMinFee, setEditingMinFee] = useState<string>("");
+
   const { data: adminCheck, isLoading: checkLoading } = useQuery({
     queryKey: ["admin-check"],
     queryFn: fetchAdminCheck,
@@ -347,6 +503,109 @@ export default function Admin() {
     queryKey: ["admin-pricing"],
     queryFn: fetchPlatformPricing,
     enabled: isAdmin,
+  });
+
+  const { data: marketingWallets, isLoading: walletsLoading } = useQuery({
+    queryKey: ["admin-marketing-wallets"],
+    queryFn: fetchMarketingWallets,
+    enabled: isAdmin && activeTab === "marketing",
+  });
+
+  const { data: globalSlabs } = useQuery({
+    queryKey: ["admin-global-slabs"],
+    queryFn: fetchGlobalSlabs,
+    enabled: isAdmin && activeTab === "marketing",
+  });
+
+  const { data: walletTransactions } = useQuery({
+    queryKey: ["admin-wallet-transactions", selectedWalletUser?.userId],
+    queryFn: () => fetchWalletTransactions(selectedWalletUser!.userId),
+    enabled: !!selectedWalletUser && showTransactionsDialog,
+  });
+
+  const { data: billingLogs } = useQuery({
+    queryKey: ["admin-billing-logs", selectedWalletUser?.userId],
+    queryFn: () => fetchBillingLogs(selectedWalletUser!.userId),
+    enabled: !!selectedWalletUser && showBillingLogsDialog,
+  });
+
+  const { data: feePreview } = useQuery({
+    queryKey: ["admin-fee-preview", selectedWalletUser?.userId],
+    queryFn: () => fetchFeePreview(selectedWalletUser!.userId),
+    enabled: !!selectedWalletUser,
+  });
+
+  const enableServiceMutation = useMutation({
+    mutationFn: enableMarketingService,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+      toast.success("Marketing service enabled");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const disableServiceMutation = useMutation({
+    mutationFn: disableMarketingService,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+      toast.success("Marketing service disabled");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const rechargeMutation = useMutation({
+    mutationFn: ({ userId, amount, description }: { userId: string; amount: number; description: string }) =>
+      rechargeWallet(userId, amount, description),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+      toast.success("Wallet recharged");
+      setShowRechargeDialog(false);
+      setWalletAmount("");
+      setWalletDescription("");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const deductMutation = useMutation({
+    mutationFn: ({ userId, amount, description }: { userId: string; amount: number; description: string }) =>
+      deductWallet(userId, amount, description),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+      toast.success("Amount deducted");
+      setShowDeductDialog(false);
+      setWalletAmount("");
+      setWalletDescription("");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const updateMinFeeMutation = useMutation({
+    mutationFn: ({ userId, minimumFee }: { userId: string; minimumFee: number }) =>
+      updateMinimumFee(userId, minimumFee),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+      toast.success("Minimum fee updated");
+      setEditingMinFee("");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const runBillingMutation = useMutation({
+    mutationFn: runDailyBilling,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+      toast.success("Billing run completed");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const runAllBillingMutation = useMutation({
+    mutationFn: runAllBilling,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+      toast.success("Billing run completed for all users");
+    },
+    onError: (e: Error) => toast.error(e.message),
   });
 
   const updatePlanMutation = useMutation({
@@ -536,7 +795,7 @@ export default function Admin() {
         )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-4 mb-6">
+          <TabsList className="grid w-full grid-cols-5 mb-6">
             <TabsTrigger value="users" className="text-xs">
               <Users className="h-3.5 w-3.5 mr-1.5" />
               Users
@@ -552,6 +811,10 @@ export default function Admin() {
             <TabsTrigger value="pricing" className="text-xs">
               <Settings className="h-3.5 w-3.5 mr-1.5" />
               Pricing
+            </TabsTrigger>
+            <TabsTrigger value="marketing" className="text-xs">
+              <Wallet className="h-3.5 w-3.5 mr-1.5" />
+              Marketing
             </TabsTrigger>
           </TabsList>
 
@@ -967,6 +1230,207 @@ export default function Admin() {
               </CardContent>
             </Card>
           </TabsContent>
+
+          {/* Marketing Services Tab */}
+          <TabsContent value="marketing">
+            <div className="space-y-6">
+              {/* Global Actions */}
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-semibold flex items-center gap-2">
+                    <Wallet className="h-5 w-5 text-emerald-500" />
+                    Marketing Services Billing
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
+                    Manage user wallets, fee slabs, and billing
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => setShowSlabsDialog(true)}
+                    data-testid="btn-manage-slabs"
+                  >
+                    <Percent className="h-4 w-4 mr-1" />
+                    Fee Slabs
+                  </Button>
+                  <Button 
+                    size="sm"
+                    onClick={() => runAllBillingMutation.mutate()}
+                    disabled={runAllBillingMutation.isPending}
+                    data-testid="btn-run-all-billing"
+                  >
+                    {runAllBillingMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                    ) : (
+                      <Play className="h-4 w-4 mr-1" />
+                    )}
+                    Run All Billing
+                  </Button>
+                </div>
+              </div>
+
+              {/* Wallets List */}
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm">User Wallets</CardTitle>
+                  <CardDescription className="text-xs">
+                    All marketing service wallets and their status
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {walletsLoading ? (
+                    <div className="flex justify-center py-8">
+                      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                    </div>
+                  ) : (
+                    <ScrollArea className="h-[500px]">
+                      <div className="space-y-2">
+                        {marketingWallets?.map((wallet) => (
+                          <div
+                            key={wallet.id}
+                            className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
+                            data-testid={`wallet-row-${wallet.userId}`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                              <div className="h-9 w-9 rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white font-medium text-sm">
+                                {(wallet.email || wallet.username || "?")[0].toUpperCase()}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-medium text-sm truncate">
+                                  {wallet.email || wallet.username || wallet.userId.slice(0, 8) + "..."}
+                                </p>
+                                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                  <span>Balance: ₹{parseFloat(wallet.balance).toLocaleString()}</span>
+                                  <span>•</span>
+                                  <span>Min Fee: ₹{parseFloat(wallet.minimumFee).toLocaleString()}</span>
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {wallet.status === "paused" ? (
+                                <Badge variant="outline" className="bg-amber-500/10 text-amber-500 border-amber-500/20 text-[10px]">
+                                  <Pause className="h-2.5 w-2.5 mr-0.5" />
+                                  Paused
+                                </Badge>
+                              ) : wallet.isEnabled ? (
+                                <Badge variant="outline" className="bg-emerald-500/10 text-emerald-500 border-emerald-500/20 text-[10px]">
+                                  <CheckCircle className="h-2.5 w-2.5 mr-0.5" />
+                                  Active
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="bg-gray-500/10 text-gray-500 border-gray-500/20 text-[10px]">
+                                  <XCircle className="h-2.5 w-2.5 mr-0.5" />
+                                  Disabled
+                                </Badge>
+                              )}
+                              <Switch
+                                checked={wallet.isEnabled}
+                                onCheckedChange={(enabled) => {
+                                  if (enabled) {
+                                    enableServiceMutation.mutate(wallet.userId);
+                                  } else {
+                                    disableServiceMutation.mutate(wallet.userId);
+                                  }
+                                }}
+                                data-testid={`switch-wallet-${wallet.userId}`}
+                              />
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedWalletUser(wallet);
+                                  setShowTransactionsDialog(true);
+                                }}
+                                data-testid={`btn-transactions-${wallet.userId}`}
+                                title="Transactions"
+                              >
+                                <History className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedWalletUser(wallet);
+                                  setShowBillingLogsDialog(true);
+                                }}
+                                data-testid={`btn-billing-logs-${wallet.userId}`}
+                                title="Billing Logs"
+                              >
+                                <FileText className="h-3.5 w-3.5 text-blue-500" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedWalletUser(wallet);
+                                  setShowRechargeDialog(true);
+                                }}
+                                data-testid={`btn-recharge-${wallet.userId}`}
+                              >
+                                <CreditCard className="h-3.5 w-3.5 text-emerald-500" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setSelectedWalletUser(wallet);
+                                  setShowDeductDialog(true);
+                                }}
+                                data-testid={`btn-deduct-${wallet.userId}`}
+                              >
+                                <CreditCard className="h-3.5 w-3.5 text-red-500" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => runBillingMutation.mutate(wallet.userId)}
+                                disabled={runBillingMutation.isPending}
+                                data-testid={`btn-run-billing-${wallet.userId}`}
+                              >
+                                <Play className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+                        {(!marketingWallets || marketingWallets.length === 0) && (
+                          <p className="text-center text-muted-foreground py-8">
+                            No marketing wallets created yet
+                          </p>
+                        )}
+                      </div>
+                    </ScrollArea>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Global Slabs Display */}
+              {globalSlabs && globalSlabs.length > 0 && (
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm flex items-center gap-2">
+                      <Percent className="h-4 w-4 text-blue-500" />
+                      Current Fee Slabs
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-3 gap-4">
+                      {globalSlabs.map((slab, idx) => (
+                        <div key={slab.id} className="p-3 border rounded-lg">
+                          <p className="text-xs text-muted-foreground">Tier {idx + 1}</p>
+                          <p className="font-semibold text-lg">{slab.feePercent}%</p>
+                          <p className="text-xs text-muted-foreground">
+                            ₹{(parseFloat(slab.minRevenue) / 100000).toFixed(1)}L - {slab.maxRevenue ? `₹${(parseFloat(slab.maxRevenue) / 100000).toFixed(1)}L` : "∞"}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          </TabsContent>
         </Tabs>
       </div>
 
@@ -1121,6 +1585,303 @@ export default function Admin() {
             >
               Apply Discount
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Recharge Wallet Dialog */}
+      <Dialog open={showRechargeDialog} onOpenChange={setShowRechargeDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CreditCard className="h-5 w-5 text-emerald-500" />
+              Recharge Wallet
+            </DialogTitle>
+            <DialogDescription>
+              Add funds to {selectedWalletUser?.email || selectedWalletUser?.username}'s marketing wallet
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Amount (₹)</Label>
+              <Input 
+                type="number"
+                placeholder="50000"
+                value={walletAmount}
+                onChange={(e) => setWalletAmount(e.target.value)}
+                data-testid="input-recharge-amount"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Description</Label>
+              <Input 
+                placeholder="Monthly recharge"
+                value={walletDescription}
+                onChange={(e) => setWalletDescription(e.target.value)}
+                data-testid="input-recharge-description"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowRechargeDialog(false)}>Cancel</Button>
+            <Button 
+              onClick={() => {
+                if (selectedWalletUser && walletAmount) {
+                  rechargeMutation.mutate({
+                    userId: selectedWalletUser.userId,
+                    amount: parseFloat(walletAmount),
+                    description: walletDescription || "Admin recharge",
+                  });
+                }
+              }}
+              disabled={!walletAmount || rechargeMutation.isPending}
+              className="bg-emerald-500 hover:bg-emerald-600"
+              data-testid="btn-confirm-recharge"
+            >
+              {rechargeMutation.isPending ? (
+                <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+              ) : null}
+              Recharge
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Deduct from Wallet Dialog */}
+      <Dialog open={showDeductDialog} onOpenChange={setShowDeductDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CreditCard className="h-5 w-5 text-red-500" />
+              Deduct from Wallet
+            </DialogTitle>
+            <DialogDescription>
+              Deduct funds from {selectedWalletUser?.email || selectedWalletUser?.username}'s marketing wallet
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Amount (₹)</Label>
+              <Input 
+                type="number"
+                placeholder="5000"
+                value={walletAmount}
+                onChange={(e) => setWalletAmount(e.target.value)}
+                data-testid="input-deduct-amount"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Description</Label>
+              <Input 
+                placeholder="Service fee adjustment"
+                value={walletDescription}
+                onChange={(e) => setWalletDescription(e.target.value)}
+                data-testid="input-deduct-description"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDeductDialog(false)}>Cancel</Button>
+            <Button 
+              onClick={() => {
+                if (selectedWalletUser && walletAmount) {
+                  deductMutation.mutate({
+                    userId: selectedWalletUser.userId,
+                    amount: parseFloat(walletAmount),
+                    description: walletDescription || "Admin deduction",
+                  });
+                }
+              }}
+              disabled={!walletAmount || deductMutation.isPending}
+              variant="destructive"
+              data-testid="btn-confirm-deduct"
+            >
+              {deductMutation.isPending ? (
+                <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+              ) : null}
+              Deduct
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Wallet Transactions Dialog */}
+      <Dialog open={showTransactionsDialog} onOpenChange={setShowTransactionsDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <History className="h-5 w-5 text-blue-500" />
+              Transaction History
+            </DialogTitle>
+            <DialogDescription>
+              {selectedWalletUser?.email || selectedWalletUser?.username}'s wallet transactions
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            {selectedWalletUser && feePreview && (
+              <div className="mb-4 p-4 border rounded-lg bg-muted/50">
+                <h4 className="text-sm font-semibold mb-2">Current Billing Preview</h4>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
+                  <div>
+                    <p className="text-muted-foreground">MTD Revenue</p>
+                    <p className="font-medium">₹{feePreview.mtdRevenue.toLocaleString()}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Expected Fee</p>
+                    <p className="font-medium">₹{feePreview.finalFee.toLocaleString()}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Daily Deduction</p>
+                    <p className="font-medium">₹{feePreview.dailyDeduction.toLocaleString()}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Status</p>
+                    <p className={`font-medium ${feePreview.canDeduct ? 'text-emerald-500' : 'text-red-500'}`}>
+                      {feePreview.canDeduct ? 'Sufficient Balance' : 'Low Balance'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+            <ScrollArea className="h-[400px]">
+              <div className="space-y-2">
+                {walletTransactions?.map((tx) => (
+                  <div key={tx.id} className="flex items-center justify-between p-3 border rounded-lg">
+                    <div className="flex items-center gap-3">
+                      <div className={`h-8 w-8 rounded-full flex items-center justify-center ${
+                        tx.type === 'credit' ? 'bg-emerald-500/10' : 
+                        tx.type === 'debit' || tx.type === 'fee_deduction' ? 'bg-red-500/10' : 'bg-blue-500/10'
+                      }`}>
+                        {tx.type === 'credit' ? (
+                          <Plus className="h-4 w-4 text-emerald-500" />
+                        ) : tx.type === 'debit' || tx.type === 'fee_deduction' ? (
+                          <CreditCard className="h-4 w-4 text-red-500" />
+                        ) : (
+                          <RefreshCw className="h-4 w-4 text-blue-500" />
+                        )}
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium">{tx.description || tx.type}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {format(new Date(tx.createdAt), "MMM d, yyyy h:mm a")}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className={`font-semibold ${tx.type === 'credit' ? 'text-emerald-500' : 'text-red-500'}`}>
+                        {tx.type === 'credit' ? '+' : '-'}₹{parseFloat(tx.amount).toLocaleString()}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Bal: ₹{parseFloat(tx.balanceAfter).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+                {(!walletTransactions || walletTransactions.length === 0) && (
+                  <p className="text-center text-muted-foreground py-8">
+                    No transactions yet
+                  </p>
+                )}
+              </div>
+            </ScrollArea>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Billing Logs Dialog */}
+      <Dialog open={showBillingLogsDialog} onOpenChange={setShowBillingLogsDialog}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileText className="h-5 w-5 text-blue-500" />
+              Daily Billing Logs
+            </DialogTitle>
+            <DialogDescription>
+              {selectedWalletUser?.email || selectedWalletUser?.username}'s billing history
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <ScrollArea className="h-[400px]">
+              <div className="space-y-2">
+                {billingLogs?.map((log) => (
+                  <div key={log.id} className="flex items-center justify-between p-3 border rounded-lg">
+                    <div className="flex items-center gap-3">
+                      <div className={`h-8 w-8 rounded-full flex items-center justify-center ${
+                        log.success ? 'bg-emerald-500/10' : 'bg-red-500/10'
+                      }`}>
+                        {log.success ? (
+                          <CheckCircle className="h-4 w-4 text-emerald-500" />
+                        ) : (
+                          <XCircle className="h-4 w-4 text-red-500" />
+                        )}
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium">
+                          {format(new Date(log.billingDate), "MMM d, yyyy")}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {log.applicableSlab} • MTD: ₹{parseFloat(log.mtdRevenue).toLocaleString()}
+                        </p>
+                        {!log.success && log.errorMessage && (
+                          <p className="text-xs text-red-500 mt-1">{log.errorMessage}</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className={`font-semibold ${log.success ? 'text-red-500' : 'text-muted-foreground'}`}>
+                        {log.success ? `-₹${parseFloat(log.dailyDeduction).toLocaleString()}` : '₹0'}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Fee: ₹{parseFloat(log.expectedMonthlyFee).toLocaleString()} • Paid: ₹{parseFloat(log.cumulativeDeductions).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+                {(!billingLogs || billingLogs.length === 0) && (
+                  <p className="text-center text-muted-foreground py-8">
+                    No billing logs yet
+                  </p>
+                )}
+              </div>
+            </ScrollArea>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Fee Slabs Dialog */}
+      <Dialog open={showSlabsDialog} onOpenChange={setShowSlabsDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Percent className="h-5 w-5 text-blue-500" />
+              Revenue Fee Slabs
+            </DialogTitle>
+            <DialogDescription>
+              Configure the fee percentages based on monthly revenue
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <div className="space-y-3">
+              {globalSlabs?.map((slab, idx) => (
+                <div key={slab.id} className="flex items-center gap-4 p-3 border rounded-lg">
+                  <div className="flex-1">
+                    <p className="text-sm font-medium">Tier {idx + 1}</p>
+                    <p className="text-xs text-muted-foreground">
+                      ₹{(parseFloat(slab.minRevenue) / 100000).toFixed(1)}L - {slab.maxRevenue ? `₹${(parseFloat(slab.maxRevenue) / 100000).toFixed(1)}L` : "Unlimited"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg font-bold">{slab.feePercent}%</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground mt-4">
+              To modify slabs, use the API directly or contact development.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button onClick={() => setShowSlabsDialog(false)}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

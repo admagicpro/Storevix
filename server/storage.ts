@@ -36,6 +36,18 @@ import type {
   UpdatePlatformPricing,
   UserDiscount,
   InsertUserDiscount,
+  MarketingWallet,
+  InsertMarketingWallet,
+  WalletTransaction,
+  InsertWalletTransaction,
+  RevenueSlab,
+  InsertRevenueSlab,
+  UserSlabOverride,
+  InsertUserSlabOverride,
+  DailyBillingLog,
+  InsertDailyBillingLog,
+  MonthlyBillingReconciliation,
+  InsertMonthlyReconciliation,
 } from "@shared/schema";
 
 const sql = neon(process.env.DATABASE_URL!);
@@ -162,6 +174,41 @@ export interface IStorage {
     dailyOrders: Array<{ date: string; count: number }>;
     monthlyRevenue: Array<{ month: string; revenue: number }>;
   }>;
+
+  // Marketing Wallets
+  getMarketingWallet(userId: string): Promise<MarketingWallet | undefined>;
+  getMarketingWalletById(walletId: number): Promise<MarketingWallet | undefined>;
+  getAllMarketingWallets(): Promise<MarketingWallet[]>;
+  createMarketingWallet(data: InsertMarketingWallet): Promise<MarketingWallet>;
+  updateMarketingWallet(walletId: number, updates: Partial<InsertMarketingWallet>): Promise<MarketingWallet | undefined>;
+  updateWalletBalance(walletId: number, amount: string, type: string, reason: string, performedBy?: string, relatedMonth?: Date): Promise<WalletTransaction>;
+
+  // Wallet Transactions
+  getWalletTransactions(walletId: number): Promise<WalletTransaction[]>;
+  getWalletTransactionsByMonth(walletId: number, monthStart: Date): Promise<WalletTransaction[]>;
+
+  // Revenue Slabs
+  getRevenueSlabs(): Promise<RevenueSlab[]>;
+  createRevenueSlab(slab: InsertRevenueSlab): Promise<RevenueSlab>;
+  updateRevenueSlab(id: number, updates: Partial<InsertRevenueSlab>): Promise<RevenueSlab | undefined>;
+  deleteRevenueSlab(id: number): Promise<void>;
+
+  // User Slab Overrides
+  getUserSlabOverride(userId: string): Promise<UserSlabOverride | undefined>;
+  setUserSlabOverride(userId: string, customSlabs: Array<{ minRevenue: number; maxRevenue: number | null; feePercent: number }> | null, customMinimumFee: string | null): Promise<UserSlabOverride>;
+
+  // Daily Billing Logs
+  createDailyBillingLog(log: InsertDailyBillingLog): Promise<DailyBillingLog>;
+  getDailyBillingLogs(walletId: number, monthStart: Date): Promise<DailyBillingLog[]>;
+  getLatestDailyBillingLog(walletId: number): Promise<DailyBillingLog | undefined>;
+
+  // Monthly Reconciliation
+  createMonthlyReconciliation(data: InsertMonthlyReconciliation): Promise<MonthlyBillingReconciliation>;
+  getMonthlyReconciliation(walletId: number, billingMonth: Date): Promise<MonthlyBillingReconciliation | undefined>;
+
+  // Billing Helpers
+  getUserMtdRevenue(userId: string, monthStart: Date, monthEnd: Date): Promise<number>;
+  getApplicableSlab(userId: string, revenue: number): Promise<{ minRevenue: number; maxRevenue: number | null; feePercent: number } | null>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1392,6 +1439,280 @@ export class DatabaseStorage implements IStorage {
     result.sort((a, b) => b.totalOrders - a.totalOrders);
 
     return { products: result };
+  }
+
+  // Marketing Wallets
+  async getMarketingWallet(userId: string): Promise<MarketingWallet | undefined> {
+    const [wallet] = await db.select()
+      .from(schema.marketingWallets)
+      .where(eq(schema.marketingWallets.userId, userId));
+    return wallet;
+  }
+
+  async getMarketingWalletById(walletId: number): Promise<MarketingWallet | undefined> {
+    const [wallet] = await db.select()
+      .from(schema.marketingWallets)
+      .where(eq(schema.marketingWallets.id, walletId));
+    return wallet;
+  }
+
+  async getAllMarketingWallets(): Promise<MarketingWallet[]> {
+    return db.select()
+      .from(schema.marketingWallets)
+      .orderBy(desc(schema.marketingWallets.createdAt));
+  }
+
+  async createMarketingWallet(data: InsertMarketingWallet): Promise<MarketingWallet> {
+    const [wallet] = await db.insert(schema.marketingWallets)
+      .values(data)
+      .returning();
+    return wallet;
+  }
+
+  async updateMarketingWallet(walletId: number, updates: Partial<InsertMarketingWallet>): Promise<MarketingWallet | undefined> {
+    const [updated] = await db.update(schema.marketingWallets)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(schema.marketingWallets.id, walletId))
+      .returning();
+    return updated;
+  }
+
+  async updateWalletBalance(
+    walletId: number,
+    amount: string,
+    type: string,
+    reason: string,
+    performedBy?: string,
+    relatedMonth?: Date
+  ): Promise<WalletTransaction> {
+    const wallet = await this.getMarketingWalletById(walletId);
+    if (!wallet) {
+      throw new Error("Wallet not found");
+    }
+
+    const amountNum = parseFloat(amount);
+    const currentBalance = parseFloat(wallet.balance);
+    let newBalance: number;
+
+    if (type === 'credit' || type === 'reconciliation_credit') {
+      newBalance = currentBalance + amountNum;
+    } else {
+      newBalance = currentBalance - amountNum;
+    }
+
+    // Update wallet balance
+    await db.update(schema.marketingWallets)
+      .set({ 
+        balance: newBalance.toFixed(2),
+        updatedAt: new Date(),
+        status: newBalance < 0 ? 'paused' : 'active'
+      })
+      .where(eq(schema.marketingWallets.id, walletId));
+
+    // Create transaction log
+    const [transaction] = await db.insert(schema.walletTransactions)
+      .values({
+        walletId,
+        type,
+        amount,
+        balanceAfter: newBalance.toFixed(2),
+        reason,
+        performedBy,
+        relatedMonth,
+      })
+      .returning();
+
+    return transaction;
+  }
+
+  // Wallet Transactions
+  async getWalletTransactions(walletId: number): Promise<WalletTransaction[]> {
+    return db.select()
+      .from(schema.walletTransactions)
+      .where(eq(schema.walletTransactions.walletId, walletId))
+      .orderBy(desc(schema.walletTransactions.createdAt));
+  }
+
+  async getWalletTransactionsByMonth(walletId: number, monthStart: Date): Promise<WalletTransaction[]> {
+    const monthEnd = new Date(monthStart);
+    monthEnd.setMonth(monthEnd.getMonth() + 1);
+    
+    return db.select()
+      .from(schema.walletTransactions)
+      .where(and(
+        eq(schema.walletTransactions.walletId, walletId),
+        gte(schema.walletTransactions.createdAt, monthStart),
+        lte(schema.walletTransactions.createdAt, monthEnd)
+      ))
+      .orderBy(desc(schema.walletTransactions.createdAt));
+  }
+
+  // Revenue Slabs
+  async getRevenueSlabs(): Promise<RevenueSlab[]> {
+    return db.select()
+      .from(schema.revenueSlabs)
+      .where(eq(schema.revenueSlabs.isActive, true))
+      .orderBy(schema.revenueSlabs.minRevenue);
+  }
+
+  async createRevenueSlab(slab: InsertRevenueSlab): Promise<RevenueSlab> {
+    const [created] = await db.insert(schema.revenueSlabs)
+      .values(slab)
+      .returning();
+    return created;
+  }
+
+  async updateRevenueSlab(id: number, updates: Partial<InsertRevenueSlab>): Promise<RevenueSlab | undefined> {
+    const [updated] = await db.update(schema.revenueSlabs)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(schema.revenueSlabs.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteRevenueSlab(id: number): Promise<void> {
+    await db.update(schema.revenueSlabs)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(eq(schema.revenueSlabs.id, id));
+  }
+
+  // User Slab Overrides
+  async getUserSlabOverride(userId: string): Promise<UserSlabOverride | undefined> {
+    const [override] = await db.select()
+      .from(schema.userSlabOverrides)
+      .where(eq(schema.userSlabOverrides.userId, userId));
+    return override;
+  }
+
+  async setUserSlabOverride(
+    userId: string,
+    customSlabs: Array<{ minRevenue: number; maxRevenue: number | null; feePercent: number }> | null,
+    customMinimumFee: string | null
+  ): Promise<UserSlabOverride> {
+    const existing = await this.getUserSlabOverride(userId);
+    
+    if (existing) {
+      const [updated] = await db.update(schema.userSlabOverrides)
+        .set({ 
+          customSlabs: customSlabs as any,
+          customMinimumFee,
+          updatedAt: new Date()
+        })
+        .where(eq(schema.userSlabOverrides.userId, userId))
+        .returning();
+      return updated;
+    }
+
+    const [created] = await db.insert(schema.userSlabOverrides)
+      .values({
+        userId,
+        customSlabs: customSlabs as any,
+        customMinimumFee,
+      })
+      .returning();
+    return created;
+  }
+
+  // Daily Billing Logs
+  async createDailyBillingLog(log: InsertDailyBillingLog): Promise<DailyBillingLog> {
+    const [created] = await db.insert(schema.dailyBillingLogs)
+      .values(log)
+      .returning();
+    return created;
+  }
+
+  async getDailyBillingLogs(walletId: number, monthStart: Date): Promise<DailyBillingLog[]> {
+    const monthEnd = new Date(monthStart);
+    monthEnd.setMonth(monthEnd.getMonth() + 1);
+    
+    return db.select()
+      .from(schema.dailyBillingLogs)
+      .where(and(
+        eq(schema.dailyBillingLogs.walletId, walletId),
+        gte(schema.dailyBillingLogs.billingDate, monthStart),
+        lte(schema.dailyBillingLogs.billingDate, monthEnd)
+      ))
+      .orderBy(desc(schema.dailyBillingLogs.billingDate));
+  }
+
+  async getLatestDailyBillingLog(walletId: number): Promise<DailyBillingLog | undefined> {
+    const [log] = await db.select()
+      .from(schema.dailyBillingLogs)
+      .where(eq(schema.dailyBillingLogs.walletId, walletId))
+      .orderBy(desc(schema.dailyBillingLogs.billingDate))
+      .limit(1);
+    return log;
+  }
+
+  // Monthly Reconciliation
+  async createMonthlyReconciliation(data: InsertMonthlyReconciliation): Promise<MonthlyBillingReconciliation> {
+    const [created] = await db.insert(schema.monthlyBillingReconciliation)
+      .values(data)
+      .returning();
+    return created;
+  }
+
+  async getMonthlyReconciliation(walletId: number, billingMonth: Date): Promise<MonthlyBillingReconciliation | undefined> {
+    const [record] = await db.select()
+      .from(schema.monthlyBillingReconciliation)
+      .where(and(
+        eq(schema.monthlyBillingReconciliation.walletId, walletId),
+        eq(schema.monthlyBillingReconciliation.billingMonth, billingMonth)
+      ));
+    return record;
+  }
+
+  // Billing Helpers
+  async getUserMtdRevenue(userId: string, monthStart: Date, monthEnd: Date): Promise<number> {
+    // Get user's store(s)
+    const stores = await this.getStoresByUserId(userId);
+    if (stores.length === 0) return 0;
+
+    let totalRevenue = 0;
+    for (const store of stores) {
+      const orders = await db.select()
+        .from(schema.orders)
+        .where(and(
+          eq(schema.orders.storeId, store.id),
+          gte(schema.orders.orderDate, monthStart),
+          lte(schema.orders.orderDate, monthEnd),
+          eq(schema.orders.status, 'Delivered')
+        ));
+
+      for (const order of orders) {
+        totalRevenue += parseFloat(order.sellingPrice || '0');
+      }
+    }
+
+    return totalRevenue;
+  }
+
+  async getApplicableSlab(userId: string, revenue: number): Promise<{ minRevenue: number; maxRevenue: number | null; feePercent: number } | null> {
+    // Check for user-specific overrides first
+    const override = await this.getUserSlabOverride(userId);
+    if (override?.customSlabs && override.customSlabs.length > 0) {
+      for (const slab of override.customSlabs) {
+        if (revenue >= slab.minRevenue && (slab.maxRevenue === null || revenue < slab.maxRevenue)) {
+          return slab;
+        }
+      }
+    }
+
+    // Fall back to global slabs
+    const slabs = await this.getRevenueSlabs();
+    for (const slab of slabs) {
+      const minRev = parseFloat(slab.minRevenue);
+      const maxRev = slab.maxRevenue ? parseFloat(slab.maxRevenue) : null;
+      if (revenue >= minRev && (maxRev === null || revenue < maxRev)) {
+        return {
+          minRevenue: minRev,
+          maxRevenue: maxRev,
+          feePercent: parseFloat(slab.feePercent)
+        };
+      }
+    }
+
+    return null;
   }
 }
 

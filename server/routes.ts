@@ -37,6 +37,13 @@ import {
   processBatchWebhook,
   normalizeStatus 
 } from "./shipping-webhook";
+import { 
+  calculateDailyFee, 
+  processDailyBilling, 
+  runDailyBillingForAllUsers, 
+  runMonthEndReconciliation,
+  runMonthEndReconciliationForAll
+} from "./billing-service";
 
 // WebSocket clients for real-time notifications
 const wsClients = new Set<WebSocket>();
@@ -5726,6 +5733,495 @@ export async function registerRoutes(
       } catch (error) {
         console.error("Get stats error:", error);
         res.status(500).json({ error: "Failed to get stats" });
+      }
+    });
+  });
+
+  // ============================================
+  // Admin - Marketing Services Billing System
+  // ============================================
+
+  // Get all marketing wallets with user info
+  app.get("/api/admin/marketing/wallets", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const wallets = await storage.getAllMarketingWallets();
+        const walletsWithUsers = await Promise.all(
+          wallets.map(async (wallet) => {
+            const user = await storage.getUser(wallet.userId);
+            return {
+              ...wallet,
+              userEmail: user?.email,
+              userName: user?.username,
+            };
+          })
+        );
+        res.json(walletsWithUsers);
+      } catch (error) {
+        console.error("Get marketing wallets error:", error);
+        res.status(500).json({ error: "Failed to get marketing wallets" });
+      }
+    });
+  });
+
+  // Get wallet details for a user
+  app.get("/api/admin/marketing/wallet/:userId", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const wallet = await storage.getMarketingWallet(userId);
+        if (!wallet) {
+          return res.status(404).json({ error: "Wallet not found" });
+        }
+        const user = await storage.getUser(userId);
+        const transactions = await storage.getWalletTransactions(wallet.id);
+        const override = await storage.getUserSlabOverride(userId);
+        res.json({
+          ...wallet,
+          userEmail: user?.email,
+          userName: user?.username,
+          transactions,
+          slabOverride: override,
+        });
+      } catch (error) {
+        console.error("Get wallet error:", error);
+        res.status(500).json({ error: "Failed to get wallet" });
+      }
+    });
+  });
+
+  // Enable marketing services for a user
+  app.post("/api/admin/marketing/enable/:userId", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const { minimumFee } = req.body;
+
+        let wallet = await storage.getMarketingWallet(userId);
+        if (!wallet) {
+          wallet = await storage.createMarketingWallet({
+            userId,
+            balance: "0",
+            isEnabled: true,
+            minimumFee: minimumFee || "20000",
+            status: "active",
+          });
+        } else {
+          wallet = await storage.updateMarketingWallet(wallet.id, {
+            isEnabled: true,
+            status: "active",
+            minimumFee: minimumFee || wallet.minimumFee,
+          });
+        }
+        res.json(wallet);
+      } catch (error) {
+        console.error("Enable marketing error:", error);
+        res.status(500).json({ error: "Failed to enable marketing services" });
+      }
+    });
+  });
+
+  // Disable marketing services for a user
+  app.post("/api/admin/marketing/disable/:userId", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const wallet = await storage.getMarketingWallet(userId);
+        if (!wallet) {
+          return res.status(404).json({ error: "Wallet not found" });
+        }
+        const updated = await storage.updateMarketingWallet(wallet.id, {
+          isEnabled: false,
+          status: "disabled",
+        });
+        res.json(updated);
+      } catch (error) {
+        console.error("Disable marketing error:", error);
+        res.status(500).json({ error: "Failed to disable marketing services" });
+      }
+    });
+  });
+
+  // Recharge wallet (add balance)
+  app.post("/api/admin/marketing/wallet/:userId/recharge", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const { amount, reason } = req.body;
+        const adminId = (req.session as any).userId;
+
+        if (!amount || parseFloat(amount) <= 0) {
+          return res.status(400).json({ error: "Invalid amount" });
+        }
+
+        const wallet = await storage.getMarketingWallet(userId);
+        if (!wallet) {
+          return res.status(404).json({ error: "Wallet not found" });
+        }
+
+        const transaction = await storage.updateWalletBalance(
+          wallet.id,
+          amount,
+          "credit",
+          reason || "Admin recharge",
+          adminId
+        );
+
+        // Resume paused wallet after recharge if balance is now sufficient
+        if (wallet.status === "paused") {
+          const newBalance = parseFloat(wallet.balance) + parseFloat(amount);
+          const minFee = parseFloat(wallet.minimumFee || "20000");
+          if (newBalance >= minFee / 30) { // At least one day's worth
+            await storage.updateMarketingWallet(wallet.id, { status: "active" });
+          }
+        }
+
+        const updatedWallet = await storage.getMarketingWalletById(wallet.id);
+        res.json({ wallet: updatedWallet, transaction });
+      } catch (error) {
+        console.error("Recharge error:", error);
+        res.status(500).json({ error: "Failed to recharge wallet" });
+      }
+    });
+  });
+
+  // Deduct from wallet
+  app.post("/api/admin/marketing/wallet/:userId/deduct", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const { amount, reason } = req.body;
+        const adminId = (req.session as any).userId;
+
+        if (!amount || parseFloat(amount) <= 0) {
+          return res.status(400).json({ error: "Invalid amount" });
+        }
+
+        const wallet = await storage.getMarketingWallet(userId);
+        if (!wallet) {
+          return res.status(404).json({ error: "Wallet not found" });
+        }
+
+        const transaction = await storage.updateWalletBalance(
+          wallet.id,
+          amount,
+          "debit",
+          reason || "Admin deduction",
+          adminId
+        );
+
+        const updatedWallet = await storage.getMarketingWalletById(wallet.id);
+        res.json({ wallet: updatedWallet, transaction });
+      } catch (error) {
+        console.error("Deduct error:", error);
+        res.status(500).json({ error: "Failed to deduct from wallet" });
+      }
+    });
+  });
+
+  // Get wallet transactions
+  app.get("/api/admin/marketing/wallet/:userId/transactions", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const wallet = await storage.getMarketingWallet(userId);
+        if (!wallet) {
+          return res.status(404).json({ error: "Wallet not found" });
+        }
+        const transactions = await storage.getWalletTransactions(wallet.id);
+        res.json(transactions);
+      } catch (error) {
+        console.error("Get transactions error:", error);
+        res.status(500).json({ error: "Failed to get transactions" });
+      }
+    });
+  });
+
+  // Get global revenue slabs
+  app.get("/api/admin/marketing/slabs", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const slabs = await storage.getRevenueSlabs();
+        res.json(slabs);
+      } catch (error) {
+        console.error("Get slabs error:", error);
+        res.status(500).json({ error: "Failed to get revenue slabs" });
+      }
+    });
+  });
+
+  // Update global revenue slabs (replace all)
+  app.put("/api/admin/marketing/slabs", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { slabs } = req.body;
+        if (!Array.isArray(slabs)) {
+          return res.status(400).json({ error: "Invalid slabs format" });
+        }
+
+        // Deactivate all existing slabs
+        const existingSlabs = await storage.getRevenueSlabs();
+        for (const slab of existingSlabs) {
+          await storage.deleteRevenueSlab(slab.id);
+        }
+
+        // Create new slabs
+        const newSlabs = [];
+        for (const slab of slabs) {
+          const created = await storage.createRevenueSlab({
+            minRevenue: slab.minRevenue.toString(),
+            maxRevenue: slab.maxRevenue ? slab.maxRevenue.toString() : null,
+            feePercent: slab.feePercent.toString(),
+            isActive: true,
+          });
+          newSlabs.push(created);
+        }
+
+        res.json(newSlabs);
+      } catch (error) {
+        console.error("Update slabs error:", error);
+        res.status(500).json({ error: "Failed to update slabs" });
+      }
+    });
+  });
+
+  // Set user-specific slab override
+  app.put("/api/admin/marketing/user/:userId/slabs", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const { customSlabs, customMinimumFee } = req.body;
+
+        const override = await storage.setUserSlabOverride(
+          userId,
+          customSlabs || null,
+          customMinimumFee ? customMinimumFee.toString() : null
+        );
+
+        res.json(override);
+      } catch (error) {
+        console.error("Set user slabs error:", error);
+        res.status(500).json({ error: "Failed to set user slabs" });
+      }
+    });
+  });
+
+  // Get user slab override
+  app.get("/api/admin/marketing/user/:userId/slabs", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const override = await storage.getUserSlabOverride(userId);
+        res.json(override || { customSlabs: null, customMinimumFee: null });
+      } catch (error) {
+        console.error("Get user slabs error:", error);
+        res.status(500).json({ error: "Failed to get user slabs" });
+      }
+    });
+  });
+
+  // Update wallet minimum fee
+  app.patch("/api/admin/marketing/wallet/:userId/minimum-fee", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const { minimumFee } = req.body;
+
+        const wallet = await storage.getMarketingWallet(userId);
+        if (!wallet) {
+          return res.status(404).json({ error: "Wallet not found" });
+        }
+
+        const updated = await storage.updateMarketingWallet(wallet.id, {
+          minimumFee: minimumFee.toString(),
+        });
+
+        res.json(updated);
+      } catch (error) {
+        console.error("Update minimum fee error:", error);
+        res.status(500).json({ error: "Failed to update minimum fee" });
+      }
+    });
+  });
+
+  // Get billing logs for a wallet
+  app.get("/api/admin/marketing/wallet/:userId/billing-logs", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const { month } = req.query;
+
+        const wallet = await storage.getMarketingWallet(userId);
+        if (!wallet) {
+          return res.status(404).json({ error: "Wallet not found" });
+        }
+
+        const monthStart = month ? new Date(month as string) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+        const logs = await storage.getDailyBillingLogs(wallet.id, monthStart);
+        res.json(logs);
+      } catch (error) {
+        console.error("Get billing logs error:", error);
+        res.status(500).json({ error: "Failed to get billing logs" });
+      }
+    });
+  });
+
+  // Get reconciliation records for a wallet
+  app.get("/api/admin/marketing/wallet/:userId/reconciliation", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const { month } = req.query;
+
+        const wallet = await storage.getMarketingWallet(userId);
+        if (!wallet) {
+          return res.status(404).json({ error: "Wallet not found" });
+        }
+
+        const monthStart = month ? new Date(month as string) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+        const reconciliation = await storage.getMonthlyReconciliation(wallet.id, monthStart);
+        res.json(reconciliation || null);
+      } catch (error) {
+        console.error("Get reconciliation error:", error);
+        res.status(500).json({ error: "Failed to get reconciliation" });
+      }
+    });
+  });
+
+  // User endpoint to view their own wallet (if enabled)
+  app.get("/api/marketing/my-wallet", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+
+    try {
+      const wallet = await storage.getMarketingWallet(req.session.userId);
+      if (!wallet || !wallet.isEnabled) {
+        return res.json({ enabled: false });
+      }
+
+      const transactions = await storage.getWalletTransactions(wallet.id);
+      res.json({
+        enabled: true,
+        wallet,
+        transactions: transactions.slice(0, 20),
+      });
+    } catch (error) {
+      console.error("Get my wallet error:", error);
+      res.status(500).json({ error: "Failed to get wallet" });
+    }
+  });
+
+  // Admin - Trigger daily billing for a user (testing)
+  app.post("/api/admin/marketing/billing/run/:userId", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const log = await processDailyBilling(userId);
+        if (!log) {
+          return res.status(404).json({ error: "User not found or marketing not enabled" });
+        }
+        res.json(log);
+      } catch (error) {
+        console.error("Run billing error:", error);
+        res.status(500).json({ error: "Failed to run billing" });
+      }
+    });
+  });
+
+  // Admin - Run daily billing for all users
+  app.post("/api/admin/marketing/billing/run-all", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const result = await runDailyBillingForAllUsers();
+        res.json(result);
+      } catch (error) {
+        console.error("Run all billing error:", error);
+        res.status(500).json({ error: "Failed to run billing for all users" });
+      }
+    });
+  });
+
+  // Admin - Run month-end reconciliation for a user
+  app.post("/api/admin/marketing/reconciliation/run/:userId", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const result = await runMonthEndReconciliation(userId);
+        if (!result) {
+          return res.status(404).json({ error: "User not found or marketing not enabled" });
+        }
+        res.json(result);
+      } catch (error) {
+        console.error("Run reconciliation error:", error);
+        res.status(500).json({ error: "Failed to run reconciliation" });
+      }
+    });
+  });
+
+  // Admin - Run month-end reconciliation for all users
+  app.post("/api/admin/marketing/reconciliation/run-all", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const result = await runMonthEndReconciliationForAll();
+        res.json(result);
+      } catch (error) {
+        console.error("Run all reconciliation error:", error);
+        res.status(500).json({ error: "Failed to run reconciliation for all users" });
+      }
+    });
+  });
+
+  // Admin - Preview fee calculation for a user (dry run)
+  app.get("/api/admin/marketing/billing/preview/:userId", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        
+        const wallet = await storage.getMarketingWallet(userId);
+        if (!wallet) {
+          return res.status(404).json({ error: "Wallet not found" });
+        }
+        
+        const calculation = await calculateDailyFee(userId);
+        
+        const now = new Date();
+        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        const currentDay = now.getDate();
+        const remainingDays = Math.max(1, daysInMonth - currentDay + 1);
+        
+        const currentBalance = parseFloat(wallet.balance || "0");
+        const minimumFee = parseFloat(wallet.minimumFee || "20000");
+        
+        // Build rich preview response with numeric values
+        const mtdRevenue = Number(calculation?.mtdRevenue || 0);
+        const feePercent = Number(calculation?.feePercent || 0);
+        const expectedMonthlyFee = Number(calculation?.expectedMonthlyFee || minimumFee);
+        const cumulativeDeductions = Number(calculation?.cumulativeDeductions || 0);
+        const dailyDeduction = Number(calculation?.dailyDeduction || 0);
+        const finalFee = Math.max(expectedMonthlyFee, minimumFee);
+        
+        const preview = {
+          mtdRevenue,
+          applicableSlab: calculation ? {
+            feePercent: feePercent.toString(),
+            minRevenue: "0",
+            maxRevenue: null,
+          } : null,
+          expectedMonthlyFee,
+          minimumFee,
+          finalFee,
+          cumulativeDeductions,
+          remainingDays,
+          dailyDeduction,
+          currentBalance,
+          canDeduct: currentBalance >= dailyDeduction,
+        };
+        
+        res.json(preview);
+      } catch (error) {
+        console.error("Preview billing error:", error);
+        res.status(500).json({ error: "Failed to preview billing" });
       }
     });
   });

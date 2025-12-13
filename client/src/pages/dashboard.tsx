@@ -6,7 +6,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Switch } from "@/components/ui/switch";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis, Line, LineChart } from "recharts";
-import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield, ChevronDown, Check, ArrowRight, MapPin, Target, Info } from "lucide-react";
+import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield, ChevronDown, Check, ArrowRight, MapPin, Target, Info, Wallet, History, CreditCard } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -429,6 +429,17 @@ export default function Dashboard() {
       return res.json();
     },
     enabled: !!storeId,
+    staleTime: 60000,
+  });
+
+  // Fetch user's marketing wallet (only shows if enabled)
+  const { data: marketingWallet } = useQuery({
+    queryKey: ["my-marketing-wallet"],
+    queryFn: async () => {
+      const res = await fetch("/api/marketing/my-wallet");
+      if (!res.ok) return { enabled: false };
+      return res.json();
+    },
     staleTime: 60000,
   });
 
@@ -1407,6 +1418,110 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Marketing Wallet Card - Only shows if wallet is enabled */}
+      {marketingWallet?.enabled && marketingWallet?.wallet && (
+        <Card className="bg-gradient-to-br from-purple-50 via-indigo-50 to-purple-100 dark:from-purple-900/30 dark:via-indigo-900/20 dark:to-purple-800/30 border-0 shadow-md">
+          <CardHeader className="pb-2 pt-3 px-4">
+            <CardTitle className="text-sm font-semibold flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-full bg-purple-100 dark:bg-purple-800/40">
+                  <Wallet className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+                </div>
+                <span className="text-purple-800 dark:text-purple-200">Marketing Wallet</span>
+              </div>
+              <div className="flex items-center gap-2">
+                {marketingWallet.wallet.status === 'paused' && (
+                  <span className="text-[9px] bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 px-1.5 py-0.5 rounded font-medium">
+                    Low Balance
+                  </span>
+                )}
+                <span className={cn(
+                  "text-[9px] px-1.5 py-0.5 rounded font-medium",
+                  marketingWallet.wallet.status === 'active' 
+                    ? "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+                )}>
+                  {marketingWallet.wallet.status === 'active' ? 'Active' : 'Paused'}
+                </span>
+              </div>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-4 pb-4">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {/* Balance Card */}
+              <div className="bg-white dark:bg-slate-800/60 rounded-lg p-3 shadow-sm">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs text-slate-600 dark:text-slate-400">Wallet Balance</span>
+                  <CreditCard className="h-3.5 w-3.5 text-purple-500" />
+                </div>
+                <div className="text-xl font-bold text-purple-700 dark:text-purple-300">
+                  ₹{formatIndianNumberNoSymbol(parseFloat(marketingWallet.wallet.balance || "0"))}
+                </div>
+                {parseFloat(marketingWallet.wallet.balance || "0") < parseFloat(marketingWallet.wallet.minimumFee || "20000") && (
+                  <p className="text-[9px] text-amber-600 dark:text-amber-400 mt-1 flex items-center gap-1">
+                    <AlertTriangle className="h-2.5 w-2.5" />
+                    Balance below minimum fee
+                  </p>
+                )}
+              </div>
+
+              {/* Minimum Fee Info */}
+              <div className="bg-white dark:bg-slate-800/60 rounded-lg p-3 shadow-sm">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs text-slate-600 dark:text-slate-400">Minimum Monthly Fee</span>
+                  <Target className="h-3.5 w-3.5 text-indigo-500" />
+                </div>
+                <div className="text-lg font-bold text-indigo-700 dark:text-indigo-300">
+                  ₹{formatIndianNumberNoSymbol(parseFloat(marketingWallet.wallet.minimumFee || "20000"))}
+                </div>
+                <p className="text-[9px] text-slate-500 dark:text-slate-400 mt-1">
+                  Or % of revenue, whichever is higher
+                </p>
+              </div>
+
+              {/* Recent Transactions */}
+              <div className="bg-white dark:bg-slate-800/60 rounded-lg p-3 shadow-sm">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs text-slate-600 dark:text-slate-400">Recent Transactions</span>
+                  <History className="h-3.5 w-3.5 text-slate-500" />
+                </div>
+                {marketingWallet.transactions && marketingWallet.transactions.length > 0 ? (
+                  <ScrollArea className="h-[80px]">
+                    <div className="space-y-1.5">
+                      {marketingWallet.transactions.slice(0, 5).map((tx: any) => (
+                        <div key={tx.id} className="flex items-center justify-between text-[10px]">
+                          <div className="flex items-center gap-1.5">
+                            <div className={cn(
+                              "w-1.5 h-1.5 rounded-full",
+                              tx.type === 'credit' || tx.type === 'reconciliation_credit' 
+                                ? "bg-emerald-500" 
+                                : "bg-rose-500"
+                            )} />
+                            <span className="text-slate-600 dark:text-slate-400 truncate max-w-[100px]" title={tx.description}>
+                              {tx.description?.slice(0, 15) || tx.type}
+                            </span>
+                          </div>
+                          <span className={cn(
+                            "font-medium",
+                            tx.type === 'credit' || tx.type === 'reconciliation_credit'
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-rose-600 dark:text-rose-400"
+                          )}>
+                            {tx.type === 'credit' || tx.type === 'reconciliation_credit' ? '+' : '-'}₹{formatIndianNumberNoSymbol(parseFloat(tx.amount || "0"))}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                ) : (
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">No transactions yet</p>
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
