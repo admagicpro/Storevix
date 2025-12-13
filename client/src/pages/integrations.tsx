@@ -1956,14 +1956,8 @@ function ShiprocketCard({ storeId }: { storeId: number }) {
           <CollapsibleTrigger className="w-full">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="rounded-lg p-1 bg-white border">
-                  <svg className="w-5 h-5" viewBox="0 0 40 40" fill="none">
-                    <path d="M20 4L8 12v8l12 8 12-8v-8L20 4z" fill="#5B2D8F" stroke="#5B2D8F" strokeWidth="2"/>
-                    <path d="M20 20l12-8" stroke="#00E676" strokeWidth="3" strokeLinecap="round"/>
-                    <path d="M20 20L8 12" stroke="#5B2D8F" strokeWidth="2"/>
-                    <path d="M20 20v12" stroke="#5B2D8F" strokeWidth="2"/>
-                    <polygon points="20,14 26,18 20,22 14,18" fill="#00E676"/>
-                  </svg>
+                <div className="rounded-lg p-0.5 bg-white border overflow-hidden">
+                  <img src="/shiprocket-logo.png" alt="Shiprocket" className="w-6 h-6 rounded" />
                 </div>
                 <div className="text-left">
                   <CardTitle className="text-sm">Shiprocket</CardTitle>
