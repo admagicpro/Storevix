@@ -1369,9 +1369,10 @@ export async function registerRoutes(
         .from(orders)
         .where(eq(orders.storeId, storeId));
 
-      // Filter orders that might need tracking updates (not delivered/RTO/cancelled)
+      // Filter orders that might need tracking updates (not RTO/cancelled)
+      // Note: We still sync "Delivered" orders because shipping providers may have more accurate status
+      // (e.g., customer refused delivery after initial delivery attempt)
       const ordersToSync = storeOrders.filter(o => 
-        o.status !== "Delivered" && 
         o.status !== "RTO" && 
         o.status !== "Cancelled"
       );
