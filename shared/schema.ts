@@ -53,6 +53,13 @@ export const stores = pgTable("stores", {
   ithinkSecretKey: text("ithink_secret_key"),
   lastCsvFilename: text("last_csv_filename"),
   lastCsvUpdateDate: timestamp("last_csv_update_date"),
+  // Last sync timestamps for each source
+  shopifyLastSyncedAt: timestamp("shopify_last_synced_at"),
+  shiprocketLastSyncedAt: timestamp("shiprocket_last_synced_at"),
+  delhiveryLastSyncedAt: timestamp("delhivery_last_synced_at"),
+  expressflyLastSyncedAt: timestamp("expressfly_last_synced_at"),
+  ithinkLastSyncedAt: timestamp("ithink_last_synced_at"),
+  csvLastImportedAt: timestamp("csv_last_imported_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

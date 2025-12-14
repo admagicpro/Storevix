@@ -1417,6 +1417,11 @@ export async function registerRoutes(
         }
       }
 
+      // Update last synced timestamp
+      await db.update(stores)
+        .set({ shiprocketLastSyncedAt: new Date() })
+        .where(eq(stores.id, storeId));
+
       res.json({
         success: true,
         message: `Synced ${syncResult.synced} orders`,
@@ -1612,6 +1617,11 @@ export async function registerRoutes(
         }
       }
 
+      // Update last synced timestamp
+      await db.update(stores)
+        .set({ expressflyLastSyncedAt: new Date() })
+        .where(eq(stores.id, storeId));
+
       res.json({
         success: true,
         message: `Synced ${syncResult.synced} orders`,
@@ -1806,6 +1816,11 @@ export async function registerRoutes(
         }
       }
 
+      // Update last synced timestamp
+      await db.update(stores)
+        .set({ delhiveryLastSyncedAt: new Date() })
+        .where(eq(stores.id, storeId));
+
       res.json({
         success: true,
         message: `Synced ${syncResult.synced} orders`,
@@ -1995,6 +2010,11 @@ export async function registerRoutes(
             .where(eq(orders.id, update.orderId));
         }
       }
+
+      // Update last synced timestamp
+      await db.update(stores)
+        .set({ ithinkLastSyncedAt: new Date() })
+        .where(eq(stores.id, storeId));
 
       res.json({
         success: true,
@@ -2705,6 +2725,11 @@ export async function registerRoutes(
       if (store.userId && syncedCount > 0) {
         await storage.incrementOrderCountBy(store.userId, syncedCount);
       }
+
+      // Update last synced timestamp
+      await db.update(stores)
+        .set({ shopifyLastSyncedAt: new Date() })
+        .where(eq(stores.id, storeId));
 
       // Mark sync as completed
       updateSyncStatus(storeId, {
@@ -4596,10 +4621,11 @@ export async function registerRoutes(
         }
         
         // Update store with last CSV filename and update date if provided
-        if (storeId && filename && success > 0) {
+        if (storeId && success > 0) {
           await storage.updateStore(storeId, {
-            lastCsvFilename: filename,
-            lastCsvUpdateDate: updateTimestamp
+            lastCsvFilename: filename || null,
+            lastCsvUpdateDate: updateTimestamp,
+            csvLastImportedAt: new Date()
           });
         }
         
@@ -7375,6 +7401,30 @@ export async function registerRoutes(
         }
       }
 
+      // Update last synced timestamps for all sources that were synced
+      const syncTimestampUpdates: any = {};
+      if (results.shopifyOrders || results.shopifyProducts) {
+        syncTimestampUpdates.shopifyLastSyncedAt = new Date();
+      }
+      if (results.shiprocket) {
+        syncTimestampUpdates.shiprocketLastSyncedAt = new Date();
+      }
+      if (results.delhivery) {
+        syncTimestampUpdates.delhiveryLastSyncedAt = new Date();
+      }
+      if (results.expressfly) {
+        syncTimestampUpdates.expressflyLastSyncedAt = new Date();
+      }
+      if (results.ithinklogistics) {
+        syncTimestampUpdates.ithinkLastSyncedAt = new Date();
+      }
+      
+      if (Object.keys(syncTimestampUpdates).length > 0) {
+        await db.update(stores)
+          .set(syncTimestampUpdates)
+          .where(eq(stores.id, storeId));
+      }
+
       res.json({
         success: true,
         results,
@@ -7383,6 +7433,37 @@ export async function registerRoutes(
     } catch (error: any) {
       console.error("Sync all error:", error);
       res.status(500).json({ error: error.message || "Failed to sync all" });
+    }
+  });
+
+  // Get sync timestamps for all sources
+  app.get("/api/sync-times", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "Store ID is required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store || store.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      res.json({
+        shopify: store.shopifyLastSyncedAt || null,
+        shiprocket: store.shiprocketLastSyncedAt || null,
+        delhivery: store.delhiveryLastSyncedAt || null,
+        expressfly: store.expressflyLastSyncedAt || null,
+        ithink: store.ithinkLastSyncedAt || null,
+        csv: store.csvLastImportedAt || null,
+      });
+    } catch (error: any) {
+      console.error("Get sync times error:", error);
+      res.status(500).json({ error: error.message || "Failed to get sync times" });
     }
   });
 
