@@ -5406,6 +5406,7 @@ export async function registerRoutes(
     });
     
     const courierWiseDeliveryAll = Array.from(courierDeliveryMap.entries())
+      .filter(([courier]) => courier !== 'Unknown') // Filter out orders without tracking company
       .map(([courier, data]) => ({
         courier,
         delivered: data.delivered,
