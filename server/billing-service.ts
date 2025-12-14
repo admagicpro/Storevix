@@ -104,26 +104,10 @@ export async function processDailyBilling(userId: string): Promise<DailyBillingL
   }
 
   const currentBalance = parseFloat(wallet.balance);
+  const willGoNegative = calculation.dailyDeduction > currentBalance;
 
-  if (calculation.dailyDeduction > currentBalance) {
-    await storage.updateMarketingWallet(wallet.id, { status: "paused" });
-    
-    const log = await storage.createDailyBillingLog({
-      walletId: wallet.id,
-      billingDate: new Date(),
-      mtdRevenue: calculation.mtdRevenue.toFixed(2),
-      applicableSlab: calculation.applicableSlab,
-      feePercent: calculation.feePercent.toFixed(2),
-      expectedMonthlyFee: calculation.expectedMonthlyFee.toFixed(2),
-      dailyDeduction: "0",
-      cumulativeDeductions: calculation.cumulativeDeductions.toFixed(2),
-      success: false,
-      errorMessage: `Insufficient balance. Required: ₹${calculation.dailyDeduction.toFixed(2)}, Available: ₹${currentBalance.toFixed(2)}`,
-    });
-    
-    return log;
-  }
-
+  // Always deduct the daily fee - allow negative balance
+  // This ensures billing continues even when balance is insufficient
   if (calculation.dailyDeduction > 0) {
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -132,13 +116,14 @@ export async function processDailyBilling(userId: string): Promise<DailyBillingL
       wallet.id,
       calculation.dailyDeduction.toFixed(2),
       "fee_deduction",
-      `Daily marketing fee for ${now.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}`,
+      `Daily marketing fee for ${now.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}${willGoNegative ? " (balance went negative)" : ""}`,
       undefined,
       monthStart
     );
   }
 
   const newCumulative = calculation.cumulativeDeductions + calculation.dailyDeduction;
+  const newBalance = currentBalance - calculation.dailyDeduction;
 
   const log = await storage.createDailyBillingLog({
     walletId: wallet.id,
@@ -150,6 +135,7 @@ export async function processDailyBilling(userId: string): Promise<DailyBillingL
     dailyDeduction: calculation.dailyDeduction.toFixed(2),
     cumulativeDeductions: newCumulative.toFixed(2),
     success: true,
+    errorMessage: willGoNegative ? `Balance went negative: ₹${newBalance.toFixed(2)}` : null,
   });
 
   return log;
