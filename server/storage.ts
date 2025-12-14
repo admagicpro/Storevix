@@ -98,6 +98,7 @@ export interface IStorage {
 
   // Orders
   getOrders(storeId: number): Promise<Order[]>;
+  getOrdersWithTrackingNumber(storeId: number): Promise<Order[]>;
   getOrder(id: number): Promise<Order | undefined>;
   getOrderByOrderId(storeId: number, orderId: string): Promise<Order | undefined>;
   getOrderByOrderNumberOrTracking(storeId: number, searchTerm: string): Promise<Order | undefined>;
@@ -516,6 +517,15 @@ export class DatabaseStorage implements IStorage {
   async getOrders(storeId: number): Promise<Order[]> {
     return db.select().from(schema.orders)
       .where(eq(schema.orders.storeId, storeId))
+      .orderBy(desc(schema.orders.orderDate));
+  }
+
+  async getOrdersWithTrackingNumber(storeId: number): Promise<Order[]> {
+    return db.select().from(schema.orders)
+      .where(and(
+        eq(schema.orders.storeId, storeId),
+        drizzleSql`${schema.orders.trackingNumber} IS NOT NULL`
+      ))
       .orderBy(desc(schema.orders.orderDate));
   }
 
