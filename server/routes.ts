@@ -5384,6 +5384,39 @@ export async function registerRoutes(
       .sort((a, b) => b.total - a.total);
     
     const productWiseDelivery = productWiseDeliveryAll.slice(0, 8); // Top 8 for dashboard
+
+    // Courier-wise performance grouping
+    const courierDeliveryMap = new Map<string, { delivered: number; rto: number; ndr: number; lost: number; total: number }>();
+    orders.forEach((o: any) => {
+      const courier = o.trackingCompany || 'Unknown';
+      const statusLower = o.status.toLowerCase();
+      
+      const current = courierDeliveryMap.get(courier) || { delivered: 0, rto: 0, ndr: 0, lost: 0, total: 0 };
+      if (statusLower === 'delivered') {
+        current.delivered += 1;
+      } else if (statusLower === 'rto') {
+        current.rto += 1;
+      } else if (statusLower === 'ndr') {
+        current.ndr += 1;
+      } else if (statusLower === 'lost') {
+        current.lost += 1;
+      }
+      current.total += 1;
+      courierDeliveryMap.set(courier, current);
+    });
+    
+    const courierWiseDeliveryAll = Array.from(courierDeliveryMap.entries())
+      .map(([courier, data]) => ({
+        courier,
+        delivered: data.delivered,
+        rto: data.rto,
+        ndr: data.ndr,
+        lost: data.lost,
+        total: data.total,
+        deliveryRate: (data.delivered + data.rto) > 0 ? (data.delivered / (data.delivered + data.rto)) * 100 : 0,
+        rtoRate: (data.delivered + data.rto) > 0 ? (data.rto / (data.delivered + data.rto)) * 100 : 0,
+      }))
+      .sort((a, b) => b.total - a.total);
     
     // Run Rate Calculations
     const dailyOrdersRunRate = daysInRange > 0 ? totalOrders / daysInRange : 0;
@@ -5523,6 +5556,7 @@ export async function registerRoutes(
       productWiseDelivery,
       stateWiseDeliveryAll,
       productWiseDeliveryAll,
+      courierWiseDeliveryAll,
       
       // Comparisons with previous period
       comparisons,

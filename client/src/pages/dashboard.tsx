@@ -1501,6 +1501,65 @@ export default function Dashboard() {
             )}
           </CardContent>
         </Card>
+
+        {/* Courier Performance Card */}
+        <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
+          <CardHeader className="pb-2 pt-3 px-4">
+            <CardTitle className="text-xs font-semibold flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <Truck className="h-3.5 w-3.5 text-amber-500" />
+                Courier Performance
+              </div>
+              {kpiData.courierWiseDeliveryAll?.length > 0 && (
+                <span className="text-[9px] font-normal text-muted-foreground">
+                  {kpiData.courierWiseDeliveryAll.length} couriers
+                </span>
+              )}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-4 pb-4">
+            {kpiData.courierWiseDeliveryAll && kpiData.courierWiseDeliveryAll.length > 0 ? (
+              <ScrollArea className="h-[200px] pr-2">
+                <div className="space-y-2">
+                  {kpiData.courierWiseDeliveryAll.map((courier: any, idx: number) => (
+                    <div key={courier.courier || idx} className="flex items-center gap-2 pr-2">
+                      <div className="w-20 flex-shrink-0">
+                        <p className="text-[10px] font-medium truncate" title={courier.courier}>
+                          {courier.courier?.length > 10 ? courier.courier.slice(0, 10) + '...' : courier.courier}
+                        </p>
+                      </div>
+                      <div className="flex-1">
+                        <div className="h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden flex">
+                          <div 
+                            className="h-full bg-gradient-to-r from-emerald-400 to-emerald-500 transition-all" 
+                            style={{ width: `${Math.min(courier.deliveryRate || 0, 100)}%` }}
+                          />
+                          <div 
+                            className="h-full bg-gradient-to-r from-rose-400 to-rose-500 transition-all" 
+                            style={{ width: `${Math.min(courier.rtoRate || 0, 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 flex-shrink-0 text-[8px]">
+                        <span className="text-emerald-600 dark:text-emerald-400">{courier.delivered}</span>
+                        <span className="text-slate-400">/</span>
+                        <span className="text-rose-500">{courier.rto}</span>
+                        <span className="text-slate-400">/</span>
+                        <span className="text-slate-600 dark:text-slate-300">{courier.total}</span>
+                      </div>
+                      <span className="text-[8px] font-medium text-emerald-600 dark:text-emerald-400 w-6">{courier.deliveryRate?.toFixed(0)}%</span>
+                    </div>
+                  ))}
+                </div>
+              </ScrollArea>
+            ) : (
+              <div className="text-center py-6">
+                <Truck className="h-6 w-6 text-slate-300 mx-auto mb-2" />
+                <p className="text-xs text-muted-foreground">No courier data yet</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       {/* Marketing Wallet Card - Only shows if wallet is enabled */}
