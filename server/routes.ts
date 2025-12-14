@@ -4504,7 +4504,7 @@ export async function registerRoutes(
         for (let i = 0; i < updatesToProcess.length; i++) {
           const update = updatesToProcess[i];
           try {
-            const { orderNumber, status } = update;
+            const { orderNumber, status, courier, awb } = update;
             if (!orderNumber || !status) {
               failed++;
               errors.push(`Invalid update: missing orderNumber or status`);
@@ -4598,7 +4598,9 @@ export async function registerRoutes(
                   cogs: orderCogs.toFixed(2),
                   statusFromCsv: "true",
                   statusSource: "csv_import",
-                  statusUpdatedAt: updateTimestamp
+                  statusUpdatedAt: updateTimestamp,
+                  ...(courier && { trackingCompany: courier }),
+                  ...(awb && { trackingNumber: awb })
                 });
               }
               success++;
@@ -5388,7 +5390,7 @@ export async function registerRoutes(
     // Courier-wise performance grouping
     const courierDeliveryMap = new Map<string, { delivered: number; rto: number; ndr: number; lost: number; total: number }>();
     orders.forEach((o: any) => {
-      const courier = o.trackingCompany || 'Unknown';
+      const courier = o.trackingCompany || 'Not Assigned';
       const statusLower = o.status.toLowerCase();
       
       const current = courierDeliveryMap.get(courier) || { delivered: 0, rto: 0, ndr: 0, lost: 0, total: 0 };
@@ -5406,7 +5408,6 @@ export async function registerRoutes(
     });
     
     const courierWiseDeliveryAll = Array.from(courierDeliveryMap.entries())
-      .filter(([courier]) => courier !== 'Unknown') // Filter out orders without tracking company
       .map(([courier, data]) => ({
         courier,
         delivered: data.delivered,
@@ -7245,13 +7246,17 @@ export async function registerRoutes(
                 newStatus = "Manifested";
               }
 
-              if (newStatus !== order.status) {
+              // Extract courier name from Shiprocket response
+              const courierName = shipment.courier_name || data.tracking_data?.courier_name || null;
+              
+              if (newStatus !== order.status || (courierName && !order.trackingCompany)) {
                 const existingSource = order.statusSource || "shopify";
-                if (canOverrideStatus(existingSource, "shiprocket")) {
+                if (canOverrideStatus(existingSource, "shiprocket") || (courierName && !order.trackingCompany)) {
                   await storage.updateOrder(order.id, { 
                     status: newStatus, 
                     statusSource: "shiprocket",
-                    statusUpdatedAt: new Date()
+                    statusUpdatedAt: new Date(),
+                    ...(courierName && { trackingCompany: courierName })
                   });
                   syncedCount++;
                 }
@@ -7301,13 +7306,17 @@ export async function registerRoutes(
                 newStatus = "Manifested";
               }
 
-              if (newStatus !== order.status) {
+              // Delhivery courier name is always "Delhivery"
+              const courierName = "Delhivery";
+              
+              if (newStatus !== order.status || !order.trackingCompany) {
                 const existingSource = order.statusSource || "shopify";
-                if (canOverrideStatus(existingSource, "delhivery")) {
+                if (canOverrideStatus(existingSource, "delhivery") || !order.trackingCompany) {
                   await storage.updateOrder(order.id, { 
                     status: newStatus, 
                     statusSource: "delhivery",
-                    statusUpdatedAt: new Date()
+                    statusUpdatedAt: new Date(),
+                    ...((!order.trackingCompany) && { trackingCompany: courierName })
                   });
                   syncedCount++;
                 }
@@ -7354,13 +7363,17 @@ export async function registerRoutes(
                 newStatus = "Manifested";
               }
 
-              if (newStatus !== order.status) {
+              // ExpressFly courier name from response or default
+              const courierName = data.courier_name || "ExpressFly";
+              
+              if (newStatus !== order.status || !order.trackingCompany) {
                 const existingSource = order.statusSource || "shopify";
-                if (canOverrideStatus(existingSource, "expressfly")) {
+                if (canOverrideStatus(existingSource, "expressfly") || !order.trackingCompany) {
                   await storage.updateOrder(order.id, { 
                     status: newStatus, 
                     statusSource: "expressfly",
-                    statusUpdatedAt: new Date()
+                    statusUpdatedAt: new Date(),
+                    ...((!order.trackingCompany) && { trackingCompany: courierName })
                   });
                   syncedCount++;
                 }
@@ -7418,13 +7431,17 @@ export async function registerRoutes(
                 newStatus = "Manifested";
               }
 
-              if (newStatus !== order.status) {
+              // iThink courier name from response
+              const courierName = trackingInfo.courier_name || "iThink Logistics";
+              
+              if (newStatus !== order.status || !order.trackingCompany) {
                 const existingSource = order.statusSource || "shopify";
-                if (canOverrideStatus(existingSource, "ithinklogistics")) {
+                if (canOverrideStatus(existingSource, "ithinklogistics") || !order.trackingCompany) {
                   await storage.updateOrder(order.id, { 
                     status: newStatus, 
                     statusSource: "ithinklogistics",
-                    statusUpdatedAt: new Date()
+                    statusUpdatedAt: new Date(),
+                    ...((!order.trackingCompany) && { trackingCompany: courierName })
                   });
                   syncedCount++;
                 }
