@@ -15,7 +15,7 @@ import { fetchKPIs, fetchOrders } from "@/lib/api";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { useStoreId } from "@/lib/store";
-import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMonth } from "date-fns";
+import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMonth, formatDistanceToNow } from "date-fns";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { DateRange } from "react-day-picker";
 import { formatIndianNumber, formatIndianNumberNoSymbol } from "@/lib/formatters";
@@ -448,6 +448,7 @@ export default function Dashboard() {
       queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
       queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
       queryClient.invalidateQueries({ queryKey: ["products", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
       setIsSyncingAll(false);
     },
     onError: (error: any) => {
@@ -485,6 +486,18 @@ export default function Dashboard() {
       return res.json();
     },
     staleTime: 60000,
+  });
+
+  // Fetch last sync times for all sources
+  const { data: syncTimes } = useQuery({
+    queryKey: ["syncTimes", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/sync-times?storeId=${storeId}`);
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!storeId,
+    staleTime: 30000,
   });
 
   // Auto-sync Shiprocket tracking on dashboard load
@@ -640,6 +653,11 @@ export default function Dashboard() {
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
+          {syncTimes?.shopify && (
+            <span className="text-xs text-muted-foreground hidden sm:inline">
+              Last: {formatDistanceToNow(new Date(syncTimes.shopify), { addSuffix: true })}
+            </span>
+          )}
         </div>
         
         {/* Flight-booking style Date Picker */}

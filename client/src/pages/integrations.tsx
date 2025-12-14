@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { formatDistanceToNow } from "date-fns";
 
 interface SyncStatus {
   storeId: number;
@@ -235,6 +236,18 @@ export default function Integrations() {
     enabled: !!storeId,
     // Disable refetching while in optimistic mode to prevent flicker
     refetchInterval: metaOptimisticConnected ? false : undefined,
+  });
+
+  // Fetch last sync times for all sources
+  const { data: syncTimes } = useQuery({
+    queryKey: ["syncTimes", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/sync-times?storeId=${storeId}`);
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!storeId,
+    staleTime: 30000,
   });
   
   // Cleanup polling interval on unmount
@@ -1733,10 +1746,10 @@ export default function Integrations() {
       <div>
         <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Shipping</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {storeId && <ShiprocketCard storeId={storeId} />}
-          {storeId && <ExpressflyCard storeId={storeId} />}
-          {storeId && <DelhiveryCard storeId={storeId} />}
-          {storeId && <IThinkLogisticsCard storeId={storeId} />}
+          {storeId && <ShiprocketCard storeId={storeId} lastSynced={syncTimes?.shiprocket} />}
+          {storeId && <ExpressflyCard storeId={storeId} lastSynced={syncTimes?.expressfly} />}
+          {storeId && <DelhiveryCard storeId={storeId} lastSynced={syncTimes?.delhivery} />}
+          {storeId && <IThinkLogisticsCard storeId={storeId} lastSynced={syncTimes?.ithink} />}
           {storeId && <ShippingWebhookCard storeId={storeId} />}
         </div>
       </div>
@@ -1847,7 +1860,7 @@ export default function Integrations() {
 }
 
 // Shiprocket Integration Card
-function ShiprocketCard({ storeId }: { storeId: number }) {
+function ShiprocketCard({ storeId, lastSynced }: { storeId: number; lastSynced?: string }) {
   const queryClient = useQueryClient();
   const [showToken, setShowToken] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -1933,6 +1946,7 @@ function ShiprocketCard({ storeId }: { storeId: number }) {
           toast.success(`Synced ${data.synced} orders from Shiprocket`);
           queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
           queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+          queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
         } else {
           toast.info("No new status updates found");
         }
@@ -2065,6 +2079,11 @@ function ShiprocketCard({ storeId }: { storeId: number }) {
                         Disconnect
                       </Button>
                     </div>
+                    {lastSynced && (
+                      <p className="text-[10px] text-muted-foreground text-center">
+                        Last synced: {formatDistanceToNow(new Date(lastSynced), { addSuffix: true })}
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -2234,7 +2253,7 @@ function ShiprocketCard({ storeId }: { storeId: number }) {
 }
 
 // ExpressFly Integration Card
-function ExpressflyCard({ storeId }: { storeId: number }) {
+function ExpressflyCard({ storeId, lastSynced }: { storeId: number; lastSynced?: string }) {
   const queryClient = useQueryClient();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
@@ -2307,6 +2326,7 @@ function ExpressflyCard({ storeId }: { storeId: number }) {
           toast.success(`Synced ${data.synced} orders from ExpressFly`);
           queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
           queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+          queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
         } else {
           toast.info("No new status updates found");
         }
@@ -2405,6 +2425,11 @@ function ExpressflyCard({ storeId }: { storeId: number }) {
                   <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
                   {isSyncing ? "Syncing..." : "Sync Tracking Status"}
                 </Button>
+                {lastSynced && (
+                  <p className="text-[10px] text-muted-foreground text-center">
+                    Last synced: {formatDistanceToNow(new Date(lastSynced), { addSuffix: true })}
+                  </p>
+                )}
               </div>
             ) : (
               <div className="space-y-3">
@@ -2472,7 +2497,7 @@ function ExpressflyCard({ storeId }: { storeId: number }) {
 }
 
 // Delhivery Integration Card
-function DelhiveryCard({ storeId }: { storeId: number }) {
+function DelhiveryCard({ storeId, lastSynced }: { storeId: number; lastSynced?: string }) {
   const queryClient = useQueryClient();
   const [apiToken, setApiToken] = useState("");
   const [showToken, setShowToken] = useState(false);
@@ -2543,6 +2568,7 @@ function DelhiveryCard({ storeId }: { storeId: number }) {
           toast.success(`Synced ${data.synced} orders from Delhivery`);
           queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
           queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+          queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
         } else {
           toast.info("No new status updates found");
         }
@@ -2636,6 +2662,11 @@ function DelhiveryCard({ storeId }: { storeId: number }) {
                   <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
                   {isSyncing ? "Syncing..." : "Sync Tracking Status"}
                 </Button>
+                {lastSynced && (
+                  <p className="text-[10px] text-muted-foreground text-center">
+                    Last synced: {formatDistanceToNow(new Date(lastSynced), { addSuffix: true })}
+                  </p>
+                )}
               </div>
             ) : (
               <div className="space-y-3">
@@ -2690,7 +2721,7 @@ function DelhiveryCard({ storeId }: { storeId: number }) {
 }
 
 // iThinkLogistics Integration Card
-function IThinkLogisticsCard({ storeId }: { storeId: number }) {
+function IThinkLogisticsCard({ storeId, lastSynced }: { storeId: number; lastSynced?: string }) {
   const queryClient = useQueryClient();
   const [accessToken, setAccessToken] = useState("");
   const [secretKey, setSecretKey] = useState("");
@@ -2764,6 +2795,7 @@ function IThinkLogisticsCard({ storeId }: { storeId: number }) {
           toast.success(`Synced ${data.synced} orders from iThinkLogistics`);
           queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
           queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+          queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
         } else {
           toast.info("No new status updates found");
         }
@@ -2857,6 +2889,11 @@ function IThinkLogisticsCard({ storeId }: { storeId: number }) {
                   <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
                   {isSyncing ? "Syncing..." : "Sync Tracking Status"}
                 </Button>
+                {lastSynced && (
+                  <p className="text-[10px] text-muted-foreground text-center">
+                    Last synced: {formatDistanceToNow(new Date(lastSynced), { addSuffix: true })}
+                  </p>
+                )}
               </div>
             ) : (
               <div className="space-y-3">
