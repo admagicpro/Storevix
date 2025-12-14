@@ -58,6 +58,26 @@ export function broadcastNotification(type: string, data: any) {
   });
 }
 
+// Status source priority levels (higher = more authoritative)
+// CSV import is the highest authority, then shipping integrations, then Shopify
+const STATUS_SOURCE_PRIORITY: Record<string, number> = {
+  "csv_import": 100,  // CSV is the final authority (manual override)
+  "true": 100,        // Legacy CSV marker
+  "shiprocket": 80,
+  "delhivery": 80,
+  "expressfly": 80,
+  "ithinklogistics": 80,
+  "webhook": 80,      // Shipping webhooks
+  "shopify": 10,      // Shopify is lowest priority
+};
+
+// Check if a new source can override the existing source
+export function canOverrideStatus(existingSource: string | null | undefined, newSource: string): boolean {
+  const existingPriority = STATUS_SOURCE_PRIORITY[existingSource || "shopify"] || 0;
+  const newPriority = STATUS_SOURCE_PRIORITY[newSource] || 0;
+  return newPriority >= existingPriority;
+}
+
 // Global sync status tracking for live progress updates
 interface SyncStatus {
   storeId: number;
@@ -1373,17 +1393,25 @@ export async function registerRoutes(
         }))
       );
 
-      // Update orders with new statuses
+      // Update orders with new statuses (respecting priority)
       for (const update of syncResult.updates) {
-        await db.update(orders)
-          .set({
-            status: update.status,
-            trackingNumber: update.awb || undefined,
-            statusFromCsv: "shiprocket",
-            statusUpdatedAt: new Date(),
-            updatedAt: new Date(),
-          })
-          .where(eq(orders.id, update.orderId));
+        // Check if we can override - get current order source
+        const [currentOrder] = await db.select({ statusSource: orders.statusSource, statusFromCsv: orders.statusFromCsv })
+          .from(orders).where(eq(orders.id, update.orderId));
+        const existingSource = currentOrder?.statusSource || currentOrder?.statusFromCsv || "shopify";
+        
+        if (canOverrideStatus(existingSource, "shiprocket")) {
+          await db.update(orders)
+            .set({
+              status: update.status,
+              trackingNumber: update.awb || undefined,
+              statusFromCsv: "shiprocket",
+              statusSource: "shiprocket",
+              statusUpdatedAt: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(orders.id, update.orderId));
+        }
       }
 
       res.json({

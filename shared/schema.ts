@@ -104,6 +104,8 @@ export const orders = pgTable("orders", {
   trackingNumber: text("tracking_number"), // AWB number
   trackingCompany: text("tracking_company"), // Courier/carrier name
   trackingUrl: text("tracking_url"), // Tracking URL
+  // Status source tracking - where the delivery status came from
+  statusSource: text("status_source").default("shopify"), // shopify, shiprocket, delhivery, expressfly, webhook, csv_import
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (table) => ({
