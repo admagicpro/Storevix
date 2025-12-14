@@ -105,6 +105,7 @@ interface MarketingWalletWithUser {
   isEnabled: boolean;
   minimumFee: string;
   status: string;
+  walletStartDate: string | null;
   createdAt: string;
   username?: string;
   email?: string;
@@ -253,6 +254,15 @@ async function updateMinimumFee(userId: string, minimumFee: number): Promise<voi
     body: JSON.stringify({ minimumFee }),
   });
   if (!res.ok) throw new Error("Failed to update minimum fee");
+}
+
+async function updateWalletStartDate(userId: string, walletStartDate: string | null): Promise<void> {
+  const res = await fetch(`/api/admin/marketing/wallet/${userId}/start-date`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ walletStartDate }),
+  });
+  if (!res.ok) throw new Error("Failed to update wallet start date");
 }
 
 async function updateGlobalSlabs(slabs: Array<{ minRevenue: number; maxRevenue: number | null; feePercent: number }>): Promise<void> {
@@ -487,6 +497,7 @@ export default function Admin() {
   const [walletAmount, setWalletAmount] = useState("");
   const [walletDescription, setWalletDescription] = useState("");
   const [editingMinFee, setEditingMinFee] = useState<string>("");
+  const [editingStartDate, setEditingStartDate] = useState<{ userId: string; date: string } | null>(null);
 
   const { data: adminCheck, isLoading: checkLoading } = useQuery({
     queryKey: ["admin-check"],
@@ -625,6 +636,17 @@ export default function Admin() {
       queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
       toast.success("Minimum fee updated");
       setEditingMinFee("");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const updateStartDateMutation = useMutation({
+    mutationFn: ({ userId, walletStartDate }: { userId: string; walletStartDate: string | null }) =>
+      updateWalletStartDate(userId, walletStartDate),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+      toast.success("Wallet start date updated");
+      setEditingStartDate(null);
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -1463,6 +1485,53 @@ export default function Admin() {
                                   <span>Balance: ₹{parseFloat(wallet.balance).toLocaleString()}</span>
                                   <span>•</span>
                                   <span>Min Fee: ₹{parseFloat(wallet.minimumFee).toLocaleString()}</span>
+                                  <span>•</span>
+                                  {editingStartDate?.userId === wallet.userId ? (
+                                    <span className="flex items-center gap-1">
+                                      <Input
+                                        type="date"
+                                        value={editingStartDate.date}
+                                        onChange={(e) => setEditingStartDate({ userId: wallet.userId, date: e.target.value })}
+                                        className="h-5 w-28 text-xs px-1"
+                                        data-testid={`input-start-date-${wallet.userId}`}
+                                      />
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-5 w-5 p-0"
+                                        onClick={() => {
+                                          updateStartDateMutation.mutate({
+                                            userId: wallet.userId,
+                                            walletStartDate: editingStartDate.date && editingStartDate.date.trim() !== '' ? editingStartDate.date : null
+                                          });
+                                        }}
+                                        data-testid={`btn-save-start-date-${wallet.userId}`}
+                                      >
+                                        <CheckCircle className="h-3 w-3 text-emerald-500" />
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-5 w-5 p-0"
+                                        onClick={() => setEditingStartDate(null)}
+                                      >
+                                        <X className="h-3 w-3 text-red-500" />
+                                      </Button>
+                                    </span>
+                                  ) : (
+                                    <span 
+                                      className="flex items-center gap-1 cursor-pointer hover:text-foreground"
+                                      onClick={() => setEditingStartDate({ 
+                                        userId: wallet.userId, 
+                                        date: wallet.walletStartDate ? format(new Date(wallet.walletStartDate), 'yyyy-MM-dd') : ''
+                                      })}
+                                      data-testid={`text-start-date-${wallet.userId}`}
+                                    >
+                                      <Calendar className="h-3 w-3" />
+                                      Start: {wallet.walletStartDate ? format(new Date(wallet.walletStartDate), 'dd MMM yyyy') : 'Not set'}
+                                      <Edit className="h-2.5 w-2.5" />
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                             </div>

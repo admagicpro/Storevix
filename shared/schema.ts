@@ -461,6 +461,7 @@ export const marketingWallets = pgTable("marketing_wallets", {
   isEnabled: boolean("is_enabled").default(false).notNull(),
   minimumFee: numeric("minimum_fee", { precision: 10, scale: 2 }).default("20000"), // ₹20,000 default
   status: text("status").default("active").notNull(), // active, paused (low balance), disabled
+  walletStartDate: timestamp("wallet_start_date"), // When billing period starts for calculation
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

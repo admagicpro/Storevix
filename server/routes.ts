@@ -6718,6 +6718,30 @@ export async function registerRoutes(
     });
   });
 
+  // Update wallet start date
+  app.patch("/api/admin/marketing/wallet/:userId/start-date", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const { walletStartDate } = req.body;
+
+        const wallet = await storage.getMarketingWallet(userId);
+        if (!wallet) {
+          return res.status(404).json({ error: "Wallet not found" });
+        }
+
+        const updated = await storage.updateMarketingWallet(wallet.id, {
+          walletStartDate: walletStartDate ? new Date(walletStartDate) : null,
+        });
+
+        res.json(updated);
+      } catch (error) {
+        console.error("Update wallet start date error:", error);
+        res.status(500).json({ error: "Failed to update wallet start date" });
+      }
+    });
+  });
+
   // Get billing logs for a wallet
   app.get("/api/admin/marketing/wallet/:userId/billing-logs", async (req, res) => {
     await requireAdmin(req, res, async () => {
