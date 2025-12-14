@@ -302,6 +302,9 @@ export default function Dashboard() {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [selectedMetric, setSelectedMetric] = useState<MetricType>('netRevenue');
   const [conservativeMode, setConservativeMode] = useState(false);
+  const [productSort, setProductSort] = useState('total');
+  const [stateSort, setStateSort] = useState('total');
+  const [courierSort, setCourierSort] = useState('total');
   
   // Flight-booking style date picker state
   const [tempStartDate, setTempStartDate] = useState<Date | undefined>();
@@ -1380,18 +1383,44 @@ export default function Dashboard() {
                 <Package className="h-3.5 w-3.5 text-indigo-500" />
                 Product Delivery Performance
               </div>
-              {kpiData.productWiseDeliveryAll?.length > 0 && (
-                <span className="text-[9px] font-normal text-muted-foreground">
-                  {kpiData.productWiseDeliveryAll.length} products
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                {kpiData.productWiseDeliveryAll?.length > 0 && (
+                  <>
+                    <Select value={productSort} onValueChange={setProductSort}>
+                      <SelectTrigger className="h-6 w-[110px] text-[10px]" data-testid="select-product-sort">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="total">Total Orders</SelectItem>
+                        <SelectItem value="delivery">Delivery Rate</SelectItem>
+                        <SelectItem value="rto">RTO Rate</SelectItem>
+                        <SelectItem value="name">Name (A-Z)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <span className="text-[9px] font-normal text-muted-foreground">
+                      {kpiData.productWiseDeliveryAll.length} products
+                    </span>
+                  </>
+                )}
+              </div>
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-4">
             {kpiData.productWiseDeliveryAll && kpiData.productWiseDeliveryAll.length > 0 ? (
               <ScrollArea className="h-[200px] pr-2">
                 <div className="space-y-2">
-                  {kpiData.productWiseDeliveryAll.map((product: any, idx: number) => (
+                  {kpiData.productWiseDeliveryAll.slice().sort((a: any, b: any) => {
+                    switch(productSort) {
+                      case 'delivery':
+                        return (b.deliveryRate || 0) - (a.deliveryRate || 0);
+                      case 'rto':
+                        return (b.rtoRate || 0) - (a.rtoRate || 0);
+                      case 'name':
+                        return (a.name || '').localeCompare(b.name || '');
+                      default: // 'total'
+                        return (b.total || 0) - (a.total || 0);
+                    }
+                  }).map((product: any, idx: number) => (
                     <div key={product.productId || idx} className="flex items-center gap-2 pr-2">
                       <div className="h-8 w-8 rounded bg-slate-100 dark:bg-slate-700 flex-shrink-0 overflow-hidden">
                         {product.image ? (
@@ -1450,18 +1479,44 @@ export default function Dashboard() {
                 <MapPin className="h-3.5 w-3.5 text-blue-500" />
                 State-wise Performance
               </div>
-              {kpiData.stateWiseDeliveryAll?.length > 0 && (
-                <span className="text-[9px] font-normal text-muted-foreground">
-                  {kpiData.stateWiseDeliveryAll.length} states
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                {kpiData.stateWiseDeliveryAll?.length > 0 && (
+                  <>
+                    <Select value={stateSort} onValueChange={setStateSort}>
+                      <SelectTrigger className="h-6 w-[110px] text-[10px]" data-testid="select-state-sort">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="total">Total Orders</SelectItem>
+                        <SelectItem value="delivery">Delivery Rate</SelectItem>
+                        <SelectItem value="rto">RTO Rate</SelectItem>
+                        <SelectItem value="name">Name (A-Z)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <span className="text-[9px] font-normal text-muted-foreground">
+                      {kpiData.stateWiseDeliveryAll.length} states
+                    </span>
+                  </>
+                )}
+              </div>
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-4">
             {kpiData.stateWiseDeliveryAll && kpiData.stateWiseDeliveryAll.length > 0 ? (
               <ScrollArea className="h-[200px] pr-2">
                 <div className="space-y-2">
-                  {kpiData.stateWiseDeliveryAll.map((state: any, idx: number) => (
+                  {kpiData.stateWiseDeliveryAll.slice().sort((a: any, b: any) => {
+                    switch(stateSort) {
+                      case 'delivery':
+                        return (b.deliveryRate || 0) - (a.deliveryRate || 0);
+                      case 'rto':
+                        return (b.rtoRate || 0) - (a.rtoRate || 0);
+                      case 'name':
+                        return (a.state || '').localeCompare(b.state || '');
+                      default: // 'total'
+                        return (b.total || 0) - (a.total || 0);
+                    }
+                  }).map((state: any, idx: number) => (
                     <div key={state.state || idx} className="flex items-center gap-2 pr-2">
                       <div className="w-14 flex-shrink-0">
                         <p className="text-[10px] font-medium truncate" title={state.state}>
@@ -1510,18 +1565,44 @@ export default function Dashboard() {
                 <Truck className="h-3.5 w-3.5 text-amber-500" />
                 Courier Performance
               </div>
-              {kpiData.courierWiseDeliveryAll?.length > 0 && (
-                <span className="text-[9px] font-normal text-muted-foreground">
-                  {kpiData.courierWiseDeliveryAll.length} couriers
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                {kpiData.courierWiseDeliveryAll?.length > 0 && (
+                  <>
+                    <Select value={courierSort} onValueChange={setCourierSort}>
+                      <SelectTrigger className="h-6 w-[110px] text-[10px]" data-testid="select-courier-sort">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="total">Total Orders</SelectItem>
+                        <SelectItem value="delivery">Delivery Rate</SelectItem>
+                        <SelectItem value="rto">RTO Rate</SelectItem>
+                        <SelectItem value="name">Name (A-Z)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <span className="text-[9px] font-normal text-muted-foreground">
+                      {kpiData.courierWiseDeliveryAll.length} couriers
+                    </span>
+                  </>
+                )}
+              </div>
             </CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-4">
             {kpiData.courierWiseDeliveryAll && kpiData.courierWiseDeliveryAll.length > 0 ? (
               <ScrollArea className="h-[200px] pr-2">
                 <div className="space-y-2">
-                  {kpiData.courierWiseDeliveryAll.map((courier: any, idx: number) => (
+                  {kpiData.courierWiseDeliveryAll.slice().sort((a: any, b: any) => {
+                    switch(courierSort) {
+                      case 'delivery':
+                        return (b.deliveryRate || 0) - (a.deliveryRate || 0);
+                      case 'rto':
+                        return (b.rtoRate || 0) - (a.rtoRate || 0);
+                      case 'name':
+                        return (a.courier || '').localeCompare(b.courier || '');
+                      default: // 'total'
+                        return (b.total || 0) - (a.total || 0);
+                    }
+                  }).map((courier: any, idx: number) => (
                     <div key={courier.courier || idx} className="flex items-center gap-2 pr-2">
                       <div className="w-20 flex-shrink-0">
                         <p className="text-[10px] font-medium truncate" title={courier.courier}>
