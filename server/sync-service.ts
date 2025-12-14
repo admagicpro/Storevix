@@ -3,6 +3,26 @@ import { fetchShopifyOrders, fetchShopifyProducts, transformShopifyOrder, buildP
 import { getDailyAdSpend } from "./meta-ads";
 
 const SYNC_INTERVAL = 5 * 60 * 1000; // 5 minutes
+
+// Status source priority levels (higher = more authoritative)
+// Courier APIs (Shiprocket, Delhivery, etc.) are highest authority, then CSV import, then Shopify
+const STATUS_SOURCE_PRIORITY: Record<string, number> = {
+  "shiprocket": 100,
+  "delhivery": 100,
+  "expressfly": 100,
+  "ithinklogistics": 100,
+  "webhook": 100,      // Shipping webhooks (real-time from couriers)
+  "csv_import": 80,    // CSV is manual override, trusted but below courier APIs
+  "true": 80,          // Legacy CSV marker (statusFromCsv = true)
+  "shopify": 10,       // Shopify is lowest priority (fallback only)
+};
+
+// Check if Shopify can override the existing status source
+function canShopifyOverrideStatus(existingSource: string | null | undefined): boolean {
+  const existingPriority = STATUS_SOURCE_PRIORITY[existingSource || "shopify"] || 0;
+  const shopifyPriority = STATUS_SOURCE_PRIORITY["shopify"] || 10;
+  return shopifyPriority >= existingPriority;
+}
 const FULL_HISTORY_MONTHS = 37; // Meta API allows up to 37 months of historical data
 
 let syncInProgress = false;
@@ -261,22 +281,27 @@ export async function syncAllStores() {
             syncedCount++;
           } else {
             // Smart status handling:
-            // - Preserve manual statuses (RTO, Cancelled) from CSV imports including their costs
-            // - Allow Shopify status upgrades (In Transit -> Delivered)
+            // - PRIORITY: Check if existing order has status from a higher priority source
+            // - Courier APIs (Shiprocket, Delhivery) > CSV Import > Shopify
+            // - If higher priority source exists, only update images - preserve status and costs
             const existingStatus = existingOrder.status.toLowerCase();
             const newStatus = transformedOrder.status;
+            
+            // Check status source priority - if from integration or CSV, don't let Shopify override
+            const existingSource = existingOrder.statusSource || (existingOrder.statusFromCsv ? "csv_import" : "shopify");
+            const canOverride = canShopifyOverrideStatus(existingSource);
             
             // Manual statuses that should be preserved (from CSV imports)
             const manualStatuses = ["rto", "cancelled"];
             const isManualStatus = manualStatuses.includes(existingStatus);
             
-            if (isManualStatus) {
-              // For manual statuses, only update images - preserve all costs and status
+            if (!canOverride || isManualStatus) {
+              // Higher priority source OR manual status - only update images, preserve status and costs
               await storage.updateOrder(existingOrder.id, {
                 items: transformedOrder.items,
               });
             } else {
-              // Determine final status for non-manual orders
+              // Shopify can override - determine final status
               let finalStatus = existingStatus;
               const shopifyStatus = newStatus.toLowerCase();
               
@@ -301,6 +326,7 @@ export async function syncAllStores() {
                 cogs: transformedOrder.cogs,
                 status: finalStatus.charAt(0).toUpperCase() + finalStatus.slice(1),
                 profit: orderProfit,
+                statusSource: "shopify",
               });
             }
             updatedCount++;
