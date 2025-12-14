@@ -12,7 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
 import { motion, AnimatePresence } from "framer-motion";
-import { format } from "date-fns";
+import { format, formatDistanceToNow } from "date-fns";
 
 interface CSVRow {
   [key: string]: string;
@@ -92,6 +92,7 @@ export default function UpdateStatus() {
           queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
           queryClient.invalidateQueries({ queryKey: ["/api/dashboard/kpis", storeId] });
           queryClient.invalidateQueries({ queryKey: ['/api/stores', storeId, 'csv-info'] });
+          queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
           setIsUploading(false);
           setIsProcessing(false);
         }
@@ -117,6 +118,18 @@ export default function UpdateStatus() {
       return res.json();
     },
     enabled: !!storeId
+  });
+
+  // Fetch sync times for consistency
+  const { data: syncTimes } = useQuery({
+    queryKey: ["syncTimes", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/sync-times?storeId=${storeId}`);
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!storeId,
+    staleTime: 30000,
   });
 
   // Fetch orders never updated via CSV
@@ -592,9 +605,9 @@ export default function UpdateStatus() {
                 <p className="text-sm font-medium text-blue-900 dark:text-blue-100">Last CSV Import</p>
                 <p className="text-xs text-blue-700 dark:text-blue-300">
                   <span className="font-medium">{csvInfo.lastCsvFilename}</span>
-                  {csvInfo.lastCsvUpdateDate && (
+                  {(syncTimes?.csv || csvInfo.lastCsvUpdateDate) && (
                     <span className="ml-2">
-                      • {format(new Date(csvInfo.lastCsvUpdateDate), 'dd MMM yyyy, hh:mm a')}
+                      • {formatDistanceToNow(new Date(syncTimes?.csv || csvInfo.lastCsvUpdateDate), { addSuffix: true })}
                     </span>
                   )}
                 </p>

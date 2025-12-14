@@ -155,6 +155,7 @@ export default function Integrations() {
         if (data.status === 'completed') {
           queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
           queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+          queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
           toast.success(`Synced ${data.newOrders} new orders, updated ${data.updatedOrders} existing orders`);
           setTimeout(() => {
             eventSource.close();
@@ -661,6 +662,7 @@ export default function Integrations() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["adSpend", storeId] });
       queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
       toast.success(data.message);
     },
     onError: (error: any) => {
@@ -685,6 +687,7 @@ export default function Integrations() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["adSpend", storeId] });
       queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
       toast.success(`Synced ${data.totalDays} days of ad spend (₹${Number(data.totalSpend).toLocaleString('en-IN')})`);
     },
     onError: (error: any) => {
@@ -1050,19 +1053,26 @@ export default function Integrations() {
                 )}
               </CardContent>
               <CardFooter className="bg-muted/50 px-4 py-2 flex justify-between flex-wrap gap-2">
-                <div>
+                <div className="flex items-center gap-2">
                   {isConnected && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => syncMutation.mutate()}
-                      disabled={syncMutation.isPending || !!(syncStatus && syncStatus.status !== 'idle' && syncStatus.status !== 'completed' && syncStatus.status !== 'error')}
-                      className="gap-1 h-6 text-[10px] px-2"
-                      data-testid="button-sync"
-                    >
-                      <RefreshCw className={`w-3 h-3 ${(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "animate-spin" : ""}`} />
-                      {(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "Syncing..." : "Sync"}
-                    </Button>
+                    <>
+                      {syncTimes?.shopify && (
+                        <span className="text-[9px] text-muted-foreground">
+                          Last: {formatDistanceToNow(new Date(syncTimes.shopify), { addSuffix: true })}
+                        </span>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => syncMutation.mutate()}
+                        disabled={syncMutation.isPending || !!(syncStatus && syncStatus.status !== 'idle' && syncStatus.status !== 'completed' && syncStatus.status !== 'error')}
+                        className="gap-1 h-6 text-[10px] px-2"
+                        data-testid="button-sync"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "animate-spin" : ""}`} />
+                        {(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "Syncing..." : "Sync"}
+                      </Button>
+                    </>
                   )}
                 </div>
                 <div className="flex gap-2">
@@ -1102,18 +1112,25 @@ export default function Integrations() {
         
         {/* Collapsed state sync button */}
         {isConnected && !isShopifyEditing && (
-          <CardFooter className="bg-muted/30 px-3 py-1.5 flex justify-between">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => syncMutation.mutate()}
-              disabled={syncMutation.isPending || !!(syncStatus && syncStatus.status !== 'idle' && syncStatus.status !== 'completed' && syncStatus.status !== 'error')}
-              className="gap-1 h-6 text-[10px] px-2"
-              data-testid="button-sync-collapsed"
-            >
-              <RefreshCw className={`w-3 h-3 ${(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "animate-spin" : ""}`} />
-              {(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "Syncing..." : "Sync Now"}
-            </Button>
+          <CardFooter className="bg-muted/30 px-3 py-1.5 flex justify-between items-center">
+            <div className="flex items-center gap-2">
+              {syncTimes?.shopify && (
+                <span className="text-[9px] text-muted-foreground">
+                  Last: {formatDistanceToNow(new Date(syncTimes.shopify), { addSuffix: true })}
+                </span>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => syncMutation.mutate()}
+                disabled={syncMutation.isPending || !!(syncStatus && syncStatus.status !== 'idle' && syncStatus.status !== 'completed' && syncStatus.status !== 'error')}
+                className="gap-1 h-6 text-[10px] px-2"
+                data-testid="button-sync-collapsed"
+              >
+                <RefreshCw className={`w-3 h-3 ${(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "animate-spin" : ""}`} />
+                {(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "Syncing..." : "Sync Now"}
+              </Button>
+            </div>
             {syncStatus?.status === 'completed' && (
               <span className="text-[9px] text-muted-foreground">
                 {syncStatus.newOrders} new, {syncStatus.updatedOrders} updated
@@ -1656,9 +1673,14 @@ export default function Integrations() {
         </CardContent>
 
         <CardFooter className="bg-muted/50 px-4 py-2 flex justify-between flex-wrap gap-2">
-          <div className="flex gap-2">
+          <div className="flex gap-2 items-center">
             {isMetaConnected && (
               <>
+                {syncTimes?.meta && (
+                  <span className="text-[9px] text-muted-foreground">
+                    Last: {formatDistanceToNow(new Date(syncTimes.meta), { addSuffix: true })}
+                  </span>
+                )}
                 <Button
                   variant="outline"
                   size="sm"
@@ -1721,18 +1743,25 @@ export default function Integrations() {
         
         {/* Collapsed state - show when connected and not editing */}
         {isMetaConnected && !isMetaEditing && (
-          <CardFooter className="bg-muted/30 px-3 py-1.5 flex justify-between">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => metaSyncMutation.mutate()}
-              disabled={metaSyncMutation.isPending || fullHistorySyncMutation.isPending}
-              className="gap-1 h-6 text-[10px] px-2"
-              data-testid="button-sync-meta-collapsed"
-            >
-              <RefreshCw className={`w-3 h-3 ${metaSyncMutation.isPending ? "animate-spin" : ""}`} />
-              {metaSyncMutation.isPending ? "Syncing..." : "Sync Now"}
-            </Button>
+          <CardFooter className="bg-muted/30 px-3 py-1.5 flex justify-between items-center">
+            <div className="flex items-center gap-2">
+              {syncTimes?.meta && (
+                <span className="text-[9px] text-muted-foreground">
+                  Last: {formatDistanceToNow(new Date(syncTimes.meta), { addSuffix: true })}
+                </span>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => metaSyncMutation.mutate()}
+                disabled={metaSyncMutation.isPending || fullHistorySyncMutation.isPending}
+                className="gap-1 h-6 text-[10px] px-2"
+                data-testid="button-sync-meta-collapsed"
+              >
+                <RefreshCw className={`w-3 h-3 ${metaSyncMutation.isPending ? "animate-spin" : ""}`} />
+                {metaSyncMutation.isPending ? "Syncing..." : "Sync Now"}
+              </Button>
+            </div>
             <span className="text-[9px] text-muted-foreground">
               {metaConnection?.allAccounts?.length || 1} account{(metaConnection?.allAccounts?.length || 1) !== 1 ? 's' : ''}
             </span>

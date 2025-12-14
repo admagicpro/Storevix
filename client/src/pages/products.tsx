@@ -10,6 +10,7 @@ import { fetchProducts, updateProductCogs } from "@/lib/api";
 import { useStoreId } from "@/lib/store";
 import { useState } from "react";
 import { toast } from "sonner";
+import { formatDistanceToNow } from "date-fns";
 
 export default function Products() {
   const { storeId } = useStoreId();
@@ -18,8 +19,19 @@ export default function Products() {
 
   const { data: products = [], isLoading } = useQuery({
     queryKey: ["products", storeId],
-    queryFn: () => fetchProducts(storeId),
+    queryFn: () => fetchProducts(storeId!),
     enabled: !!storeId,
+  });
+
+  const { data: syncTimes } = useQuery({
+    queryKey: ["syncTimes", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/sync-times?storeId=${storeId}`);
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!storeId,
+    staleTime: 30000,
   });
 
   const updateMutation = useMutation({
@@ -46,6 +58,7 @@ export default function Products() {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["products", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
       toast.success(data.message);
     },
     onError: (error: any) => {
@@ -74,17 +87,24 @@ export default function Products() {
           <h1 className="text-lg font-bold font-display">Products</h1>
           <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0">{products.length}</Badge>
         </div>
-        <Button 
-          onClick={() => syncMutation.mutate()} 
-          disabled={syncMutation.isPending}
-          variant="outline"
-          size="sm"
-          className="gap-1 h-7 text-xs px-2"
-          data-testid="button-sync-products"
-        >
-          <RefreshCw className={cn("h-3 w-3", syncMutation.isPending && "animate-spin")} />
-          <span className="hidden sm:inline">{syncMutation.isPending ? "Syncing..." : "Sync"}</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          {syncTimes?.shopify && (
+            <span className="text-[10px] text-muted-foreground hidden sm:inline">
+              Last: {formatDistanceToNow(new Date(syncTimes.shopify), { addSuffix: true })}
+            </span>
+          )}
+          <Button 
+            onClick={() => syncMutation.mutate()} 
+            disabled={syncMutation.isPending}
+            variant="outline"
+            size="sm"
+            className="gap-1 h-7 text-xs px-2"
+            data-testid="button-sync-products"
+          >
+            <RefreshCw className={cn("h-3 w-3", syncMutation.isPending && "animate-spin")} />
+            <span className="hidden sm:inline">{syncMutation.isPending ? "Syncing..." : "Sync"}</span>
+          </Button>
+        </div>
       </div>
 
       {missingCogsCount > 0 && (
