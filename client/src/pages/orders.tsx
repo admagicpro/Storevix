@@ -17,7 +17,7 @@ import { fetchOrders, fetchProducts } from "@/lib/api";
 import { useStoreId } from "@/lib/store";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMonth } from "date-fns";
+import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMonth, formatDistanceToNow } from "date-fns";
 import { DateRange } from "react-day-picker";
 import { formatIndianNumber } from "@/lib/formatters";
 
@@ -134,6 +134,17 @@ export default function Orders() {
     enabled: !!storeId,
   });
 
+  const { data: syncTimes } = useQuery({
+    queryKey: ["syncTimes", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/sync-times?storeId=${storeId}`);
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!storeId,
+    staleTime: 30000,
+  });
+
   // Create a map of product images for enrichment
   const productImageMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -196,6 +207,7 @@ export default function Orders() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
       queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
       toast.success(data.message);
     },
     onError: (error: any) => {
@@ -219,6 +231,7 @@ export default function Orders() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
       queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
       toast.success(data.message);
     },
     onError: (error: any) => {
@@ -553,6 +566,11 @@ export default function Orders() {
             <SelectItem value="1000" className="text-xs">1000</SelectItem>
           </SelectContent>
         </Select>
+        {syncTimes?.shopify && (
+          <span className="text-[10px] text-muted-foreground hidden sm:inline">
+            Last: {formatDistanceToNow(new Date(syncTimes.shopify), { addSuffix: true })}
+          </span>
+        )}
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
