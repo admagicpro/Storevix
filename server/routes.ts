@@ -7055,16 +7055,18 @@ export async function registerRoutes(
           const user = await storage.getUser(parseInt(wallet.userId));
           if (!user) continue;
           
-          const userRevenue = await storage.getUserMtdRevenue(wallet.userId, monthStart, monthEnd);
+          // Use calculateDailyFee to get MTD revenue - this respects walletStartDate
           const calculation = await calculateDailyFee(wallet.userId);
           
           const balance = parseFloat(wallet.balance || "0");
           const minimumFee = parseFloat(wallet.minimumFee || "20000");
+          // Use mtdRevenue from calculation to ensure consistency (respects walletStartDate)
+          const mtdRevenue = calculation?.mtdRevenue || 0;
           const expectedFee = calculation?.expectedMonthlyFee || minimumFee;
           const cumulativeDeductions = calculation?.cumulativeDeductions || 0;
           const feePercent = calculation?.feePercent || 0;
           
-          totalRevenue += userRevenue;
+          totalRevenue += mtdRevenue;
           totalFees += expectedFee;
           totalBalance += balance;
           
@@ -7078,7 +7080,7 @@ export async function registerRoutes(
             userId: wallet.userId,
             email: user.email || "",
             username: user.username || "",
-            mtdRevenue: userRevenue,
+            mtdRevenue,
             expectedFee,
             cumulativeDeductions,
             balance,

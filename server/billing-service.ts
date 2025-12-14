@@ -19,8 +19,20 @@ export async function calculateDailyFee(userId: string): Promise<FeeCalculationR
   }
 
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  let monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+  
+  // If walletStartDate is set and is within the current month, use it as the start date
+  // This ensures we only count revenue from when the wallet was activated
+  if (wallet.walletStartDate) {
+    const walletStart = new Date(wallet.walletStartDate);
+    // Only use walletStartDate if it's in the current month and after the default monthStart
+    if (walletStart.getFullYear() === now.getFullYear() && 
+        walletStart.getMonth() === now.getMonth() && 
+        walletStart > monthStart) {
+      monthStart = walletStart;
+    }
+  }
   
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const currentDay = now.getDate();
@@ -186,10 +198,23 @@ export async function runMonthEndReconciliation(userId: string): Promise<{
   }
 
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  // Canonical first-of-month date for reconciliation key (idempotency)
+  const canonicalMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
 
-  const existingReconciliation = await storage.getMonthlyReconciliation(wallet.id, monthStart);
+  // Effective start date for revenue calculation (respects walletStartDate)
+  let revenueStartDate = canonicalMonthStart;
+  if (wallet.walletStartDate) {
+    const walletStart = new Date(wallet.walletStartDate);
+    if (walletStart.getFullYear() === now.getFullYear() && 
+        walletStart.getMonth() === now.getMonth() && 
+        walletStart > canonicalMonthStart) {
+      revenueStartDate = walletStart;
+    }
+  }
+
+  // Use canonical date for reconciliation lookup to ensure idempotency
+  const existingReconciliation = await storage.getMonthlyReconciliation(wallet.id, canonicalMonthStart);
   if (existingReconciliation) {
     return {
       success: false,
@@ -199,7 +224,8 @@ export async function runMonthEndReconciliation(userId: string): Promise<{
     };
   }
 
-  const totalRevenue = await storage.getUserMtdRevenue(userId, monthStart, monthEnd);
+  // Use effective start date for revenue calculation
+  const totalRevenue = await storage.getUserMtdRevenue(userId, revenueStartDate, monthEnd);
   
   const applicableSlab = await storage.getApplicableSlab(userId, totalRevenue);
   if (!applicableSlab) {
@@ -223,7 +249,8 @@ export async function runMonthEndReconciliation(userId: string): Promise<{
     calculatedFee = effectiveMinFee;
   }
 
-  const billingLogs = await storage.getDailyBillingLogs(wallet.id, monthStart);
+  // Use canonical date for billing logs lookup
+  const billingLogs = await storage.getDailyBillingLogs(wallet.id, canonicalMonthStart);
   const totalDeducted = billingLogs.reduce(
     (sum, log) => sum + (log.success ? parseFloat(log.dailyDeduction || "0") : 0),
     0
@@ -241,7 +268,7 @@ export async function runMonthEndReconciliation(userId: string): Promise<{
           wallet.id,
           adjustment.toFixed(2),
           "reconciliation_debit",
-          `Month-end reconciliation adjustment for ${monthStart.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}`
+          `Month-end reconciliation adjustment for ${canonicalMonthStart.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}`
         );
       } else {
         await storage.updateMarketingWallet(wallet.id, { status: "paused" });
@@ -252,14 +279,14 @@ export async function runMonthEndReconciliation(userId: string): Promise<{
         wallet.id,
         Math.abs(adjustment).toFixed(2),
         "reconciliation_credit",
-        `Month-end reconciliation credit for ${monthStart.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}`
+        `Month-end reconciliation credit for ${canonicalMonthStart.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}`
       );
     }
   }
 
   await storage.createMonthlyReconciliation({
     walletId: wallet.id,
-    billingMonth: monthStart,
+    billingMonth: canonicalMonthStart,
     totalRevenue: totalRevenue.toFixed(2),
     finalFeePercent: feePercent.toFixed(2),
     calculatedFee: calculatedFee.toFixed(2),
