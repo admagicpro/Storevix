@@ -59,16 +59,17 @@ export function broadcastNotification(type: string, data: any) {
 }
 
 // Status source priority levels (higher = more authoritative)
-// CSV import is the highest authority, then shipping integrations, then Shopify
+// Courier APIs (Shiprocket, Delhivery, etc.) are highest authority, then CSV import, then Shopify
 const STATUS_SOURCE_PRIORITY: Record<string, number> = {
-  "csv_import": 100,  // CSV is the final authority (manual override)
-  "true": 100,        // Legacy CSV marker
-  "shiprocket": 80,
-  "delhivery": 80,
-  "expressfly": 80,
-  "ithinklogistics": 80,
-  "webhook": 80,      // Shipping webhooks
-  "shopify": 10,      // Shopify is lowest priority
+  // Priority: Courier APIs > CSV Import > Shopify (Shopify data is often inaccurate)
+  "shiprocket": 100,
+  "delhivery": 100,
+  "expressfly": 100,
+  "ithinklogistics": 100,
+  "webhook": 100,      // Shipping webhooks (real-time from couriers)
+  "csv_import": 80,    // CSV is manual override, trusted but below courier APIs
+  "true": 80,          // Legacy CSV marker
+  "shopify": 10,       // Shopify is lowest priority (fallback only)
 };
 
 // Check if a new source can override the existing source
