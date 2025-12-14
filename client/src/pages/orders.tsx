@@ -799,6 +799,25 @@ export default function Orders() {
                         ) : (
                           <span className="text-amber-500 text-[9px]">Sync only</span>
                         )}
+                        {(order.trackingCompany || order.trackingUrl) && (
+                          <div className="flex items-center gap-1">
+                            {order.trackingCompany && (
+                              <span className="text-[9px] text-foreground/70">{order.trackingCompany}</span>
+                            )}
+                            {order.trackingUrl && (
+                              <a 
+                                href={order.trackingUrl} 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-0.5 text-[9px] text-primary hover:underline"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <ExternalLink className="h-2.5 w-2.5" />
+                                Track
+                              </a>
+                            )}
+                          </div>
+                        )}
                         {order.statusSource && order.statusSource !== 'shopify' && (
                           <TooltipProvider>
                             <Tooltip>
