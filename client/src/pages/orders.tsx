@@ -193,25 +193,26 @@ export default function Orders() {
 
   const syncMutation = useMutation({
     mutationFn: async () => {
-      const res = await fetch("/api/shopify/sync-orders", {
+      const res = await fetch("/api/sync-all", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ storeId }),
       });
       if (!res.ok) {
         const error = await res.json();
-        throw new Error(error.error || "Failed to sync orders");
+        throw new Error(error.error || "Failed to sync");
       }
       return res.json();
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
       queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
       queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
-      toast.success(data.message);
+      toast.success(data.message || "Synced from all sources");
     },
     onError: (error: any) => {
-      toast.error(error.message || "Failed to sync orders");
+      toast.error(error.message || "Failed to sync");
     },
   });
 
