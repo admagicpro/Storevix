@@ -7,8 +7,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Search, RefreshCw, ShoppingCart, Loader2, ChevronLeft, ChevronRight, Calendar as CalendarIcon, ExternalLink, X, Info, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
+import { Separator } from "@/components/ui/separator";
+import { Search, RefreshCw, ShoppingCart, Loader2, ChevronLeft, ChevronRight, Calendar as CalendarIcon, ExternalLink, X, Info, ArrowUpDown, ArrowUp, ArrowDown, Package, Truck, DollarSign, TrendingUp, TrendingDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchOrders, fetchProducts } from "@/lib/api";
@@ -116,6 +118,7 @@ export default function Orders() {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [zoomedImage, setZoomedImage] = useState<{url: string; name: string} | null>(null);
   const [sortConfig, setSortConfig] = useState<SortConfig>({ field: 'orderDate', direction: 'desc' });
+  const [selectedOrder, setSelectedOrder] = useState<any>(null);
 
   const { data: orders = [], isLoading, dataUpdatedAt } = useQuery({
     queryKey: ["orders", storeId],
@@ -704,7 +707,12 @@ export default function Orders() {
               ) : (
                 paginatedOrders.map((order: any) => {
                   return (
-                    <TableRow key={order.id} data-testid={`order-row-${order.id}`} className="text-xs">
+                    <TableRow 
+                      key={order.id} 
+                      data-testid={`order-row-${order.id}`} 
+                      className="text-xs cursor-pointer hover:bg-muted/50 transition-colors"
+                      onClick={() => setSelectedOrder(order)}
+                    >
                       <TableCell className="font-medium py-1.5 px-2 text-[11px]">
                         {order.orderNumber}
                       </TableCell>
@@ -714,7 +722,7 @@ export default function Orders() {
                             item.image ? (
                               <button
                                 key={idx}
-                                onClick={() => setZoomedImage({ url: item.image, name: item.name })}
+                                onClick={(e) => { e.stopPropagation(); setZoomedImage({ url: item.image, name: item.name }); }}
                                 className="h-7 w-7 rounded overflow-hidden bg-muted border border-border/50 hover:ring-1 hover:ring-primary transition-all cursor-zoom-in flex-shrink-0"
                                 title={item.name}
                                 data-testid={`button-zoom-image-${order.id}-${idx}`}
@@ -759,16 +767,57 @@ export default function Orders() {
                       })()}
                     </TableCell>
                     <TableCell className="text-muted-foreground py-1.5 px-2 text-[10px] hidden lg:table-cell">
-                      {order.statusUpdatedAt ? (
-                        new Date(order.statusUpdatedAt).toLocaleString('en-IN', {
-                          day: 'numeric',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        })
-                      ) : (
-                        <span className="text-amber-500 text-[9px]">Sync only</span>
-                      )}
+                      <div className="space-y-0.5">
+                        {order.statusUpdatedAt ? (
+                          <div>
+                            {new Date(order.statusUpdatedAt).toLocaleString('en-IN', {
+                              day: 'numeric',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit'
+                            })}
+                          </div>
+                        ) : (
+                          <span className="text-amber-500 text-[9px]">Sync only</span>
+                        )}
+                        {order.statusSource && order.statusSource !== 'shopify' && (
+                          <TooltipProvider>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className={cn(
+                                  "inline-flex items-center gap-0.5 text-[8px] px-1 py-0.5 rounded font-medium",
+                                  order.statusSource === 'csv_import' && "bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300",
+                                  order.statusSource === 'shiprocket' && "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300",
+                                  order.statusSource === 'delhivery' && "bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300",
+                                  order.statusSource === 'expressfly' && "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300",
+                                  order.statusSource === 'ithinklogistics' && "bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300",
+                                  order.statusSource === 'webhook' && "bg-teal-100 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300",
+                                  !['csv_import', 'shiprocket', 'delhivery', 'expressfly', 'ithinklogistics', 'webhook'].includes(order.statusSource) && "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400"
+                                )}>
+                                  {order.statusSource === 'csv_import' ? 'CSV' : 
+                                   order.statusSource === 'shiprocket' ? 'SR' :
+                                   order.statusSource === 'delhivery' ? 'DLV' :
+                                   order.statusSource === 'expressfly' ? 'EF' :
+                                   order.statusSource === 'ithinklogistics' ? 'iTL' :
+                                   order.statusSource === 'webhook' ? 'WH' :
+                                   order.statusSource}
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent side="top" className="text-xs">
+                                Status from: {
+                                  order.statusSource === 'csv_import' ? 'CSV Import' : 
+                                  order.statusSource === 'shiprocket' ? 'Shiprocket' :
+                                  order.statusSource === 'delhivery' ? 'Delhivery' :
+                                  order.statusSource === 'expressfly' ? 'ExpressFly' :
+                                  order.statusSource === 'ithinklogistics' ? 'iThink Logistics' :
+                                  order.statusSource === 'webhook' ? 'Webhook' :
+                                  order.statusSource
+                                }
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="py-1.5 px-2 hidden xl:table-cell">
                       {order.trackingNumber ? (
@@ -783,6 +832,7 @@ export default function Orders() {
                               target="_blank" 
                               rel="noopener noreferrer"
                               className="text-[9px] text-primary hover:underline"
+                              onClick={(e) => e.stopPropagation()}
                             >
                               Track
                             </a>
@@ -847,7 +897,8 @@ export default function Orders() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           if (order.orderId) {
                             syncSingleMutation.mutate(order.orderId);
                           } else {
@@ -933,6 +984,275 @@ export default function Orders() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Order Details Sheet */}
+      <Sheet open={!!selectedOrder} onOpenChange={(open) => !open && setSelectedOrder(null)}>
+        <SheetContent className="w-full sm:max-w-lg overflow-y-auto" data-testid="order-details-sheet">
+          <SheetHeader className="pb-4">
+            <SheetTitle className="flex items-center gap-2">
+              <Package className="h-5 w-5 text-primary" />
+              Order {selectedOrder?.orderNumber}
+            </SheetTitle>
+            <SheetDescription>
+              {selectedOrder && new Date(selectedOrder.orderDate).toLocaleString('en-IN', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+              })}
+            </SheetDescription>
+          </SheetHeader>
+
+          {selectedOrder && (
+            <div className="space-y-6">
+              {/* Status Section */}
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold flex items-center gap-2">
+                  <Info className="h-4 w-4" />
+                  Status
+                </h3>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className={cn("badge text-xs px-2 py-1", getStatusBadge(selectedOrder.status))}>
+                    {selectedOrder.status.toUpperCase()}
+                  </span>
+                  {selectedOrder.statusSource && (
+                    <span className={cn(
+                      "text-xs px-2 py-1 rounded font-medium",
+                      selectedOrder.statusSource === 'csv_import' && "bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300",
+                      selectedOrder.statusSource === 'shiprocket' && "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300",
+                      selectedOrder.statusSource === 'delhivery' && "bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300",
+                      selectedOrder.statusSource === 'expressfly' && "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300",
+                      selectedOrder.statusSource === 'ithinklogistics' && "bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300",
+                      selectedOrder.statusSource === 'webhook' && "bg-teal-100 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300",
+                      selectedOrder.statusSource === 'shopify' && "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300"
+                    )}>
+                      via {
+                        selectedOrder.statusSource === 'csv_import' ? 'CSV Import' : 
+                        selectedOrder.statusSource === 'shiprocket' ? 'Shiprocket' :
+                        selectedOrder.statusSource === 'delhivery' ? 'Delhivery' :
+                        selectedOrder.statusSource === 'expressfly' ? 'ExpressFly' :
+                        selectedOrder.statusSource === 'ithinklogistics' ? 'iThink Logistics' :
+                        selectedOrder.statusSource === 'webhook' ? 'Webhook' :
+                        selectedOrder.statusSource === 'shopify' ? 'Shopify' :
+                        selectedOrder.statusSource
+                      }
+                    </span>
+                  )}
+                </div>
+                {selectedOrder.statusUpdatedAt && (
+                  <p className="text-xs text-muted-foreground">
+                    Updated: {new Date(selectedOrder.statusUpdatedAt).toLocaleString('en-IN', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
+                  </p>
+                )}
+              </div>
+
+              <Separator />
+
+              {/* Tracking Section */}
+              {selectedOrder.trackingNumber && (
+                <>
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-semibold flex items-center gap-2">
+                      <Truck className="h-4 w-4" />
+                      Shipping & Tracking
+                    </h3>
+                    <div className="bg-muted/50 rounded-lg p-3 space-y-2">
+                      <div className="flex justify-between items-center">
+                        <span className="text-xs text-muted-foreground">AWB Number</span>
+                        <span className="text-sm font-mono font-medium">{selectedOrder.trackingNumber}</span>
+                      </div>
+                      {selectedOrder.trackingCompany && (
+                        <div className="flex justify-between items-center">
+                          <span className="text-xs text-muted-foreground">Courier</span>
+                          <span className="text-sm font-medium">{selectedOrder.trackingCompany}</span>
+                        </div>
+                      )}
+                      {selectedOrder.trackingUrl && (
+                        <a
+                          href={selectedOrder.trackingUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1 text-xs text-primary hover:underline mt-2"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          Track Shipment
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                  <Separator />
+                </>
+              )}
+
+              {/* Products Section */}
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold flex items-center gap-2">
+                  <ShoppingCart className="h-4 w-4" />
+                  Products ({selectedOrder.items.length})
+                </h3>
+                <div className="space-y-2">
+                  {selectedOrder.items.map((item: any, idx: number) => (
+                    <div key={idx} className="flex gap-3 p-2 bg-muted/30 rounded-lg">
+                      {item.image ? (
+                        <img 
+                          src={item.image} 
+                          alt={item.name}
+                          className="h-14 w-14 rounded object-cover border"
+                        />
+                      ) : (
+                        <div className="h-14 w-14 rounded bg-muted border flex items-center justify-center">
+                          <ShoppingCart className="h-5 w-5 text-muted-foreground" />
+                        </div>
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{item.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          Qty: {item.quantity} × {formatIndianNumber(Number(item.price))}
+                        </p>
+                        {item.sku && (
+                          <p className="text-xs text-muted-foreground">SKU: {item.sku}</p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <Separator />
+
+              {/* Profit Breakdown Section */}
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold flex items-center gap-2">
+                  <DollarSign className="h-4 w-4" />
+                  Profit Breakdown
+                </h3>
+                <div className="bg-muted/30 rounded-lg p-4 space-y-3">
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-muted-foreground">Selling Price</span>
+                    <span className="text-sm font-medium text-emerald-600 dark:text-emerald-400">
+                      +{formatIndianNumber(Number(selectedOrder.sellingPrice))}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-muted-foreground">COGS</span>
+                    <span className="text-sm font-medium text-rose-600 dark:text-rose-400">
+                      -{formatIndianNumber(Number(selectedOrder.cogs))}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-muted-foreground">Shipping Cost</span>
+                    <span className="text-sm font-medium text-rose-600 dark:text-rose-400">
+                      -{formatIndianNumber(Number(selectedOrder.shippingCost))}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-muted-foreground">Ad Cost</span>
+                    <span className="text-sm font-medium text-rose-600 dark:text-rose-400">
+                      -{formatIndianNumber(Number(selectedOrder.adCost))}
+                    </span>
+                  </div>
+                  <Separator />
+                  
+                  {/* Net Profit/Loss */}
+                  {(() => {
+                    const status = selectedOrder.status.toLowerCase();
+                    const sellingPrice = Number(selectedOrder.sellingPrice);
+                    const cogs = Number(selectedOrder.cogs);
+                    const shippingCost = Number(selectedOrder.shippingCost);
+                    const adCost = Number(selectedOrder.adCost);
+                    
+                    let netValue = 0;
+                    let label = 'Net Profit';
+                    let isProfit = true;
+                    let description = '';
+
+                    if (status === 'delivered') {
+                      netValue = sellingPrice - cogs - shippingCost - adCost;
+                      isProfit = netValue >= 0;
+                      label = isProfit ? 'Net Profit' : 'Net Loss';
+                      description = 'Order delivered successfully';
+                    } else if (status === 'rto') {
+                      netValue = shippingCost + adCost;
+                      isProfit = false;
+                      label = 'Total Loss';
+                      description = 'Product returned - shipping & ad costs lost';
+                    } else if (status === 'cancelled') {
+                      netValue = adCost;
+                      isProfit = false;
+                      label = 'Ad Cost Lost';
+                      description = 'Order cancelled before shipping';
+                    } else {
+                      netValue = shippingCost + adCost;
+                      isProfit = false;
+                      label = 'Costs at Risk';
+                      description = 'Order in transit - profit not yet realized';
+                    }
+
+                    return (
+                      <div className="pt-2">
+                        <div className="flex justify-between items-center">
+                          <div className="flex items-center gap-2">
+                            {isProfit ? (
+                              <TrendingUp className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                            ) : (
+                              <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+                            )}
+                            <span className="text-sm font-semibold">{label}</span>
+                          </div>
+                          <span className={cn(
+                            "text-lg font-bold",
+                            isProfit ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                          )}>
+                            {isProfit && netValue > 0 ? '+' : netValue > 0 ? '-' : ''}{formatIndianNumber(Math.abs(netValue))}
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-1">{description}</p>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              {/* Sync Button */}
+              <div className="pt-4">
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => {
+                    if (selectedOrder.orderId) {
+                      syncSingleMutation.mutate(selectedOrder.orderId);
+                    } else {
+                      toast.error("Order ID not available");
+                    }
+                  }}
+                  disabled={syncSingleMutation.isPending}
+                  data-testid="sheet-sync-order"
+                >
+                  {syncSingleMutation.isPending ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Syncing...
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="h-4 w-4 mr-2" />
+                      Sync from Shopify
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

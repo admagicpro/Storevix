@@ -300,14 +300,24 @@ export async function processWebhookPayload(
       return { success: false, message: error };
     }
     const normalizedStatus = normalizeStatus(rawStatus, config.statusMappings || undefined);
-    await db.update(orders)
-      .set({
-        status: normalizedStatus,
-        statusFromCsv: "webhook",
-        statusUpdatedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(orders.id, order.id));
+    
+    // Check priority - webhook can override shopify but not CSV or other shipping integrations
+    const existingSource = (order as any).statusSource || (order as any).statusFromCsv || "shopify";
+    const webhookPriority = 80; // Same as shipping integrations
+    const existingPriority = existingSource === "csv_import" || existingSource === "true" ? 100 : 
+                             ["shiprocket", "delhivery", "expressfly", "ithinklogistics", "webhook"].includes(existingSource) ? 80 : 10;
+    
+    if (webhookPriority >= existingPriority) {
+      await db.update(orders)
+        .set({
+          status: normalizedStatus,
+          statusFromCsv: "webhook",
+          statusSource: "webhook",
+          statusUpdatedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(orders.id, order.id));
+    }
     await logWebhookRequest(storeId, {
       source,
       requestBody: payload,

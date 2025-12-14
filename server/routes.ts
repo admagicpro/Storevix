@@ -747,10 +747,11 @@ export async function registerRoutes(
         return res.json({ success: true, message: "Order not found, will sync later" });
       }
 
-      // Don't update if status was set from CSV (manual override takes precedence)
-      if (existingOrder.statusFromCsv === "true") {
-        console.log(`[webhook] Order ${orderNumber} has CSV override, preserving manual status`);
-        return res.json({ success: true, message: "CSV override preserved" });
+      // Check if Shopify can override the existing status (respect priority: CSV > Shipping > Shopify)
+      const existingSource = existingOrder.statusSource || existingOrder.statusFromCsv || "shopify";
+      if (!canOverrideStatus(existingSource, "shopify")) {
+        console.log(`[webhook] Order ${orderNumber} has higher priority source (${existingSource}), preserving status`);
+        return res.json({ success: true, message: "Higher priority source preserved" });
       }
 
       // Get products for image mapping
@@ -868,10 +869,11 @@ export async function registerRoutes(
         return res.json({ success: true, message: "Order not found, will sync later" });
       }
 
-      // Don't update if status was set from CSV (manual override takes precedence)
-      if (existingOrder.statusFromCsv === "true") {
-        console.log(`[webhook] Order ${orderNumber} has CSV override, preserving manual status`);
-        return res.json({ success: true, message: "CSV override preserved" });
+      // Check if Shopify can override the existing status (respect priority: CSV > Shipping > Shopify)
+      const existingSource = existingOrder.statusSource || existingOrder.statusFromCsv || "shopify";
+      if (!canOverrideStatus(existingSource, "shopify")) {
+        console.log(`[webhook] Order ${orderNumber} has higher priority source (${existingSource}), preserving status`);
+        return res.json({ success: true, message: "Higher priority source preserved" });
       }
 
       // Update order status to Cancelled
@@ -1589,17 +1591,24 @@ export async function registerRoutes(
         }))
       );
 
-      // Update orders with new statuses
+      // Update orders with new statuses (respecting priority)
       for (const update of syncResult.updates) {
-        await db.update(orders)
-          .set({
-            status: update.status,
-            trackingNumber: update.awb || undefined,
-            statusFromCsv: "expressfly",
-            statusUpdatedAt: new Date(),
-            updatedAt: new Date(),
-          })
-          .where(eq(orders.id, update.orderId));
+        const [currentOrder] = await db.select({ statusSource: orders.statusSource, statusFromCsv: orders.statusFromCsv })
+          .from(orders).where(eq(orders.id, update.orderId));
+        const existingSource = currentOrder?.statusSource || currentOrder?.statusFromCsv || "shopify";
+        
+        if (canOverrideStatus(existingSource, "expressfly")) {
+          await db.update(orders)
+            .set({
+              status: update.status,
+              trackingNumber: update.awb || undefined,
+              statusFromCsv: "expressfly",
+              statusSource: "expressfly",
+              statusUpdatedAt: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(orders.id, update.orderId));
+        }
       }
 
       res.json({
@@ -1776,17 +1785,24 @@ export async function registerRoutes(
         }))
       );
 
-      // Update orders with new statuses
+      // Update orders with new statuses (respecting priority)
       for (const update of syncResult.updates) {
-        await db.update(orders)
-          .set({
-            status: update.status,
-            trackingNumber: update.awb || undefined,
-            statusFromCsv: "delhivery",
-            statusUpdatedAt: new Date(),
-            updatedAt: new Date(),
-          })
-          .where(eq(orders.id, update.orderId));
+        const [currentOrder] = await db.select({ statusSource: orders.statusSource, statusFromCsv: orders.statusFromCsv })
+          .from(orders).where(eq(orders.id, update.orderId));
+        const existingSource = currentOrder?.statusSource || currentOrder?.statusFromCsv || "shopify";
+        
+        if (canOverrideStatus(existingSource, "delhivery")) {
+          await db.update(orders)
+            .set({
+              status: update.status,
+              trackingNumber: update.awb || undefined,
+              statusFromCsv: "delhivery",
+              statusSource: "delhivery",
+              statusUpdatedAt: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(orders.id, update.orderId));
+        }
       }
 
       res.json({
@@ -1959,16 +1975,24 @@ export async function registerRoutes(
         }))
       );
 
+      // Update orders with new statuses (respecting priority)
       for (const update of syncResult.updates) {
-        await db.update(orders)
-          .set({
-            status: update.status,
-            trackingNumber: update.awb || undefined,
-            statusFromCsv: "ithinklogistics",
-            statusUpdatedAt: new Date(),
-            updatedAt: new Date(),
-          })
-          .where(eq(orders.id, update.orderId));
+        const [currentOrder] = await db.select({ statusSource: orders.statusSource, statusFromCsv: orders.statusFromCsv })
+          .from(orders).where(eq(orders.id, update.orderId));
+        const existingSource = currentOrder?.statusSource || currentOrder?.statusFromCsv || "shopify";
+        
+        if (canOverrideStatus(existingSource, "ithinklogistics")) {
+          await db.update(orders)
+            .set({
+              status: update.status,
+              trackingNumber: update.awb || undefined,
+              statusFromCsv: "ithinklogistics",
+              statusSource: "ithinklogistics",
+              statusUpdatedAt: new Date(),
+              updatedAt: new Date(),
+            })
+            .where(eq(orders.id, update.orderId));
+        }
       }
 
       res.json({
@@ -4546,6 +4570,7 @@ export async function registerRoutes(
                   adCost: adCost.toFixed(2),
                   cogs: orderCogs.toFixed(2),
                   statusFromCsv: "true",
+                  statusSource: "csv_import",
                   statusUpdatedAt: updateTimestamp
                 });
               }
@@ -6995,6 +7020,369 @@ export async function registerRoutes(
         res.status(500).json({ error: "Failed to get marketing analytics" });
       }
     });
+  });
+
+  // Sync All - Combined sync for Shopify orders/products and all shipping integrations
+  app.post("/api/sync-all", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const { storeId } = req.body;
+      if (!storeId) {
+        return res.status(400).json({ error: "Store ID is required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store || store.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      const results: {
+        shopifyOrders?: { synced: number; message: string };
+        shopifyProducts?: { synced: number; message: string };
+        shiprocket?: { synced: number; message: string };
+        delhivery?: { synced: number; message: string };
+        expressfly?: { synced: number; message: string };
+        ithinklogistics?: { synced: number; message: string };
+        errors: string[];
+      } = { errors: [] };
+
+      // 1. Sync Shopify Orders
+      if (store.shopifyUrl && store.shopifyToken) {
+        try {
+          const costSettings = await storage.getCostSettings(storeId);
+          const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+          const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
+          const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+          const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
+
+          const storedProducts = await storage.getProducts(storeId);
+          const productImageMap = buildProductImageMap(storedProducts);
+          const productCogsMap = new Map<string, number>();
+          storedProducts.forEach(p => {
+            if (p.productId && p.cogs !== null && p.cogs !== undefined) {
+              productCogsMap.set(p.productId, parseFloat(p.cogs));
+            }
+          });
+
+          const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyToken);
+          let syncedCount = 0;
+          let updatedCount = 0;
+
+          for (const shopifyOrder of shopifyOrders) {
+            const existing = await storage.getOrderByOrderId(storeId, shopifyOrder.id.toString());
+            const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, productImageMap);
+
+            const sellingPrice = parseFloat(transformedOrder.sellingPrice);
+            let orderCogs = 0;
+            transformedOrder.items.forEach((item: any) => {
+              const productCogs = productCogsMap.get(item.productId);
+              if (productCogs !== undefined) {
+                orderCogs += productCogs * item.quantity;
+              } else if (fallbackCogsType === "percentage") {
+                orderCogs += (sellingPrice * fallbackCogs / 100);
+              } else {
+                orderCogs += fallbackCogs;
+              }
+            });
+
+            const orderData = {
+              ...transformedOrder,
+              cogs: orderCogs.toString(),
+              shippingCost: transformedOrder.status.toLowerCase() !== 'cancelled' ? fixedShippingCost.toString() : "0",
+              adCost: adSpendPerOrder.toString(),
+              statusSource: "shopify"
+            };
+
+            if (transformedOrder.status.toLowerCase() === 'delivered') {
+              orderData.profit = calculateOrderProfit(sellingPrice, orderCogs, fixedShippingCost, adSpendPerOrder);
+              orderData.loss = "0";
+            } else if (transformedOrder.status.toLowerCase() === 'rto') {
+              orderData.profit = "0";
+              orderData.loss = calculateOrderLoss(fixedShippingCost, adSpendPerOrder);
+            } else {
+              orderData.profit = "0";
+              orderData.loss = "0";
+            }
+
+            if (existing) {
+              const existingSource = existing.statusSource || (existing as any).statusFromCsv || "shopify";
+              if (canOverrideStatus(existingSource, "shopify")) {
+                await storage.updateOrder(existing.id, orderData);
+                updatedCount++;
+              }
+            } else {
+              await storage.createOrder(orderData as any);
+              syncedCount++;
+            }
+          }
+          results.shopifyOrders = { synced: syncedCount + updatedCount, message: `Synced ${syncedCount} new, updated ${updatedCount}` };
+        } catch (error: any) {
+          results.errors.push(`Shopify orders: ${error.message}`);
+        }
+
+        // 2. Sync Shopify Products
+        try {
+          const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyToken);
+          let productCount = 0;
+
+          for (const product of shopifyProducts) {
+            const transformed = transformShopifyProduct(product, storeId);
+            const existing = await storage.getProductByProductId(storeId, transformed.productId);
+            if (existing) {
+              await storage.updateProduct(existing.id, { ...transformed, cogs: existing.cogs });
+            } else {
+              await storage.createProduct(transformed as any);
+            }
+            productCount++;
+          }
+          results.shopifyProducts = { synced: productCount, message: `Synced ${productCount} products` };
+        } catch (error: any) {
+          results.errors.push(`Shopify products: ${error.message}`);
+        }
+      }
+
+      // 3. Sync Shiprocket if connected
+      if (store.shiprocketEmail && store.shiprocketToken) {
+        try {
+          const ordersWithTracking = await storage.getOrdersWithTrackingNumber(storeId);
+          let syncedCount = 0;
+
+          for (const order of ordersWithTracking) {
+            if (!order.trackingNumber) continue;
+
+            try {
+              const trackingRes = await fetch(
+                `https://apiv2.shiprocket.in/v1/external/courier/track/awb/${order.trackingNumber}`,
+                {
+                  headers: { Authorization: `Bearer ${store.shiprocketToken}` }
+                }
+              );
+              if (!trackingRes.ok) continue;
+
+              const data = await trackingRes.json();
+              const trackingData = data.tracking_data;
+              if (!trackingData?.shipment_track?.[0]) continue;
+
+              const shipment = trackingData.shipment_track[0];
+              const currentStatus = shipment.current_status?.toLowerCase() || "";
+
+              let newStatus = order.status;
+              if (currentStatus.includes("delivered")) {
+                newStatus = "Delivered";
+              } else if (currentStatus.includes("rto") || currentStatus.includes("returned")) {
+                newStatus = "RTO";
+              } else if (currentStatus.includes("ndr") || currentStatus.includes("undelivered")) {
+                newStatus = "NDR";
+              } else if (currentStatus.includes("transit") || currentStatus.includes("shipped")) {
+                newStatus = "In Transit";
+              } else if (currentStatus.includes("pickup") || currentStatus.includes("manifested")) {
+                newStatus = "Manifested";
+              }
+
+              if (newStatus !== order.status) {
+                const existingSource = order.statusSource || "shopify";
+                if (canOverrideStatus(existingSource, "shiprocket")) {
+                  await storage.updateOrder(order.id, { 
+                    status: newStatus, 
+                    statusSource: "shiprocket",
+                    statusUpdatedAt: new Date()
+                  });
+                  syncedCount++;
+                }
+              }
+            } catch {}
+          }
+          results.shiprocket = { synced: syncedCount, message: `Updated ${syncedCount} orders` };
+        } catch (error: any) {
+          results.errors.push(`Shiprocket: ${error.message}`);
+        }
+      }
+
+      // 4. Sync Delhivery if connected
+      if (store.delhiveryApiKey) {
+        try {
+          const ordersWithTracking = await storage.getOrdersWithTrackingNumber(storeId);
+          let syncedCount = 0;
+
+          for (const order of ordersWithTracking) {
+            if (!order.trackingNumber) continue;
+
+            try {
+              const trackingRes = await fetch(
+                `https://track.delhivery.com/api/v1/packages/json/?waybill=${order.trackingNumber}`,
+                {
+                  headers: { Authorization: `Token ${store.delhiveryApiKey}` }
+                }
+              );
+              if (!trackingRes.ok) continue;
+
+              const data = await trackingRes.json();
+              const shipment = data.ShipmentData?.[0]?.Shipment;
+              if (!shipment) continue;
+
+              const status = shipment.Status?.Status?.toLowerCase() || "";
+
+              let newStatus = order.status;
+              if (status.includes("delivered")) {
+                newStatus = "Delivered";
+              } else if (status.includes("rto") || status.includes("returned")) {
+                newStatus = "RTO";
+              } else if (status.includes("pending") || status.includes("undelivered")) {
+                newStatus = "NDR";
+              } else if (status.includes("transit") || status.includes("dispatched")) {
+                newStatus = "In Transit";
+              } else if (status.includes("manifested") || status.includes("pickup")) {
+                newStatus = "Manifested";
+              }
+
+              if (newStatus !== order.status) {
+                const existingSource = order.statusSource || "shopify";
+                if (canOverrideStatus(existingSource, "delhivery")) {
+                  await storage.updateOrder(order.id, { 
+                    status: newStatus, 
+                    statusSource: "delhivery",
+                    statusUpdatedAt: new Date()
+                  });
+                  syncedCount++;
+                }
+              }
+            } catch {}
+          }
+          results.delhivery = { synced: syncedCount, message: `Updated ${syncedCount} orders` };
+        } catch (error: any) {
+          results.errors.push(`Delhivery: ${error.message}`);
+        }
+      }
+
+      // 5. Sync ExpressFly if connected
+      if (store.expressflyApiKey) {
+        try {
+          const ordersWithTracking = await storage.getOrdersWithTrackingNumber(storeId);
+          let syncedCount = 0;
+
+          for (const order of ordersWithTracking) {
+            if (!order.trackingNumber) continue;
+
+            try {
+              const trackingRes = await fetch(
+                `https://api.expressfly.in/api/v1/track/${order.trackingNumber}`,
+                {
+                  headers: { "X-API-Key": store.expressflyApiKey }
+                }
+              );
+              if (!trackingRes.ok) continue;
+
+              const data = await trackingRes.json();
+              const status = data.status?.toLowerCase() || "";
+
+              let newStatus = order.status;
+              if (status.includes("delivered")) {
+                newStatus = "Delivered";
+              } else if (status.includes("rto") || status.includes("returned")) {
+                newStatus = "RTO";
+              } else if (status.includes("ndr") || status.includes("undelivered")) {
+                newStatus = "NDR";
+              } else if (status.includes("transit") || status.includes("shipped")) {
+                newStatus = "In Transit";
+              } else if (status.includes("manifested") || status.includes("pickup")) {
+                newStatus = "Manifested";
+              }
+
+              if (newStatus !== order.status) {
+                const existingSource = order.statusSource || "shopify";
+                if (canOverrideStatus(existingSource, "expressfly")) {
+                  await storage.updateOrder(order.id, { 
+                    status: newStatus, 
+                    statusSource: "expressfly",
+                    statusUpdatedAt: new Date()
+                  });
+                  syncedCount++;
+                }
+              }
+            } catch {}
+          }
+          results.expressfly = { synced: syncedCount, message: `Updated ${syncedCount} orders` };
+        } catch (error: any) {
+          results.errors.push(`ExpressFly: ${error.message}`);
+        }
+      }
+
+      // 6. Sync iThinkLogistics if connected
+      if (store.ithinkApiKey && store.ithinkSecretKey) {
+        try {
+          const ordersWithTracking = await storage.getOrdersWithTrackingNumber(storeId);
+          let syncedCount = 0;
+
+          for (const order of ordersWithTracking) {
+            if (!order.trackingNumber) continue;
+
+            try {
+              const trackingRes = await fetch(
+                "https://pre-alpha.ithinklogistics.com/api_v3/order/track.json",
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    data: {
+                      awb_number_list: order.trackingNumber,
+                      access_token: store.ithinkApiKey,
+                      secret_key: store.ithinkSecretKey
+                    }
+                  })
+                }
+              );
+              if (!trackingRes.ok) continue;
+
+              const data = await trackingRes.json();
+              const trackingInfo = data.data?.[order.trackingNumber];
+              if (!trackingInfo) continue;
+
+              const status = trackingInfo.current_status?.toLowerCase() || "";
+
+              let newStatus = order.status;
+              if (status.includes("delivered")) {
+                newStatus = "Delivered";
+              } else if (status.includes("rto") || status.includes("returned")) {
+                newStatus = "RTO";
+              } else if (status.includes("ndr") || status.includes("undelivered")) {
+                newStatus = "NDR";
+              } else if (status.includes("transit") || status.includes("shipped")) {
+                newStatus = "In Transit";
+              } else if (status.includes("manifested") || status.includes("pickup")) {
+                newStatus = "Manifested";
+              }
+
+              if (newStatus !== order.status) {
+                const existingSource = order.statusSource || "shopify";
+                if (canOverrideStatus(existingSource, "ithinklogistics")) {
+                  await storage.updateOrder(order.id, { 
+                    status: newStatus, 
+                    statusSource: "ithinklogistics",
+                    statusUpdatedAt: new Date()
+                  });
+                  syncedCount++;
+                }
+              }
+            } catch {}
+          }
+          results.ithinklogistics = { synced: syncedCount, message: `Updated ${syncedCount} orders` };
+        } catch (error: any) {
+          results.errors.push(`iThinkLogistics: ${error.message}`);
+        }
+      }
+
+      res.json({
+        success: true,
+        results,
+        message: `Sync completed${results.errors.length > 0 ? ` with ${results.errors.length} errors` : ""}`
+      });
+    } catch (error: any) {
+      console.error("Sync all error:", error);
+      res.status(500).json({ error: error.message || "Failed to sync all" });
+    }
   });
 
   return httpServer;
