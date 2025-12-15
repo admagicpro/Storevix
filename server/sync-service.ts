@@ -415,6 +415,9 @@ export async function syncSingleStore(storeId: number): Promise<void> {
         }
       }
       console.log(`[sync] Store ${store.name}: Synced ${syncedCount} new, updated ${updatedCount} existing orders`);
+      
+      // Update last synced timestamp for Shopify
+      await storage.updateStore(storeId, { shopifyLastSyncedAt: new Date() } as any);
     }
     
     // Sync courier statuses
@@ -566,6 +569,9 @@ export async function syncAllStores() {
         }
 
         console.log(`[sync] Store ${store.name}: Synced ${syncedCount} new, updated ${updatedCount} existing orders`);
+        
+        // Update last synced timestamp for Shopify
+        await storage.updateStore(store.id, { shopifyLastSyncedAt: new Date() } as any);
         
         // Sync courier delivery statuses (Shiprocket, Delhivery, ExpressFly, iThink)
         await syncCourierStatuses(store);
