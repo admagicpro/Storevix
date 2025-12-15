@@ -83,10 +83,13 @@ export default function Analytics() {
   const [productDateRange, setProductDateRange] = useState<DateRange>('30days');
   
   // Filters for states tab
-  const [stateDateRange, setStateDateRange] = useState<DateRange>('all');
+  const [stateDateRange, setStateDateRange] = useState<DateRange>('30days');
   
   // Expanded products for delivery rates tab
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
+  
+  // Expanded states for states tab
+  const [expandedStates, setExpandedStates] = useState<Set<string>>(new Set());
   
   // COGS editing state
   const [editingCogs, setEditingCogs] = useState<Record<string, string>>({});
@@ -236,6 +239,18 @@ export default function Analytics() {
       return next;
     });
   };
+  
+  const toggleStateExpand = (stateName: string) => {
+    setExpandedStates(prev => {
+      const next = new Set(prev);
+      if (next.has(stateName)) {
+        next.delete(stateName);
+      } else {
+        next.add(stateName);
+      }
+      return next;
+    });
+  };
 
   const handleSort = (field: SortField, sortType: 'product' | 'delivery' | 'state') => {
     if (sortType === 'product') {
@@ -309,19 +324,69 @@ export default function Analytics() {
     return matchesSearch;
   });
   
-  // Aggregate states from stateData query
+  // Aggregate states from stateData query with products per state
   const aggregatedStates = (() => {
-    const stateMap = new Map<string, { state: string; delivered: number; rto: number; ndr: number; profit: number; loss: number }>();
+    const stateMap = new Map<string, { 
+      state: string; 
+      delivered: number; 
+      rto: number; 
+      ndr: number; 
+      profit: number; 
+      loss: number;
+      products: Array<{
+        productId: string;
+        productTitle: string;
+        imageUrl: string;
+        delivered: number;
+        rto: number;
+        ndr: number;
+        profit: number;
+        loss: number;
+        deliveryRate: number;
+        netProfit: number;
+      }>;
+    }>();
     const products = stateData?.products || [];
     
     for (const product of products) {
       for (const s of product.states || []) {
-        const existing = stateMap.get(s.state) || { state: s.state, delivered: 0, rto: 0, ndr: 0, profit: 0, loss: 0 };
+        const existing = stateMap.get(s.state) || { 
+          state: s.state, 
+          delivered: 0, 
+          rto: 0, 
+          ndr: 0, 
+          profit: 0, 
+          loss: 0,
+          products: [] as Array<{
+            productId: string;
+            productTitle: string;
+            imageUrl: string;
+            delivered: number;
+            rto: number;
+            ndr: number;
+            profit: number;
+            loss: number;
+            deliveryRate: number;
+            netProfit: number;
+          }>
+        };
         existing.delivered += s.delivered || 0;
         existing.rto += s.rto || 0;
         existing.ndr += s.ndr || 0;
         existing.profit += s.profit || 0;
         existing.loss += s.loss || 0;
+        existing.products.push({
+          productId: product.productId,
+          productTitle: product.productTitle,
+          imageUrl: product.imageUrl,
+          delivered: s.delivered || 0,
+          rto: s.rto || 0,
+          ndr: s.ndr || 0,
+          profit: s.profit || 0,
+          loss: s.loss || 0,
+          deliveryRate: (s.delivered + s.rto) > 0 ? Math.round((s.delivered / (s.delivered + s.rto)) * 100) : 0,
+          netProfit: (s.profit || 0) - (s.loss || 0),
+        });
         stateMap.set(s.state, existing);
       }
     }
@@ -1001,70 +1066,166 @@ export default function Analytics() {
                   {sortedStates.map((state: any, idx: number) => {
                     const stateTotal = (state.delivered || 0) + (state.rto || 0) + (state.ndr || 0);
                     return (
-                    <div 
-                      key={state.state || idx} 
-                      className={cn(
-                        "grid grid-cols-16 gap-1 px-2 py-2.5 rounded transition-colors",
-                        state.netProfit < 0 
-                          ? "bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900"
-                          : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                      )}
-                      data-testid={`state-row-${idx}`}
+                    <Collapsible
+                      key={state.state || idx}
+                      open={expandedStates.has(state.state)}
+                      onOpenChange={() => toggleStateExpand(state.state)}
                     >
-                      <div className="col-span-3 flex items-center gap-2">
-                        <MapPin className="h-4 w-4 text-slate-400 flex-shrink-0" />
-                        <p className="text-sm font-medium truncate" title={state.state}>
-                          {state.state}
-                        </p>
-                      </div>
-                      <div className="col-span-2 flex items-center justify-center">
-                        <span className="text-sm font-bold text-indigo-600">{stateTotal}</span>
-                      </div>
-                      <div className="col-span-2 flex items-center justify-center">
-                        <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-                          {state.delivered || 0}
-                        </span>
-                      </div>
-                      <div className="col-span-2 flex items-center justify-center">
-                        <span className="text-sm font-semibold text-rose-500">
-                          {state.rto || 0}
-                        </span>
-                      </div>
-                      <div className="col-span-2 flex items-center justify-center">
-                        <span className="text-sm font-semibold text-amber-600 dark:text-amber-400">
-                          {state.ndr || 0}
-                        </span>
-                      </div>
-                      <div className="col-span-2 flex items-center justify-center">
-                        <div className="flex items-center gap-1.5">
-                          <div className="w-10 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                            <div 
-                              className={cn(
-                                "h-full rounded-full",
-                                state.deliveryRate >= 70 ? "bg-emerald-500" : state.deliveryRate >= 50 ? "bg-amber-500" : "bg-rose-500"
-                              )}
-                              style={{ width: `${Math.min(state.deliveryRate || 0, 100)}%` }}
-                            />
-                          </div>
-                          <span className="text-sm font-medium">{state.deliveryRate?.toFixed(0) || 0}%</span>
-                        </div>
-                      </div>
-                      <div className="col-span-2 flex items-center justify-end">
-                        <div className="flex items-center gap-1">
-                          {state.netProfit >= 0 ? (
-                            <TrendingUp className="h-4 w-4 text-emerald-500" />
-                          ) : (
-                            <TrendingDown className="h-4 w-4 text-rose-500" />
+                      <CollapsibleTrigger className="w-full">
+                        <div 
+                          className={cn(
+                            "grid grid-cols-16 gap-1 px-2 py-2.5 rounded transition-colors cursor-pointer",
+                            state.netProfit < 0 
+                              ? "bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900"
+                              : "hover:bg-slate-50 dark:hover:bg-slate-800/50",
+                            expandedStates.has(state.state) && "bg-slate-100 dark:bg-slate-800"
                           )}
-                          <span className={cn(
-                            "text-sm font-bold",
-                            state.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"
-                          )}>
-                            {formatIndianNumber(state.netProfit)}
-                          </span>
+                          data-testid={`state-row-${idx}`}
+                        >
+                          <div className="col-span-3 flex items-center gap-2">
+                            <ChevronRight className={cn(
+                              "h-4 w-4 text-slate-400 transition-transform flex-shrink-0",
+                              expandedStates.has(state.state) && "rotate-90"
+                            )} />
+                            <MapPin className="h-4 w-4 text-slate-400 flex-shrink-0" />
+                            <p className="text-sm font-medium truncate" title={state.state}>
+                              {state.state}
+                            </p>
+                          </div>
+                          <div className="col-span-2 flex items-center justify-center">
+                            <span className="text-sm font-bold text-indigo-600">{stateTotal}</span>
+                          </div>
+                          <div className="col-span-2 flex items-center justify-center">
+                            <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                              {state.delivered || 0}
+                            </span>
+                          </div>
+                          <div className="col-span-2 flex items-center justify-center">
+                            <span className="text-sm font-semibold text-rose-500">
+                              {state.rto || 0}
+                            </span>
+                          </div>
+                          <div className="col-span-2 flex items-center justify-center">
+                            <span className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                              {state.ndr || 0}
+                            </span>
+                          </div>
+                          <div className="col-span-2 flex items-center justify-center">
+                            <div className="flex items-center gap-1.5">
+                              <div className="w-10 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                                <div 
+                                  className={cn(
+                                    "h-full rounded-full",
+                                    state.deliveryRate >= 70 ? "bg-emerald-500" : state.deliveryRate >= 50 ? "bg-amber-500" : "bg-rose-500"
+                                  )}
+                                  style={{ width: `${Math.min(state.deliveryRate || 0, 100)}%` }}
+                                />
+                              </div>
+                              <span className="text-sm font-medium">{state.deliveryRate?.toFixed(0) || 0}%</span>
+                            </div>
+                          </div>
+                          <div className="col-span-2 flex items-center justify-end">
+                            <div className="flex items-center gap-1">
+                              {state.netProfit >= 0 ? (
+                                <TrendingUp className="h-4 w-4 text-emerald-500" />
+                              ) : (
+                                <TrendingDown className="h-4 w-4 text-rose-500" />
+                              )}
+                              <span className={cn(
+                                "text-sm font-bold",
+                                state.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"
+                              )}>
+                                {formatIndianNumber(state.netProfit)}
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    </div>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <div className="ml-6 mr-2 mt-1 mb-2 bg-slate-50 dark:bg-slate-800/30 rounded-lg p-2">
+                          <div className="grid grid-cols-16 gap-1 px-2 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-400 bg-slate-200 dark:bg-slate-700/50 border-b border-slate-300 dark:border-slate-600 mb-1 rounded">
+                            <div className="col-span-4 flex items-center h-full">Product</div>
+                            <div className="col-span-2 text-center flex items-center justify-center h-full">Total</div>
+                            <div className="col-span-2 text-center flex items-center justify-center h-full">Delivered</div>
+                            <div className="col-span-2 text-center flex items-center justify-center h-full">RTO</div>
+                            <div className="col-span-2 text-center flex items-center justify-center h-full text-amber-600 dark:text-amber-400">NDR</div>
+                            <div className="col-span-2 text-center flex items-center justify-center h-full">Del %</div>
+                            <div className="col-span-2 text-right flex items-center justify-end h-full pr-2">Net Profit</div>
+                          </div>
+                          {state.products?.length > 0 ? (
+                            <div className="space-y-0.5 max-h-[200px] overflow-y-auto">
+                              {state.products.map((product: any, pIdx: number) => {
+                                const productTotal = (product.delivered || 0) + (product.rto || 0) + (product.ndr || 0);
+                                return (
+                                  <div 
+                                    key={`${state.state}-${product.productId}-${pIdx}`}
+                                    className={cn(
+                                      "grid grid-cols-16 gap-1 px-2 py-1.5 rounded text-xs",
+                                      product.netProfit < 0 
+                                        ? "bg-rose-50/50 dark:bg-rose-950/10" 
+                                        : "hover:bg-slate-100 dark:hover:bg-slate-700/30"
+                                    )}
+                                  >
+                                    <div className="col-span-4 flex items-center gap-2">
+                                      <div className="h-7 w-7 rounded bg-slate-100 dark:bg-slate-700 flex-shrink-0 overflow-hidden">
+                                        {product.imageUrl ? (
+                                          <img src={product.imageUrl} alt="" className="h-full w-full object-cover" />
+                                        ) : (
+                                          <div className="h-full w-full flex items-center justify-center">
+                                            <Package className="h-3 w-3 text-slate-400" />
+                                          </div>
+                                        )}
+                                      </div>
+                                      <span className="truncate" title={product.productTitle}>
+                                        {product.productTitle?.length > 20 ? product.productTitle.slice(0, 20) + '...' : product.productTitle}
+                                      </span>
+                                    </div>
+                                    <div className="col-span-2 flex items-center justify-center">
+                                      <span className="font-bold text-indigo-600">{productTotal}</span>
+                                    </div>
+                                    <div className="col-span-2 flex items-center justify-center">
+                                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">{product.delivered || 0}</span>
+                                    </div>
+                                    <div className="col-span-2 flex items-center justify-center">
+                                      <span className="font-semibold text-rose-500">{product.rto || 0}</span>
+                                    </div>
+                                    <div className="col-span-2 flex items-center justify-center">
+                                      <span className="font-semibold text-amber-600 dark:text-amber-400">{product.ndr || 0}</span>
+                                    </div>
+                                    <div className="col-span-2 flex items-center justify-center">
+                                      <div className="flex items-center gap-1">
+                                        <div className="w-8 h-1 bg-slate-200 dark:bg-slate-600 rounded-full overflow-hidden">
+                                          <div 
+                                            className={cn(
+                                              "h-full rounded-full",
+                                              product.deliveryRate >= 70 ? "bg-emerald-500" : product.deliveryRate >= 50 ? "bg-amber-500" : "bg-rose-500"
+                                            )}
+                                            style={{ width: `${Math.min(product.deliveryRate || 0, 100)}%` }}
+                                          />
+                                        </div>
+                                        <span className="font-medium">{product.deliveryRate || 0}%</span>
+                                      </div>
+                                    </div>
+                                    <div className="col-span-2 flex items-center justify-end">
+                                      <span className={cn(
+                                        "font-bold",
+                                        product.netProfit >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"
+                                      )}>
+                                        {formatIndianNumber(product.netProfit)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="text-center py-3 text-xs text-muted-foreground">
+                              No product data for this state
+                            </div>
+                          )}
+                        </div>
+                      </CollapsibleContent>
+                    </Collapsible>
                     );
                   })}
                 </div>
