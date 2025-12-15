@@ -15,7 +15,7 @@ import {
   Plus, Trash2, Edit, LogIn, ChevronDown, X, AlertTriangle, User,
   Wallet, CreditCard, RefreshCw, History, Percent, Play, CheckCircle, XCircle, Pause, FileText, ExternalLink, IndianRupee
 } from "lucide-react";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
@@ -217,6 +217,26 @@ async function fetchFeePreview(userId: string): Promise<FeePreview> {
   const res = await fetch(`/api/admin/marketing/billing/preview/${userId}`);
   if (!res.ok) throw new Error("Failed to fetch fee preview");
   return res.json();
+}
+
+interface UserSlabOverride {
+  customSlabs: Array<{ minRevenue: number; maxRevenue: number | null; feePercent: number }> | null;
+  customMinimumFee: string | null;
+}
+
+async function fetchUserSlabOverride(userId: string): Promise<UserSlabOverride> {
+  const res = await fetch(`/api/admin/marketing/wallet/${userId}/slabs`);
+  if (!res.ok) throw new Error("Failed to fetch user slab override");
+  return res.json();
+}
+
+async function updateUserSlabOverride(userId: string, customSlabs: Array<{ minRevenue: number; maxRevenue: number | null; feePercent: number }> | null, customMinimumFee: string | null): Promise<void> {
+  const res = await fetch(`/api/admin/marketing/wallet/${userId}/slabs`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ customSlabs, customMinimumFee }),
+  });
+  if (!res.ok) throw new Error("Failed to update user slab override");
 }
 
 async function enableMarketingService(userId: string): Promise<void> {
@@ -498,6 +518,9 @@ export default function Admin() {
   const [walletDescription, setWalletDescription] = useState("");
   const [editingMinFee, setEditingMinFee] = useState<string>("");
   const [editingStartDate, setEditingStartDate] = useState<{ userId: string; date: string } | null>(null);
+  const [showUserSlabsDialog, setShowUserSlabsDialog] = useState(false);
+  const [editingUserSlabs, setEditingUserSlabs] = useState<Array<{ minRevenue: string; maxRevenue: string; feePercent: string }>>([]);
+  const [editingUserMinFee, setEditingUserMinFee] = useState<string>("");
 
   const { data: adminCheck, isLoading: checkLoading } = useQuery({
     queryKey: ["admin-check"],
@@ -584,6 +607,43 @@ export default function Admin() {
     queryFn: () => fetchFeePreview(selectedWalletUser!.userId),
     enabled: !!selectedWalletUser,
   });
+
+  const { data: userSlabOverride } = useQuery({
+    queryKey: ["admin-user-slab-override", selectedWalletUser?.userId],
+    queryFn: () => fetchUserSlabOverride(selectedWalletUser!.userId),
+    enabled: !!selectedWalletUser && showUserSlabsDialog,
+  });
+
+  const updateUserSlabsMutation = useMutation({
+    mutationFn: ({ userId, customSlabs, customMinimumFee }: { 
+      userId: string; 
+      customSlabs: Array<{ minRevenue: number; maxRevenue: number | null; feePercent: number }> | null; 
+      customMinimumFee: string | null;
+    }) => updateUserSlabOverride(userId, customSlabs, customMinimumFee),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-user-slab-override", variables.userId] });
+      toast.success("User fee slabs updated");
+      setShowUserSlabsDialog(false);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  // Hydrate user slab form when data loads
+  useEffect(() => {
+    if (showUserSlabsDialog && userSlabOverride) {
+      if (userSlabOverride.customSlabs && userSlabOverride.customSlabs.length > 0) {
+        setEditingUserSlabs(userSlabOverride.customSlabs.map(s => ({
+          minRevenue: String(s.minRevenue),
+          maxRevenue: s.maxRevenue ? String(s.maxRevenue) : "",
+          feePercent: String(s.feePercent)
+        })));
+      }
+      if (userSlabOverride.customMinimumFee) {
+        setEditingUserMinFee(userSlabOverride.customMinimumFee);
+      }
+    }
+  }, [showUserSlabsDialog, userSlabOverride]);
 
   const enableServiceMutation = useMutation({
     mutationFn: enableMarketingService,
@@ -1612,6 +1672,21 @@ export default function Admin() {
                               <Button
                                 variant="ghost"
                                 size="sm"
+                                onClick={() => {
+                                  setSelectedWalletUser(wallet);
+                                  // Initialize editing state from existing override or empty
+                                  setEditingUserSlabs([]);
+                                  setEditingUserMinFee("");
+                                  setShowUserSlabsDialog(true);
+                                }}
+                                data-testid={`btn-user-slabs-${wallet.userId}`}
+                                title="Custom Fee Slabs"
+                              >
+                                <Percent className="h-3.5 w-3.5 text-purple-500" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
                                 onClick={() => runBillingMutation.mutate(wallet.userId)}
                                 disabled={runBillingMutation.isPending}
                                 data-testid={`btn-run-billing-${wallet.userId}`}
@@ -2218,6 +2293,214 @@ export default function Admin() {
               </div>
             </ScrollArea>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* User Custom Slabs Dialog */}
+      <Dialog open={showUserSlabsDialog} onOpenChange={(open) => {
+        setShowUserSlabsDialog(open);
+        if (!open) {
+          setEditingUserSlabs([]);
+          setEditingUserMinFee("");
+        }
+      }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Percent className="h-5 w-5 text-purple-500" />
+              Custom Fee Settings
+            </DialogTitle>
+            <DialogDescription>
+              Set custom fee slabs and minimum fee for {selectedWalletUser?.email || selectedWalletUser?.username}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-4">
+            {/* Custom Minimum Fee */}
+            <div className="space-y-2">
+              <Label>Custom Minimum Fee (₹)</Label>
+              <div className="flex gap-2">
+                <Input
+                  type="number"
+                  placeholder={userSlabOverride?.customMinimumFee || "Use default (₹20,000)"}
+                  value={editingUserMinFee}
+                  onChange={(e) => setEditingUserMinFee(e.target.value)}
+                  data-testid="input-user-min-fee"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Leave empty to use the default minimum fee. Current: ₹{userSlabOverride?.customMinimumFee || "20,000 (default)"}
+              </p>
+            </div>
+
+            {/* Custom Slabs */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label>Custom Fee Slabs</Label>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setEditingUserSlabs([...editingUserSlabs, { minRevenue: "", maxRevenue: "", feePercent: "" }]);
+                  }}
+                  data-testid="btn-add-slab"
+                >
+                  <Plus className="h-3 w-3 mr-1" />
+                  Add Slab
+                </Button>
+              </div>
+              
+              {userSlabOverride?.customSlabs && userSlabOverride.customSlabs.length > 0 && editingUserSlabs.length === 0 && (
+                <div className="p-3 bg-purple-500/10 border border-purple-500/20 rounded-lg">
+                  <p className="text-xs font-medium text-purple-600 dark:text-purple-400 mb-2">Current Custom Slabs:</p>
+                  {userSlabOverride.customSlabs.map((slab, idx) => (
+                    <p key={idx} className="text-xs text-muted-foreground">
+                      Tier {idx + 1}: ₹{(slab.minRevenue / 100000).toFixed(1)}L - {slab.maxRevenue ? `₹${(slab.maxRevenue / 100000).toFixed(1)}L` : "∞"} → {slab.feePercent}%
+                    </p>
+                  ))}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="mt-2 h-6 text-xs"
+                    onClick={() => {
+                      setEditingUserSlabs(userSlabOverride.customSlabs!.map(s => ({
+                        minRevenue: String(s.minRevenue),
+                        maxRevenue: s.maxRevenue ? String(s.maxRevenue) : "",
+                        feePercent: String(s.feePercent)
+                      })));
+                    }}
+                  >
+                    <Edit className="h-3 w-3 mr-1" />
+                    Edit Slabs
+                  </Button>
+                </div>
+              )}
+
+              {editingUserSlabs.length > 0 && (
+                <div className="space-y-2">
+                  {editingUserSlabs.map((slab, idx) => (
+                    <div key={idx} className="flex items-center gap-2 p-2 border rounded-lg">
+                      <div className="flex-1 grid grid-cols-3 gap-2">
+                        <div>
+                          <Label className="text-[10px]">Min (₹)</Label>
+                          <Input
+                            type="number"
+                            placeholder="0"
+                            value={slab.minRevenue}
+                            onChange={(e) => {
+                              const newSlabs = [...editingUserSlabs];
+                              newSlabs[idx].minRevenue = e.target.value;
+                              setEditingUserSlabs(newSlabs);
+                            }}
+                            className="h-8 text-xs"
+                            data-testid={`input-slab-min-${idx}`}
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-[10px]">Max (₹)</Label>
+                          <Input
+                            type="number"
+                            placeholder="∞"
+                            value={slab.maxRevenue}
+                            onChange={(e) => {
+                              const newSlabs = [...editingUserSlabs];
+                              newSlabs[idx].maxRevenue = e.target.value;
+                              setEditingUserSlabs(newSlabs);
+                            }}
+                            className="h-8 text-xs"
+                            data-testid={`input-slab-max-${idx}`}
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-[10px]">Fee %</Label>
+                          <Input
+                            type="number"
+                            step="0.1"
+                            placeholder="3.0"
+                            value={slab.feePercent}
+                            onChange={(e) => {
+                              const newSlabs = [...editingUserSlabs];
+                              newSlabs[idx].feePercent = e.target.value;
+                              setEditingUserSlabs(newSlabs);
+                            }}
+                            className="h-8 text-xs"
+                            data-testid={`input-slab-percent-${idx}`}
+                          />
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0"
+                        onClick={() => {
+                          setEditingUserSlabs(editingUserSlabs.filter((_, i) => i !== idx));
+                        }}
+                      >
+                        <Trash2 className="h-3 w-3 text-red-500" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {(!userSlabOverride?.customSlabs || userSlabOverride.customSlabs.length === 0) && editingUserSlabs.length === 0 && (
+                <p className="text-xs text-muted-foreground p-3 bg-muted rounded-lg">
+                  No custom slabs set. This user will use the global fee slabs. Click "Add Slab" to create custom rates.
+                </p>
+              )}
+            </div>
+
+            {/* Clear Custom Settings */}
+            {(userSlabOverride?.customSlabs || userSlabOverride?.customMinimumFee) && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full text-red-500 border-red-500/20 hover:bg-red-500/10"
+                onClick={() => {
+                  if (selectedWalletUser) {
+                    updateUserSlabsMutation.mutate({
+                      userId: selectedWalletUser.userId,
+                      customSlabs: null,
+                      customMinimumFee: null,
+                    });
+                  }
+                }}
+                data-testid="btn-clear-custom-settings"
+              >
+                <Trash2 className="h-3 w-3 mr-1" />
+                Clear All Custom Settings (Use Global)
+              </Button>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowUserSlabsDialog(false)}>Cancel</Button>
+            <Button
+              onClick={() => {
+                if (selectedWalletUser) {
+                  const slabs = editingUserSlabs.length > 0 
+                    ? editingUserSlabs.map(s => ({
+                        minRevenue: parseFloat(s.minRevenue) || 0,
+                        maxRevenue: s.maxRevenue ? parseFloat(s.maxRevenue) : null,
+                        feePercent: parseFloat(s.feePercent) || 0,
+                      }))
+                    : null;
+                  const minFee = editingUserMinFee ? editingUserMinFee : null;
+                  updateUserSlabsMutation.mutate({
+                    userId: selectedWalletUser.userId,
+                    customSlabs: slabs,
+                    customMinimumFee: minFee,
+                  });
+                }
+              }}
+              disabled={updateUserSlabsMutation.isPending}
+              className="bg-purple-500 hover:bg-purple-600"
+              data-testid="btn-save-user-slabs"
+            >
+              {updateUserSlabsMutation.isPending ? (
+                <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+              ) : null}
+              Save Custom Settings
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </AdminLayout>
