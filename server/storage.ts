@@ -53,6 +53,54 @@ import type {
 const sql = neon(process.env.DATABASE_URL!);
 const db = drizzle(sql, { schema });
 
+export interface OrderKPIs {
+  totalOrders: number;
+  deliveredCount: number;
+  rtoCount: number;
+  lostCount: number;
+  cancelledCount: number;
+  inTransitCount: number;
+  ndrCount: number;
+  createdCount: number;
+  manifestedCount: number;
+  grossSales: number;
+  netRevenue: number;
+  deliveredRevenue: number;
+  deliveredProfit: number;
+  rtoLoss: number;
+  lostLoss: number;
+  totalLoss: number;
+  netProfit: number;
+  totalCogs: number;
+  totalShipping: number;
+  totalAdCost: number;
+  pipelineInvestment: number;
+  unutilizedCosts: number;
+  inventoryStuckInCycle: number;
+  deliveryRate: number;
+  aov: number;
+  daysInRange: number;
+}
+
+export interface PaginationOptions {
+  page: number;
+  limit: number;
+  status?: string;
+  search?: string;
+  startDate?: Date;
+  endDate?: Date;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+}
+
+export interface PaginatedOrders {
+  orders: Order[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
 export interface IStorage {
   // Users
   getUser(id: string): Promise<User | undefined>;
@@ -108,6 +156,8 @@ export interface IStorage {
   bulkUpdateOrderStatus(updates: Array<{ orderId: string; status: string; storeId: number }>): Promise<void>;
   deleteDemoOrders(storeId: number): Promise<number>;
   deleteDemoProducts(storeId: number): Promise<number>;
+  getOrderKPIsSQL(storeId: number, startDate?: Date, endDate?: Date): Promise<OrderKPIs>;
+  getOrdersPaginated(storeId: number, options: PaginationOptions): Promise<PaginatedOrders>;
 
   // Cost Settings
   getCostSettings(storeId: number): Promise<CostSettings | undefined>;
@@ -679,6 +729,291 @@ export class DatabaseStorage implements IStorage {
     }
     
     return deletedCount;
+  }
+
+  async getOrderKPIsSQL(storeId: number, startDate?: Date, endDate?: Date): Promise<OrderKPIs> {
+    let startDateStr = startDate ? startDate.toISOString().split('T')[0] : null;
+    let endDateStr = endDate ? endDate.toISOString().split('T')[0] : null;
+
+    const isAllTime = !startDate || !endDate || 
+      startDateStr?.includes('1970') || endDateStr?.includes('2099');
+
+    const kpiQuery = drizzleSql`
+      SELECT
+        COUNT(*) as all_orders,
+        COUNT(*) FILTER (WHERE LOWER(status) != 'cancelled') as non_cancelled_orders,
+        COUNT(*) FILTER (WHERE LOWER(status) = 'delivered') as delivered_count,
+        COUNT(*) FILTER (WHERE LOWER(status) = 'rto') as rto_count,
+        COUNT(*) FILTER (WHERE LOWER(status) = 'lost') as lost_count,
+        COUNT(*) FILTER (WHERE LOWER(status) = 'cancelled') as cancelled_count,
+        COUNT(*) FILTER (WHERE LOWER(status) = 'in transit') as in_transit_count,
+        COUNT(*) FILTER (WHERE LOWER(status) = 'ndr') as ndr_count,
+        COUNT(*) FILTER (WHERE LOWER(status) = 'created') as created_count,
+        COUNT(*) FILTER (WHERE LOWER(status) = 'manifested') as manifested_count,
+        
+        -- Gross Sales: ALL orders including cancelled (subtotal + discounts)
+        COALESCE(SUM(
+          CASE WHEN COALESCE(subtotal_price::numeric, 0) > 0 
+            THEN COALESCE(subtotal_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
+            ELSE COALESCE(selling_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
+          END
+        ), 0) as gross_sales,
+        
+        -- Cancelled Revenue: sum from cancelled orders only
+        COALESCE(SUM(
+          CASE WHEN LOWER(status) = 'cancelled' THEN
+            CASE WHEN COALESCE(subtotal_price::numeric, 0) > 0 
+              THEN COALESCE(subtotal_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
+              ELSE COALESCE(selling_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
+            END
+          ELSE 0 END
+        ), 0) as cancelled_revenue,
+        
+        -- Net Revenue (Shopify Total Sales): non-cancelled orders (subtotal - refunds + tax + shipping)
+        COALESCE(SUM(
+          CASE WHEN LOWER(status) != 'cancelled' THEN
+            CASE WHEN COALESCE(subtotal_price::numeric, 0) > 0 
+              THEN COALESCE(subtotal_price::numeric, 0) - COALESCE(total_refunds::numeric, 0) + COALESCE(total_tax::numeric, 0) + COALESCE(total_shipping_price::numeric, 0)
+              ELSE COALESCE(selling_price::numeric, 0)
+            END
+          ELSE 0 END
+        ), 0) as net_revenue,
+        
+        -- Delivered Revenue
+        COALESCE(SUM(CASE WHEN LOWER(status) = 'delivered' THEN COALESCE(selling_price::numeric, 0) ELSE 0 END), 0) as delivered_revenue,
+        
+        -- Delivered Profit: selling_price - cogs - shipping_cost - ad_cost
+        COALESCE(SUM(
+          CASE WHEN LOWER(status) = 'delivered' THEN
+            COALESCE(selling_price::numeric, 0) - COALESCE(cogs::numeric, 0) - COALESCE(shipping_cost::numeric, 0) - COALESCE(ad_cost::numeric, 0)
+          ELSE 0 END
+        ), 0) as delivered_profit,
+        
+        -- RTO Loss: shipping_cost + ad_cost (product returned)
+        COALESCE(SUM(
+          CASE WHEN LOWER(status) = 'rto' THEN COALESCE(shipping_cost::numeric, 0) + COALESCE(ad_cost::numeric, 0) ELSE 0 END
+        ), 0) as rto_loss,
+        
+        -- Lost Loss: cogs + shipping_cost + ad_cost (product gone)
+        COALESCE(SUM(
+          CASE WHEN LOWER(status) = 'lost' THEN COALESCE(cogs::numeric, 0) + COALESCE(shipping_cost::numeric, 0) + COALESCE(ad_cost::numeric, 0) ELSE 0 END
+        ), 0) as lost_loss,
+        
+        -- Total COGS from delivered orders only
+        COALESCE(SUM(CASE WHEN LOWER(status) = 'delivered' THEN COALESCE(cogs::numeric, 0) ELSE 0 END), 0) as total_cogs,
+        
+        -- Total Shipping from all orders
+        COALESCE(SUM(COALESCE(shipping_cost::numeric, 0)), 0) as total_shipping,
+        
+        -- Total Ad Cost from all orders
+        COALESCE(SUM(COALESCE(ad_cost::numeric, 0)), 0) as total_ad_cost,
+        
+        -- Pipeline Investment: COGS + Shipping + Ad Cost for incomplete orders (In Transit, NDR, Created, Manifested)
+        COALESCE(SUM(
+          CASE WHEN LOWER(status) IN ('in transit', 'ndr', 'created', 'manifested') THEN
+            COALESCE(cogs::numeric, 0) + COALESCE(shipping_cost::numeric, 0) + COALESCE(ad_cost::numeric, 0)
+          ELSE 0 END
+        ), 0) as pipeline_investment,
+        
+        -- Unutilized Costs: sunk costs per status
+        -- Created: only ad cost (not yet shipped)
+        -- Cancelled: only ad cost (never shipped)
+        -- In Transit/NDR/Manifested: shipping + ad costs
+        COALESCE(SUM(
+          CASE WHEN LOWER(status) = 'created' THEN COALESCE(ad_cost::numeric, 0) ELSE 0 END
+        ), 0) as created_unused,
+        
+        COALESCE(SUM(
+          CASE WHEN LOWER(status) = 'cancelled' THEN COALESCE(ad_cost::numeric, 0) ELSE 0 END
+        ), 0) as cancelled_unused,
+        
+        COALESCE(SUM(
+          CASE WHEN LOWER(status) IN ('in transit', 'ndr', 'manifested') THEN 
+            COALESCE(shipping_cost::numeric, 0) + COALESCE(ad_cost::numeric, 0) 
+          ELSE 0 END
+        ), 0) as other_unused,
+        
+        -- Inventory Stuck in Cycle: COGS of shipped incomplete orders (Manifested, In Transit, NDR)
+        COALESCE(SUM(
+          CASE WHEN LOWER(status) IN ('manifested', 'in transit', 'ndr') THEN COALESCE(cogs::numeric, 0) ELSE 0 END
+        ), 0) as inventory_stuck,
+        
+        MIN(order_date) as first_order_date,
+        MAX(order_date) as last_order_date
+        
+      FROM orders
+      WHERE store_id = ${storeId}
+      ${isAllTime ? drizzleSql`` : drizzleSql`
+        AND DATE(order_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') >= ${startDateStr}::date
+        AND DATE(order_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') <= ${endDateStr}::date
+      `}
+    `;
+
+    const result = await db.execute(kpiQuery);
+    const row = result.rows[0] as any;
+
+    const allOrders = parseInt(row.all_orders || '0');
+    const deliveredCount = parseInt(row.delivered_count || '0');
+    const rtoCount = parseInt(row.rto_count || '0');
+    const lostCount = parseInt(row.lost_count || '0');
+    const cancelledCount = parseInt(row.cancelled_count || '0');
+    const inTransitCount = parseInt(row.in_transit_count || '0');
+    const ndrCount = parseInt(row.ndr_count || '0');
+    const createdCount = parseInt(row.created_count || '0');
+    const manifestedCount = parseInt(row.manifested_count || '0');
+
+    // totalOrders = ALL orders (including cancelled) to match Orders page
+    const totalOrders = allOrders;
+
+    const grossSales = parseFloat(row.gross_sales || '0');
+    const cancelledRevenue = parseFloat(row.cancelled_revenue || '0');
+    // Net Sales = Gross Sales - Cancelled Revenue (matches JS logic)
+    const netSales = grossSales - cancelledRevenue;
+    const netRevenue = parseFloat(row.net_revenue || '0');
+    const deliveredRevenue = parseFloat(row.delivered_revenue || '0');
+    const deliveredProfit = parseFloat(row.delivered_profit || '0');
+    const rtoLoss = parseFloat(row.rto_loss || '0');
+    const lostLoss = parseFloat(row.lost_loss || '0');
+    const totalLoss = rtoLoss + lostLoss;
+    const netProfit = deliveredProfit - totalLoss;
+    const totalCogs = parseFloat(row.total_cogs || '0');
+    const totalShipping = parseFloat(row.total_shipping || '0');
+    const totalAdCost = parseFloat(row.total_ad_cost || '0');
+    const pipelineInvestment = parseFloat(row.pipeline_investment || '0');
+    
+    // Unutilized costs: sum of created + cancelled + other
+    const createdUnused = parseFloat(row.created_unused || '0');
+    const cancelledUnused = parseFloat(row.cancelled_unused || '0');
+    const otherUnused = parseFloat(row.other_unused || '0');
+    const unutilizedCosts = createdUnused + cancelledUnused + otherUnused;
+    
+    const inventoryStuckInCycle = parseFloat(row.inventory_stuck || '0');
+
+    // Delivery Rate = delivered / (delivered + rto) * 100 (matches JS logic, excludes lost)
+    const deliveryDenominator = deliveredCount + rtoCount;
+    const deliveryRate = deliveryDenominator > 0 ? (deliveredCount / deliveryDenominator) * 100 : 0;
+    
+    // AOV = Net Revenue / Total Orders
+    const aov = totalOrders > 0 ? netRevenue / totalOrders : 0;
+
+    let daysInRange = 30;
+    if (isAllTime && row.first_order_date && row.last_order_date) {
+      const firstDate = new Date(row.first_order_date).getTime();
+      const lastDate = new Date(row.last_order_date).getTime();
+      daysInRange = Math.max(1, Math.ceil((lastDate - firstDate) / (1000 * 60 * 60 * 24)) + 1);
+    } else if (startDate && endDate) {
+      daysInRange = Math.max(1, Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+    }
+
+    return {
+      totalOrders,
+      deliveredCount,
+      rtoCount,
+      lostCount,
+      cancelledCount,
+      inTransitCount,
+      ndrCount,
+      createdCount,
+      manifestedCount,
+      grossSales,
+      netRevenue,
+      deliveredRevenue,
+      deliveredProfit,
+      rtoLoss,
+      lostLoss,
+      totalLoss,
+      netProfit,
+      totalCogs,
+      totalShipping,
+      totalAdCost,
+      pipelineInvestment,
+      unutilizedCosts,
+      inventoryStuckInCycle,
+      deliveryRate,
+      aov,
+      daysInRange,
+    };
+  }
+
+  async getOrdersPaginated(storeId: number, options: PaginationOptions): Promise<PaginatedOrders> {
+    const { page, limit, status, search, startDate, endDate, sortBy = 'orderDate', sortOrder = 'desc' } = options;
+    const offset = (page - 1) * limit;
+
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const startDateStr = startDate ? startDate.toISOString().split('T')[0] : null;
+    const endDateStr = endDate ? endDate.toISOString().split('T')[0] : null;
+    const isAllTime = !startDate || !endDate || startDateStr?.includes('1970') || endDateStr?.includes('2099');
+
+    let countQuery = drizzleSql`
+      SELECT COUNT(*) as total FROM orders
+      WHERE store_id = ${storeId}
+      ${status && status !== 'all' ? drizzleSql`AND LOWER(status) = ${status.toLowerCase()}` : drizzleSql``}
+      ${search ? drizzleSql`AND (order_number ILIKE ${'%' + search + '%'} OR tracking_number ILIKE ${'%' + search + '%'})` : drizzleSql``}
+      ${!isAllTime ? drizzleSql`
+        AND DATE(order_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') >= ${startDateStr}::date
+        AND DATE(order_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') <= ${endDateStr}::date
+      ` : drizzleSql``}
+    `;
+
+    const countResult = await db.execute(countQuery);
+    const total = parseInt((countResult.rows[0] as any).total || '0');
+
+    const sortColumn = sortBy === 'orderDate' ? 'order_date' : 
+                       sortBy === 'sellingPrice' ? 'selling_price' : 
+                       sortBy === 'status' ? 'status' : 'order_date';
+    const sortDir = sortOrder === 'asc' ? drizzleSql`ASC` : drizzleSql`DESC`;
+
+    const ordersQuery = drizzleSql`
+      SELECT * FROM orders
+      WHERE store_id = ${storeId}
+      ${status && status !== 'all' ? drizzleSql`AND LOWER(status) = ${status.toLowerCase()}` : drizzleSql``}
+      ${search ? drizzleSql`AND (order_number ILIKE ${'%' + search + '%'} OR tracking_number ILIKE ${'%' + search + '%'})` : drizzleSql``}
+      ${!isAllTime ? drizzleSql`
+        AND DATE(order_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') >= ${startDateStr}::date
+        AND DATE(order_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') <= ${endDateStr}::date
+      ` : drizzleSql``}
+      ORDER BY ${drizzleSql.raw(sortColumn)} ${sortDir}
+      LIMIT ${limit} OFFSET ${offset}
+    `;
+
+    const ordersResult = await db.execute(ordersQuery);
+    const orders = ordersResult.rows.map((row: any) => ({
+      id: row.id,
+      storeId: row.store_id,
+      orderId: row.order_id,
+      orderNumber: row.order_number,
+      orderDate: new Date(row.order_date),
+      status: row.status,
+      statusFromCsv: row.status_from_csv,
+      statusUpdatedAt: row.status_updated_at ? new Date(row.status_updated_at) : null,
+      customerState: row.customer_state,
+      items: row.items,
+      sellingPrice: row.selling_price,
+      cogs: row.cogs,
+      shippingCost: row.shipping_cost,
+      adCost: row.ad_cost,
+      profit: row.profit,
+      paymentMethod: row.payment_method,
+      subtotalPrice: row.subtotal_price,
+      totalDiscounts: row.total_discounts,
+      totalTax: row.total_tax,
+      totalShippingPrice: row.total_shipping_price,
+      totalRefunds: row.total_refunds,
+      trackingNumber: row.tracking_number,
+      trackingCompany: row.tracking_company,
+      trackingUrl: row.tracking_url,
+      statusSource: row.status_source,
+      createdAt: new Date(row.created_at),
+      updatedAt: new Date(row.updated_at),
+    })) as Order[];
+
+    return {
+      orders,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   // Cost Settings

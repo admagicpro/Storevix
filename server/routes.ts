@@ -5598,6 +5598,96 @@ export async function registerRoutes(
     });
   });
 
+  // Optimized KPI endpoint using SQL aggregations
+  app.get("/api/dashboard/kpis-optimized", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    const startDate = req.query.startDate as string;
+    const endDate = req.query.endDate as string;
+    
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    
+    try {
+      const start = startDate ? new Date(startDate) : undefined;
+      const end = endDate ? new Date(endDate) : undefined;
+      
+      const kpis = await storage.getOrderKPIsSQL(storeId, start, end);
+      
+      // Get actual Meta ad spend
+      let actualMetaAdSpend = 0;
+      if (start && end) {
+        actualMetaAdSpend = await storage.getTotalAdSpend(storeId, start, end);
+      } else {
+        const allTimeStart = new Date('2020-01-01');
+        const allTimeEnd = new Date();
+        actualMetaAdSpend = await storage.getTotalAdSpend(storeId, allTimeStart, allTimeEnd);
+      }
+      
+      const totalAdSpend = actualMetaAdSpend > 0 ? actualMetaAdSpend : kpis.totalAdCost;
+      const roas = totalAdSpend > 0 ? kpis.netRevenue / totalAdSpend : 0;
+      
+      res.json({
+        ...kpis,
+        totalAdSpend,
+        actualMetaAdSpend,
+        roas,
+        profitPerDelivered: kpis.deliveredCount > 0 ? kpis.deliveredProfit / kpis.deliveredCount : 0,
+        profitPerOrder: kpis.totalOrders > 0 ? kpis.netProfit / kpis.totalOrders : 0,
+        dailyOrdersRunRate: kpis.daysInRange > 0 ? kpis.totalOrders / kpis.daysInRange : 0,
+        dailySalesRunRate: kpis.daysInRange > 0 ? kpis.grossSales / kpis.daysInRange : 0,
+        delivered: kpis.deliveredCount,
+        rto: kpis.rtoCount,
+        lost: kpis.lostCount,
+        cancelled: kpis.cancelledCount,
+        inTransit: kpis.inTransitCount,
+        ndr: kpis.ndrCount,
+        created: kpis.createdCount,
+        manifested: kpis.manifestedCount,
+        profit: kpis.deliveredProfit,
+        loss: kpis.totalLoss,
+      });
+    } catch (error) {
+      console.error("Optimized KPI error:", error);
+      res.status(500).json({ error: "Failed to fetch KPIs" });
+    }
+  });
+
+  // Paginated orders endpoint for better performance
+  app.get("/api/orders/paginated", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = parseInt(req.query.limit as string) || 50;
+    const status = req.query.status as string;
+    const search = req.query.search as string;
+    const startDate = req.query.startDate as string;
+    const endDate = req.query.endDate as string;
+    const sortBy = req.query.sortBy as string || 'orderDate';
+    const sortOrder = (req.query.sortOrder as 'asc' | 'desc') || 'desc';
+    
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    
+    try {
+      const result = await storage.getOrdersPaginated(storeId, {
+        page,
+        limit,
+        status,
+        search,
+        startDate: startDate ? new Date(startDate) : undefined,
+        endDate: endDate ? new Date(endDate) : undefined,
+        sortBy,
+        sortOrder,
+      });
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Paginated orders error:", error);
+      res.status(500).json({ error: "Failed to fetch orders" });
+    }
+  });
+
   // Product Delivery Analytics - delivery ratio by product with state breakdown
   app.get("/api/analytics/product-delivery", async (req, res) => {
     const storeIdStr = req.query.storeId as string;
