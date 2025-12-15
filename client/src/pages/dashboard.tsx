@@ -817,22 +817,6 @@ export default function Dashboard() {
         </Popover>
       </div>
 
-      {/* Conservative Mode Toggle */}
-      <div className="flex items-center justify-end gap-2 px-1">
-        <div className="flex items-center gap-1.5 text-xs">
-          <Shield className={cn("h-3.5 w-3.5", conservativeMode ? "text-amber-500" : "text-muted-foreground")} />
-          <span className={cn("font-medium", conservativeMode ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
-            Conservative Mode
-          </span>
-        </div>
-        <Switch 
-          checked={conservativeMode} 
-          onCheckedChange={setConservativeMode}
-          data-testid="conservative-mode-toggle"
-          className="scale-90"
-        />
-      </div>
-
       {/* KPI Cards - 8 cards in 2 rows of 4 */}
       <div className="grid gap-2 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <ClickableKPICard
@@ -1070,7 +1054,23 @@ export default function Dashboard() {
         {/* Profit Breakdown Section (RIGHT) */}
         <Card className="bg-gradient-to-br from-slate-50 to-gray-50 dark:from-slate-900/50 dark:to-gray-900/50 border border-slate-200 dark:border-slate-700">
           <CardHeader className="pb-2 pt-3">
-            <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300">Profit Breakdown</CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-semibold text-slate-700 dark:text-slate-300">Profit Breakdown</CardTitle>
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 text-xs">
+                  <Shield className={cn("h-3.5 w-3.5", conservativeMode ? "text-amber-500" : "text-muted-foreground")} />
+                  <span className={cn("font-medium", conservativeMode ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
+                    Conservative
+                  </span>
+                </div>
+                <Switch 
+                  checked={conservativeMode} 
+                  onCheckedChange={setConservativeMode}
+                  data-testid="conservative-mode-toggle"
+                  className="scale-90"
+                />
+              </div>
+            </div>
           </CardHeader>
           <CardContent className="space-y-1.5 pb-3">
             {/* Gross Sales */}
