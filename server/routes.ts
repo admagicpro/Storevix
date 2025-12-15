@@ -2070,9 +2070,9 @@ export async function registerRoutes(
     req.session.shopifyShop = normalizedShop;
     req.session.shopifyStoreId = storeId ? parseInt(storeId, 10) : null;
     
-    const clientId = process.env.SHOPIFY_CLIENT_ID;
+    const clientId = process.env.SHOPIFY_API_KEY;
     if (!clientId) {
-      return res.status(500).json({ error: "Shopify Client ID not configured" });
+      return res.status(500).json({ error: "Shopify API Key not configured" });
     }
     
     const shopifyUrl = `https://${normalizedShop}/admin/oauth/authorize?client_id=${clientId}&scope=${scopes}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${nonce}`;
@@ -2117,8 +2117,8 @@ export async function registerRoutes(
     }
 
     try {
-      const clientId = process.env.SHOPIFY_CLIENT_ID;
-      const clientSecret = process.env.SHOPIFY_APP_SHARED_SECRET;
+      const clientId = process.env.SHOPIFY_API_KEY;
+      const clientSecret = process.env.SHOPIFY_API_SECRET;
       
       if (!clientId || !clientSecret) {
         return res.redirect("/integrations?error=Shopify+credentials+not+configured");
