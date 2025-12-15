@@ -1,6 +1,10 @@
 import { storage } from "./storage";
 import { fetchShopifyOrders, fetchShopifyProducts, transformShopifyOrder, buildProductImageMap } from "./shopify";
 import { getDailyAdSpend } from "./meta-ads";
+import { syncOrdersWithShiprocket } from "./shiprocket";
+import { syncOrdersWithDelhivery } from "./delhivery";
+import { syncOrdersWithExpressfly } from "./expressfly";
+import { syncOrdersWithIThink } from "./ithinklogistics";
 
 const SYNC_INTERVAL = 5 * 60 * 1000; // 5 minutes
 
@@ -139,6 +143,116 @@ export async function syncFullMetaHistory(
   return { totalDays, totalSpend };
 }
 
+// Helper to apply courier updates to database with statusSource
+async function applyCourierUpdates(
+  updates: Array<{ orderId: number; status: string; awb?: string }>,
+  source: string
+): Promise<number> {
+  let applied = 0;
+  for (const update of updates) {
+    try {
+      await storage.updateOrder(update.orderId, {
+        status: update.status,
+        statusSource: source,
+        trackingNumber: update.awb || undefined,
+      });
+      applied++;
+    } catch (error) {
+      console.error(`[sync] Failed to apply update for order ${update.orderId}:`, error);
+    }
+  }
+  return applied;
+}
+
+// Sync courier delivery statuses for a store (Shiprocket, Delhivery, ExpressFly, iThink)
+// Exported so it can be called from routes after integration connects
+export async function syncCourierStatuses(store: any): Promise<void> {
+  try {
+    // Get orders with tracking numbers that need status updates
+    const ordersWithTracking = await storage.getOrdersWithTrackingNumber(store.id);
+    
+    if (ordersWithTracking.length === 0) {
+      return;
+    }
+    
+    // Filter to orders that haven't reached terminal status (Delivered, RTO, Cancelled)
+    const ordersToSync = ordersWithTracking.filter(o => {
+      const status = o.status?.toLowerCase() || "";
+      return !["delivered", "rto", "cancelled"].includes(status);
+    });
+    
+    if (ordersToSync.length === 0) {
+      return;
+    }
+    
+    const orderData = ordersToSync.map(o => ({
+      id: o.id,
+      trackingNumber: o.trackingNumber,
+      orderNumber: o.orderNumber,
+    }));
+    
+    // Sync with Shiprocket if connected
+    if (store.shiprocketToken) {
+      const tokenExpired = store.shiprocketTokenExpiresAt && new Date(store.shiprocketTokenExpiresAt) < new Date();
+      if (!tokenExpired) {
+        try {
+          const result = await syncOrdersWithShiprocket(store.shiprocketToken, orderData);
+          if (result.updates.length > 0) {
+            const applied = await applyCourierUpdates(result.updates, "shiprocket");
+            console.log(`[sync] Shiprocket: Applied ${applied} status updates for store ${store.id}`);
+          }
+        } catch (error) {
+          console.error(`[sync] Shiprocket sync error for store ${store.id}:`, error);
+        }
+      }
+    }
+    
+    // Sync with Delhivery if connected
+    if (store.delhiveryApiToken) {
+      try {
+        const result = await syncOrdersWithDelhivery(store.delhiveryApiToken, orderData);
+        if (result.updates.length > 0) {
+          const applied = await applyCourierUpdates(result.updates, "delhivery");
+          console.log(`[sync] Delhivery: Applied ${applied} status updates for store ${store.id}`);
+        }
+      } catch (error) {
+        console.error(`[sync] Delhivery sync error for store ${store.id}:`, error);
+      }
+    }
+    
+    // Sync with ExpressFly if connected
+    if (store.expressflyToken) {
+      const tokenExpired = store.expressflyTokenExpiresAt && new Date(store.expressflyTokenExpiresAt) < new Date();
+      if (!tokenExpired) {
+        try {
+          const result = await syncOrdersWithExpressfly(store.expressflyToken, orderData);
+          if (result.updates.length > 0) {
+            const applied = await applyCourierUpdates(result.updates, "expressfly");
+            console.log(`[sync] ExpressFly: Applied ${applied} status updates for store ${store.id}`);
+          }
+        } catch (error) {
+          console.error(`[sync] ExpressFly sync error for store ${store.id}:`, error);
+        }
+      }
+    }
+    
+    // Sync with iThink if connected
+    if (store.ithinkAccessToken && store.ithinkSecretKey) {
+      try {
+        const result = await syncOrdersWithIThink(store.ithinkAccessToken, store.ithinkSecretKey, orderData);
+        if (result.updates.length > 0) {
+          const applied = await applyCourierUpdates(result.updates, "ithinklogistics");
+          console.log(`[sync] iThink: Applied ${applied} status updates for store ${store.id}`);
+        }
+      } catch (error) {
+        console.error(`[sync] iThink sync error for store ${store.id}:`, error);
+      }
+    }
+  } catch (error) {
+    console.error(`[sync] Error syncing courier statuses for store ${store.id}:`, error);
+  }
+}
+
 // Incremental sync for regular background updates (last 90 days)
 async function syncMetaAdSpend(storeId: number): Promise<void> {
   try {
@@ -194,6 +308,124 @@ async function syncMetaAdSpend(storeId: number): Promise<void> {
     
   } catch (error) {
     console.error("[sync] Error syncing Meta ad spend:", error);
+  }
+}
+
+// Sync a single store - used when an integration is first connected
+// This does a full sync: Shopify orders + products, courier statuses, and Meta ads
+export async function syncSingleStore(storeId: number): Promise<void> {
+  const store = await storage.getStore(storeId);
+  if (!store) {
+    console.log(`[sync] Store ${storeId} not found`);
+    return;
+  }
+  
+  console.log(`[sync] Starting single store sync for: ${store.name} (ID: ${storeId})`);
+  
+  try {
+    // If Shopify is connected, sync orders and products
+    if (store.shopifyAccessToken && store.shopifyUrl) {
+      // Clean up demo data if it exists
+      const demoOrdersDeleted = await storage.deleteDemoOrders(storeId);
+      const demoProductsDeleted = await storage.deleteDemoProducts(storeId);
+      if (demoOrdersDeleted > 0 || demoProductsDeleted > 0) {
+        console.log(`[sync] Cleaned up ${demoOrdersDeleted} demo orders and ${demoProductsDeleted} demo products`);
+      }
+
+      // Fetch products for image mapping
+      const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
+      const imageMap = buildProductImageMap(shopifyProducts);
+      console.log(`[sync] Built image map with ${imageMap.size} product images`);
+
+      // Fetch orders
+      const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
+      console.log(`[sync] Fetched ${shopifyOrders.length} orders from Shopify`);
+
+      // Get cost settings
+      const costSettings = await storage.getCostSettings(storeId);
+      const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+      const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
+      const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+      const manualAdSpend = parseFloat(costSettings?.manualAdSpend || "0");
+
+      let syncedCount = 0;
+      let updatedCount = 0;
+
+      for (const shopifyOrder of shopifyOrders) {
+        const existingOrder = await storage.getOrderByOrderId(storeId, shopifyOrder.id.toString());
+        const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, imageMap);
+        
+        const sellingPrice = parseFloat(transformedOrder.sellingPrice);
+        const calculatedCogs = fallbackCogsType === "fixed" 
+          ? fallbackCogs 
+          : (sellingPrice * (fallbackCogs / 100));
+        transformedOrder.cogs = calculatedCogs.toFixed(2);
+        
+        const shippingCost = fixedShippingCost > 0 
+          ? fixedShippingCost 
+          : parseFloat(transformedOrder.shippingCost || "0");
+        transformedOrder.shippingCost = shippingCost.toFixed(2);
+        
+        const orderDate = new Date(transformedOrder.orderDate);
+        const adSpendPerOrder = await storage.getAdCostForOrderDate(storeId, orderDate, manualAdSpend);
+        transformedOrder.adCost = adSpendPerOrder.toFixed(2);
+        
+        const cogsValue = parseFloat(transformedOrder.cogs || "0");
+
+        if (!existingOrder) {
+          const status = transformedOrder.status.toLowerCase();
+          if (status === "delivered") {
+            transformedOrder.profit = (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2);
+          } else {
+            transformedOrder.profit = "0";
+          }
+          await storage.createOrder(transformedOrder as any);
+          syncedCount++;
+        } else {
+          const existingSource = existingOrder.statusSource || (existingOrder.statusFromCsv ? "csv_import" : "shopify");
+          const canOverride = canShopifyOverrideStatus(existingSource);
+          const existingStatus = existingOrder.status.toLowerCase();
+          const isManualStatus = ["rto", "cancelled"].includes(existingStatus);
+          
+          if (!canOverride || isManualStatus) {
+            await storage.updateOrder(existingOrder.id, { items: transformedOrder.items });
+          } else {
+            let finalStatus = existingStatus;
+            const shopifyStatus = transformedOrder.status.toLowerCase();
+            
+            if (shopifyStatus === "rto") finalStatus = "rto";
+            else if (shopifyStatus === "cancelled") finalStatus = "cancelled";
+            else if (shopifyStatus === "delivered") finalStatus = "delivered";
+            
+            const orderProfit = finalStatus === "delivered" 
+              ? (sellingPrice - cogsValue - shippingCost - adSpendPerOrder).toFixed(2)
+              : "0";
+            
+            await storage.updateOrder(existingOrder.id, {
+              items: transformedOrder.items,
+              shippingCost: transformedOrder.shippingCost,
+              adCost: transformedOrder.adCost,
+              cogs: transformedOrder.cogs,
+              status: finalStatus.charAt(0).toUpperCase() + finalStatus.slice(1),
+              profit: orderProfit,
+              statusSource: "shopify",
+            });
+          }
+          updatedCount++;
+        }
+      }
+      console.log(`[sync] Store ${store.name}: Synced ${syncedCount} new, updated ${updatedCount} existing orders`);
+    }
+    
+    // Sync courier statuses
+    await syncCourierStatuses(store);
+    
+    // Sync Meta ad spend
+    await syncMetaAdSpend(storeId);
+    
+    console.log(`[sync] Single store sync complete for: ${store.name}`);
+  } catch (error) {
+    console.error(`[sync] Error in single store sync for ${store.name}:`, error);
   }
 }
 
@@ -335,10 +567,35 @@ export async function syncAllStores() {
 
         console.log(`[sync] Store ${store.name}: Synced ${syncedCount} new, updated ${updatedCount} existing orders`);
         
+        // Sync courier delivery statuses (Shiprocket, Delhivery, ExpressFly, iThink)
+        await syncCourierStatuses(store);
+        
         // Sync Meta ad spend for this store (if Meta accounts are connected)
         await syncMetaAdSpend(store.id);
       } catch (error) {
         console.error(`[sync] Error syncing store ${store.name}:`, error);
+      }
+    }
+    
+    // Also sync stores that don't have Shopify but have courier integrations
+    const allStores = await storage.getStores();
+    for (const store of allStores) {
+      // Skip stores we already processed (have Shopify)
+      if (store.shopifyAccessToken && store.shopifyUrl) {
+        continue;
+      }
+      
+      // Check if store has any courier integrations
+      const hasCourier = store.shiprocketToken || store.delhiveryApiToken || 
+                         store.expressflyToken || (store.ithinkAccessToken && store.ithinkSecretKey);
+      
+      if (hasCourier) {
+        try {
+          console.log(`[sync] Syncing courier statuses for store: ${store.name} (ID: ${store.id})`);
+          await syncCourierStatuses(store);
+        } catch (error) {
+          console.error(`[sync] Error syncing courier statuses for store ${store.name}:`, error);
+        }
       }
     }
   } catch (error) {

@@ -44,6 +44,7 @@ import {
   runMonthEndReconciliation,
   runMonthEndReconciliationForAll
 } from "./billing-service";
+import { syncCourierStatuses, syncSingleStore, syncFullMetaHistory } from "./sync-service";
 
 // WebSocket clients for real-time notifications
 const wsClients = new Set<WebSocket>();
@@ -1269,6 +1270,11 @@ export async function registerRoutes(
         })
         .where(eq(stores.id, storeId));
 
+      // Trigger full background sync after successful connection (non-blocking)
+      syncSingleStore(storeId).catch(err => 
+        console.error("[sync] Background Shiprocket sync failed:", err)
+      );
+
       res.json({
         success: true,
         message: "Shiprocket connected successfully",
@@ -1471,6 +1477,11 @@ export async function registerRoutes(
         })
         .where(eq(stores.id, storeId));
 
+      // Trigger full background sync after successful connection (non-blocking)
+      syncSingleStore(storeId).catch(err => 
+        console.error("[sync] Background ExpressFly sync failed:", err)
+      );
+
       res.json({
         success: true,
         message: "ExpressFly connected successfully",
@@ -1669,6 +1680,11 @@ export async function registerRoutes(
         })
         .where(eq(stores.id, storeId));
 
+      // Trigger full background sync after successful connection (non-blocking)
+      syncSingleStore(storeId).catch(err => 
+        console.error("[sync] Background Delhivery sync failed:", err)
+      );
+
       res.json({
         success: true,
         message: "Delhivery connected successfully",
@@ -1865,6 +1881,11 @@ export async function registerRoutes(
           ithinkSecretKey: secretKey,
         })
         .where(eq(stores.id, storeId));
+
+      // Trigger full background sync after successful connection (non-blocking)
+      syncSingleStore(storeId).catch(err => 
+        console.error("[sync] Background iThink sync failed:", err)
+      );
 
       res.json({
         success: true,
@@ -2442,6 +2463,18 @@ export async function registerRoutes(
       if (!store) {
         return res.status(404).json({ error: "Store not found" });
       }
+      
+      // Trigger full background sync after Shopify connection (non-blocking)
+      // This syncs orders, products, courier statuses, and Meta ads
+      (async () => {
+        try {
+          console.log(`[sync] Starting full sync for store ${storeId} after Shopify connection...`);
+          await syncSingleStore(storeId);
+        } catch (syncErr) {
+          console.error("[sync] Background Shopify sync failed:", syncErr);
+        }
+      })();
+      
       res.json({ success: true, message: "Shopify integration connected successfully!" });
     } catch (error) {
       console.error("Shopify connect error:", error);
