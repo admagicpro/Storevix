@@ -80,7 +80,7 @@ export default function Analytics() {
   
   // Filters for products tab
   const [productSearchQuery, setProductSearchQuery] = useState('');
-  const [productDateRange, setProductDateRange] = useState<DateRange>('all');
+  const [productDateRange, setProductDateRange] = useState<DateRange>('30days');
   
   // Filters for states tab
   const [stateDateRange, setStateDateRange] = useState<DateRange>('all');
