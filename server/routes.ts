@@ -49,6 +49,37 @@ import { syncCourierStatuses, syncSingleStore, syncFullMetaHistory } from "./syn
 // WebSocket clients for real-time notifications
 const wsClients = new Set<WebSocket>();
 
+// Simple in-memory cache to reduce database queries and outbound data
+interface CacheEntry<T> {
+  data: T;
+  timestamp: number;
+  ttl: number;
+}
+
+const apiCache = new Map<string, CacheEntry<any>>();
+
+function getCached<T>(key: string): T | null {
+  const entry = apiCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.timestamp > entry.ttl) {
+    apiCache.delete(key);
+    return null;
+  }
+  return entry.data as T;
+}
+
+function setCache<T>(key: string, data: T, ttlMs: number = 30000): void {
+  apiCache.set(key, { data, timestamp: Date.now(), ttl: ttlMs });
+}
+
+function invalidateCache(pattern: string): void {
+  for (const key of apiCache.keys()) {
+    if (key.includes(pattern)) {
+      apiCache.delete(key);
+    }
+  }
+}
+
 // Broadcast notification to all connected clients
 export function broadcastNotification(type: string, data: any) {
   const message = JSON.stringify({ type, data, timestamp: Date.now() });
@@ -2775,6 +2806,10 @@ export async function registerRoutes(
         message: `Synced ${syncedCount} new orders, updated ${updatedCount} existing orders`,
         completedAt: new Date(),
       });
+      
+      // Invalidate cache after sync
+      invalidateCache(`orders:${storeId}`);
+      invalidateCache(`kpis:${storeId}`);
 
       res.json({ 
         success: true, 
@@ -4180,13 +4215,23 @@ export async function registerRoutes(
     }
   });
 
-  // Orders
+  // Orders (with caching to reduce data transfer)
   app.get("/api/orders", async (req, res) => {
     const storeId = parseInt(req.query.storeId as string);
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
     }
+    
+    const cacheKey = `orders:${storeId}`;
+    const cached = getCached<any[]>(cacheKey);
+    if (cached) {
+      res.setHeader('X-Cache', 'HIT');
+      return res.json(cached);
+    }
+    
     const orders = await storage.getOrders(storeId);
+    setCache(cacheKey, orders, 30000); // Cache for 30 seconds
+    res.setHeader('X-Cache', 'MISS');
     res.json(orders);
   });
 
@@ -4270,6 +4315,9 @@ export async function registerRoutes(
     if (!order) {
       return res.status(404).json({ error: "Order not found" });
     }
+    // Invalidate cache after manual order update
+    invalidateCache(`orders:${order.storeId}`);
+    invalidateCache(`kpis:${order.storeId}`);
     res.json(order);
   });
 
@@ -4684,6 +4732,10 @@ export async function registerRoutes(
             failed,
             filename,
           });
+          
+          // Invalidate cache after CSV import
+          invalidateCache(`orders:${storeId}`);
+          invalidateCache(`kpis:${storeId}`);
         }
         
         return { success, failed, errors, lastUpdated: updateTimestamp };

@@ -1,11 +1,15 @@
 import express, { type Request, Response, NextFunction } from "express";
 import session from "express-session";
+import compression from "compression";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 import { startSyncService } from "./sync-service";
 
 const app = express();
+
+// Enable gzip compression for all responses (reduces data transfer by 60-80%)
+app.use(compression());
 const httpServer = createServer(app);
 
 // Trust proxy for Replit (needed for secure cookies behind reverse proxy)
