@@ -4255,15 +4255,23 @@ export async function registerRoutes(
       return res.status(400).json({ error: "storeId is required" });
     }
     
+    // Check for force refresh parameter
+    const forceRefresh = req.query.refresh === 'true';
+    
     const cacheKey = `orders:${storeId}`;
-    const cached = getCached<any[]>(cacheKey);
-    if (cached) {
-      res.setHeader('X-Cache', 'HIT');
-      return res.json(cached);
+    if (!forceRefresh) {
+      const cached = getCached<any[]>(cacheKey);
+      if (cached && cached.length > 0) {
+        res.setHeader('X-Cache', 'HIT');
+        return res.json(cached);
+      }
     }
     
     const orders = await storage.getOrders(storeId);
-    setCache(cacheKey, orders, 30000); // Cache for 30 seconds
+    // Only cache if we have orders (don't cache empty results)
+    if (orders.length > 0) {
+      setCache(cacheKey, orders, 15000); // Cache for 15 seconds
+    }
     res.setHeader('X-Cache', 'MISS');
     res.json(orders);
   });
