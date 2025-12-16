@@ -111,6 +111,24 @@ export function canOverrideStatus(existingSource: string | null | undefined, new
   return newPriority >= existingPriority;
 }
 
+// Final statuses that should never be changed (terminal states)
+const FINAL_STATUSES = ["delivered", "rto"];
+
+// Check if an order has a final status from a courier integration (should never be synced again)
+export function hasFinalCourierStatus(order: { status: string; statusSource?: string | null }): boolean {
+  const status = order.status?.toLowerCase();
+  const source = order.statusSource?.toLowerCase();
+  
+  // If status is final (Delivered/RTO) AND came from a courier integration, don't update
+  if (FINAL_STATUSES.includes(status)) {
+    const courierSources = ["shiprocket", "delhivery", "expressfly", "ithinklogistics", "webhook", "csv_import", "true"];
+    if (source && courierSources.includes(source)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Global sync status tracking for live progress updates
 interface SyncStatus {
   storeId: number;
@@ -781,6 +799,12 @@ export async function registerRoutes(
         return res.json({ success: true, message: "Order not found, will sync later" });
       }
 
+      // Check if order has a final status from courier (Delivered/RTO from shipping integration)
+      if (hasFinalCourierStatus(existingOrder)) {
+        console.log(`[webhook] Order ${orderNumber} has final courier status (${existingOrder.status}), skipping update`);
+        return res.json({ success: true, message: "Final courier status preserved" });
+      }
+
       // Check if Shopify can override the existing status (respect priority: CSV > Shipping > Shopify)
       const existingSource = existingOrder.statusSource || existingOrder.statusFromCsv || "shopify";
       if (!canOverrideStatus(existingSource, "shopify")) {
@@ -901,6 +925,12 @@ export async function registerRoutes(
       if (!existingOrder) {
         console.log(`[webhook] Order ${orderNumber} not found`);
         return res.json({ success: true, message: "Order not found, will sync later" });
+      }
+
+      // Check if order has a final status from courier (Delivered/RTO from shipping integration)
+      if (hasFinalCourierStatus(existingOrder)) {
+        console.log(`[webhook] Order ${orderNumber} has final courier status (${existingOrder.status}), cannot cancel`);
+        return res.json({ success: true, message: "Final courier status preserved" });
       }
 
       // Check if Shopify can override the existing status (respect priority: CSV > Shipping > Shopify)
@@ -2758,6 +2788,11 @@ export async function registerRoutes(
             await storage.createOrder(transformedOrder as any);
             return 'created';
           } else {
+            // Skip orders with final courier status (Delivered/RTO from shipping integration)
+            if (hasFinalCourierStatus(existingOrder)) {
+              return 'skipped';
+            }
+            
             // CSV is the FINAL authority - if CSV has set the status, preserve it
             const csvOverride = existingOrder.statusFromCsv === "true";
             
