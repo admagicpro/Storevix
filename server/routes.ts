@@ -387,7 +387,8 @@ export async function registerRoutes(
       trialEndsAt: user.trialEndsAt,
       subscriptionEndsAt: user.subscriptionEndsAt,
       monthlyOrderCount: user.monthlyOrderCount ?? 0,
-      orderLimit // null means unlimited
+      orderLimit, // null means unlimited
+      canUseTokenConnection: user.canUseTokenConnection ?? false,
     });
   });
 
@@ -6144,6 +6145,7 @@ export async function registerRoutes(
               totalOrders: orderCount,
               hasShopifyConnected,
               storeId: store?.id,
+              canUseTokenConnection: user.canUseTokenConnection,
               createdAt: user.createdAt,
             };
           })
@@ -6241,6 +6243,30 @@ export async function registerRoutes(
       } catch (error) {
         console.error("Admin update role error:", error);
         res.status(500).json({ error: "Failed to update user role" });
+      }
+    });
+  });
+
+  // Admin - Update user's token connection permission
+  app.patch("/api/admin/users/:userId/token-permission", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const { canUseTokenConnection } = req.body;
+        
+        if (typeof canUseTokenConnection !== 'boolean') {
+          return res.status(400).json({ error: "canUseTokenConnection must be a boolean" });
+        }
+        
+        const updated = await storage.updateUserTokenPermission(userId, canUseTokenConnection);
+        if (!updated) {
+          return res.status(404).json({ error: "User not found" });
+        }
+        
+        res.json({ success: true, canUseTokenConnection: updated.canUseTokenConnection });
+      } catch (error) {
+        console.error("Admin update token permission error:", error);
+        res.status(500).json({ error: "Failed to update token connection permission" });
       }
     });
   });

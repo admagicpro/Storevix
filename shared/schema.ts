@@ -16,6 +16,7 @@ export const users = pgTable("users", {
   orderCountResetAt: timestamp("order_count_reset_at").defaultNow().notNull(),
   tourCompleted: boolean("tour_completed").default(false).notNull(),
   activeStoreId: integer("active_store_id"), // Currently selected store
+  canUseTokenConnection: boolean("can_use_token_connection").default(false).notNull(), // Admin-controlled: allow manual token entry
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

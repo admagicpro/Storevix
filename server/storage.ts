@@ -119,6 +119,7 @@ export interface IStorage {
   getEffectivePlan(user: User): string;
   canCreateOrder(user: User, currentOrderCount: number): { allowed: boolean; reason?: string };
   updateUserPassword(userId: string, hashedPassword: string): Promise<void>;
+  updateUserTokenPermission(userId: string, canUseTokenConnection: boolean): Promise<User | undefined>;
 
   // OTP Codes
   createOtpCode(email: string, code: string, expiresAt: Date): Promise<OtpCode>;
@@ -1229,6 +1230,14 @@ export class DatabaseStorage implements IStorage {
   async updateUserRole(userId: string, role: string): Promise<User | undefined> {
     const [updated] = await db.update(schema.users)
       .set({ role })
+      .where(eq(schema.users.id, userId))
+      .returning();
+    return updated;
+  }
+
+  async updateUserTokenPermission(userId: string, canUseTokenConnection: boolean): Promise<User | undefined> {
+    const [updated] = await db.update(schema.users)
+      .set({ canUseTokenConnection })
       .where(eq(schema.users.id, userId))
       .returning();
     return updated;

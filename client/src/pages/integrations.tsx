@@ -216,6 +216,15 @@ export default function Integrations() {
     }
   }, [location, queryClient]);
 
+  const { data: currentUser } = useQuery({
+    queryKey: ["currentUser"],
+    queryFn: async () => {
+      const res = await fetch("/api/auth/me");
+      if (!res.ok) return null;
+      return res.json();
+    },
+  });
+
   const { data: shopifyAuth, isLoading } = useQuery({
     queryKey: ["shopifyAuth", storeId],
     queryFn: async () => {
@@ -828,105 +837,109 @@ export default function Integrations() {
                       </div>
                     </div>
 
-                    <div className="relative flex items-center justify-center py-2">
-                      <div className="absolute inset-0 flex items-center">
-                        <div className="w-full border-t border-muted" />
-                      </div>
-                      <div className="relative bg-card px-3 text-[10px] text-muted-foreground">
-                        Or connect manually
-                      </div>
-                    </div>
-
-                    {/* Manual Connection - Collapsed by default */}
-                    <Collapsible>
-                      <CollapsibleTrigger className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground">
-                        <ChevronDown className="w-3 h-3" />
-                        Advanced: Manual API Token Setup
-                      </CollapsibleTrigger>
-                      <CollapsibleContent className="mt-2 space-y-3">
-                        <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-lg p-2.5 flex gap-2">
-                          <AlertCircle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
-                          <div className="text-[10px] text-amber-800 dark:text-amber-200">
-                            <p className="font-medium mb-1">Manual Setup (Advanced)</p>
-                            <p className="mb-2">Create a custom app in your Shopify admin to get API credentials.</p>
-                            <p className="font-medium mb-1">How to get credentials:</p>
-                            <ol className="list-decimal list-inside space-y-0.5 ml-1">
-                              <li>Shopify Admin → Apps → Develop apps</li>
-                              <li>Create app, configure Admin API scopes</li>
-                              <li>Install the app and copy the Access Token</li>
-                            </ol>
-                            <div className="mt-1 p-1.5 bg-amber-100 dark:bg-amber-900/40 rounded text-[9px] font-mono">
-                              Required scopes: read_orders, read_products, read_fulfillments
-                            </div>
+                    {currentUser?.canUseTokenConnection && (
+                      <>
+                        <div className="relative flex items-center justify-center py-2">
+                          <div className="absolute inset-0 flex items-center">
+                            <div className="w-full border-t border-muted" />
+                          </div>
+                          <div className="relative bg-card px-3 text-[10px] text-muted-foreground">
+                            Or connect manually
                           </div>
                         </div>
-                        
-                        {/* Manual Form Fields */}
-                        <div className="grid gap-2">
-                          <div className="grid gap-1">
-                            <Label htmlFor="shopify-url-manual" className="text-xs">Store URL</Label>
-                            <Input
-                              id="shopify-url-manual"
-                              placeholder="mystore.myshopify.com"
-                              value={shopifyUrl}
-                              onChange={(e) => setShopifyUrl(e.target.value)}
-                              data-testid="input-shopify-url-manual"
-                              className="h-7 text-xs"
-                            />
-                          </div>
 
-                          <div className="grid gap-1">
-                            <Label htmlFor="access-token-manual" className="text-xs">Access Token</Label>
-                            <Input
-                              id="access-token-manual"
-                              type="password"
-                              placeholder="••••••••••••"
-                              value={accessToken}
-                              onChange={(e) => setAccessToken(e.target.value)}
-                              data-testid="input-access-token-manual"
-                              className="h-7 text-xs"
-                            />
-                          </div>
+                        {/* Manual Connection - Collapsed by default */}
+                        <Collapsible>
+                          <CollapsibleTrigger className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground">
+                            <ChevronDown className="w-3 h-3" />
+                            Advanced: Manual API Token Setup
+                          </CollapsibleTrigger>
+                          <CollapsibleContent className="mt-2 space-y-3">
+                            <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-lg p-2.5 flex gap-2">
+                              <AlertCircle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
+                              <div className="text-[10px] text-amber-800 dark:text-amber-200">
+                                <p className="font-medium mb-1">Manual Setup (Advanced)</p>
+                                <p className="mb-2">Create a custom app in your Shopify admin to get API credentials.</p>
+                                <p className="font-medium mb-1">How to get credentials:</p>
+                                <ol className="list-decimal list-inside space-y-0.5 ml-1">
+                                  <li>Shopify Admin → Apps → Develop apps</li>
+                                  <li>Create app, configure Admin API scopes</li>
+                                  <li>Install the app and copy the Access Token</li>
+                                </ol>
+                                <div className="mt-1 p-1.5 bg-amber-100 dark:bg-amber-900/40 rounded text-[9px] font-mono">
+                                  Required scopes: read_orders, read_products, read_fulfillments
+                                </div>
+                              </div>
+                            </div>
+                            
+                            {/* Manual Form Fields */}
+                            <div className="grid gap-2">
+                              <div className="grid gap-1">
+                                <Label htmlFor="shopify-url-manual" className="text-xs">Store URL</Label>
+                                <Input
+                                  id="shopify-url-manual"
+                                  placeholder="mystore.myshopify.com"
+                                  value={shopifyUrl}
+                                  onChange={(e) => setShopifyUrl(e.target.value)}
+                                  data-testid="input-shopify-url-manual"
+                                  className="h-7 text-xs"
+                                />
+                              </div>
 
-                          <div className="grid grid-cols-2 gap-2">
-                            <div className="grid gap-1">
-                              <Label htmlFor="api-key-manual" className="text-xs">API Key</Label>
-                              <Input
-                                id="api-key-manual"
-                                type="password"
-                                placeholder="••••••••"
-                                value={apiKey}
-                                onChange={(e) => setApiKey(e.target.value)}
-                                data-testid="input-api-key-manual"
-                                className="h-7 text-xs"
-                              />
+                              <div className="grid gap-1">
+                                <Label htmlFor="access-token-manual" className="text-xs">Access Token</Label>
+                                <Input
+                                  id="access-token-manual"
+                                  type="password"
+                                  placeholder="••••••••••••"
+                                  value={accessToken}
+                                  onChange={(e) => setAccessToken(e.target.value)}
+                                  data-testid="input-access-token-manual"
+                                  className="h-7 text-xs"
+                                />
+                              </div>
+
+                              <div className="grid grid-cols-2 gap-2">
+                                <div className="grid gap-1">
+                                  <Label htmlFor="api-key-manual" className="text-xs">API Key</Label>
+                                  <Input
+                                    id="api-key-manual"
+                                    type="password"
+                                    placeholder="••••••••"
+                                    value={apiKey}
+                                    onChange={(e) => setApiKey(e.target.value)}
+                                    data-testid="input-api-key-manual"
+                                    className="h-7 text-xs"
+                                  />
+                                </div>
+                                <div className="grid gap-1">
+                                  <Label htmlFor="api-secret-manual" className="text-xs">API Secret</Label>
+                                  <Input
+                                    id="api-secret-manual"
+                                    type="password"
+                                    placeholder="••••••••"
+                                    value={apiSecret}
+                                    onChange={(e) => setApiSecret(e.target.value)}
+                                    data-testid="input-api-secret-manual"
+                                    className="h-7 text-xs"
+                                  />
+                                </div>
+                              </div>
+                              
+                              <Button
+                                size="sm"
+                                onClick={() => connectMutation.mutate()}
+                                disabled={!shopifyUrl || !accessToken || !apiKey || !apiSecret || connectMutation.isPending}
+                                data-testid="button-manual-connect"
+                                className="h-7 text-xs mt-1"
+                              >
+                                {connectMutation.isPending ? "Connecting..." : "Connect Manually"}
+                              </Button>
                             </div>
-                            <div className="grid gap-1">
-                              <Label htmlFor="api-secret-manual" className="text-xs">API Secret</Label>
-                              <Input
-                                id="api-secret-manual"
-                                type="password"
-                                placeholder="••••••••"
-                                value={apiSecret}
-                                onChange={(e) => setApiSecret(e.target.value)}
-                                data-testid="input-api-secret-manual"
-                                className="h-7 text-xs"
-                              />
-                            </div>
-                          </div>
-                          
-                          <Button
-                            size="sm"
-                            onClick={() => connectMutation.mutate()}
-                            disabled={!shopifyUrl || !accessToken || !apiKey || !apiSecret || connectMutation.isPending}
-                            data-testid="button-manual-connect"
-                            className="h-7 text-xs mt-1"
-                          >
-                            {connectMutation.isPending ? "Connecting..." : "Connect Manually"}
-                          </Button>
-                        </div>
-                      </CollapsibleContent>
-                    </Collapsible>
+                          </CollapsibleContent>
+                        </Collapsible>
+                      </>
+                    )}
                   </>
                 )}
                 
@@ -995,8 +1008,8 @@ export default function Integrations() {
                   )}
                 </AnimatePresence>
 
-                {/* Edit form - only when connected and editing */}
-                {isConnected && isShopifyEditing && (
+                {/* Edit form - only when connected, editing, and has token permission */}
+                {isConnected && isShopifyEditing && currentUser?.canUseTokenConnection && (
                   <div className="grid gap-2">
                     <div className="grid gap-1">
                       <Label htmlFor="shopify-url" className="text-xs">Store URL</Label>
