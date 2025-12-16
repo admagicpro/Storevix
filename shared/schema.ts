@@ -61,6 +61,7 @@ export const stores = pgTable("stores", {
   expressflyLastSyncedAt: timestamp("expressfly_last_synced_at"),
   ithinkLastSyncedAt: timestamp("ithink_last_synced_at"),
   csvLastImportedAt: timestamp("csv_last_imported_at"),
+  onboardingDismissed: boolean("onboarding_dismissed").default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

@@ -4928,6 +4928,25 @@ export async function registerRoutes(
     }
   });
 
+  // Onboarding State (persisted in stores table)
+  app.get("/api/onboarding-state", async (req, res) => {
+    const storeId = parseInt(req.query.storeId as string);
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    const store = await storage.getStore(storeId);
+    res.json({ dismissed: store?.onboardingDismissed || false });
+  });
+
+  app.post("/api/onboarding-state", async (req, res) => {
+    const { storeId, dismissed } = req.body;
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    await storage.updateStore(storeId, { onboardingDismissed: !!dismissed });
+    res.json({ success: true, dismissed: !!dismissed });
+  });
+
   // Packing Logs
   app.get("/api/packing-logs/:orderId", async (req, res) => {
     const orderId = parseInt(req.params.orderId);
