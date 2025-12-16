@@ -334,6 +334,30 @@ export default function Integrations() {
     },
   });
 
+  const disconnectShopifyMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/shopify/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to disconnect Shopify");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["shopifyAuth", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+      toast.success("Shopify disconnected successfully");
+      setIsShopifyEditing(false);
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to disconnect Shopify");
+    },
+  });
+
   // Start Meta OAuth flow in popup window
   const startMetaOAuth = async () => {
     setIsStartingOAuth(true);
@@ -986,6 +1010,22 @@ export default function Integrations() {
                   )}
                 </div>
                 <div className="flex gap-2">
+                  {isConnected && (
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={() => {
+                        if (confirm("Are you sure you want to disconnect Shopify? This will not delete your orders.")) {
+                          disconnectShopifyMutation.mutate();
+                        }
+                      }}
+                      disabled={disconnectShopifyMutation.isPending}
+                      data-testid="button-disconnect-shopify"
+                      className="h-6 text-[10px] px-2"
+                    >
+                      {disconnectShopifyMutation.isPending ? "..." : "Disconnect"}
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"

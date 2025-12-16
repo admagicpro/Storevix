@@ -2561,6 +2561,39 @@ export async function registerRoutes(
     });
   });
 
+  // Disconnect Shopify integration
+  app.post("/api/shopify/disconnect", async (req, res) => {
+    try {
+      const { storeId } = req.body;
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+      
+      const store = await storage.getStore(storeId);
+      if (!store) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+      
+      // Clear all Shopify credentials
+      await storage.updateStore(storeId, {
+        shopifyUrl: null,
+        shopifyAccessToken: null,
+        shopifyApiKey: null,
+        shopifyApiSecret: null,
+        shopifyLastSyncedAt: null,
+      });
+      
+      // Invalidate cache
+      invalidateCache(`orders:${storeId}`);
+      invalidateCache(`kpis:${storeId}`);
+      
+      res.json({ success: true, message: "Shopify disconnected successfully" });
+    } catch (error) {
+      console.error("Shopify disconnect error:", error);
+      res.status(500).json({ error: "Failed to disconnect Shopify" });
+    }
+  });
+
   app.post("/api/shopify/sync-orders", async (req, res) => {
     try {
       const { storeId } = req.body;
