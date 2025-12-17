@@ -70,29 +70,175 @@ function normalizeStoreUrl(storeUrl: string): string {
 
 export async function fetchShopifyOrders(storeUrl: string, accessToken: string) {
   let allOrders: any[] = [];
-  let pageInfo: string | null = null;
   let pageCount = 0;
   
   // Normalize the store URL to avoid double protocol issues
   const cleanStoreUrl = normalizeStoreUrl(storeUrl);
+  const graphqlUrl = `https://${cleanStoreUrl}/admin/api/2024-10/graphql.json`;
   
-  // Fetch orders from the last 5 years to get full history (extended from 2 years)
+  // Fetch orders from the last 5 years to get full history
   const fiveYearsAgo = new Date();
   fiveYearsAgo.setFullYear(fiveYearsAgo.getFullYear() - 5);
   const createdAtMin = fiveYearsAgo.toISOString();
   
+  // GraphQL query for orders
+  const ordersQuery = `
+    query GetOrders($first: Int!, $after: String, $query: String) {
+      orders(first: $first, after: $after, query: $query) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        edges {
+          node {
+            id
+            name
+            email
+            phone
+            createdAt
+            processedAt
+            cancelledAt
+            cancelReason
+            displayFinancialStatus
+            displayFulfillmentStatus
+            note
+            tags
+            totalPriceSet {
+              shopMoney {
+                amount
+                currencyCode
+              }
+            }
+            subtotalPriceSet {
+              shopMoney {
+                amount
+                currencyCode
+              }
+            }
+            totalShippingPriceSet {
+              shopMoney {
+                amount
+                currencyCode
+              }
+            }
+            totalDiscountsSet {
+              shopMoney {
+                amount
+                currencyCode
+              }
+            }
+            totalTaxSet {
+              shopMoney {
+                amount
+                currencyCode
+              }
+            }
+            customer {
+              id
+              firstName
+              lastName
+              email
+              phone
+            }
+            shippingAddress {
+              firstName
+              lastName
+              address1
+              address2
+              city
+              province
+              country
+              zip
+              phone
+            }
+            billingAddress {
+              firstName
+              lastName
+              address1
+              address2
+              city
+              province
+              country
+              zip
+              phone
+            }
+            lineItems(first: 50) {
+              edges {
+                node {
+                  id
+                  title
+                  quantity
+                  sku
+                  variantTitle
+                  originalUnitPriceSet {
+                    shopMoney {
+                      amount
+                    }
+                  }
+                  discountedUnitPriceSet {
+                    shopMoney {
+                      amount
+                    }
+                  }
+                  product {
+                    id
+                  }
+                  variant {
+                    id
+                  }
+                  image {
+                    url
+                  }
+                }
+              }
+            }
+            fulfillments {
+              id
+              status
+              createdAt
+              updatedAt
+              trackingInfo {
+                number
+                url
+                company
+              }
+              fulfillmentLineItems(first: 50) {
+                edges {
+                  node {
+                    lineItem {
+                      id
+                    }
+                    quantity
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  `;
+  
   try {
-    while (true) {
-      let shopifyApiUrl = `https://${cleanStoreUrl}/admin/api/2024-10/orders.json?limit=250&status=any&created_at_min=${createdAtMin}`;
-      if (pageInfo) {
-        shopifyApiUrl = `https://${cleanStoreUrl}/admin/api/2024-10/orders.json?limit=250&page_info=${pageInfo}`;
+    let hasNextPage = true;
+    let cursor: string | null = null;
+    
+    while (hasNextPage) {
+      const variables: any = { 
+        first: 100,
+        query: `created_at:>='${createdAtMin}'`
+      };
+      if (cursor) {
+        variables.after = cursor;
       }
       
-      const response = await fetchWithRateLimit(shopifyApiUrl, {
+      const response = await fetchWithRateLimit(graphqlUrl, {
+        method: 'POST',
         headers: {
           "X-Shopify-Access-Token": accessToken,
           "Content-Type": "application/json",
         },
+        body: JSON.stringify({ query: ordersQuery, variables }),
       });
 
       if (!response.ok) {
@@ -105,32 +251,105 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
         throw new Error(`Shopify API error: ${response.statusText}`);
       }
 
-      const data = await response.json();
-      const orders = data.orders || [];
+      const result = await response.json();
+      
+      if (result.errors) {
+        console.error("GraphQL errors:", result.errors);
+        throw new Error(`Shopify GraphQL error: ${result.errors[0]?.message || 'Unknown error'}`);
+      }
+      
+      const ordersData = result.data?.orders;
+      if (!ordersData) {
+        break;
+      }
+      
+      // Transform GraphQL response to match REST format for compatibility
+      const orders = ordersData.edges.map((edge: any) => {
+        const node = edge.node;
+        // Extract numeric ID from GraphQL global ID (gid://shopify/Order/123456)
+        const orderId = node.id.replace('gid://shopify/Order/', '');
+        
+        return {
+          id: orderId,
+          name: node.name,
+          email: node.email,
+          phone: node.phone,
+          created_at: node.createdAt,
+          processed_at: node.processedAt,
+          cancelled_at: node.cancelledAt,
+          cancel_reason: node.cancelReason,
+          financial_status: node.displayFinancialStatus?.toLowerCase(),
+          fulfillment_status: node.displayFulfillmentStatus?.toLowerCase(),
+          note: node.note,
+          tags: node.tags?.join(', '),
+          total_price: node.totalPriceSet?.shopMoney?.amount,
+          subtotal_price: node.subtotalPriceSet?.shopMoney?.amount,
+          total_shipping_price_set: {
+            shop_money: {
+              amount: node.totalShippingPriceSet?.shopMoney?.amount,
+              currency_code: node.totalShippingPriceSet?.shopMoney?.currencyCode
+            }
+          },
+          total_discounts: node.totalDiscountsSet?.shopMoney?.amount,
+          total_tax: node.totalTaxSet?.shopMoney?.amount,
+          currency: node.totalPriceSet?.shopMoney?.currencyCode,
+          customer: node.customer ? {
+            id: node.customer.id.replace('gid://shopify/Customer/', ''),
+            first_name: node.customer.firstName,
+            last_name: node.customer.lastName,
+            email: node.customer.email,
+            phone: node.customer.phone
+          } : null,
+          shipping_address: node.shippingAddress,
+          billing_address: node.billingAddress,
+          line_items: node.lineItems.edges.map((itemEdge: any) => {
+            const item = itemEdge.node;
+            return {
+              id: item.id.replace('gid://shopify/LineItem/', ''),
+              title: item.title,
+              quantity: item.quantity,
+              sku: item.sku,
+              variant_title: item.variantTitle,
+              price: item.originalUnitPriceSet?.shopMoney?.amount,
+              product_id: item.product?.id?.replace('gid://shopify/Product/', ''),
+              variant_id: item.variant?.id?.replace('gid://shopify/ProductVariant/', ''),
+              image: item.image ? { src: item.image.url } : null
+            };
+          }),
+          fulfillments: node.fulfillments.map((f: any) => ({
+            id: f.id.replace('gid://shopify/Fulfillment/', ''),
+            status: f.status?.toLowerCase(),
+            created_at: f.createdAt,
+            updated_at: f.updatedAt,
+            tracking_number: f.trackingInfo?.[0]?.number,
+            tracking_url: f.trackingInfo?.[0]?.url,
+            tracking_company: f.trackingInfo?.[0]?.company,
+            line_items: f.fulfillmentLineItems.edges.map((fli: any) => ({
+              id: fli.node.lineItem.id.replace('gid://shopify/LineItem/', ''),
+              quantity: fli.node.quantity
+            }))
+          }))
+        };
+      });
+      
       allOrders = allOrders.concat(orders);
       pageCount++;
       
-      // Log progress every 10 pages (2500 orders)
+      // Log progress every 10 pages (1000 orders)
       if (pageCount % 10 === 0) {
         console.log(`[shopify] Fetched ${allOrders.length} orders so far (${pageCount} pages)...`);
       }
-
-      const linkHeader = response.headers.get("link");
-      if (!linkHeader || !linkHeader.includes('rel="next"')) {
-        break;
-      }
-
-      const nextMatch = linkHeader.match(/<[^>]+page_info=([^&>]+)[^>]*>;\s*rel="next"/);
-      if (nextMatch) {
-        pageInfo = nextMatch[1];
-        // 500ms delay ensures we stay under Shopify's 2 requests/second limit
-        await delay(500);
-      } else {
-        break;
+      
+      hasNextPage = ordersData.pageInfo.hasNextPage;
+      cursor = ordersData.pageInfo.endCursor;
+      
+      if (hasNextPage) {
+        // Small delay to avoid rate limiting
+        await delay(200);
       }
     }
 
-    console.log(`[shopify] Completed: fetched ${allOrders.length} total orders in ${pageCount} pages`);
+    console.log(`[shopify] Completed: fetched ${allOrders.length} total orders via GraphQL in ${pageCount} pages`);
     return allOrders;
   } catch (error) {
     console.error("Failed to fetch from Shopify:", error);
