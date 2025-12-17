@@ -219,23 +219,76 @@ export function getStatusFromFulfillmentEvents(events: any[]): string | null {
 
 export async function fetchShopifyProducts(storeUrl: string, accessToken: string) {
   let allProducts: any[] = [];
-  let pageInfo: string | null = null;
+  let cursor: string | null = null;
   
   // Normalize the store URL to avoid double protocol issues
   const cleanStoreUrl = normalizeStoreUrl(storeUrl);
+  const graphqlUrl = `https://${cleanStoreUrl}/admin/api/2024-10/graphql.json`;
+  
+  // GraphQL query for products (migrated from deprecated REST /products.json)
+  const productsQuery = `
+    query GetProducts($first: Int!, $after: String) {
+      products(first: $first, after: $after) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        edges {
+          node {
+            id
+            title
+            handle
+            status
+            images(first: 10) {
+              edges {
+                node {
+                  id
+                  src: url
+                }
+              }
+            }
+            variants(first: 50) {
+              edges {
+                node {
+                  id
+                  title
+                  sku
+                  priceV2: price {
+                    amount
+                    currencyCode
+                  }
+                  compareAtPriceV2: compareAtPrice {
+                    amount
+                    currencyCode
+                  }
+                  image {
+                    id
+                    src: url
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  `;
   
   try {
     while (true) {
-      let shopifyApiUrl = `https://${cleanStoreUrl}/admin/api/2024-10/products.json?limit=50`;
-      if (pageInfo) {
-        shopifyApiUrl = `https://${cleanStoreUrl}/admin/api/2024-10/products.json?limit=50&page_info=${pageInfo}`;
-      }
-      
-      const response = await fetchWithRateLimit(shopifyApiUrl, {
+      const response = await fetchWithRateLimit(graphqlUrl, {
+        method: "POST",
         headers: {
           "X-Shopify-Access-Token": accessToken,
           "Content-Type": "application/json",
         },
+        body: JSON.stringify({
+          query: productsQuery,
+          variables: {
+            first: 50,
+            after: cursor,
+          },
+        }),
       });
 
       if (!response.ok) {
@@ -248,24 +301,58 @@ export async function fetchShopifyProducts(storeUrl: string, accessToken: string
         throw new Error(`Shopify API error: ${response.statusText}`);
       }
 
-      const data = await response.json();
-      const products = data.products || [];
+      const result = await response.json();
+      
+      if (result.errors) {
+        console.error("GraphQL errors:", result.errors);
+        throw new Error(`Shopify GraphQL error: ${result.errors[0]?.message || 'Unknown error'}`);
+      }
+      
+      const productsData = result.data?.products;
+      if (!productsData) {
+        break;
+      }
+      
+      // Transform GraphQL response to match REST format for compatibility
+      const products = productsData.edges.map((edge: any) => {
+        const node = edge.node;
+        // Extract numeric ID from GraphQL global ID (gid://shopify/Product/123456)
+        const productId = node.id.replace('gid://shopify/Product/', '');
+        
+        return {
+          id: productId,
+          title: node.title,
+          handle: node.handle,
+          status: node.status,
+          images: node.images.edges.map((imgEdge: any) => ({
+            id: imgEdge.node.id.replace('gid://shopify/ProductImage/', ''),
+            src: imgEdge.node.src,
+          })),
+          image: node.images.edges[0] ? {
+            src: node.images.edges[0].node.src
+          } : null,
+          variants: node.variants.edges.map((varEdge: any) => ({
+            id: varEdge.node.id.replace('gid://shopify/ProductVariant/', ''),
+            title: varEdge.node.title,
+            sku: varEdge.node.sku,
+            price: varEdge.node.priceV2?.amount || "0",
+            compare_at_price: varEdge.node.compareAtPriceV2?.amount || null,
+            image_id: varEdge.node.image?.id?.replace('gid://shopify/ProductImage/', '') || null,
+          })),
+        };
+      });
+      
       allProducts = allProducts.concat(products);
 
-      const linkHeader = response.headers.get("link");
-      if (!linkHeader || !linkHeader.includes('rel="next"')) {
+      if (!productsData.pageInfo.hasNextPage) {
         break;
       }
-
-      const nextMatch = linkHeader.match(/<[^>]+page_info=([^&>]+)[^>]*>;\s*rel="next"/);
-      if (nextMatch) {
-        pageInfo = nextMatch[1];
-        await delay(500);
-      } else {
-        break;
-      }
+      
+      cursor = productsData.pageInfo.endCursor;
+      await delay(500);
     }
 
+    console.log(`[shopify] Fetched ${allProducts.length} products via GraphQL API`);
     return allProducts;
   } catch (error) {
     console.error("Failed to fetch products from Shopify:", error);
