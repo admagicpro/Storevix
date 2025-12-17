@@ -6,13 +6,13 @@ import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 import { startSyncService } from "./sync-service";
-import { Pool } from "@neondatabase/serverless";
+import pg from "pg";
 
 const app = express();
 
-// Create PostgreSQL session store
+// Create PostgreSQL session store with TCP pool (not serverless)
 const PgSession = connectPgSimple(session);
-const sessionPool = new Pool({ connectionString: process.env.DATABASE_URL });
+const sessionPool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 
 // Enable gzip compression for all responses (reduces data transfer by 60-80%)
 app.use(compression());
