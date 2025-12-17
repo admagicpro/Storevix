@@ -253,14 +253,8 @@ export async function fetchShopifyProducts(storeUrl: string, accessToken: string
                   id
                   title
                   sku
-                  priceV2: price {
-                    amount
-                    currencyCode
-                  }
-                  compareAtPriceV2: compareAtPrice {
-                    amount
-                    currencyCode
-                  }
+                  price
+                  compareAtPrice
                   image {
                     id
                     src: url
@@ -335,8 +329,8 @@ export async function fetchShopifyProducts(storeUrl: string, accessToken: string
             id: varEdge.node.id.replace('gid://shopify/ProductVariant/', ''),
             title: varEdge.node.title,
             sku: varEdge.node.sku,
-            price: varEdge.node.priceV2?.amount || "0",
-            compare_at_price: varEdge.node.compareAtPriceV2?.amount || null,
+            price: varEdge.node.price || "0",
+            compare_at_price: varEdge.node.compareAtPrice || null,
             image_id: varEdge.node.image?.id?.replace('gid://shopify/ProductImage/', '') || null,
           })),
         };
