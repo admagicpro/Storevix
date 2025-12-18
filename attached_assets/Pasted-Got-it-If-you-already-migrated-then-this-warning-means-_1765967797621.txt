@@ -1,0 +1,198 @@
+Got it 👍
+If you **already migrated**, then this warning means **Shopify is STILL detecting REST product calls in real traffic**. This happens very often, even after migration.
+
+Here’s the **exact reason + how to fix it permanently** 👇
+
+---
+
+## 🔍 Why this is STILL showing (most common causes)
+
+Even **ONE** of the following will trigger the warning:
+
+### 1️⃣ Old version still live (VERY common)
+
+Your dashboard shows:
+
+* `storevix-6` → Active
+* But **previous versions (storevix-1 to 5)** may still be:
+
+  * Installed on a store
+  * Handling background jobs
+  * Receiving webhooks
+
+👉 Shopify **monitors traffic**, not just latest code.
+
+---
+
+### 2️⃣ Background / cron / webhook still using REST
+
+Even if your **main product fetch** is GraphQL:
+
+* Webhooks
+* Inventory sync
+* Cron jobs
+* App install logic
+* Old helper files
+
+May still contain:
+
+```
+/products.json
+/variants.json
+```
+
+⚠️ Shopify doesn’t care *where* REST is used — **any hit = warning**.
+
+---
+
+### 3️⃣ App reinstall NOT done after migration
+
+Shopify keeps:
+
+* Old access tokens
+* Old scopes
+* Old API behavior
+
+If you didn’t **reinstall after migration**, REST traffic may still happen.
+
+---
+
+### 4️⃣ Using Shopify REST SDK indirectly
+
+This one is tricky 👇
+
+If you are doing something like:
+
+```js
+admin.rest.resources.Product.all()
+```
+
+⚠️ This STILL hits REST internally
+Even if API version is `2024-07`.
+
+---
+
+## ✅ EXACT FIX (DO THIS IN ORDER)
+
+### ✅ Step 1: Hard search your entire repo
+
+Search for **all** of these:
+
+```
+/products
+/variants
+rest.resources
+admin.rest
+Product.all
+Variant.all
+```
+
+👉 Even ONE hit = problem
+
+---
+
+### ✅ Step 2: Ensure ONLY GraphQL is used
+
+You should see **ONLY**:
+
+```js
+await admin.graphql(`
+  query {
+    products(first: 10) {
+      edges {
+        node { id title }
+      }
+    }
+  }
+`)
+```
+
+❌ ZERO REST imports
+❌ ZERO `rest.resources`
+
+---
+
+### ✅ Step 3: Bump API version (mandatory)
+
+In **shopify.app.toml** or env:
+
+```toml
+api_version = "2024-07"
+```
+
+(or newer like `2024-10`)
+
+---
+
+### ✅ Step 4: Create NEW app version (important)
+
+In **Shopify Dev Dashboard**:
+
+* Go to **Versions**
+* Click **New version**
+* Deploy migrated code
+* Make it **Active**
+
+You already did this — good ✅
+
+---
+
+### ✅ Step 5: FULL uninstall & reinstall (DO NOT SKIP)
+
+For **every dev store**:
+
+1. Admin → Apps → Uninstall Storevix
+2. Clear browser cache
+3. Reinstall app using **latest version**
+4. Re-accept permissions
+
+This step alone fixes 80% of cases.
+
+---
+
+### ✅ Step 6: Wait for Shopify re-scan
+
+Shopify monitoring delay:
+
+⏱ **24–72 hours**
+
+Until then:
+
+* Status may still show **Fix overdue**
+* This is normal
+
+---
+
+## 🧠 How to CONFIRM you’re clean
+
+After 24–48 hours:
+
+* Monitoring → API Health
+* Table should disappear
+* “Last detected” stops updating
+
+If date **keeps updating**, REST is STILL being hit somewhere.
+
+---
+
+## 🔥 Quick truth (important)
+
+> ❗ **Shopify does not care what your code looks like**
+>
+> ✔ They only care what API calls actually happen
+
+Even **1 REST call/day** = warning stays.
+
+---
+
+## Next step (I’ll pinpoint it for you)
+
+Tell me **one thing** 👇
+How is Storevix built?
+
+1️⃣ Shopify CLI (Node / Remix)
+2️⃣ Custom Node / Express
+3️⃣ Replit template
+4️⃣ Laravel / PHP
+
+👉 I’ll tell you **exact file names** where the REST call is hiding and kill it permanently.

@@ -1,0 +1,110 @@
+Great catch — this is the exact right clarification, and it decides everything 👍
+Let’s settle it cleanly and conclusively.
+
+🔑 The rule (non-negotiable)
+
+Shopify doesn’t care where your code lives.
+It ONLY cares that:
+
+App URL host = Redirect URL host = Actual running app host
+
+✅ Case 1 — storevix.com IS correctly pointing to Replit
+
+Then your current config is CORRECT, and you should keep:
+
+App URL: https://storevix.com
+Allowed redirection URL(s): https://storevix.com/api/auth/shopify/callback
+
+BUT all of the following MUST be true:
+
+Opening https://storevix.com
+ in browser:
+
+Loads your Storevix app UI
+
+No SSL error
+
+No redirect to .replit.app
+
+Your Replit app is configured to accept traffic on storevix.com
+
+Your backend builds redirect_uri using https://storevix.com
+
+👉 If any one of these is false → OAuth will fail.
+
+❌ Case 2 — storevix.com is NOT set up (MOST COMMON)
+
+If opening https://storevix.com
+ shows:
+
+❌ Blank page
+
+❌ Hosting error
+
+❌ Old site
+
+❌ Domain parking page
+
+❌ Redirects to .replit.app
+
+Then your current Shopify config is WRONG.
+
+✅ Correct fix (mandatory)
+
+You MUST use the Replit domain:
+
+App URL: https://storevix.replit.app
+Allowed redirection URL(s): https://storevix.replit.app/api/auth/shopify/callback
+
+
+Then:
+
+Release new version
+
+Uninstall app from store
+
+Reinstall app
+
+🧪 30-second definitive test (do this now)
+
+Open this in browser:
+
+👉 https://storevix.com
+
+Tell me EXACTLY what happens:
+
+✅ App loads
+
+🔁 Redirects somewhere
+
+❌ Error page
+
+🌐 Different website
+
+That single answer decides the correct configuration.
+
+⚠️ Important Shopify OAuth truth (bookmark this)
+
+Shopify does NOT follow redirects for OAuth host validation
+
+Shopify does NOT accept domains that aren’t live + SSL-ready
+
+Shopify does NOT update old installs automatically
+
+🧠 My strong recommendation (based on 100s of apps)
+
+Until your app is live + DNS fully verified:
+
+👉 Use *.replit.app everywhere
+👉 Switch to .com only at production launch
+
+It removes 90% of OAuth pain.
+
+👉 Your next reply (one line)
+
+Answer this:
+
+What do you see when you open https://storevix.com
+ ?
+
+I’ll give you the final “do this, nothing else” answer immediately after.

@@ -1,0 +1,125 @@
+You’re seeing this warning because Storevix is still making calls to deprecated REST Admin API endpoints (/products or /variants). Shopify has clearly flagged this as Fix overdue.
+
+Here’s exactly how to fix it, step by step 👇
+
+❌ What’s the problem (in simple words)
+
+Shopify has deprecated REST Admin API:
+
+/admin/api/*/products.json
+
+/admin/api/*/variants.json
+
+Your app Storevix is still calling these
+
+Deadline:
+
+Public apps → must migrate to GraphQL Product APIs
+
+Or Shopify may downgrade your app listing in the App Store
+
+This is enforced by Shopify.
+
+✅ The ONLY real fix (no shortcut)
+1️⃣ Find where REST is used in your code
+
+Search your entire project for:
+
+/products.json
+/variants.json
+Admin REST
+
+
+Common files:
+
+services/shopify.js
+
+routes/products.js
+
+webhook handlers
+
+background jobs / cron
+
+2️⃣ Replace REST with GraphQL Product API
+
+❌ OLD (REST – deprecated)
+
+GET /admin/api/2024-01/products.json
+
+
+✅ NEW (GraphQL – supported)
+
+query {
+  products(first: 10) {
+    edges {
+      node {
+        id
+        title
+        handle
+        status
+        variants(first: 10) {
+          edges {
+            node {
+              id
+              price
+              sku
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+
+👉 Use admin.graphql(), not REST fetch.
+
+3️⃣ Update Shopify API version
+
+In your app config (VERY IMPORTANT):
+
+SHOPIFY_API_VERSION=2024-07
+
+
+or later (2024-10 / 2025-01 also fine).
+
+4️⃣ Common REST → GraphQL replacements
+REST Endpoint	GraphQL Replacement
+/products.json	products {}
+/products/{id}.json	product(id:)
+/variants.json	product { variants }
+Create product	productCreate
+Update product	productUpdate
+Update variant	productVariantUpdate
+5️⃣ Redeploy your app
+
+After code changes:
+
+Push to Replit / server
+
+Restart app
+
+Reinstall app on dev store (important)
+
+6️⃣ Wait for Shopify re-scan
+
+Shopify monitoring updates within 24–48 hours
+
+The warning will automatically disappear once no REST calls are detected
+
+⚠️ Important warnings (don’t ignore)
+
+❌ You cannot mix REST + GraphQL for products now
+
+❌ Simply changing API version will NOT fix it
+
+❌ Shopify checks real traffic, not just code
+
+✅ Final checklist (quick)
+
+✔ No /products.json in code
+✔ No /variants.json in code
+✔ Using admin.graphql()
+✔ API version ≥ 2024-07
+✔ App reinstalled
+✔ Deployed live

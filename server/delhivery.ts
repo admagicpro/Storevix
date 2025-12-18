@@ -99,21 +99,11 @@ export async function getTrackingByAwb(
 function mapDelhiveryStatus(delhiveryStatus: string): string {
   const status = delhiveryStatus?.toLowerCase() || "";
   
-  // Delivered statuses
-  if (
-    status.includes("delivered") ||
-    status === "dlvd" ||
-    status === "pod" ||
-    status.includes("shipment delivered")
-  ) {
-    return "Delivered";
-  }
-  
-  // RTO statuses
+  // IMPORTANT: Check RTO FIRST before Delivered
+  // "RTO Delivered" should map to RTO, not Delivered
   if (
     status.includes("rto") ||
     status.includes("return") ||
-    status.includes("returned") ||
     status.includes("undelivered") ||
     status.includes("lost") ||
     status.includes("rejected") ||
@@ -121,6 +111,16 @@ function mapDelhiveryStatus(delhiveryStatus: string): string {
     status.includes("not delivered")
   ) {
     return "RTO";
+  }
+  
+  // Delivered statuses (check after RTO to avoid "RTO Delivered" matching here)
+  if (
+    status.includes("delivered") ||
+    status === "dlvd" ||
+    status === "pod" ||
+    status.includes("shipment delivered")
+  ) {
+    return "Delivered";
   }
   
   // In Transit statuses
@@ -153,6 +153,7 @@ function mapDelhiveryStatus(delhiveryStatus: string): string {
   }
   
   // Default to In Transit for unknown statuses
+  console.log(`[delhivery] Unknown status: "${delhiveryStatus}", defaulting to In Transit`);
   return "In Transit";
 }
 

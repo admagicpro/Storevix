@@ -1,11 +1,21 @@
 import express, { type Request, Response, NextFunction } from "express";
 import session from "express-session";
+import compression from "compression";
+import connectPgSimple from "connect-pg-simple";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 import { startSyncService } from "./sync-service";
+import pg from "pg";
 
 const app = express();
+
+// Create PostgreSQL session store with TCP pool (not serverless)
+const PgSession = connectPgSimple(session);
+const sessionPool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+
+// Enable gzip compression for all responses (reduces data transfer by 60-80%)
+app.use(compression());
 const httpServer = createServer(app);
 
 // Trust proxy for Replit (needed for secure cookies behind reverse proxy)
@@ -48,9 +58,14 @@ app.use(express.urlencoded({ extended: false }));
 
 app.use(
   session({
+    store: new PgSession({
+      pool: sessionPool,
+      tableName: 'sessions',
+      createTableIfMissing: true,
+    }),
     secret: process.env.SESSION_SECRET || "your-secret-key",
-    resave: true,
-    saveUninitialized: true,
+    resave: false,
+    saveUninitialized: false,
     cookie: { 
       secure: process.env.NODE_ENV === "production",
       httpOnly: true,

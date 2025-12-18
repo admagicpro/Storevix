@@ -119,6 +119,7 @@ export interface IStorage {
   getEffectivePlan(user: User): string;
   canCreateOrder(user: User, currentOrderCount: number): { allowed: boolean; reason?: string };
   updateUserPassword(userId: string, hashedPassword: string): Promise<void>;
+  updateUserTokenPermission(userId: string, canUseTokenConnection: boolean): Promise<User | undefined>;
 
   // OTP Codes
   createOtpCode(email: string, code: string, expiresAt: Date): Promise<OtpCode>;
@@ -139,6 +140,7 @@ export interface IStorage {
   // Products
   getProducts(storeId: number): Promise<Product[]>;
   getProduct(id: number): Promise<Product | undefined>;
+  getProductByProductId(storeId: number, productId: string): Promise<Product | undefined>;
   getProductsWithoutCogs(storeId: number): Promise<Product[]>;
   createProduct(product: InsertProduct): Promise<Product>;
   updateProduct(id: number, product: Partial<InsertProduct>): Promise<Product | undefined>;
@@ -534,6 +536,15 @@ export class DatabaseStorage implements IStorage {
 
   async getProduct(id: number): Promise<Product | undefined> {
     const [product] = await db.select().from(schema.products).where(eq(schema.products.id, id));
+    return product;
+  }
+
+  async getProductByProductId(storeId: number, productId: string): Promise<Product | undefined> {
+    const [product] = await db.select().from(schema.products)
+      .where(and(
+        eq(schema.products.storeId, storeId),
+        eq(schema.products.productId, productId)
+      ));
     return product;
   }
 
@@ -1229,6 +1240,14 @@ export class DatabaseStorage implements IStorage {
   async updateUserRole(userId: string, role: string): Promise<User | undefined> {
     const [updated] = await db.update(schema.users)
       .set({ role })
+      .where(eq(schema.users.id, userId))
+      .returning();
+    return updated;
+  }
+
+  async updateUserTokenPermission(userId: string, canUseTokenConnection: boolean): Promise<User | undefined> {
+    const [updated] = await db.update(schema.users)
+      .set({ canUseTokenConnection })
       .where(eq(schema.users.id, userId))
       .returning();
     return updated;

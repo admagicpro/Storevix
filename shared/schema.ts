@@ -16,6 +16,7 @@ export const users = pgTable("users", {
   orderCountResetAt: timestamp("order_count_reset_at").defaultNow().notNull(),
   tourCompleted: boolean("tour_completed").default(false).notNull(),
   activeStoreId: integer("active_store_id"), // Currently selected store
+  canUseTokenConnection: boolean("can_use_token_connection").default(false).notNull(), // Admin-controlled: allow manual token entry
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -60,6 +61,7 @@ export const stores = pgTable("stores", {
   expressflyLastSyncedAt: timestamp("expressfly_last_synced_at"),
   ithinkLastSyncedAt: timestamp("ithink_last_synced_at"),
   csvLastImportedAt: timestamp("csv_last_imported_at"),
+  onboardingDismissed: boolean("onboarding_dismissed").default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
