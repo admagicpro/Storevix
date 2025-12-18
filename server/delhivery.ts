@@ -1,3 +1,5 @@
+import { mapCourierStatus } from "./status-mapper";
+
 const DELHIVERY_BASE_URL = "https://track.delhivery.com";
 
 interface DelhiveryTrackingResponse {
@@ -66,7 +68,7 @@ export async function getTrackingByAwb(
     const scans = data.ShipmentData[0].Scans;
     const currentStatus = shipment.Status?.Status || "";
 
-    const mappedStatus = mapDelhiveryStatus(currentStatus);
+    const mappedStatus = mapCourierStatus(currentStatus, "delhivery");
 
     return {
       success: true,

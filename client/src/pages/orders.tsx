@@ -145,6 +145,18 @@ export default function Orders() {
     staleTime: 30000,
   });
 
+  // Fetch pending courier status count
+  const { data: pendingStatus } = useQuery({
+    queryKey: ["pendingCourierStatus", storeId],
+    queryFn: async () => {
+      const res = await fetch(`/api/orders/pending-courier-status?storeId=${storeId}`);
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!storeId,
+    staleTime: 60000,
+  });
+
   // Create a map of product images for enrichment
   const productImageMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -476,6 +488,12 @@ export default function Orders() {
           <ShoppingCart className="h-4 w-4 text-primary" />
           <h1 className="text-lg font-bold font-display">Orders</h1>
           <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0">{enrichedOrders.length}</Badge>
+          {pendingStatus && pendingStatus.pending > 0 && (
+            <Badge variant="outline" className="ml-1 text-[10px] px-1.5 py-0 text-amber-600 border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:text-amber-400 dark:border-amber-700">
+              <Truck className="h-2.5 w-2.5 mr-0.5" />
+              {pendingStatus.pending} pending status
+            </Badge>
+          )}
         </div>
         
         <div className="flex items-center gap-1.5 flex-wrap">

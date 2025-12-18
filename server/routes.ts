@@ -44,7 +44,7 @@ import {
   runMonthEndReconciliation,
   runMonthEndReconciliationForAll
 } from "./billing-service";
-import { syncCourierStatuses, syncSingleStore, syncFullMetaHistory } from "./sync-service";
+import { syncCourierStatuses, syncSingleStore, syncFullMetaHistory, triggerBackgroundSync, getOrdersPendingCourierStatus } from "./sync-service";
 
 // WebSocket clients for real-time notifications
 const wsClients = new Set<WebSocket>();
@@ -7839,6 +7839,62 @@ export async function registerRoutes(
     } catch (error: any) {
       console.error("Get sync times error:", error);
       res.status(500).json({ error: error.message || "Failed to get sync times" });
+    }
+  });
+
+  // Get count of orders pending courier status updates
+  app.get("/api/orders/pending-courier-status", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "Store ID is required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store || store.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      const stats = await getOrdersPendingCourierStatus(storeId);
+      res.json(stats);
+    } catch (error: any) {
+      console.error("Get pending courier status error:", error);
+      res.status(500).json({ error: error.message || "Failed to get pending status count" });
+    }
+  });
+
+  // Background sync endpoint - starts sync and returns immediately
+  app.post("/api/sync-background", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const { storeId, syncType = "all" } = req.body;
+      if (!storeId) {
+        return res.status(400).json({ error: "Store ID is required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store || store.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      // Trigger background sync and return immediately
+      triggerBackgroundSync(storeId, syncType);
+      
+      res.json({ 
+        success: true, 
+        message: "Sync started in background",
+        syncType 
+      });
+    } catch (error: any) {
+      console.error("Background sync error:", error);
+      res.status(500).json({ error: error.message || "Failed to start background sync" });
     }
   });
 

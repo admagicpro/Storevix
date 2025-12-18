@@ -5,27 +5,13 @@ import { syncOrdersWithShiprocket } from "./shiprocket";
 import { syncOrdersWithDelhivery } from "./delhivery";
 import { syncOrdersWithExpressfly } from "./expressfly";
 import { syncOrdersWithIThink } from "./ithinklogistics";
+import { shouldSyncOrder, isFinalStatus, STATUS_SOURCE_PRIORITY, canOverrideStatus } from "./status-mapper";
 
 const SYNC_INTERVAL = 5 * 60 * 1000; // 5 minutes
 
-// Status source priority levels (higher = more authoritative)
-// Courier APIs (Shiprocket, Delhivery, etc.) are highest authority, then CSV import, then Shopify
-const STATUS_SOURCE_PRIORITY: Record<string, number> = {
-  "shiprocket": 100,
-  "delhivery": 100,
-  "expressfly": 100,
-  "ithinklogistics": 100,
-  "webhook": 100,      // Shipping webhooks (real-time from couriers)
-  "csv_import": 80,    // CSV is manual override, trusted but below courier APIs
-  "true": 80,          // Legacy CSV marker (statusFromCsv = true)
-  "shopify": 10,       // Shopify is lowest priority (fallback only)
-};
-
 // Check if Shopify can override the existing status source
 function canShopifyOverrideStatus(existingSource: string | null | undefined): boolean {
-  const existingPriority = STATUS_SOURCE_PRIORITY[existingSource || "shopify"] || 0;
-  const shopifyPriority = STATUS_SOURCE_PRIORITY["shopify"] || 10;
-  return shopifyPriority >= existingPriority;
+  return canOverrideStatus(existingSource, "shopify");
 }
 const FULL_HISTORY_MONTHS = 37; // Meta API allows up to 37 months of historical data
 
@@ -171,10 +157,11 @@ export async function syncCourierStatuses(store: any): Promise<void> {
     // Get orders with tracking numbers that need status updates
     const ordersWithTracking = await storage.getOrdersWithTrackingNumber(store.id);
     
-    // Filter to orders that haven't reached terminal status (Delivered, RTO, Cancelled)
+    // Smart sync: Only sync orders that need updates
+    // - Skip orders with final status (Delivered/RTO) from courier/CSV sources
+    // - Always sync orders with Shopify-only status (need courier verification)
     const ordersToSync = ordersWithTracking.filter(o => {
-      const status = o.status?.toLowerCase() || "";
-      return !["delivered", "rto", "cancelled"].includes(status);
+      return shouldSyncOrder(o.status || "", o.statusSource);
     });
     
     const orderData = ordersToSync.map(o => ({
@@ -222,8 +209,8 @@ export async function syncCourierStatuses(store: any): Promise<void> {
           const allOrders = await storage.getOrders(store.id);
           const ordersForExpressFly = allOrders
             .filter(o => {
-              const status = o.status?.toLowerCase() || "";
-              return !["delivered", "rto", "cancelled"].includes(status);
+              // Smart sync: Only sync orders that need updates
+              return shouldSyncOrder(o.status || "", o.statusSource);
             })
             .map(o => ({
               id: o.id,
@@ -797,4 +784,126 @@ export function startSyncService() {
   setInterval(() => {
     syncAllStores();
   }, SYNC_INTERVAL);
+}
+
+// ============================================
+// UNIFIED BACKGROUND SYNC FUNCTIONS
+// ============================================
+
+export type SyncType = "shopify" | "couriers" | "meta" | "all";
+
+// Background sync function - runs asynchronously without blocking
+export function triggerBackgroundSync(storeId: number, syncType: SyncType = "all"): void {
+  // Fire and forget - don't await
+  backgroundSyncStore(storeId, syncType).catch(error => {
+    console.error(`[background-sync] Error for store ${storeId}:`, error);
+  });
+}
+
+// Internal background sync implementation
+async function backgroundSyncStore(storeId: number, syncType: SyncType): Promise<void> {
+  console.log(`[background-sync] Starting ${syncType} sync for store ${storeId}`);
+  
+  const store = await storage.getStore(storeId);
+  if (!store) {
+    console.error(`[background-sync] Store ${storeId} not found`);
+    return;
+  }
+
+  try {
+    if (syncType === "shopify" || syncType === "all") {
+      if (store.shopifyAccessToken && store.shopifyUrl) {
+        console.log(`[background-sync] Syncing Shopify orders for store ${storeId}`);
+        // Shopify sync would go here - reuse existing logic
+        await syncShopifyForStore(store);
+      }
+    }
+
+    if (syncType === "couriers" || syncType === "all") {
+      console.log(`[background-sync] Syncing courier statuses for store ${storeId}`);
+      await syncCourierStatuses(store);
+    }
+
+    if (syncType === "meta" || syncType === "all") {
+      console.log(`[background-sync] Syncing Meta ad spend for store ${storeId}`);
+      await syncMetaAdSpend(storeId);
+    }
+
+    console.log(`[background-sync] Completed ${syncType} sync for store ${storeId}`);
+  } catch (error) {
+    console.error(`[background-sync] Error during ${syncType} sync for store ${storeId}:`, error);
+  }
+}
+
+// Shopify-specific sync helper - delegates to existing sync logic
+async function syncShopifyForStore(store: any): Promise<void> {
+  if (!store.shopifyAccessToken || !store.shopifyUrl) return;
+
+  try {
+    // Fetch products first to build image map
+    const products = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
+    const imageMap = buildProductImageMap(products);
+    
+    // Sync products to database
+    for (const product of products) {
+      const transformed = transformShopifyProduct(product, store.id);
+      await storage.createProduct({ ...transformed, storeId: store.id });
+    }
+
+    // Fetch and sync orders
+    const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
+    const existingOrders = await storage.getOrders(store.id);
+    const existingOrderMap = new Map(existingOrders.map(o => [o.orderId, o]));
+
+    for (const shopifyOrder of shopifyOrders) {
+      const existing = existingOrderMap.get(shopifyOrder.id.toString());
+      
+      // Check if we can update this order (based on status source priority)
+      if (existing && !canShopifyOverrideStatus(existing.statusSource)) {
+        continue; // Skip - has higher priority source
+      }
+
+      const transformed = transformShopifyOrder(shopifyOrder, store.id, imageMap);
+      if (existing) {
+        await storage.updateOrder(existing.id, transformed);
+      } else {
+        await storage.createOrder({ ...transformed, storeId: store.id });
+      }
+    }
+
+    // Update last synced timestamp
+    await storage.updateStore(store.id, { shopifyLastSyncedAt: new Date() } as any);
+    
+    console.log(`[background-sync] Shopify sync complete for store ${store.id}`);
+  } catch (error) {
+    console.error(`[background-sync] Shopify sync error for store ${store.id}:`, error);
+    throw error;
+  }
+}
+
+// Get count of orders pending courier status (still have Shopify-only status)
+export async function getOrdersPendingCourierStatus(storeId: number): Promise<{
+  pending: number;
+  total: number;
+  percentage: number;
+}> {
+  const allOrders = await storage.getOrders(storeId);
+  
+  // Exclude cancelled orders from calculation
+  const relevantOrders = allOrders.filter(o => 
+    o.status?.toLowerCase() !== "cancelled" && 
+    o.status?.toLowerCase() !== "created"
+  );
+  
+  // Count orders with only Shopify status source
+  const pendingOrders = relevantOrders.filter(o => {
+    const source = (o.statusSource || "shopify").toLowerCase();
+    return source === "shopify";
+  });
+
+  const total = relevantOrders.length;
+  const pending = pendingOrders.length;
+  const percentage = total > 0 ? Math.round((pending / total) * 100) : 0;
+
+  return { pending, total, percentage };
 }

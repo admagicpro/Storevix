@@ -416,51 +416,6 @@ export default function Dashboard() {
     },
   });
 
-  // Sync All mutation
-  const [isSyncingAll, setIsSyncingAll] = useState(false);
-  const syncAllMutation = useMutation({
-    mutationFn: async () => {
-      setIsSyncingAll(true);
-      const res = await fetch("/api/sync-all", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ storeId }),
-      });
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || "Failed to sync");
-      }
-      return res.json();
-    },
-    onSuccess: (data) => {
-      const results = data.results || {};
-      const parts: string[] = [];
-      if (results.shopifyOrders?.synced) parts.push(`${results.shopifyOrders.synced} orders`);
-      if (results.shopifyProducts?.synced) parts.push(`${results.shopifyProducts.synced} products`);
-      if (results.shiprocket?.synced) parts.push(`${results.shiprocket.synced} from Shiprocket`);
-      if (results.delhivery?.synced) parts.push(`${results.delhivery.synced} from Delhivery`);
-      if (results.expressfly?.synced) parts.push(`${results.expressfly.synced} from ExpressFly`);
-      if (results.ithinklogistics?.synced) parts.push(`${results.ithinklogistics.synced} from iThink`);
-      
-      const message = parts.length > 0 ? `Synced: ${parts.join(", ")}` : "Sync complete";
-      toast.success(message);
-      
-      if (results.errors?.length > 0) {
-        results.errors.forEach((err: string) => toast.error(err));
-      }
-      
-      queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
-      setIsSyncingAll(false);
-    },
-    onError: (error: any) => {
-      toast.error(error.message || "Failed to sync all");
-      setIsSyncingAll(false);
-    },
-  });
-
   const { data: orders = [] } = useQuery({
     queryKey: ["orders", storeId],
     queryFn: () => fetchOrders(storeId!),
@@ -640,29 +595,9 @@ export default function Dashboard() {
             <h1 className="text-xl font-bold font-display">Dashboard</h1>
             <p className="text-xs text-muted-foreground">Track your store's performance</p>
           </div>
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => syncAllMutation.mutate()}
-                  disabled={isSyncingAll}
-                  className="h-8 gap-1.5"
-                  data-testid="button-sync-all"
-                >
-                  <RefreshCw className={cn("h-3.5 w-3.5", isSyncingAll && "animate-spin")} />
-                  <span className="hidden sm:inline">{isSyncingAll ? "Syncing..." : "Sync All"}</span>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                <p className="text-xs">Sync orders, products, and all connected shipping integrations</p>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
           {syncTimes?.shopify && (
             <span className="text-xs text-muted-foreground hidden sm:inline">
-              Last: {formatDistanceToNow(new Date(syncTimes.shopify), { addSuffix: true })}
+              Last sync: {formatDistanceToNow(new Date(syncTimes.shopify), { addSuffix: true })}
             </span>
           )}
         </div>

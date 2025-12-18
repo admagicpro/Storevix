@@ -745,11 +745,76 @@ export default function Integrations() {
     });
   };
 
+  // Sync All mutation
+  const [isSyncingAll, setIsSyncingAll] = useState(false);
+  const syncAllMutation = useMutation({
+    mutationFn: async () => {
+      setIsSyncingAll(true);
+      const res = await fetch("/api/sync-all", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId }),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to sync");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      const results = data.results || {};
+      const parts: string[] = [];
+      if (results.shopifyOrders?.synced) parts.push(`${results.shopifyOrders.synced} orders`);
+      if (results.shopifyProducts?.synced) parts.push(`${results.shopifyProducts.synced} products`);
+      if (results.shiprocket?.synced) parts.push(`${results.shiprocket.synced} from Shiprocket`);
+      if (results.delhivery?.synced) parts.push(`${results.delhivery.synced} from Delhivery`);
+      if (results.expressfly?.synced) parts.push(`${results.expressfly.synced} from ExpressFly`);
+      if (results.ithinklogistics?.synced) parts.push(`${results.ithinklogistics.synced} from iThink`);
+      
+      const message = parts.length > 0 ? `Synced: ${parts.join(", ")}` : "Sync complete";
+      toast.success(message);
+      
+      if (results.errors?.length > 0) {
+        results.errors.forEach((err: string) => toast.error(err));
+      }
+      
+      queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
+      setIsSyncingAll(false);
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to sync all");
+      setIsSyncingAll(false);
+    },
+  });
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-base font-bold tracking-tight font-display">Integrations</h2>
-        <p className="text-[10px] text-muted-foreground">Connect external services.</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-base font-bold tracking-tight font-display">Integrations</h2>
+          <p className="text-[10px] text-muted-foreground">Connect external services.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {syncTimes?.shopify && (
+            <span className="text-[10px] text-muted-foreground hidden sm:inline">
+              Last sync: {formatDistanceToNow(new Date(syncTimes.shopify), { addSuffix: true })}
+            </span>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => syncAllMutation.mutate()}
+            disabled={isSyncingAll}
+            className="h-8 gap-1.5"
+            data-testid="button-sync-all"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", isSyncingAll && "animate-spin")} />
+            <span>{isSyncingAll ? "Syncing..." : "Sync All"}</span>
+          </Button>
+        </div>
       </div>
 
       {/* Orders Section */}

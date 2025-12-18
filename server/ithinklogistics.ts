@@ -1,3 +1,5 @@
+import { mapCourierStatus } from "./status-mapper";
+
 const ITHINK_BASE_URL = "https://api.ithinklogistics.com";
 
 interface IThinkTrackingResponse {
@@ -70,7 +72,7 @@ export async function getTrackingByAwb(
     
     for (const [awb, trackingData] of Object.entries(data.data)) {
       if (trackingData.message === "success") {
-        const mappedStatus = mapIThinkStatus(trackingData.current_status, trackingData.current_status_code);
+        const mappedStatus = mapCourierStatus(trackingData.current_status, "ithinklogistics");
         results.set(awb, {
           status: mappedStatus,
           data: {

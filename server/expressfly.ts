@@ -1,3 +1,5 @@
+import { mapCourierStatus } from "./status-mapper";
+
 const EXPRESSFLY_BASE_URL = "https://cp.expressfly.in/2.1";
 
 interface ExpressflyAuthResponse {
@@ -108,8 +110,8 @@ export async function getTrackingByAwb(
     const trackingData = data.data;
     const currentStatus = trackingData.current_status;
 
-    // Map ExpressFly status to our internal status
-    const mappedStatus = mapExpressflyStatus(currentStatus);
+    // Use centralized status mapper
+    const mappedStatus = mapCourierStatus(currentStatus, "expressfly");
 
     return {
       success: true,

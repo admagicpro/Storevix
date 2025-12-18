@@ -1,3 +1,5 @@
+import { mapCourierStatus } from "./status-mapper";
+
 const SHIPROCKET_BASE_URL = "https://apiv2.shiprocket.in/v1/external";
 
 interface ShiprocketAuthResponse {
@@ -111,7 +113,7 @@ export async function getTrackingByAwb(
     const currentStatus = shipment.current_status;
 
     // Map Shiprocket status to our internal status
-    const mappedStatus = mapShiprocketStatus(currentStatus);
+    const mappedStatus = mapCourierStatus(currentStatus, "shiprocket");
 
     return {
       success: true,
@@ -166,7 +168,7 @@ export async function getTrackingByOrderId(
 
     const shipment = data[0].tracking_data.shipment_track[0];
     const currentStatus = shipment.current_status;
-    const mappedStatus = mapShiprocketStatus(currentStatus);
+    const mappedStatus = mapCourierStatus(currentStatus, "shiprocket");
 
     return {
       success: true,
