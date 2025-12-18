@@ -186,9 +186,9 @@ function mapExpressflyStatus(expressflyStatus: string): string {
     return "In Transit";
   }
   
-  // NDR (Non-Delivery Report) - treat as In Transit (still has chance to deliver)
+  // NDR (Non-Delivery Report) - still has chance to deliver but needs attention
   if (status.includes("ndr") || status.includes("attempted")) {
-    return "In Transit";
+    return "NDR";
   }
   
   // Default to In Transit for unknown statuses
