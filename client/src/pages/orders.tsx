@@ -345,7 +345,8 @@ export default function Orders() {
           const isShopifyOnly = source === 'shopify';
           const isCourierUpdated = ['shiprocket', 'delhivery', 'expressfly', 'ithinklogistics', 'webhook'].includes(source);
           const isCsvUpdated = source === 'csv_import';
-          const isPending = isShopifyOnly && ['in transit', 'created', 'manifested', 'ndr'].includes(order.status.toLowerCase());
+          // Pending = Shopify-only orders that are NOT cancelled or created (matching API logic)
+          const isPending = isShopifyOnly && !['cancelled', 'created'].includes(order.status.toLowerCase());
           
           if (sourceFilter === "shopify") matchesSource = isShopifyOnly;
           else if (sourceFilter === "courier") matchesSource = isCourierUpdated;
@@ -868,7 +869,8 @@ export default function Orders() {
                         )}
                         {(() => {
                           const source = order.statusSource || 'shopify';
-                          const isPending = source === 'shopify' && ['in transit', 'created', 'manifested', 'ndr'].includes(order.status.toLowerCase());
+                          // Pending = Shopify-only orders that are NOT cancelled or created (matching API logic)
+                          const isPending = source === 'shopify' && !['cancelled', 'created'].includes(order.status.toLowerCase());
                           
                           return (
                             <TooltipProvider>
