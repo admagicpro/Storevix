@@ -132,18 +132,6 @@ export default function UpdateStatus() {
     staleTime: 30000,
   });
 
-  // Fetch all orders to show pending count
-  const { data: orders = [] } = useQuery({
-    queryKey: ["orders", storeId],
-    queryFn: async () => {
-      if (!storeId) return [];
-      const res = await fetch(`/api/orders?storeId=${storeId}`);
-      if (!res.ok) return [];
-      return res.json();
-    },
-    enabled: !!storeId
-  });
-
   // Fetch orders never updated via CSV
   const { data: neverUpdatedOrders = [] } = useQuery({
     queryKey: ['/api/orders/never-updated', storeId],
@@ -155,18 +143,6 @@ export default function UpdateStatus() {
     },
     enabled: !!storeId
   });
-
-  // Calculate status counts
-  const statusCounts = {
-    total: orders.length,
-    created: orders.filter((o: any) => o.status?.toLowerCase() === 'created').length,
-    manifested: orders.filter((o: any) => o.status?.toLowerCase() === 'manifested').length,
-    delivered: orders.filter((o: any) => o.status?.toLowerCase() === 'delivered').length,
-    rto: orders.filter((o: any) => o.status?.toLowerCase() === 'rto').length,
-    ndr: orders.filter((o: any) => o.status?.toLowerCase() === 'ndr').length,
-    cancelled: orders.filter((o: any) => o.status?.toLowerCase() === 'cancelled').length,
-    inTransit: orders.filter((o: any) => o.status?.toLowerCase() === 'in transit').length,
-  };
 
   useEffect(() => {
     if (!isUploading) {
@@ -617,41 +593,62 @@ export default function UpdateStatus() {
         </Button>
       </div>
 
-      {/* Status Counts - Compact */}
-      <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 w-full">
-        <div className="bg-gradient-to-br from-indigo-500/10 to-indigo-500/5 border border-indigo-200/50 dark:border-indigo-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">Total</div>
-          <div className="text-sm font-bold text-indigo-600 dark:text-indigo-400">{statusCounts.total}</div>
-        </div>
-        <div className="bg-gradient-to-br from-slate-500/10 to-slate-500/5 border border-slate-200/50 dark:border-slate-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">Created</div>
-          <div className="text-sm font-bold text-slate-600 dark:text-slate-400">{statusCounts.created}</div>
-        </div>
-        <div className="bg-gradient-to-br from-cyan-500/10 to-cyan-500/5 border border-cyan-200/50 dark:border-cyan-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">Manifested</div>
-          <div className="text-sm font-bold text-cyan-600 dark:text-cyan-400">{statusCounts.manifested}</div>
-        </div>
-        <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border border-emerald-200/50 dark:border-emerald-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">Delivered</div>
-          <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{statusCounts.delivered}</div>
-        </div>
-        <div className="bg-gradient-to-br from-rose-500/10 to-rose-500/5 border border-rose-200/50 dark:border-rose-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">RTO</div>
-          <div className="text-sm font-bold text-rose-600 dark:text-rose-400">{statusCounts.rto}</div>
-        </div>
-        <div className="bg-gradient-to-br from-orange-500/10 to-orange-500/5 border border-orange-200/50 dark:border-orange-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">NDR</div>
-          <div className="text-sm font-bold text-orange-600 dark:text-orange-400">{statusCounts.ndr}</div>
-        </div>
-        <div className="bg-gradient-to-br from-yellow-500/10 to-yellow-500/5 border border-yellow-200/50 dark:border-yellow-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">Cancelled</div>
-          <div className="text-sm font-bold text-yellow-600 dark:text-yellow-400">{statusCounts.cancelled}</div>
-        </div>
-        <div className="bg-gradient-to-br from-blue-500/10 to-blue-500/5 border border-blue-200/50 dark:border-blue-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">In Transit</div>
-          <div className="text-sm font-bold text-blue-600 dark:text-blue-400">{statusCounts.inTransit}</div>
-        </div>
-      </div>
+      {/* Orders Never Updated - Pending Orders */}
+      {neverUpdatedOrders.length > 0 && (
+        <Card className="border-amber-200 dark:border-amber-800 bg-gradient-to-br from-amber-50/50 to-orange-50/30 dark:from-amber-950/20 dark:to-orange-950/10">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600" />
+                <CardTitle className="text-sm font-semibold text-amber-800 dark:text-amber-200">
+                  ⏳ Pending Update ({neverUpdatedOrders.length})
+                </CardTitle>
+              </div>
+              <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-100 dark:bg-amber-900/30">
+                Awaiting Courier/CSV Updates
+              </Badge>
+            </div>
+            <CardDescription className="text-xs text-amber-700 dark:text-amber-300">
+              Orders with status from Shopify only. Upload CSV/Excel below to update them with courier delivery status.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ScrollArea className="h-[250px]">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="text-xs">Order #</TableHead>
+                    <TableHead className="text-xs">Date</TableHead>
+                    <TableHead className="text-xs">Current Status</TableHead>
+                    <TableHead className="text-xs text-right">Amount</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {neverUpdatedOrders.slice(0, 50).map((order: any) => (
+                    <TableRow key={order.id}>
+                      <TableCell className="font-mono text-xs">{order.orderNumber}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {format(new Date(order.orderDate), 'dd MMM')}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="text-[10px]">{order.status}</Badge>
+                      </TableCell>
+                      <TableCell className="text-xs text-right font-medium">
+                        ₹{Number(order.sellingPrice || 0).toLocaleString('en-IN')}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              {neverUpdatedOrders.length > 50 && (
+                <div className="text-center py-2 text-xs text-muted-foreground">
+                  Showing 50 of {neverUpdatedOrders.length} orders
+                </div>
+              )}
+            </ScrollArea>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Last CSV Info */}
       {csvInfo?.lastCsvFilename && (
