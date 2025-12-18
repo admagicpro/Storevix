@@ -1,5 +1,5 @@
 import { storage } from "./storage";
-import { fetchShopifyOrders, fetchShopifyProducts, transformShopifyOrder, buildProductImageMap } from "./shopify";
+import { fetchShopifyOrders, fetchShopifyProducts, transformShopifyOrder, transformShopifyProduct, buildProductImageMap } from "./shopify";
 import { getDailyAdSpend } from "./meta-ads";
 import { syncOrdersWithShiprocket } from "./shiprocket";
 import { syncOrdersWithDelhivery } from "./delhivery";
@@ -332,10 +332,30 @@ export async function syncSingleStore(storeId: number): Promise<void> {
         console.log(`[sync] Cleaned up ${demoOrdersDeleted} demo orders and ${demoProductsDeleted} demo products`);
       }
 
-      // Fetch products for image mapping
+      // Fetch products for image mapping and sync products to database
       const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
       const imageMap = buildProductImageMap(shopifyProducts);
       console.log(`[sync] Built image map with ${imageMap.size} product images`);
+      
+      // Sync products to database with image URLs
+      let productSyncedCount = 0;
+      let productUpdatedCount = 0;
+      for (const shopifyProduct of shopifyProducts) {
+        const transformedProduct = transformShopifyProduct(shopifyProduct, storeId);
+        const existingProduct = await storage.getProductByProductId(storeId, transformedProduct.productId);
+        if (existingProduct) {
+          // Update product but preserve existing COGS
+          await storage.updateProduct(existingProduct.id, { 
+            ...transformedProduct, 
+            cogs: existingProduct.cogs 
+          });
+          productUpdatedCount++;
+        } else {
+          await storage.createProduct(transformedProduct as any);
+          productSyncedCount++;
+        }
+      }
+      console.log(`[sync] Products: ${productSyncedCount} new, ${productUpdatedCount} updated`);
 
       // Fetch orders
       const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
@@ -459,10 +479,29 @@ export async function syncAllStores() {
           console.log(`[sync] Cleaned up ${demoOrdersDeleted} demo orders and ${demoProductsDeleted} demo products`);
         }
 
-        // Fetch products for image mapping
+        // Fetch products for image mapping and sync products to database
         const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
         const imageMap = buildProductImageMap(shopifyProducts);
         console.log(`[sync] Built image map with ${imageMap.size} product images`);
+        
+        // Sync products to database with image URLs
+        let productUpdatedCount = 0;
+        for (const shopifyProduct of shopifyProducts) {
+          const transformedProduct = transformShopifyProduct(shopifyProduct, store.id);
+          const existingProduct = await storage.getProductByProductId(store.id, transformedProduct.productId);
+          if (existingProduct) {
+            // Update product but preserve existing COGS
+            await storage.updateProduct(existingProduct.id, { 
+              ...transformedProduct, 
+              cogs: existingProduct.cogs 
+            });
+            productUpdatedCount++;
+          } else {
+            await storage.createProduct(transformedProduct as any);
+            productUpdatedCount++;
+          }
+        }
+        console.log(`[sync] Updated ${productUpdatedCount} products with images`);
 
         // Fetch orders
         const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);

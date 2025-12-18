@@ -9,7 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { ShoppingCart, AlertCircle, AlertTriangle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X, Plus, Webhook, Copy, Eye, EyeOff, RotateCw, Truck, History, Play, TestTube, Link2, Save, Settings } from "lucide-react";
+import { ShoppingCart, AlertCircle, AlertTriangle, CheckCircle, Loader, Loader2, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X, Plus, Webhook, Copy, Eye, EyeOff, RotateCw, Truck, History, Play, TestTube, Link2, Save, Settings, Key } from "lucide-react";
 import { fetchCostSettings, updateCostSettings } from "@/lib/api";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
@@ -861,6 +861,65 @@ export default function Integrations() {
                       </div>
                     </div>
 
+                    {/* Manual Token Connection - Only for users with permission */}
+                    {currentUser?.canUseTokenConnection && (
+                      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/30 dark:to-indigo-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
+                        <div className="flex items-start gap-3">
+                          <div className="rounded-lg p-2 bg-blue-100 dark:bg-blue-900/50">
+                            <Key className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                          </div>
+                          <div className="flex-1">
+                            <p className="text-xs font-semibold text-blue-800 dark:text-blue-200 mb-1">Manual Token Connection</p>
+                            <p className="text-[10px] text-blue-700 dark:text-blue-300 mb-2">
+                              Connect using your custom Shopify app access token.
+                            </p>
+                            <div className="grid gap-2">
+                              <div className="grid gap-1">
+                                <Label className="text-[10px]">Store URL</Label>
+                                <Input
+                                  placeholder="yourstore.myshopify.com"
+                                  value={shopifyUrl}
+                                  onChange={(e) => setShopifyUrl(e.target.value)}
+                                  className="h-7 text-xs"
+                                  data-testid="input-manual-shopify-url"
+                                />
+                              </div>
+                              <div className="grid gap-1">
+                                <Label className="text-[10px]">Access Token</Label>
+                                <Input
+                                  type="password"
+                                  placeholder="shpua_..."
+                                  value={accessToken}
+                                  onChange={(e) => setAccessToken(e.target.value)}
+                                  className="h-7 text-xs"
+                                  data-testid="input-manual-access-token"
+                                />
+                              </div>
+                              <Button
+                                size="sm"
+                                className="h-7 text-xs gap-1"
+                                onClick={() => {
+                                  if (!shopifyUrl || !accessToken) {
+                                    toast.error("Please enter both store URL and access token");
+                                    return;
+                                  }
+                                  connectMutation.mutate();
+                                }}
+                                disabled={connectMutation.isPending}
+                                data-testid="button-manual-connect"
+                              >
+                                {connectMutation.isPending ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : (
+                                  <ShoppingCart className="w-3 h-3" />
+                                )}
+                                Connect with Token
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </>
                 )}
                 
