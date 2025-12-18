@@ -81,7 +81,8 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
   fiveYearsAgo.setFullYear(fiveYearsAgo.getFullYear() - 5);
   const createdAtMin = fiveYearsAgo.toISOString();
   
-  // GraphQL query for orders
+  // GraphQL query for orders - NO protected customer data (customer, shippingAddress, billingAddress)
+  // Customer/address data will be fetched from courier shipping gateways instead
   const ordersQuery = `
     query GetOrders($first: Int!, $after: String, $query: String) {
       orders(first: $first, after: $after, query: $query) {
@@ -93,8 +94,6 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
           node {
             id
             name
-            email
-            phone
             createdAt
             processedAt
             cancelledAt
@@ -132,35 +131,6 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
                 amount
                 currencyCode
               }
-            }
-            customer {
-              id
-              firstName
-              lastName
-              email
-              phone
-            }
-            shippingAddress {
-              firstName
-              lastName
-              address1
-              address2
-              city
-              province
-              country
-              zip
-              phone
-            }
-            billingAddress {
-              firstName
-              lastName
-              address1
-              address2
-              city
-              province
-              country
-              zip
-              phone
             }
             lineItems(first: 50) {
               edges {
@@ -277,8 +247,9 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
         return {
           id: orderId,
           name: node.name,
-          email: node.email,
-          phone: node.phone,
+          // Customer data now fetched from courier shipping gateways, not Shopify
+          email: null,
+          phone: null,
           created_at: node.createdAt,
           processed_at: node.processedAt,
           cancelled_at: node.cancelledAt,
@@ -298,15 +269,10 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
           total_discounts: node.totalDiscountsSet?.shopMoney?.amount,
           total_tax: node.totalTaxSet?.shopMoney?.amount,
           currency: node.totalPriceSet?.shopMoney?.currencyCode,
-          customer: node.customer ? {
-            id: node.customer.id.replace('gid://shopify/Customer/', ''),
-            first_name: node.customer.firstName,
-            last_name: node.customer.lastName,
-            email: node.customer.email,
-            phone: node.customer.phone
-          } : null,
-          shipping_address: node.shippingAddress,
-          billing_address: node.billingAddress,
+          // Customer and address data now fetched from courier shipping gateways
+          customer: null,
+          shipping_address: null,
+          billing_address: null,
           line_items: node.lineItems.edges.map((itemEdge: any) => {
             const item = itemEdge.node;
             return {
