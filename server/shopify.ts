@@ -68,31 +68,27 @@ function normalizeStoreUrl(storeUrl: string): string {
   return cleanUrl;
 }
 
-// REST API method for fetching orders - works with manual access tokens
-// This is the original method that was working before GraphQL migration
-export async function fetchShopifyOrdersREST(storeUrl: string, accessToken: string) {
+export async function fetchShopifyOrders(storeUrl: string, accessToken: string) {
   let allOrders: any[] = [];
+  let pageInfo: string | null = null;
   let pageCount = 0;
   
+  // Normalize the store URL to avoid double protocol issues
   const cleanStoreUrl = normalizeStoreUrl(storeUrl);
   
-  // Fetch orders from the last 5 years to get full history
+  // Fetch orders from the last 5 years to get full history (extended from 2 years)
   const fiveYearsAgo = new Date();
   fiveYearsAgo.setFullYear(fiveYearsAgo.getFullYear() - 5);
   const createdAtMin = fiveYearsAgo.toISOString();
   
   try {
-    let pageInfo: string | null = null;
-    let hasNextPage = true;
-    
-    while (hasNextPage) {
-      let url = `https://${cleanStoreUrl}/admin/api/2024-10/orders.json?status=any&limit=250&created_at_min=${createdAtMin}`;
-      
+    while (true) {
+      let shopifyApiUrl = `https://${cleanStoreUrl}/admin/api/2024-10/orders.json?limit=250&status=any&created_at_min=${createdAtMin}`;
       if (pageInfo) {
-        url = pageInfo;
+        shopifyApiUrl = `https://${cleanStoreUrl}/admin/api/2024-10/orders.json?limit=250&page_info=${pageInfo}`;
       }
       
-      const response = await fetchWithRateLimit(url, {
+      const response = await fetchWithRateLimit(shopifyApiUrl, {
         headers: {
           "X-Shopify-Access-Token": accessToken,
           "Content-Type": "application/json",
@@ -114,308 +110,32 @@ export async function fetchShopifyOrdersREST(storeUrl: string, accessToken: stri
       allOrders = allOrders.concat(orders);
       pageCount++;
       
-      // Log progress every 10 pages
-      if (pageCount % 10 === 0) {
-        console.log(`[shopify] REST: Fetched ${allOrders.length} orders so far (${pageCount} pages)...`);
-      }
-      
-      // Check for next page using Link header
-      const linkHeader = response.headers.get('Link');
-      if (linkHeader) {
-        const nextMatch = linkHeader.match(/<([^>]+)>;\s*rel="next"/);
-        if (nextMatch) {
-          pageInfo = nextMatch[1];
-        } else {
-          hasNextPage = false;
-        }
-      } else {
-        hasNextPage = false;
-      }
-      
-      if (hasNextPage) {
-        await delay(200);
-      }
-    }
-
-    console.log(`[shopify] REST: Completed: fetched ${allOrders.length} total orders in ${pageCount} pages`);
-    return allOrders;
-  } catch (error) {
-    console.error("Failed to fetch orders from Shopify REST API:", error);
-    throw error;
-  }
-}
-
-// GraphQL API method for fetching orders - required for Shopify app approval
-// Use this only for OAuth-connected stores that require GraphQL
-export async function fetchShopifyOrdersGraphQL(storeUrl: string, accessToken: string) {
-  let allOrders: any[] = [];
-  let pageCount = 0;
-  
-  // Normalize the store URL to avoid double protocol issues
-  const cleanStoreUrl = normalizeStoreUrl(storeUrl);
-  const graphqlUrl = `https://${cleanStoreUrl}/admin/api/2024-10/graphql.json`;
-  
-  // Fetch orders from the last 5 years to get full history
-  const fiveYearsAgo = new Date();
-  fiveYearsAgo.setFullYear(fiveYearsAgo.getFullYear() - 5);
-  const createdAtMin = fiveYearsAgo.toISOString();
-  
-  // GraphQL query for orders - NO protected customer data (customer, shippingAddress, billingAddress)
-  // Customer/address data will be fetched from courier shipping gateways instead
-  const ordersQuery = `
-    query GetOrders($first: Int!, $after: String, $query: String) {
-      orders(first: $first, after: $after, query: $query) {
-        pageInfo {
-          hasNextPage
-          endCursor
-        }
-        edges {
-          node {
-            id
-            name
-            createdAt
-            processedAt
-            cancelledAt
-            cancelReason
-            displayFinancialStatus
-            displayFulfillmentStatus
-            note
-            tags
-            totalPriceSet {
-              shopMoney {
-                amount
-                currencyCode
-              }
-            }
-            subtotalPriceSet {
-              shopMoney {
-                amount
-                currencyCode
-              }
-            }
-            totalShippingPriceSet {
-              shopMoney {
-                amount
-                currencyCode
-              }
-            }
-            totalDiscountsSet {
-              shopMoney {
-                amount
-                currencyCode
-              }
-            }
-            totalTaxSet {
-              shopMoney {
-                amount
-                currencyCode
-              }
-            }
-            lineItems(first: 50) {
-              edges {
-                node {
-                  id
-                  title
-                  quantity
-                  sku
-                  variantTitle
-                  originalUnitPriceSet {
-                    shopMoney {
-                      amount
-                    }
-                  }
-                  discountedUnitPriceSet {
-                    shopMoney {
-                      amount
-                    }
-                  }
-                  product {
-                    id
-                  }
-                  variant {
-                    id
-                  }
-                  image {
-                    url
-                  }
-                }
-              }
-            }
-            fulfillments {
-              id
-              status
-              createdAt
-              updatedAt
-              trackingInfo {
-                number
-                url
-                company
-              }
-              fulfillmentLineItems(first: 50) {
-                edges {
-                  node {
-                    lineItem {
-                      id
-                    }
-                    quantity
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  `;
-  
-  try {
-    let hasNextPage = true;
-    let cursor: string | null = null;
-    
-    while (hasNextPage) {
-      const variables: any = { 
-        first: 100,
-        query: `created_at:>='${createdAtMin}'`
-      };
-      if (cursor) {
-        variables.after = cursor;
-      }
-      
-      const response = await fetchWithRateLimit(graphqlUrl, {
-        method: 'POST',
-        headers: {
-          "X-Shopify-Access-Token": accessToken,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ query: ordersQuery, variables }),
-      });
-
-      if (!response.ok) {
-        if (response.status === 401 || response.status === 403) {
-          throw new Error(`Shopify API: Access denied - please check your access token has the required permissions (read_orders, read_products)`);
-        }
-        if (response.status === 404) {
-          throw new Error(`Shopify API: Store not found - please verify your store URL is correct`);
-        }
-        throw new Error(`Shopify API error: ${response.statusText}`);
-      }
-
-      const result = await response.json();
-      
-      if (result.errors) {
-        console.error("GraphQL errors:", result.errors);
-        const errorMessage = result.errors[0]?.message || 'Unknown error';
-        // Check for protected customer data access error
-        if (errorMessage.includes('not approved to access') || errorMessage.includes('protected-customer-data')) {
-          throw new Error(`Protected customer data access required. Please enable "Protected customer data" in your Shopify Partner Dashboard app settings, then click "Reconnect" in Integrations to refresh permissions.`);
-        }
-        throw new Error(`Shopify GraphQL error: ${errorMessage}`);
-      }
-      
-      const ordersData = result.data?.orders;
-      if (!ordersData) {
-        break;
-      }
-      
-      // Transform GraphQL response to match REST format for compatibility
-      const orders = ordersData.edges.map((edge: any) => {
-        const node = edge.node;
-        // Extract numeric ID from GraphQL global ID (gid://shopify/Order/123456)
-        const orderId = node.id.replace('gid://shopify/Order/', '');
-        
-        return {
-          id: orderId,
-          name: node.name,
-          // Customer data now fetched from courier shipping gateways, not Shopify
-          email: null,
-          phone: null,
-          created_at: node.createdAt,
-          processed_at: node.processedAt,
-          cancelled_at: node.cancelledAt,
-          cancel_reason: node.cancelReason,
-          financial_status: node.displayFinancialStatus?.toLowerCase(),
-          fulfillment_status: node.displayFulfillmentStatus?.toLowerCase(),
-          note: node.note,
-          tags: node.tags?.join(', '),
-          total_price: node.totalPriceSet?.shopMoney?.amount,
-          subtotal_price: node.subtotalPriceSet?.shopMoney?.amount,
-          total_shipping_price_set: {
-            shop_money: {
-              amount: node.totalShippingPriceSet?.shopMoney?.amount,
-              currency_code: node.totalShippingPriceSet?.shopMoney?.currencyCode
-            }
-          },
-          total_discounts: node.totalDiscountsSet?.shopMoney?.amount,
-          total_tax: node.totalTaxSet?.shopMoney?.amount,
-          currency: node.totalPriceSet?.shopMoney?.currencyCode,
-          // Customer and address data now fetched from courier shipping gateways
-          customer: null,
-          shipping_address: null,
-          billing_address: null,
-          line_items: node.lineItems.edges.map((itemEdge: any) => {
-            const item = itemEdge.node;
-            return {
-              id: item.id.replace('gid://shopify/LineItem/', ''),
-              title: item.title,
-              quantity: item.quantity,
-              sku: item.sku,
-              variant_title: item.variantTitle,
-              price: item.originalUnitPriceSet?.shopMoney?.amount,
-              product_id: item.product?.id?.replace('gid://shopify/Product/', ''),
-              variant_id: item.variant?.id?.replace('gid://shopify/ProductVariant/', ''),
-              image: item.image ? { src: item.image.url } : null
-            };
-          }),
-          fulfillments: node.fulfillments.map((f: any) => ({
-            id: f.id.replace('gid://shopify/Fulfillment/', ''),
-            status: f.status?.toLowerCase(),
-            created_at: f.createdAt,
-            updated_at: f.updatedAt,
-            tracking_number: f.trackingInfo?.[0]?.number,
-            tracking_url: f.trackingInfo?.[0]?.url,
-            tracking_company: f.trackingInfo?.[0]?.company,
-            line_items: f.fulfillmentLineItems.edges.map((fli: any) => ({
-              id: fli.node.lineItem.id.replace('gid://shopify/LineItem/', ''),
-              quantity: fli.node.quantity
-            }))
-          }))
-        };
-      });
-      
-      allOrders = allOrders.concat(orders);
-      pageCount++;
-      
-      // Log progress every 10 pages (1000 orders)
+      // Log progress every 10 pages (2500 orders)
       if (pageCount % 10 === 0) {
         console.log(`[shopify] Fetched ${allOrders.length} orders so far (${pageCount} pages)...`);
       }
-      
-      hasNextPage = ordersData.pageInfo.hasNextPage;
-      cursor = ordersData.pageInfo.endCursor;
-      
-      if (hasNextPage) {
-        // Small delay to avoid rate limiting
-        await delay(200);
+
+      const linkHeader = response.headers.get("link");
+      if (!linkHeader || !linkHeader.includes('rel="next"')) {
+        break;
+      }
+
+      const nextMatch = linkHeader.match(/<[^>]+page_info=([^&>]+)[^>]*>;\s*rel="next"/);
+      if (nextMatch) {
+        pageInfo = nextMatch[1];
+        // 500ms delay ensures we stay under Shopify's 2 requests/second limit
+        await delay(500);
+      } else {
+        break;
       }
     }
 
-    console.log(`[shopify] Completed: fetched ${allOrders.length} total orders via GraphQL in ${pageCount} pages`);
+    console.log(`[shopify] Completed: fetched ${allOrders.length} total orders in ${pageCount} pages`);
     return allOrders;
   } catch (error) {
     console.error("Failed to fetch from Shopify:", error);
     throw error;
   }
-}
-
-// Main function - uses REST API by default (works with manual tokens)
-// Use useGraphQL=true only for OAuth-connected stores that require GraphQL for app approval
-export async function fetchShopifyOrders(storeUrl: string, accessToken: string, useGraphQL: boolean = false) {
-  if (useGraphQL) {
-    console.log("[shopify] Using GraphQL API for orders fetch");
-    return fetchShopifyOrdersGraphQL(storeUrl, accessToken);
-  }
-  console.log("[shopify] Using REST API for orders fetch");
-  return fetchShopifyOrdersREST(storeUrl, accessToken);
 }
 
 /**
@@ -499,70 +219,23 @@ export function getStatusFromFulfillmentEvents(events: any[]): string | null {
 
 export async function fetchShopifyProducts(storeUrl: string, accessToken: string) {
   let allProducts: any[] = [];
-  let cursor: string | null = null;
+  let pageInfo: string | null = null;
   
   // Normalize the store URL to avoid double protocol issues
   const cleanStoreUrl = normalizeStoreUrl(storeUrl);
-  const graphqlUrl = `https://${cleanStoreUrl}/admin/api/2024-10/graphql.json`;
-  
-  // GraphQL query for products (migrated from deprecated REST /products.json)
-  const productsQuery = `
-    query GetProducts($first: Int!, $after: String) {
-      products(first: $first, after: $after) {
-        pageInfo {
-          hasNextPage
-          endCursor
-        }
-        edges {
-          node {
-            id
-            title
-            handle
-            status
-            images(first: 10) {
-              edges {
-                node {
-                  id
-                  src: url
-                }
-              }
-            }
-            variants(first: 50) {
-              edges {
-                node {
-                  id
-                  title
-                  sku
-                  price
-                  compareAtPrice
-                  image {
-                    id
-                    src: url
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  `;
   
   try {
     while (true) {
-      const response = await fetchWithRateLimit(graphqlUrl, {
-        method: "POST",
+      let shopifyApiUrl = `https://${cleanStoreUrl}/admin/api/2024-10/products.json?limit=50`;
+      if (pageInfo) {
+        shopifyApiUrl = `https://${cleanStoreUrl}/admin/api/2024-10/products.json?limit=50&page_info=${pageInfo}`;
+      }
+      
+      const response = await fetchWithRateLimit(shopifyApiUrl, {
         headers: {
           "X-Shopify-Access-Token": accessToken,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          query: productsQuery,
-          variables: {
-            first: 50,
-            after: cursor,
-          },
-        }),
       });
 
       if (!response.ok) {
@@ -575,58 +248,24 @@ export async function fetchShopifyProducts(storeUrl: string, accessToken: string
         throw new Error(`Shopify API error: ${response.statusText}`);
       }
 
-      const result = await response.json();
-      
-      if (result.errors) {
-        console.error("GraphQL errors:", result.errors);
-        throw new Error(`Shopify GraphQL error: ${result.errors[0]?.message || 'Unknown error'}`);
-      }
-      
-      const productsData = result.data?.products;
-      if (!productsData) {
-        break;
-      }
-      
-      // Transform GraphQL response to match REST format for compatibility
-      const products = productsData.edges.map((edge: any) => {
-        const node = edge.node;
-        // Extract numeric ID from GraphQL global ID (gid://shopify/Product/123456)
-        const productId = node.id.replace('gid://shopify/Product/', '');
-        
-        return {
-          id: productId,
-          title: node.title,
-          handle: node.handle,
-          status: node.status,
-          images: node.images.edges.map((imgEdge: any) => ({
-            id: imgEdge.node.id.replace('gid://shopify/ProductImage/', ''),
-            src: imgEdge.node.src,
-          })),
-          image: node.images.edges[0] ? {
-            src: node.images.edges[0].node.src
-          } : null,
-          variants: node.variants.edges.map((varEdge: any) => ({
-            id: varEdge.node.id.replace('gid://shopify/ProductVariant/', ''),
-            title: varEdge.node.title,
-            sku: varEdge.node.sku,
-            price: varEdge.node.price || "0",
-            compare_at_price: varEdge.node.compareAtPrice || null,
-            image_id: varEdge.node.image?.id?.replace('gid://shopify/ProductImage/', '') || null,
-          })),
-        };
-      });
-      
+      const data = await response.json();
+      const products = data.products || [];
       allProducts = allProducts.concat(products);
 
-      if (!productsData.pageInfo.hasNextPage) {
+      const linkHeader = response.headers.get("link");
+      if (!linkHeader || !linkHeader.includes('rel="next"')) {
         break;
       }
-      
-      cursor = productsData.pageInfo.endCursor;
-      await delay(500);
+
+      const nextMatch = linkHeader.match(/<[^>]+page_info=([^&>]+)[^>]*>;\s*rel="next"/);
+      if (nextMatch) {
+        pageInfo = nextMatch[1];
+        await delay(500);
+      } else {
+        break;
+      }
     }
 
-    console.log(`[shopify] Fetched ${allProducts.length} products via GraphQL API`);
     return allProducts;
   } catch (error) {
     console.error("Failed to fetch products from Shopify:", error);
