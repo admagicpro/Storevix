@@ -751,6 +751,28 @@ export class DatabaseStorage implements IStorage {
     return deletedCount;
   }
 
+  // GDPR: Delete single order
+  async deleteOrder(orderId: number): Promise<void> {
+    await db.delete(schema.orders).where(eq(schema.orders.id, orderId));
+  }
+
+  // GDPR: Delete single product
+  async deleteProduct(productId: number): Promise<void> {
+    await db.delete(schema.products).where(eq(schema.products.id, productId));
+  }
+
+  // GDPR: Delete all orders for a store (for shop/redact webhook)
+  async deleteAllOrdersForStore(storeId: number): Promise<number> {
+    const result = await db.delete(schema.orders).where(eq(schema.orders.storeId, storeId));
+    return result.rowCount || 0;
+  }
+
+  // GDPR: Delete all products for a store (for shop/redact webhook)
+  async deleteAllProductsForStore(storeId: number): Promise<number> {
+    const result = await db.delete(schema.products).where(eq(schema.products.storeId, storeId));
+    return result.rowCount || 0;
+  }
+
   async getOrderKPIsSQL(storeId: number, startDate?: Date, endDate?: Date): Promise<OrderKPIs> {
     let startDateStr = startDate ? startDate.toISOString().split('T')[0] : null;
     let endDateStr = endDate ? endDate.toISOString().split('T')[0] : null;
