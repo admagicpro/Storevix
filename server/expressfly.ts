@@ -17,15 +17,15 @@ interface ExpressflyTrackingResponse {
   success: boolean;
   data: {
     awb_number: string;
-    order_id: string;
-    current_status: string;
-    current_status_code: string;
-    delivered_date?: string;
-    tracking_history?: Array<{
-      date: string;
-      status: string;
+    order_no: string;
+    status_name: string;
+    delivery_date?: string;
+    tracking_detail?: Array<{
+      ef_status_name: string;
+      scan_date_time: string;
+      scan: string;
       location: string;
-      remark: string;
+      remark: string | null;
     }>;
   };
 }
@@ -108,7 +108,10 @@ export async function getTrackingByAwb(
     }
 
     const trackingData = data.data;
-    const currentStatus = trackingData.current_status;
+    const currentStatus = trackingData.status_name;
+
+    // Log raw status for debugging
+    console.log(`[expressfly] AWB ${awbCode}: raw_status="${currentStatus}"`);
 
     // Use centralized status mapper
     const mappedStatus = mapCourierStatus(currentStatus, "expressfly");
@@ -118,11 +121,11 @@ export async function getTrackingByAwb(
       status: mappedStatus,
       data: {
         awb: trackingData.awb_number,
-        orderId: trackingData.order_id,
+        orderId: trackingData.order_no,
         currentStatus: currentStatus,
         mappedStatus: mappedStatus,
-        deliveredDate: trackingData.delivered_date,
-        trackingHistory: trackingData.tracking_history,
+        deliveredDate: trackingData.delivery_date,
+        trackingHistory: trackingData.tracking_detail,
       },
     };
   } catch (error: any) {
