@@ -171,19 +171,11 @@ export async function syncCourierStatuses(store: any): Promise<void> {
     // Get orders with tracking numbers that need status updates
     const ordersWithTracking = await storage.getOrdersWithTrackingNumber(store.id);
     
-    if (ordersWithTracking.length === 0) {
-      return;
-    }
-    
     // Filter to orders that haven't reached terminal status (Delivered, RTO, Cancelled)
     const ordersToSync = ordersWithTracking.filter(o => {
       const status = o.status?.toLowerCase() || "";
       return !["delivered", "rto", "cancelled"].includes(status);
     });
-    
-    if (ordersToSync.length === 0) {
-      return;
-    }
     
     const orderData = ordersToSync.map(o => ({
       id: o.id,
@@ -191,8 +183,8 @@ export async function syncCourierStatuses(store: any): Promise<void> {
       orderNumber: o.orderNumber,
     }));
     
-    // Sync with Shiprocket if connected
-    if (store.shiprocketToken) {
+    // Sync with Shiprocket if connected (only orders with tracking numbers)
+    if (store.shiprocketToken && orderData.length > 0) {
       const tokenExpired = store.shiprocketTokenExpiresAt && new Date(store.shiprocketTokenExpiresAt) < new Date();
       if (!tokenExpired) {
         try {
@@ -207,8 +199,8 @@ export async function syncCourierStatuses(store: any): Promise<void> {
       }
     }
     
-    // Sync with Delhivery if connected
-    if (store.delhiveryApiToken) {
+    // Sync with Delhivery if connected (only orders with tracking numbers)
+    if (store.delhiveryApiToken && orderData.length > 0) {
       try {
         const result = await syncOrdersWithDelhivery(store.delhiveryApiToken, orderData);
         if (result.updates.length > 0) {
@@ -221,23 +213,47 @@ export async function syncCourierStatuses(store: any): Promise<void> {
     }
     
     // Sync with ExpressFly if connected
+    // ExpressFly needs ALL orders (including those without tracking) to discover AWBs by order number
     if (store.expressflyToken) {
       const tokenExpired = store.expressflyTokenExpiresAt && new Date(store.expressflyTokenExpiresAt) < new Date();
       if (!tokenExpired) {
         try {
-          const result = await syncOrdersWithExpressfly(store.expressflyToken, orderData);
-          if (result.updates.length > 0) {
-            const applied = await applyCourierUpdates(result.updates, "expressfly");
-            console.log(`[sync] ExpressFly: Applied ${applied} status updates for store ${store.id}`);
+          // Get ALL orders for this store (not just ones with tracking) for AWB discovery
+          const allOrders = await storage.getOrders(store.id);
+          const ordersForExpressFly = allOrders
+            .filter(o => {
+              const status = o.status?.toLowerCase() || "";
+              return !["delivered", "rto", "cancelled"].includes(status);
+            })
+            .map(o => ({
+              id: o.id,
+              trackingNumber: o.trackingNumber,
+              orderNumber: o.orderNumber,
+            }));
+          
+          console.log(`[sync] ExpressFly: Syncing ${ordersForExpressFly.length} orders (${ordersForExpressFly.filter(o => o.trackingNumber).length} with AWB, ${ordersForExpressFly.filter(o => !o.trackingNumber).length} for discovery)`);
+          
+          if (ordersForExpressFly.length > 0) {
+            const result = await syncOrdersWithExpressfly(store.expressflyToken, ordersForExpressFly);
+            console.log(`[sync] ExpressFly result: synced=${result.synced}, discovered=${result.discovered}, failed=${result.failed}`);
+            if (result.updates.length > 0) {
+              const applied = await applyCourierUpdates(result.updates, "expressfly");
+              console.log(`[sync] ExpressFly: Applied ${applied} status updates for store ${store.id}`);
+            }
+            if (result.errors.length > 0) {
+              console.log(`[sync] ExpressFly errors: ${result.errors.slice(0, 3).join(', ')}${result.errors.length > 3 ? '...' : ''}`);
+            }
           }
         } catch (error) {
           console.error(`[sync] ExpressFly sync error for store ${store.id}:`, error);
         }
+      } else {
+        console.log(`[sync] ExpressFly token expired for store ${store.id}`);
       }
     }
     
-    // Sync with iThink if connected
-    if (store.ithinkAccessToken && store.ithinkSecretKey) {
+    // Sync with iThink if connected (only orders with tracking numbers)
+    if (store.ithinkAccessToken && store.ithinkSecretKey && orderData.length > 0) {
       try {
         const result = await syncOrdersWithIThink(store.ithinkAccessToken, store.ithinkSecretKey, orderData);
         if (result.updates.length > 0) {
