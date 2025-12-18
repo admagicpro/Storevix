@@ -6,8 +6,23 @@ import { syncOrdersWithDelhivery } from "./delhivery";
 import { syncOrdersWithExpressfly } from "./expressfly";
 import { syncOrdersWithIThink } from "./ithinklogistics";
 import { shouldSyncOrder, isFinalStatus, STATUS_SOURCE_PRIORITY, canOverrideStatus } from "./status-mapper";
+import { broadcastNotification } from "./routes";
 
 const SYNC_INTERVAL = 5 * 60 * 1000; // 5 minutes
+
+export interface SyncProgress {
+  storeId: number;
+  phase: 'shopify' | 'courier' | 'meta' | 'complete';
+  courier?: string;
+  current: number;
+  total: number;
+  percentage: number;
+  message: string;
+}
+
+function broadcastSyncProgress(progress: SyncProgress) {
+  broadcastNotification('sync_progress', progress);
+}
 
 // Check if Shopify can override the existing status source
 function canShopifyOverrideStatus(existingSource: string | null | undefined): boolean {
@@ -170,10 +185,35 @@ export async function syncCourierStatuses(store: any): Promise<void> {
       orderNumber: o.orderNumber,
     }));
     
+    // Count connected couriers for progress tracking
+    const connectedCouriers: string[] = [];
+    if (store.shiprocketToken && !(store.shiprocketTokenExpiresAt && new Date(store.shiprocketTokenExpiresAt) < new Date())) {
+      connectedCouriers.push('Shiprocket');
+    }
+    if (store.delhiveryApiToken) connectedCouriers.push('Delhivery');
+    if (store.expressflyToken && !(store.expressflyTokenExpiresAt && new Date(store.expressflyTokenExpiresAt) < new Date())) {
+      connectedCouriers.push('ExpressFly');
+    }
+    if (store.ithinkAccessToken && store.ithinkSecretKey) connectedCouriers.push('iThink');
+    
+    let courierIndex = 0;
+    const totalCouriers = connectedCouriers.length;
+    
     // Sync with Shiprocket if connected (only orders with tracking numbers)
     if (store.shiprocketToken && orderData.length > 0) {
       const tokenExpired = store.shiprocketTokenExpiresAt && new Date(store.shiprocketTokenExpiresAt) < new Date();
       if (!tokenExpired) {
+        courierIndex++;
+        broadcastSyncProgress({
+          storeId: store.id,
+          phase: 'courier',
+          courier: 'Shiprocket',
+          current: courierIndex,
+          total: totalCouriers,
+          percentage: Math.round((courierIndex / totalCouriers) * 100),
+          message: `Syncing Shiprocket (${courierIndex}/${totalCouriers})`,
+        });
+        
         try {
           const result = await syncOrdersWithShiprocket(store.shiprocketToken, orderData);
           if (result.updates.length > 0) {
@@ -188,6 +228,17 @@ export async function syncCourierStatuses(store: any): Promise<void> {
     
     // Sync with Delhivery if connected (only orders with tracking numbers)
     if (store.delhiveryApiToken && orderData.length > 0) {
+      courierIndex++;
+      broadcastSyncProgress({
+        storeId: store.id,
+        phase: 'courier',
+        courier: 'Delhivery',
+        current: courierIndex,
+        total: totalCouriers,
+        percentage: Math.round((courierIndex / totalCouriers) * 100),
+        message: `Syncing Delhivery (${courierIndex}/${totalCouriers})`,
+      });
+      
       try {
         const result = await syncOrdersWithDelhivery(store.delhiveryApiToken, orderData);
         if (result.updates.length > 0) {
@@ -204,6 +255,17 @@ export async function syncCourierStatuses(store: any): Promise<void> {
     if (store.expressflyToken) {
       const tokenExpired = store.expressflyTokenExpiresAt && new Date(store.expressflyTokenExpiresAt) < new Date();
       if (!tokenExpired) {
+        courierIndex++;
+        broadcastSyncProgress({
+          storeId: store.id,
+          phase: 'courier',
+          courier: 'ExpressFly',
+          current: courierIndex,
+          total: totalCouriers,
+          percentage: Math.round((courierIndex / totalCouriers) * 100),
+          message: `Syncing ExpressFly (${courierIndex}/${totalCouriers})`,
+        });
+        
         try {
           // Get ALL orders for this store (not just ones with tracking) for AWB discovery
           const allOrders = await storage.getOrders(store.id);
@@ -241,6 +303,17 @@ export async function syncCourierStatuses(store: any): Promise<void> {
     
     // Sync with iThink if connected (only orders with tracking numbers)
     if (store.ithinkAccessToken && store.ithinkSecretKey && orderData.length > 0) {
+      courierIndex++;
+      broadcastSyncProgress({
+        storeId: store.id,
+        phase: 'courier',
+        courier: 'iThink',
+        current: courierIndex,
+        total: totalCouriers,
+        percentage: Math.round((courierIndex / totalCouriers) * 100),
+        message: `Syncing iThink (${courierIndex}/${totalCouriers})`,
+      });
+      
       try {
         const result = await syncOrdersWithIThink(store.ithinkAccessToken, store.ithinkSecretKey, orderData);
         if (result.updates.length > 0) {
@@ -250,6 +323,18 @@ export async function syncCourierStatuses(store: any): Promise<void> {
       } catch (error) {
         console.error(`[sync] iThink sync error for store ${store.id}:`, error);
       }
+    }
+    
+    // Broadcast completion
+    if (totalCouriers > 0) {
+      broadcastSyncProgress({
+        storeId: store.id,
+        phase: 'complete',
+        current: totalCouriers,
+        total: totalCouriers,
+        percentage: 100,
+        message: 'Courier sync complete',
+      });
     }
   } catch (error) {
     console.error(`[sync] Error syncing courier statuses for store ${store.id}:`, error);

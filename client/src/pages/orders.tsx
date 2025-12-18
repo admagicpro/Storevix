@@ -120,6 +120,50 @@ export default function Orders() {
   const [zoomedImage, setZoomedImage] = useState<{url: string; name: string} | null>(null);
   const [sortConfig, setSortConfig] = useState<SortConfig>({ field: 'orderDate', direction: 'desc' });
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const [syncProgress, setSyncProgress] = useState<{ message: string; percentage: number } | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+
+  // WebSocket for sync progress
+  useEffect(() => {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const wsUrl = `${protocol}//${window.location.host}/ws`;
+    
+    try {
+      const ws = new WebSocket(wsUrl);
+      
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === 'sync_progress' && data.data.storeId === storeId) {
+            if (data.data.phase === 'complete') {
+              setSyncProgress(null);
+            } else {
+              setSyncProgress({
+                message: data.data.courier || data.data.phase,
+                percentage: data.data.percentage,
+              });
+            }
+          }
+        } catch (e) {
+          // ignore parse errors
+        }
+      };
+      
+      ws.onclose = () => {
+        wsRef.current = null;
+      };
+      
+      wsRef.current = ws;
+    } catch (e) {
+      // ignore connection errors
+    }
+    
+    return () => {
+      if (wsRef.current) {
+        wsRef.current.close();
+      }
+    };
+  }, [storeId]);
 
   const { data: orders = [], isLoading, dataUpdatedAt } = useQuery({
     queryKey: ["orders", storeId],
@@ -639,7 +683,13 @@ export default function Orders() {
                 data-testid="button-sync-orders"
               >
                 <RefreshCw className={cn("h-3 w-3", syncMutation.isPending && "animate-spin")} />
-                <span className="hidden sm:inline">{syncMutation.isPending ? "Syncing..." : "Sync"}</span>
+                <span className="hidden sm:inline">
+                  {syncMutation.isPending 
+                    ? (syncProgress 
+                        ? `${syncProgress.message} ${syncProgress.percentage}%` 
+                        : "Syncing...") 
+                    : "Sync"}
+                </span>
                 <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" title="Live updates enabled" />
               </Button>
             </TooltipTrigger>
