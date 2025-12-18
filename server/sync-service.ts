@@ -1,5 +1,5 @@
 import { storage } from "./storage";
-import { fetchShopifyOrders, fetchShopifyProducts, transformShopifyOrder, transformShopifyProduct, buildProductImageMap } from "./shopify";
+import { fetchShopifyOrders, fetchShopifyProducts, transformShopifyOrder, transformShopifyProduct, buildProductImageMap, fetchFulfillmentEvents, getStatusFromFulfillmentEvents } from "./shopify";
 import { getDailyAdSpend } from "./meta-ads";
 import { syncOrdersWithShiprocket } from "./shiprocket";
 import { syncOrdersWithDelhivery } from "./delhivery";
@@ -269,6 +269,119 @@ export async function syncCourierStatuses(store: any): Promise<void> {
   }
 }
 
+// Sync Shopify Fulfillment Events for orders without courier API data
+// This is the fallback when no courier API has delivery status
+// Optimized: Only processes max 50 orders per sync cycle to respect API limits
+export async function syncShopifyFulfillmentEvents(store: any): Promise<{ updated: number; checked: number }> {
+  let updated = 0;
+  let checked = 0;
+  
+  const MAX_ORDERS_PER_SYNC = 50; // Limit to avoid API quota exhaustion
+  const DELAY_BETWEEN_ORDERS_MS = 200; // Rate limiting
+  
+  try {
+    if (!store.shopifyUrl || !store.shopifyAccessToken) {
+      return { updated: 0, checked: 0 };
+    }
+    
+    // Get orders that:
+    // 1. Have "shopify" as status source (not updated by courier API or CSV)
+    // 2. Haven't reached terminal status (Delivered, RTO, Cancelled)
+    // 3. Have tracking number (fulfilled orders only)
+    // 4. Are "In Transit" or "Pending" (orders needing status updates)
+    const allOrders = await storage.getOrders(store.id);
+    const ordersToCheck = allOrders.filter(o => {
+      const status = o.status?.toLowerCase() || "";
+      const source = o.statusSource || "shopify";
+      const hasTracking = !!o.trackingNumber;
+      
+      // Only check:
+      // - Orders with shopify source (not updated by courier API)
+      // - Not in terminal status (Delivered, RTO, Cancelled)
+      // - Have tracking (fulfilled)
+      // - Status needs update (In Transit, Pending, Manifested, or unknown)
+      const terminalStatuses = ["delivered", "rto", "cancelled"];
+      const isNotTerminal = !terminalStatuses.includes(status);
+      return source === "shopify" && isNotTerminal && hasTracking;
+    });
+    
+    if (ordersToCheck.length === 0) {
+      return { updated: 0, checked: 0 };
+    }
+    
+    // Limit to max orders per sync to avoid API quota issues
+    const ordersToProcess = ordersToCheck.slice(0, MAX_ORDERS_PER_SYNC);
+    const remaining = ordersToCheck.length - ordersToProcess.length;
+    
+    console.log(`[sync] Shopify fulfillment events: Checking ${ordersToProcess.length}/${ordersToCheck.length} orders (${remaining} deferred)`);
+    
+    for (const order of ordersToProcess) {
+      checked++;
+      
+      try {
+        const orderId = order.orderId;
+        
+        // Fetch fulfillments for the order to get fulfillment IDs
+        const fulfillmentsUrl = `https://${store.shopifyUrl}/admin/api/2024-10/orders/${orderId}/fulfillments.json`;
+        const response = await fetch(fulfillmentsUrl, {
+          headers: {
+            "X-Shopify-Access-Token": store.shopifyAccessToken,
+            "Content-Type": "application/json",
+          },
+        });
+        
+        if (!response.ok) {
+          continue;
+        }
+        
+        const data = await response.json();
+        const fulfillments = data.fulfillments || [];
+        
+        if (fulfillments.length === 0) {
+          continue;
+        }
+        
+        // Check only the most recent fulfillment for events (optimization)
+        const latestFulfillment = fulfillments[fulfillments.length - 1];
+        const events = await fetchFulfillmentEvents(
+          store.shopifyUrl,
+          store.shopifyAccessToken,
+          orderId,
+          latestFulfillment.id.toString()
+        );
+        
+        const newStatus = getStatusFromFulfillmentEvents(events);
+        
+        if (newStatus && newStatus.toLowerCase() !== order.status.toLowerCase()) {
+          await storage.updateOrder(order.id, {
+            status: newStatus,
+            statusSource: "shopify",
+            statusUpdatedAt: new Date(),
+          });
+          updated++;
+          console.log(`[sync] Fulfillment event: Order ${order.orderNumber} ${order.status} -> ${newStatus}`);
+        }
+        
+        // Rate limiting delay
+        await new Promise(resolve => setTimeout(resolve, DELAY_BETWEEN_ORDERS_MS));
+        
+      } catch (error) {
+        // Continue on individual order errors
+        continue;
+      }
+    }
+    
+    if (updated > 0 || checked > 10) {
+      console.log(`[sync] Shopify fulfillment events: ${updated} updates from ${checked} checked for store ${store.id}`);
+    }
+    
+    return { updated, checked };
+  } catch (error) {
+    console.error(`[sync] Error syncing Shopify fulfillment events for store ${store.id}:`, error);
+    return { updated, checked };
+  }
+}
+
 // Incremental sync for regular background updates (last 90 days)
 async function syncMetaAdSpend(storeId: number): Promise<void> {
   try {
@@ -459,6 +572,9 @@ export async function syncSingleStore(storeId: number): Promise<void> {
     // Sync courier statuses
     await syncCourierStatuses(store);
     
+    // Fallback: Sync Shopify fulfillment events for orders without courier data
+    await syncShopifyFulfillmentEvents(store);
+    
     // Sync Meta ad spend
     await syncMetaAdSpend(storeId);
     
@@ -630,6 +746,9 @@ export async function syncAllStores() {
         
         // Sync courier delivery statuses (Shiprocket, Delhivery, ExpressFly, iThink)
         await syncCourierStatuses(store);
+        
+        // Fallback: Sync Shopify fulfillment events for orders without courier data
+        await syncShopifyFulfillmentEvents(store);
         
         // Sync Meta ad spend for this store (if Meta accounts are connected)
         await syncMetaAdSpend(store.id);
