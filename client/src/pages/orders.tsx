@@ -335,8 +335,14 @@ export default function Orders() {
     return [...enrichedOrders]
       .filter((order: any) => {
         const matchesStatus = statusFilter === "all" || order.status.toLowerCase() === statusFilter;
-        const matchesSearch = order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          (order.trackingNumber && order.trackingNumber.toLowerCase().includes(searchQuery.toLowerCase()));
+        const searchLower = searchQuery.toLowerCase();
+        const matchesOrderNumber = order.orderNumber.toLowerCase().includes(searchLower);
+        const matchesTracking = order.trackingNumber && order.trackingNumber.toLowerCase().includes(searchLower);
+        const matchesProduct = order.items?.some((item: any) => 
+          item.name?.toLowerCase().includes(searchLower) || 
+          item.sku?.toLowerCase().includes(searchLower)
+        );
+        const matchesSearch = matchesOrderNumber || matchesTracking || matchesProduct;
         
         // Source filter logic
         let matchesSource = true;
