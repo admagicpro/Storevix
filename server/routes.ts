@@ -4689,16 +4689,16 @@ export async function registerRoutes(
           try {
             const { orderNumber, status, courier, awb } = update;
             
-            // Must have status and either orderNumber or AWB
+            // Must have status and AWB for matching
             if (!status) {
               failed++;
               errors.push(`Invalid update: missing status`);
               continue;
             }
             
-            if (!orderNumber && !awb) {
+            if (!awb || !awb.trim()) {
               failed++;
-              errors.push(`Invalid update: missing both orderNumber and AWB`);
+              errors.push(`Invalid update: missing AWB (tracking number)`);
               continue;
             }
             
@@ -4706,30 +4706,16 @@ export async function registerRoutes(
             const normalizedStatus = normalizeStatus(status);
             if (!normalizedStatus) {
               failed++;
-              errors.push(`${orderNumber || awb}: Invalid status "${status}"`);
+              errors.push(`${awb}: Invalid status "${status}"`);
               continue;
             }
             
-            // Priority: Match by AWB first (most reliable), then by order number
-            let orders: any[] = [];
-            
-            if (awb && awb.trim()) {
-              // Try AWB matching first
-              orders = await storage.getOrdersByAWB(awb.trim());
-            }
-            
-            if (orders.length === 0 && orderNumber) {
-              // Fall back to order number pattern matching
-              const cleanOrderNumber = orderNumber
-                .replace(/^#/, '')
-                .replace(/^Shopify#/, '')
-                .trim();
-              orders = await storage.getOrdersByPattern(cleanOrderNumber);
-            }
+            // Match by AWB only (most reliable matching method)
+            const orders = await storage.getOrdersByAWB(awb.trim());
             
             if (orders.length === 0) {
               failed++;
-              errors.push(`Order ${orderNumber || awb} not found`);
+              errors.push(`AWB ${awb} not found`);
             } else {
               // Update each matching order with CURRENT cost settings
               for (const order of orders) {
