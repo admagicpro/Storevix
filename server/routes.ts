@@ -49,37 +49,6 @@ import { syncCourierStatuses, syncSingleStore, syncFullMetaHistory } from "./syn
 // WebSocket clients for real-time notifications
 const wsClients = new Set<WebSocket>();
 
-// Simple in-memory cache to reduce database queries and outbound data
-interface CacheEntry<T> {
-  data: T;
-  timestamp: number;
-  ttl: number;
-}
-
-const apiCache = new Map<string, CacheEntry<any>>();
-
-function getCached<T>(key: string): T | null {
-  const entry = apiCache.get(key);
-  if (!entry) return null;
-  if (Date.now() - entry.timestamp > entry.ttl) {
-    apiCache.delete(key);
-    return null;
-  }
-  return entry.data as T;
-}
-
-function setCache<T>(key: string, data: T, ttlMs: number = 30000): void {
-  apiCache.set(key, { data, timestamp: Date.now(), ttl: ttlMs });
-}
-
-function invalidateCache(pattern: string): void {
-  for (const key of apiCache.keys()) {
-    if (key.includes(pattern)) {
-      apiCache.delete(key);
-    }
-  }
-}
-
 // Broadcast notification to all connected clients
 export function broadcastNotification(type: string, data: any) {
   const message = JSON.stringify({ type, data, timestamp: Date.now() });
@@ -109,24 +78,6 @@ export function canOverrideStatus(existingSource: string | null | undefined, new
   const existingPriority = STATUS_SOURCE_PRIORITY[existingSource || "shopify"] || 0;
   const newPriority = STATUS_SOURCE_PRIORITY[newSource] || 0;
   return newPriority >= existingPriority;
-}
-
-// Final statuses that should never be changed (terminal states)
-const FINAL_STATUSES = ["delivered", "rto"];
-
-// Check if an order has a final status from a courier integration (should never be synced again)
-export function hasFinalCourierStatus(order: { status: string; statusSource?: string | null }): boolean {
-  const status = order.status?.toLowerCase();
-  const source = order.statusSource?.toLowerCase();
-  
-  // If status is final (Delivered/RTO) AND came from a courier integration, don't update
-  if (FINAL_STATUSES.includes(status)) {
-    const courierSources = ["shiprocket", "delhivery", "expressfly", "ithinklogistics", "webhook", "csv_import", "true"];
-    if (source && courierSources.includes(source)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 // Global sync status tracking for live progress updates
@@ -436,8 +387,7 @@ export async function registerRoutes(
       trialEndsAt: user.trialEndsAt,
       subscriptionEndsAt: user.subscriptionEndsAt,
       monthlyOrderCount: user.monthlyOrderCount ?? 0,
-      orderLimit, // null means unlimited
-      canUseTokenConnection: user.canUseTokenConnection ?? false,
+      orderLimit // null means unlimited
     });
   });
 
@@ -799,12 +749,6 @@ export async function registerRoutes(
         return res.json({ success: true, message: "Order not found, will sync later" });
       }
 
-      // Check if order has a final status from courier (Delivered/RTO from shipping integration)
-      if (hasFinalCourierStatus(existingOrder)) {
-        console.log(`[webhook] Order ${orderNumber} has final courier status (${existingOrder.status}), skipping update`);
-        return res.json({ success: true, message: "Final courier status preserved" });
-      }
-
       // Check if Shopify can override the existing status (respect priority: CSV > Shipping > Shopify)
       const existingSource = existingOrder.statusSource || existingOrder.statusFromCsv || "shopify";
       if (!canOverrideStatus(existingSource, "shopify")) {
@@ -925,12 +869,6 @@ export async function registerRoutes(
       if (!existingOrder) {
         console.log(`[webhook] Order ${orderNumber} not found`);
         return res.json({ success: true, message: "Order not found, will sync later" });
-      }
-
-      // Check if order has a final status from courier (Delivered/RTO from shipping integration)
-      if (hasFinalCourierStatus(existingOrder)) {
-        console.log(`[webhook] Order ${orderNumber} has final courier status (${existingOrder.status}), cannot cancel`);
-        return res.json({ success: true, message: "Final courier status preserved" });
       }
 
       // Check if Shopify can override the existing status (respect priority: CSV > Shipping > Shopify)
@@ -2591,39 +2529,6 @@ export async function registerRoutes(
     });
   });
 
-  // Disconnect Shopify integration
-  app.post("/api/shopify/disconnect", async (req, res) => {
-    try {
-      const { storeId } = req.body;
-      if (!storeId) {
-        return res.status(400).json({ error: "storeId is required" });
-      }
-      
-      const store = await storage.getStore(storeId);
-      if (!store) {
-        return res.status(404).json({ error: "Store not found" });
-      }
-      
-      // Clear all Shopify credentials
-      await storage.updateStore(storeId, {
-        shopifyUrl: null,
-        shopifyAccessToken: null,
-        shopifyApiKey: null,
-        shopifyApiSecret: null,
-        shopifyLastSyncedAt: null,
-      });
-      
-      // Invalidate cache
-      invalidateCache(`orders:${storeId}`);
-      invalidateCache(`kpis:${storeId}`);
-      
-      res.json({ success: true, message: "Shopify disconnected successfully" });
-    } catch (error) {
-      console.error("Shopify disconnect error:", error);
-      res.status(500).json({ error: "Failed to disconnect Shopify" });
-    }
-  });
-
   app.post("/api/shopify/sync-orders", async (req, res) => {
     try {
       const { storeId } = req.body;
@@ -2788,11 +2693,6 @@ export async function registerRoutes(
             await storage.createOrder(transformedOrder as any);
             return 'created';
           } else {
-            // Skip orders with final courier status (Delivered/RTO from shipping integration)
-            if (hasFinalCourierStatus(existingOrder)) {
-              return 'skipped';
-            }
-            
             // CSV is the FINAL authority - if CSV has set the status, preserve it
             const csvOverride = existingOrder.statusFromCsv === "true";
             
@@ -2874,10 +2774,6 @@ export async function registerRoutes(
         message: `Synced ${syncedCount} new orders, updated ${updatedCount} existing orders`,
         completedAt: new Date(),
       });
-      
-      // Invalidate cache after sync
-      invalidateCache(`orders:${storeId}`);
-      invalidateCache(`kpis:${storeId}`);
 
       res.json({ 
         success: true, 
@@ -4283,31 +4179,13 @@ export async function registerRoutes(
     }
   });
 
-  // Orders (with caching to reduce data transfer)
+  // Orders
   app.get("/api/orders", async (req, res) => {
     const storeId = parseInt(req.query.storeId as string);
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
     }
-    
-    // Check for force refresh parameter
-    const forceRefresh = req.query.refresh === 'true';
-    
-    const cacheKey = `orders:${storeId}`;
-    if (!forceRefresh) {
-      const cached = getCached<any[]>(cacheKey);
-      if (cached && cached.length > 0) {
-        res.setHeader('X-Cache', 'HIT');
-        return res.json(cached);
-      }
-    }
-    
     const orders = await storage.getOrders(storeId);
-    // Only cache if we have orders (don't cache empty results)
-    if (orders.length > 0) {
-      setCache(cacheKey, orders, 15000); // Cache for 15 seconds
-    }
-    res.setHeader('X-Cache', 'MISS');
     res.json(orders);
   });
 
@@ -4391,9 +4269,6 @@ export async function registerRoutes(
     if (!order) {
       return res.status(404).json({ error: "Order not found" });
     }
-    // Invalidate cache after manual order update
-    invalidateCache(`orders:${order.storeId}`);
-    invalidateCache(`kpis:${order.storeId}`);
     res.json(order);
   });
 
@@ -4808,10 +4683,6 @@ export async function registerRoutes(
             failed,
             filename,
           });
-          
-          // Invalidate cache after CSV import
-          invalidateCache(`orders:${storeId}`);
-          invalidateCache(`kpis:${storeId}`);
         }
         
         return { success, failed, errors, lastUpdated: updateTimestamp };
@@ -5054,25 +4925,6 @@ export async function registerRoutes(
       console.error("[cost-settings] Manual sync error:", error);
       res.status(500).json({ error: "Failed to sync orders" });
     }
-  });
-
-  // Onboarding State (persisted in stores table)
-  app.get("/api/onboarding-state", async (req, res) => {
-    const storeId = parseInt(req.query.storeId as string);
-    if (!storeId) {
-      return res.status(400).json({ error: "storeId is required" });
-    }
-    const store = await storage.getStore(storeId);
-    res.json({ dismissed: store?.onboardingDismissed || false });
-  });
-
-  app.post("/api/onboarding-state", async (req, res) => {
-    const { storeId, dismissed } = req.body;
-    if (!storeId) {
-      return res.status(400).json({ error: "storeId is required" });
-    }
-    await storage.updateStore(storeId, { onboardingDismissed: !!dismissed });
-    res.json({ success: true, dismissed: !!dismissed });
   });
 
   // Packing Logs
@@ -6292,7 +6144,6 @@ export async function registerRoutes(
               totalOrders: orderCount,
               hasShopifyConnected,
               storeId: store?.id,
-              canUseTokenConnection: user.canUseTokenConnection,
               createdAt: user.createdAt,
             };
           })
@@ -6390,30 +6241,6 @@ export async function registerRoutes(
       } catch (error) {
         console.error("Admin update role error:", error);
         res.status(500).json({ error: "Failed to update user role" });
-      }
-    });
-  });
-
-  // Admin - Update user's token connection permission
-  app.patch("/api/admin/users/:userId/token-permission", async (req, res) => {
-    await requireAdmin(req, res, async () => {
-      try {
-        const { userId } = req.params;
-        const { canUseTokenConnection } = req.body;
-        
-        if (typeof canUseTokenConnection !== 'boolean') {
-          return res.status(400).json({ error: "canUseTokenConnection must be a boolean" });
-        }
-        
-        const updated = await storage.updateUserTokenPermission(userId, canUseTokenConnection);
-        if (!updated) {
-          return res.status(404).json({ error: "User not found" });
-        }
-        
-        res.json({ success: true, canUseTokenConnection: updated.canUseTokenConnection });
-      } catch (error) {
-        console.error("Admin update token permission error:", error);
-        res.status(500).json({ error: "Failed to update token connection permission" });
       }
     });
   });

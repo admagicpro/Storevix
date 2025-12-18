@@ -48,7 +48,6 @@ interface AdminUser {
   totalOrders: number;
   hasShopifyConnected: boolean;
   storeId: number | null;
-  canUseTokenConnection: boolean;
   createdAt: string;
 }
 
@@ -378,15 +377,6 @@ async function updateUserRole(userId: string, role: string): Promise<void> {
     body: JSON.stringify({ role }),
   });
   if (!res.ok) throw new Error("Failed to update role");
-}
-
-async function updateTokenPermission(userId: string, canUseTokenConnection: boolean): Promise<void> {
-  const res = await fetch(`/api/admin/users/${userId}/token-permission`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ canUseTokenConnection }),
-  });
-  if (!res.ok) throw new Error("Failed to update token permission");
 }
 
 async function createCoupon(coupon: Partial<Coupon>): Promise<Coupon> {
@@ -755,15 +745,6 @@ export default function Admin() {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
       toast.success("User role updated");
       setSelectedUser(null);
-    },
-  });
-
-  const updateTokenPermissionMutation = useMutation({
-    mutationFn: ({ userId, canUseTokenConnection }: { userId: string; canUseTokenConnection: boolean }) => 
-      updateTokenPermission(userId, canUseTokenConnection),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
-      toast.success("Token permission updated");
     },
   });
 
@@ -1807,25 +1788,6 @@ export default function Admin() {
                   <SelectItem value="admin">Admin</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-            <div className="flex items-center justify-between py-2">
-              <div>
-                <Label>Manual Token Connection</Label>
-                <p className="text-xs text-muted-foreground">Allow user to connect Shopify using access token instead of app</p>
-              </div>
-              <Switch
-                checked={selectedUser?.canUseTokenConnection || false}
-                onCheckedChange={(checked) => {
-                  if (selectedUser) {
-                    updateTokenPermissionMutation.mutate({ 
-                      userId: selectedUser.id, 
-                      canUseTokenConnection: checked 
-                    });
-                  }
-                }}
-                disabled={updateTokenPermissionMutation.isPending}
-                data-testid="switch-token-permission"
-              />
             </div>
           </div>
           <DialogFooter>

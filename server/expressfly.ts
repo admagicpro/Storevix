@@ -135,8 +135,17 @@ export async function getTrackingByAwb(
 function mapExpressflyStatus(expressflyStatus: string): string {
   const status = expressflyStatus?.toLowerCase() || "";
   
-  // IMPORTANT: Check RTO FIRST before Delivered
-  // "RTO Delivered" should map to RTO, not Delivered
+  // Delivered statuses
+  if (
+    status.includes("delivered") ||
+    status === "dlvd" ||
+    status === "pod" ||
+    status.includes("shipment delivered")
+  ) {
+    return "Delivered";
+  }
+  
+  // RTO statuses
   if (
     status.includes("rto") ||
     status.includes("return") ||
@@ -147,24 +156,6 @@ function mapExpressflyStatus(expressflyStatus: string): string {
     status.includes("rejected")
   ) {
     return "RTO";
-  }
-  
-  // Delivered statuses (check after RTO to avoid "RTO Delivered" matching here)
-  if (
-    status.includes("delivered") ||
-    status === "dlvd" ||
-    status === "pod" ||
-    status.includes("shipment delivered")
-  ) {
-    return "Delivered";
-  }
-  
-  // Cancelled statuses
-  if (
-    status.includes("cancel") ||
-    status === "cn"
-  ) {
-    return "Cancelled";
   }
   
   // In Transit statuses
@@ -184,215 +175,13 @@ function mapExpressflyStatus(expressflyStatus: string): string {
     return "In Transit";
   }
   
-  // NDR (Non-Delivery Report) - treat as In Transit (still has chance to deliver)
+  // NDR (Non-Delivery Report) - treat as In Transit (still has chance)
   if (status.includes("ndr") || status.includes("attempted")) {
     return "In Transit";
   }
   
   // Default to In Transit for unknown statuses
-  console.log(`[expressfly] Unknown status: "${expressflyStatus}", defaulting to In Transit`);
   return "In Transit";
-}
-
-// Fetch all shipments from Express Fly API
-export async function fetchAllShipments(
-  token: string,
-  fromDate?: string,
-  toDate?: string
-): Promise<{ success: boolean; shipments?: any[]; error?: string }> {
-  try {
-    // Try common endpoints for shipment listing
-    const endpoints = [
-      '/api-shipments',
-      '/api-orders',
-      '/api-shipment-list',
-      '/api-all-orders',
-      '/api-order-list',
-    ];
-    
-    for (const endpoint of endpoints) {
-      try {
-        const url = new URL(`${EXPRESSFLY_BASE_URL}${endpoint}`);
-        if (fromDate) url.searchParams.set('from_date', fromDate);
-        if (toDate) url.searchParams.set('to_date', toDate);
-        url.searchParams.set('limit', '5000');
-        
-        console.log(`[expressfly] Trying endpoint: ${url.toString()}`);
-        
-        const response = await fetch(url.toString(), {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        });
-        
-        if (response.ok) {
-          const data = await response.json();
-          console.log(`[expressfly] ${endpoint} response:`, JSON.stringify(data).substring(0, 500));
-          
-          if (data.success && data.data) {
-            // Handle different response formats
-            const shipments = Array.isArray(data.data) ? data.data : 
-                              data.data.shipments || data.data.orders || [];
-            
-            if (shipments.length > 0) {
-              console.log(`[expressfly] Found ${shipments.length} shipments from ${endpoint}`);
-              return { success: true, shipments };
-            }
-          }
-        }
-      } catch (e) {
-        // Try next endpoint
-        continue;
-      }
-    }
-    
-    // If no listing endpoint works, try POST endpoints
-    const postEndpoints = ['/api-shipments', '/api-order-search', '/api-fetch-orders'];
-    for (const endpoint of postEndpoints) {
-      try {
-        const response = await fetch(`${EXPRESSFLY_BASE_URL}${endpoint}`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            from_date: fromDate || new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-            to_date: toDate || new Date().toISOString().split('T')[0],
-            limit: 5000,
-          }),
-        });
-        
-        if (response.ok) {
-          const data = await response.json();
-          console.log(`[expressfly] POST ${endpoint} response:`, JSON.stringify(data).substring(0, 500));
-          
-          if (data.success && data.data) {
-            const shipments = Array.isArray(data.data) ? data.data : 
-                              data.data.shipments || data.data.orders || [];
-            
-            if (shipments.length > 0) {
-              console.log(`[expressfly] Found ${shipments.length} shipments from POST ${endpoint}`);
-              return { success: true, shipments };
-            }
-          }
-        }
-      } catch (e) {
-        continue;
-      }
-    }
-    
-    return { 
-      success: false, 
-      error: "No shipment listing endpoint found. ExpressFly API may not support bulk shipment listing." 
-    };
-  } catch (error: any) {
-    console.error("[expressfly] Fetch shipments error:", error);
-    return {
-      success: false,
-      error: error.message || "Failed to fetch shipments",
-    };
-  }
-}
-
-// Match ExpressFly shipments to orders and sync tracking numbers
-export async function discoverAndSyncAWBs(
-  token: string,
-  orders: Array<{ id: number; orderNumber: string | null; trackingNumber: string | null }>
-): Promise<{
-  discovered: number;
-  synced: number;
-  failed: number;
-  updates: Array<{ orderId: number; awb: string; status: string; orderNumber: string }>;
-  errors: string[];
-}> {
-  const results = {
-    discovered: 0,
-    synced: 0,
-    failed: 0,
-    updates: [] as Array<{ orderId: number; awb: string; status: string; orderNumber: string }>,
-    errors: [] as string[],
-  };
-  
-  // First, try to fetch all shipments from ExpressFly
-  console.log(`[expressfly] Starting AWB discovery for ${orders.length} orders...`);
-  const shipmentsResult = await fetchAllShipments(token);
-  
-  if (shipmentsResult.success && shipmentsResult.shipments && shipmentsResult.shipments.length > 0) {
-    console.log(`[expressfly] Got ${shipmentsResult.shipments.length} shipments to match`);
-    
-    // Build a map of order numbers to shipments
-    const shipmentMap = new Map<string, any>();
-    for (const shipment of shipmentsResult.shipments) {
-      // Try different field names for order ID
-      const orderId = shipment.order_id || shipment.orderId || shipment.reference_id || 
-                     shipment.reference || shipment.client_order_id || shipment.external_order_id;
-      const awb = shipment.awb_number || shipment.awb || shipment.tracking_number || shipment.waybill;
-      
-      if (orderId && awb) {
-        // Normalize order ID - remove #, SH prefix, etc.
-        const normalizedOrderId = orderId.toString()
-          .replace(/^#/, '')
-          .replace(/^SH/i, '')
-          .replace(/^Shopify#/i, '')
-          .trim();
-        
-        shipmentMap.set(normalizedOrderId, { awb, shipment });
-        // Also store with original format
-        shipmentMap.set(orderId.toString(), { awb, shipment });
-      }
-    }
-    
-    console.log(`[expressfly] Built shipment map with ${shipmentMap.size} entries`);
-    
-    // Match orders to shipments
-    for (const order of orders) {
-      if (!order.orderNumber) continue;
-      
-      // Normalize our order number too
-      const normalizedOrderNumber = order.orderNumber
-        .replace(/^#/, '')
-        .replace(/^SH/i, '')
-        .replace(/^Shopify#/i, '')
-        .trim();
-      
-      // Try to find matching shipment
-      const match = shipmentMap.get(normalizedOrderNumber) || 
-                    shipmentMap.get(order.orderNumber) ||
-                    shipmentMap.get(`#${normalizedOrderNumber}`) ||
-                    shipmentMap.get(`SH${normalizedOrderNumber}`);
-      
-      if (match) {
-        // Found a match! Get tracking status
-        const trackingResult = await getTrackingByAwb(token, match.awb);
-        
-        if (trackingResult.success && trackingResult.status) {
-          results.discovered++;
-          results.synced++;
-          results.updates.push({
-            orderId: order.id,
-            awb: match.awb,
-            status: trackingResult.status,
-            orderNumber: order.orderNumber,
-          });
-        } else {
-          // AWB found but tracking failed
-          results.discovered++;
-          results.failed++;
-          results.errors.push(`Order ${order.orderNumber}: AWB ${match.awb} found but tracking failed`);
-        }
-      }
-    }
-  } else {
-    // Fallback: If no bulk listing, try individual order lookup if available
-    console.log(`[expressfly] No bulk listing available, falling back to order-by-order sync`);
-    results.errors.push("ExpressFly API doesn't support bulk shipment listing. AWBs must be imported via CSV.");
-  }
-  
-  console.log(`[expressfly] AWB discovery complete: ${results.discovered} discovered, ${results.synced} synced`);
-  return results;
 }
 
 export async function syncOrdersWithExpressfly(
@@ -401,35 +190,18 @@ export async function syncOrdersWithExpressfly(
 ): Promise<{
   synced: number;
   failed: number;
-  discovered: number;
   updates: Array<{ orderId: number; status: string; awb?: string }>;
   errors: string[];
 }> {
   const results = {
     synced: 0,
     failed: 0,
-    discovered: 0,
     updates: [] as Array<{ orderId: number; status: string; awb?: string }>,
     errors: [] as string[],
   };
 
-  // First, try to discover AWBs for orders that don't have them
-  const ordersWithoutAWB = orders.filter(o => !o.trackingNumber);
-  const ordersWithAWB = orders.filter(o => o.trackingNumber);
-  
-  console.log(`[expressfly] Orders with AWB: ${ordersWithAWB.length}, without AWB: ${ordersWithoutAWB.length}`);
-  
-  // Try to discover AWBs for orders without them
-  if (ordersWithoutAWB.length > 0) {
-    const discoveryResult = await discoverAndSyncAWBs(token, ordersWithoutAWB);
-    results.discovered = discoveryResult.discovered;
-    results.synced += discoveryResult.synced;
-    results.updates.push(...discoveryResult.updates);
-    results.errors.push(...discoveryResult.errors);
-  }
-  
-  // Then sync orders that already have AWBs
-  for (const order of ordersWithAWB) {
+  for (const order of orders) {
+    // Try tracking by AWB first
     if (order.trackingNumber) {
       const trackingResult = await getTrackingByAwb(token, order.trackingNumber);
       
@@ -440,10 +212,16 @@ export async function syncOrdersWithExpressfly(
           status: trackingResult.status,
           awb: trackingResult.data?.awb,
         });
-      } else {
-        results.failed++;
-        results.errors.push(`Order ${order.orderNumber}: Tracking failed for AWB ${order.trackingNumber}`);
+        continue;
       }
+    }
+    
+    // If no tracking number or tracking failed, skip
+    results.failed++;
+    if (!order.trackingNumber) {
+      results.errors.push(`Order ${order.orderNumber}: No AWB number`);
+    } else {
+      results.errors.push(`Order ${order.orderNumber}: Tracking not found`);
     }
   }
 

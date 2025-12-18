@@ -192,8 +192,16 @@ export async function getTrackingByOrderId(
 function mapShiprocketStatus(shiprocketStatus: string): string {
   const status = shiprocketStatus?.toLowerCase() || "";
   
-  // IMPORTANT: Check RTO FIRST before Delivered
-  // "RTO Delivered" should map to RTO, not Delivered
+  // Delivered statuses
+  if (
+    status.includes("delivered") ||
+    status === "dlvd" ||
+    status === "pod"
+  ) {
+    return "Delivered";
+  }
+  
+  // RTO statuses
   if (
     status.includes("rto") ||
     status.includes("return") ||
@@ -204,15 +212,6 @@ function mapShiprocketStatus(shiprocketStatus: string): string {
     status.includes("lost")
   ) {
     return "RTO";
-  }
-  
-  // Delivered statuses (check after RTO to avoid "RTO Delivered" matching here)
-  if (
-    status.includes("delivered") ||
-    status === "dlvd" ||
-    status === "pod"
-  ) {
-    return "Delivered";
   }
   
   // In Transit statuses
@@ -228,13 +227,13 @@ function mapShiprocketStatus(shiprocketStatus: string): string {
     return "In Transit";
   }
   
-  // NDR (Non-Delivery Report) - attempted but not delivered yet (still has chance)
+  // NDR (Non-Delivery Report) - attempted but not delivered yet
   if (
     status.includes("attempt") ||
     status.includes("hold") ||
     status.includes("exception")
   ) {
-    return "In Transit";
+    return "In Transit"; // NDR still has chance to deliver
   }
 
   // Default to In Transit for unknown statuses

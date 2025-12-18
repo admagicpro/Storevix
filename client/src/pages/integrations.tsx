@@ -9,7 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { ShoppingCart, AlertCircle, AlertTriangle, CheckCircle, Loader, Loader2, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X, Plus, Webhook, Copy, Eye, EyeOff, RotateCw, Truck, History, Play, TestTube, Link2, Save, Settings, Key } from "lucide-react";
+import { ShoppingCart, AlertCircle, AlertTriangle, CheckCircle, Loader, RefreshCw, Megaphone, ExternalLink, LogOut, Package, Zap, ChevronDown, ChevronUp, Edit, X, Plus, Webhook, Copy, Eye, EyeOff, RotateCw, Truck, History, Play, TestTube, Link2, Save, Settings } from "lucide-react";
 import { fetchCostSettings, updateCostSettings } from "@/lib/api";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStoreId } from "@/lib/store";
@@ -216,15 +216,6 @@ export default function Integrations() {
     }
   }, [location, queryClient]);
 
-  const { data: currentUser } = useQuery({
-    queryKey: ["currentUser"],
-    queryFn: async () => {
-      const res = await fetch("/api/auth/me");
-      if (!res.ok) return null;
-      return res.json();
-    },
-  });
-
   const { data: shopifyAuth, isLoading } = useQuery({
     queryKey: ["shopifyAuth", storeId],
     queryFn: async () => {
@@ -331,30 +322,6 @@ export default function Integrations() {
     },
     onError: (error: any) => {
       toast.error(error.message || "Failed to sync orders");
-    },
-  });
-
-  const disconnectShopifyMutation = useMutation({
-    mutationFn: async () => {
-      const res = await fetch("/api/shopify/disconnect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ storeId }),
-      });
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || "Failed to disconnect Shopify");
-      }
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["shopifyAuth", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
-      toast.success("Shopify disconnected successfully");
-      setIsShopifyEditing(false);
-    },
-    onError: (error: any) => {
-      toast.error(error.message || "Failed to disconnect Shopify");
     },
   });
 
@@ -861,112 +828,114 @@ export default function Integrations() {
                       </div>
                     </div>
 
-                    {/* Manual Token Connection - Only for users with permission */}
-                    {currentUser?.canUseTokenConnection && (
-                      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/30 dark:to-indigo-950/30 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
-                        <div className="flex items-start gap-3">
-                          <div className="rounded-lg p-2 bg-blue-100 dark:bg-blue-900/50">
-                            <Key className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                          </div>
-                          <div className="flex-1">
-                            <p className="text-xs font-semibold text-blue-800 dark:text-blue-200 mb-1">Manual Token Connection</p>
-                            <p className="text-[10px] text-blue-700 dark:text-blue-300 mb-2">
-                              Connect using your custom Shopify app access token.
-                            </p>
-                            <div className="grid gap-2">
-                              <div className="grid gap-1">
-                                <Label className="text-[10px]">Store URL</Label>
-                                <Input
-                                  placeholder="yourstore.myshopify.com"
-                                  value={shopifyUrl}
-                                  onChange={(e) => setShopifyUrl(e.target.value)}
-                                  className="h-7 text-xs"
-                                  data-testid="input-manual-shopify-url"
-                                />
-                              </div>
-                              <div className="grid gap-1">
-                                <Label className="text-[10px]">Access Token</Label>
-                                <Input
-                                  type="password"
-                                  placeholder="shpua_..."
-                                  value={accessToken}
-                                  onChange={(e) => setAccessToken(e.target.value)}
-                                  className="h-7 text-xs"
-                                  data-testid="input-manual-access-token"
-                                />
-                              </div>
-                              <Button
-                                size="sm"
-                                className="h-7 text-xs gap-1"
-                                onClick={() => {
-                                  if (!shopifyUrl?.trim() || !accessToken?.trim()) {
-                                    toast.error("Please enter both store URL and access token");
-                                    return;
-                                  }
-                                  connectMutation.mutate();
-                                }}
-                                disabled={connectMutation.isPending || !shopifyUrl?.trim() || !accessToken?.trim()}
-                                data-testid="button-manual-connect"
-                              >
-                                {connectMutation.isPending ? (
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                ) : (
-                                  <ShoppingCart className="w-3 h-3" />
-                                )}
-                                Connect with Token
-                              </Button>
+                    <div className="relative flex items-center justify-center py-2">
+                      <div className="absolute inset-0 flex items-center">
+                        <div className="w-full border-t border-muted" />
+                      </div>
+                      <div className="relative bg-card px-3 text-[10px] text-muted-foreground">
+                        Or connect manually
+                      </div>
+                    </div>
+
+                    {/* Manual Connection - Collapsed by default */}
+                    <Collapsible>
+                      <CollapsibleTrigger className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground">
+                        <ChevronDown className="w-3 h-3" />
+                        Advanced: Manual API Token Setup
+                      </CollapsibleTrigger>
+                      <CollapsibleContent className="mt-2 space-y-3">
+                        <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-lg p-2.5 flex gap-2">
+                          <AlertCircle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
+                          <div className="text-[10px] text-amber-800 dark:text-amber-200">
+                            <p className="font-medium mb-1">Manual Setup (Advanced)</p>
+                            <p className="mb-2">Create a custom app in your Shopify admin to get API credentials.</p>
+                            <p className="font-medium mb-1">How to get credentials:</p>
+                            <ol className="list-decimal list-inside space-y-0.5 ml-1">
+                              <li>Shopify Admin → Apps → Develop apps</li>
+                              <li>Create app, configure Admin API scopes</li>
+                              <li>Install the app and copy the Access Token</li>
+                            </ol>
+                            <div className="mt-1 p-1.5 bg-amber-100 dark:bg-amber-900/40 rounded text-[9px] font-mono">
+                              Required scopes: read_orders, read_products, read_fulfillments
                             </div>
                           </div>
                         </div>
-                      </div>
-                    )}
+                        
+                        {/* Manual Form Fields */}
+                        <div className="grid gap-2">
+                          <div className="grid gap-1">
+                            <Label htmlFor="shopify-url-manual" className="text-xs">Store URL</Label>
+                            <Input
+                              id="shopify-url-manual"
+                              placeholder="mystore.myshopify.com"
+                              value={shopifyUrl}
+                              onChange={(e) => setShopifyUrl(e.target.value)}
+                              data-testid="input-shopify-url-manual"
+                              className="h-7 text-xs"
+                            />
+                          </div>
+
+                          <div className="grid gap-1">
+                            <Label htmlFor="access-token-manual" className="text-xs">Access Token</Label>
+                            <Input
+                              id="access-token-manual"
+                              type="password"
+                              placeholder="••••••••••••"
+                              value={accessToken}
+                              onChange={(e) => setAccessToken(e.target.value)}
+                              data-testid="input-access-token-manual"
+                              className="h-7 text-xs"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="grid gap-1">
+                              <Label htmlFor="api-key-manual" className="text-xs">API Key</Label>
+                              <Input
+                                id="api-key-manual"
+                                type="password"
+                                placeholder="••••••••"
+                                value={apiKey}
+                                onChange={(e) => setApiKey(e.target.value)}
+                                data-testid="input-api-key-manual"
+                                className="h-7 text-xs"
+                              />
+                            </div>
+                            <div className="grid gap-1">
+                              <Label htmlFor="api-secret-manual" className="text-xs">API Secret</Label>
+                              <Input
+                                id="api-secret-manual"
+                                type="password"
+                                placeholder="••••••••"
+                                value={apiSecret}
+                                onChange={(e) => setApiSecret(e.target.value)}
+                                data-testid="input-api-secret-manual"
+                                className="h-7 text-xs"
+                              />
+                            </div>
+                          </div>
+                          
+                          <Button
+                            size="sm"
+                            onClick={() => connectMutation.mutate()}
+                            disabled={!shopifyUrl || !accessToken || !apiKey || !apiSecret || connectMutation.isPending}
+                            data-testid="button-manual-connect"
+                            className="h-7 text-xs mt-1"
+                          >
+                            {connectMutation.isPending ? "Connecting..." : "Connect Manually"}
+                          </Button>
+                        </div>
+                      </CollapsibleContent>
+                    </Collapsible>
                   </>
                 )}
                 
                 {isConnected && isShopifyEditing && (
-                  <div className="space-y-2">
-                    <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900 rounded-lg p-2.5 flex gap-2">
-                      <CheckCircle className="w-3.5 h-3.5 text-green-600 flex-shrink-0 mt-0.5" />
-                      <div className="text-[10px] text-green-800 dark:text-green-200">
-                        <p className="font-medium">Auto-sync enabled</p>
-                        <p className="mt-0.5">Connected: <span className="font-mono">{shopifyAuth?.shopifyUrl}</span></p>
-                      </div>
-                    </div>
-                    
-                    {/* Reconnect Option - for refreshing permissions */}
-                    <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-lg p-2.5">
-                      <div className="flex items-start gap-2">
-                        <RotateCw className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
-                        <div className="flex-1">
-                          <p className="text-[10px] font-medium text-amber-800 dark:text-amber-200">Permission Issues?</p>
-                          <p className="text-[10px] text-amber-700 dark:text-amber-300 mt-0.5 mb-2">
-                            If you're seeing "protected customer data" errors, reconnect to refresh permissions after updating your Shopify app settings.
-                          </p>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-6 text-[10px] gap-1 border-amber-300 text-amber-700 hover:bg-amber-100"
-                            onClick={() => {
-                              const storeUrl = shopifyAuth?.shopifyUrl;
-                              if (!storeUrl) {
-                                toast.error("Store URL not found. Please try disconnecting and reconnecting.");
-                                return;
-                              }
-                              // Normalize URL same as primary connect flow
-                              const normalizedUrl = storeUrl.toLowerCase().trim().replace('https://', '').replace('http://', '').replace(/\/$/, '');
-                              if (!normalizedUrl.includes('.myshopify.com')) {
-                                toast.error("Invalid store URL format. Please disconnect and reconnect your store.");
-                                return;
-                              }
-                              window.location.href = `/api/auth/shopify?shop=${encodeURIComponent(normalizedUrl)}&storeId=${storeId || ''}&force=true`;
-                            }}
-                            data-testid="button-reconnect-shopify"
-                          >
-                            <RotateCw className="w-3 h-3" />
-                            Reconnect to Refresh Permissions
-                          </Button>
-                        </div>
-                      </div>
+                  <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900 rounded-lg p-2.5 flex gap-2">
+                    <CheckCircle className="w-3.5 h-3.5 text-green-600 flex-shrink-0 mt-0.5" />
+                    <div className="text-[10px] text-green-800 dark:text-green-200">
+                      <p className="font-medium">Auto-sync enabled</p>
+                      <p className="mt-0.5">Connected: <span className="font-mono">{shopifyAuth?.shopifyUrl}</span></p>
                     </div>
                   </div>
                 )}
@@ -1026,8 +995,8 @@ export default function Integrations() {
                   )}
                 </AnimatePresence>
 
-                {/* Edit form - only when connected, editing, and has token permission */}
-                {isConnected && isShopifyEditing && currentUser?.canUseTokenConnection && (
+                {/* Edit form - only when connected and editing */}
+                {isConnected && isShopifyEditing && (
                   <div className="grid gap-2">
                     <div className="grid gap-1">
                       <Label htmlFor="shopify-url" className="text-xs">Store URL</Label>
@@ -1107,22 +1076,6 @@ export default function Integrations() {
                   )}
                 </div>
                 <div className="flex gap-2">
-                  {isConnected && (
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => {
-                        if (confirm("Are you sure you want to disconnect Shopify? This will not delete your orders.")) {
-                          disconnectShopifyMutation.mutate();
-                        }
-                      }}
-                      disabled={disconnectShopifyMutation.isPending}
-                      data-testid="button-disconnect-shopify"
-                      className="h-6 text-[10px] px-2"
-                    >
-                      {disconnectShopifyMutation.isPending ? "..." : "Disconnect"}
-                    </Button>
-                  )}
                   <Button
                     variant="outline"
                     size="sm"

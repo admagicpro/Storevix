@@ -1,5 +1,5 @@
 import { storage } from "./storage";
-import { fetchShopifyOrders, fetchShopifyProducts, transformShopifyOrder, transformShopifyProduct, buildProductImageMap, fetchFulfillmentEvents, getStatusFromFulfillmentEvents } from "./shopify";
+import { fetchShopifyOrders, fetchShopifyProducts, transformShopifyOrder, buildProductImageMap } from "./shopify";
 import { getDailyAdSpend } from "./meta-ads";
 import { syncOrdersWithShiprocket } from "./shiprocket";
 import { syncOrdersWithDelhivery } from "./delhivery";
@@ -171,11 +171,19 @@ export async function syncCourierStatuses(store: any): Promise<void> {
     // Get orders with tracking numbers that need status updates
     const ordersWithTracking = await storage.getOrdersWithTrackingNumber(store.id);
     
+    if (ordersWithTracking.length === 0) {
+      return;
+    }
+    
     // Filter to orders that haven't reached terminal status (Delivered, RTO, Cancelled)
     const ordersToSync = ordersWithTracking.filter(o => {
       const status = o.status?.toLowerCase() || "";
       return !["delivered", "rto", "cancelled"].includes(status);
     });
+    
+    if (ordersToSync.length === 0) {
+      return;
+    }
     
     const orderData = ordersToSync.map(o => ({
       id: o.id,
@@ -183,8 +191,8 @@ export async function syncCourierStatuses(store: any): Promise<void> {
       orderNumber: o.orderNumber,
     }));
     
-    // Sync with Shiprocket if connected (only orders with tracking numbers)
-    if (store.shiprocketToken && orderData.length > 0) {
+    // Sync with Shiprocket if connected
+    if (store.shiprocketToken) {
       const tokenExpired = store.shiprocketTokenExpiresAt && new Date(store.shiprocketTokenExpiresAt) < new Date();
       if (!tokenExpired) {
         try {
@@ -199,8 +207,8 @@ export async function syncCourierStatuses(store: any): Promise<void> {
       }
     }
     
-    // Sync with Delhivery if connected (only orders with tracking numbers)
-    if (store.delhiveryApiToken && orderData.length > 0) {
+    // Sync with Delhivery if connected
+    if (store.delhiveryApiToken) {
       try {
         const result = await syncOrdersWithDelhivery(store.delhiveryApiToken, orderData);
         if (result.updates.length > 0) {
@@ -213,47 +221,23 @@ export async function syncCourierStatuses(store: any): Promise<void> {
     }
     
     // Sync with ExpressFly if connected
-    // ExpressFly needs ALL orders (including those without tracking) to discover AWBs by order number
     if (store.expressflyToken) {
       const tokenExpired = store.expressflyTokenExpiresAt && new Date(store.expressflyTokenExpiresAt) < new Date();
       if (!tokenExpired) {
         try {
-          // Get ALL orders for this store (not just ones with tracking) for AWB discovery
-          const allOrders = await storage.getOrders(store.id);
-          const ordersForExpressFly = allOrders
-            .filter(o => {
-              const status = o.status?.toLowerCase() || "";
-              return !["delivered", "rto", "cancelled"].includes(status);
-            })
-            .map(o => ({
-              id: o.id,
-              trackingNumber: o.trackingNumber,
-              orderNumber: o.orderNumber,
-            }));
-          
-          console.log(`[sync] ExpressFly: Syncing ${ordersForExpressFly.length} orders (${ordersForExpressFly.filter(o => o.trackingNumber).length} with AWB, ${ordersForExpressFly.filter(o => !o.trackingNumber).length} for discovery)`);
-          
-          if (ordersForExpressFly.length > 0) {
-            const result = await syncOrdersWithExpressfly(store.expressflyToken, ordersForExpressFly);
-            console.log(`[sync] ExpressFly result: synced=${result.synced}, discovered=${result.discovered}, failed=${result.failed}`);
-            if (result.updates.length > 0) {
-              const applied = await applyCourierUpdates(result.updates, "expressfly");
-              console.log(`[sync] ExpressFly: Applied ${applied} status updates for store ${store.id}`);
-            }
-            if (result.errors.length > 0) {
-              console.log(`[sync] ExpressFly errors: ${result.errors.slice(0, 3).join(', ')}${result.errors.length > 3 ? '...' : ''}`);
-            }
+          const result = await syncOrdersWithExpressfly(store.expressflyToken, orderData);
+          if (result.updates.length > 0) {
+            const applied = await applyCourierUpdates(result.updates, "expressfly");
+            console.log(`[sync] ExpressFly: Applied ${applied} status updates for store ${store.id}`);
           }
         } catch (error) {
           console.error(`[sync] ExpressFly sync error for store ${store.id}:`, error);
         }
-      } else {
-        console.log(`[sync] ExpressFly token expired for store ${store.id}`);
       }
     }
     
-    // Sync with iThink if connected (only orders with tracking numbers)
-    if (store.ithinkAccessToken && store.ithinkSecretKey && orderData.length > 0) {
+    // Sync with iThink if connected
+    if (store.ithinkAccessToken && store.ithinkSecretKey) {
       try {
         const result = await syncOrdersWithIThink(store.ithinkAccessToken, store.ithinkSecretKey, orderData);
         if (result.updates.length > 0) {
@@ -266,119 +250,6 @@ export async function syncCourierStatuses(store: any): Promise<void> {
     }
   } catch (error) {
     console.error(`[sync] Error syncing courier statuses for store ${store.id}:`, error);
-  }
-}
-
-// Sync Shopify Fulfillment Events for orders without courier API data
-// This is the fallback when no courier API has delivery status
-// Optimized: Only processes max 50 orders per sync cycle to respect API limits
-export async function syncShopifyFulfillmentEvents(store: any): Promise<{ updated: number; checked: number }> {
-  let updated = 0;
-  let checked = 0;
-  
-  const MAX_ORDERS_PER_SYNC = 50; // Limit to avoid API quota exhaustion
-  const DELAY_BETWEEN_ORDERS_MS = 200; // Rate limiting
-  
-  try {
-    if (!store.shopifyUrl || !store.shopifyAccessToken) {
-      return { updated: 0, checked: 0 };
-    }
-    
-    // Get orders that:
-    // 1. Have "shopify" as status source (not updated by courier API or CSV)
-    // 2. Haven't reached terminal status (Delivered, RTO, Cancelled)
-    // 3. Have tracking number (fulfilled orders only)
-    // 4. Are "In Transit" or "Pending" (orders needing status updates)
-    const allOrders = await storage.getOrders(store.id);
-    const ordersToCheck = allOrders.filter(o => {
-      const status = o.status?.toLowerCase() || "";
-      const source = o.statusSource || "shopify";
-      const hasTracking = !!o.trackingNumber;
-      
-      // Only check:
-      // - Orders with shopify source (not updated by courier API)
-      // - Not in terminal status (Delivered, RTO, Cancelled)
-      // - Have tracking (fulfilled)
-      // - Status needs update (In Transit, Pending, Manifested, or unknown)
-      const terminalStatuses = ["delivered", "rto", "cancelled"];
-      const isNotTerminal = !terminalStatuses.includes(status);
-      return source === "shopify" && isNotTerminal && hasTracking;
-    });
-    
-    if (ordersToCheck.length === 0) {
-      return { updated: 0, checked: 0 };
-    }
-    
-    // Limit to max orders per sync to avoid API quota issues
-    const ordersToProcess = ordersToCheck.slice(0, MAX_ORDERS_PER_SYNC);
-    const remaining = ordersToCheck.length - ordersToProcess.length;
-    
-    console.log(`[sync] Shopify fulfillment events: Checking ${ordersToProcess.length}/${ordersToCheck.length} orders (${remaining} deferred)`);
-    
-    for (const order of ordersToProcess) {
-      checked++;
-      
-      try {
-        const orderId = order.orderId;
-        
-        // Fetch fulfillments for the order to get fulfillment IDs
-        const fulfillmentsUrl = `https://${store.shopifyUrl}/admin/api/2024-10/orders/${orderId}/fulfillments.json`;
-        const response = await fetch(fulfillmentsUrl, {
-          headers: {
-            "X-Shopify-Access-Token": store.shopifyAccessToken,
-            "Content-Type": "application/json",
-          },
-        });
-        
-        if (!response.ok) {
-          continue;
-        }
-        
-        const data = await response.json();
-        const fulfillments = data.fulfillments || [];
-        
-        if (fulfillments.length === 0) {
-          continue;
-        }
-        
-        // Check only the most recent fulfillment for events (optimization)
-        const latestFulfillment = fulfillments[fulfillments.length - 1];
-        const events = await fetchFulfillmentEvents(
-          store.shopifyUrl,
-          store.shopifyAccessToken,
-          orderId,
-          latestFulfillment.id.toString()
-        );
-        
-        const newStatus = getStatusFromFulfillmentEvents(events);
-        
-        if (newStatus && newStatus.toLowerCase() !== order.status.toLowerCase()) {
-          await storage.updateOrder(order.id, {
-            status: newStatus,
-            statusSource: "shopify",
-            statusUpdatedAt: new Date(),
-          });
-          updated++;
-          console.log(`[sync] Fulfillment event: Order ${order.orderNumber} ${order.status} -> ${newStatus}`);
-        }
-        
-        // Rate limiting delay
-        await new Promise(resolve => setTimeout(resolve, DELAY_BETWEEN_ORDERS_MS));
-        
-      } catch (error) {
-        // Continue on individual order errors
-        continue;
-      }
-    }
-    
-    if (updated > 0 || checked > 10) {
-      console.log(`[sync] Shopify fulfillment events: ${updated} updates from ${checked} checked for store ${store.id}`);
-    }
-    
-    return { updated, checked };
-  } catch (error) {
-    console.error(`[sync] Error syncing Shopify fulfillment events for store ${store.id}:`, error);
-    return { updated, checked };
   }
 }
 
@@ -461,30 +332,10 @@ export async function syncSingleStore(storeId: number): Promise<void> {
         console.log(`[sync] Cleaned up ${demoOrdersDeleted} demo orders and ${demoProductsDeleted} demo products`);
       }
 
-      // Fetch products for image mapping and sync products to database
+      // Fetch products for image mapping
       const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
       const imageMap = buildProductImageMap(shopifyProducts);
       console.log(`[sync] Built image map with ${imageMap.size} product images`);
-      
-      // Sync products to database with image URLs
-      let productSyncedCount = 0;
-      let productUpdatedCount = 0;
-      for (const shopifyProduct of shopifyProducts) {
-        const transformedProduct = transformShopifyProduct(shopifyProduct, storeId);
-        const existingProduct = await storage.getProductByProductId(storeId, transformedProduct.productId);
-        if (existingProduct) {
-          // Update product but preserve existing COGS
-          await storage.updateProduct(existingProduct.id, { 
-            ...transformedProduct, 
-            cogs: existingProduct.cogs 
-          });
-          productUpdatedCount++;
-        } else {
-          await storage.createProduct(transformedProduct as any);
-          productSyncedCount++;
-        }
-      }
-      console.log(`[sync] Products: ${productSyncedCount} new, ${productUpdatedCount} updated`);
 
       // Fetch orders
       const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
@@ -572,9 +423,6 @@ export async function syncSingleStore(storeId: number): Promise<void> {
     // Sync courier statuses
     await syncCourierStatuses(store);
     
-    // Fallback: Sync Shopify fulfillment events for orders without courier data
-    await syncShopifyFulfillmentEvents(store);
-    
     // Sync Meta ad spend
     await syncMetaAdSpend(storeId);
     
@@ -611,29 +459,10 @@ export async function syncAllStores() {
           console.log(`[sync] Cleaned up ${demoOrdersDeleted} demo orders and ${demoProductsDeleted} demo products`);
         }
 
-        // Fetch products for image mapping and sync products to database
+        // Fetch products for image mapping
         const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
         const imageMap = buildProductImageMap(shopifyProducts);
         console.log(`[sync] Built image map with ${imageMap.size} product images`);
-        
-        // Sync products to database with image URLs
-        let productUpdatedCount = 0;
-        for (const shopifyProduct of shopifyProducts) {
-          const transformedProduct = transformShopifyProduct(shopifyProduct, store.id);
-          const existingProduct = await storage.getProductByProductId(store.id, transformedProduct.productId);
-          if (existingProduct) {
-            // Update product but preserve existing COGS
-            await storage.updateProduct(existingProduct.id, { 
-              ...transformedProduct, 
-              cogs: existingProduct.cogs 
-            });
-            productUpdatedCount++;
-          } else {
-            await storage.createProduct(transformedProduct as any);
-            productUpdatedCount++;
-          }
-        }
-        console.log(`[sync] Updated ${productUpdatedCount} products with images`);
 
         // Fetch orders
         const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
@@ -746,9 +575,6 @@ export async function syncAllStores() {
         
         // Sync courier delivery statuses (Shiprocket, Delhivery, ExpressFly, iThink)
         await syncCourierStatuses(store);
-        
-        // Fallback: Sync Shopify fulfillment events for orders without courier data
-        await syncShopifyFulfillmentEvents(store);
         
         // Sync Meta ad spend for this store (if Meta accounts are connected)
         await syncMetaAdSpend(store.id);
