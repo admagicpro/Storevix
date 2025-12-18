@@ -463,7 +463,7 @@ export default function UpdateStatus() {
     if (sheetsToProcess.length === 0) {
       toast({
         title: "Map Columns",
-        description: "Please map Order ID and Status columns for at least one sheet",
+        description: "Please map AWB and Status columns for at least one sheet",
         variant: "destructive"
       });
       return;
@@ -476,23 +476,23 @@ export default function UpdateStatus() {
     setUploadProgress(0);
     
     try {
-      const validUpdates: Array<{orderNumber: string; status: string}> = [];
+      const validUpdates: Array<{awb: string; status: string}> = [];
       const skippedRows: string[] = [];
       
       sheetsToProcess.forEach(sheet => {
         sheet.data.forEach(row => {
-          const orderNumber = row[sheet.orderIdColumn]?.toString().trim();
+          const awb = row[sheet.orderIdColumn]?.toString().trim();
           const rawStatus = row[sheet.statusColumn] || '';
           const normalizedStatus = normalizeStatus(rawStatus);
           
-          if (!orderNumber) return;
+          if (!awb) return;
           
           if (!normalizedStatus) {
-            skippedRows.push(`${orderNumber}: Unknown status "${rawStatus}"`);
+            skippedRows.push(`${awb}: Unknown status "${rawStatus}"`);
             return;
           }
           
-          validUpdates.push({ orderNumber, status: normalizedStatus });
+          validUpdates.push({ awb, status: normalizedStatus });
         });
       });
       
@@ -953,7 +953,7 @@ function SheetMappingCard({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-medium">Order ID Column</label>
+                <label className="text-xs font-medium">AWB Column</label>
                 {sheet.isAutoDetecting ? (
                   <span className="text-[10px] text-muted-foreground flex items-center gap-1">
                     <Loader2 className="w-3 h-3 animate-spin" />
