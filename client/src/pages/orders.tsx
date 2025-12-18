@@ -392,11 +392,15 @@ export default function Orders() {
         let matchesSource = true;
         if (sourceFilter !== "all") {
           const source = order.statusSource || 'shopify';
+          const orderStatus = (order.status || '').toLowerCase();
           const isShopifyOnly = source === 'shopify';
           const isCourierUpdated = ['shiprocket', 'delhivery', 'expressfly', 'ithinklogistics', 'webhook'].includes(source);
           const isCsvUpdated = source === 'csv_import';
+          
           // Pending = Shopify-only orders that are NOT cancelled or created (matching API logic)
-          const isPending = isShopifyOnly && !['cancelled', 'created'].includes(order.status.toLowerCase());
+          // Cancelled and created orders should NOT appear in pending - they don't need courier/CSV updates
+          const isCancelledOrCreated = ['cancelled', 'created'].includes(orderStatus);
+          const isPending = isShopifyOnly && !isCancelledOrCreated;
           
           if (sourceFilter === "shopify") matchesSource = isShopifyOnly;
           else if (sourceFilter === "courier") matchesSource = isCourierUpdated;
