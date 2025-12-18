@@ -1226,28 +1226,32 @@ export default function Integrations() {
         {isConnected && !isShopifyEditing && (
           <CardFooter className="bg-muted/30 px-3 py-1.5 flex justify-between items-center">
             <div className="flex items-center gap-2">
+              <Badge variant="outline" className="text-[8px] px-1.5 py-0 bg-green-50 text-green-600 border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-700">
+                Auto-sync: 5 min
+              </Badge>
               {syncTimes?.shopify && (
                 <span className="text-[9px] text-muted-foreground">
                   Last: {formatDistanceToNow(new Date(syncTimes.shopify), { addSuffix: true })}
                 </span>
               )}
+            </div>
+            <div className="flex items-center gap-2">
+              {syncStatus?.status === 'completed' && (
+                <span className="text-[9px] text-muted-foreground">
+                  {syncStatus.newOrders} new, {syncStatus.updatedOrders} updated
+                </span>
+              )}
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 onClick={() => syncMutation.mutate()}
                 disabled={syncMutation.isPending || !!(syncStatus && syncStatus.status !== 'idle' && syncStatus.status !== 'completed' && syncStatus.status !== 'error')}
-                className="gap-1 h-6 text-[10px] px-2"
+                className="gap-1 h-5 text-[9px] px-1.5"
                 data-testid="button-sync-collapsed"
               >
-                <RefreshCw className={`w-3 h-3 ${(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "animate-spin" : ""}`} />
-                {(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "Syncing..." : "Sync Now"}
+                <RefreshCw className={`w-2.5 h-2.5 ${(syncMutation.isPending || syncStatus?.status === 'fetching' || syncStatus?.status === 'syncing') ? "animate-spin" : ""}`} />
               </Button>
             </div>
-            {syncStatus?.status === 'completed' && (
-              <span className="text-[9px] text-muted-foreground">
-                {syncStatus.newOrders} new, {syncStatus.updatedOrders} updated
-              </span>
-            )}
           </CardFooter>
         )}
       </Card>
@@ -1857,26 +1861,30 @@ export default function Integrations() {
         {isMetaConnected && !isMetaEditing && (
           <CardFooter className="bg-muted/30 px-3 py-1.5 flex justify-between items-center">
             <div className="flex items-center gap-2">
+              <Badge variant="outline" className="text-[8px] px-1.5 py-0 bg-green-50 text-green-600 border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-700">
+                Auto-sync: 5 min
+              </Badge>
               {syncTimes?.meta && (
                 <span className="text-[9px] text-muted-foreground">
                   Last: {formatDistanceToNow(new Date(syncTimes.meta), { addSuffix: true })}
                 </span>
               )}
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[9px] text-muted-foreground">
+                {metaConnection?.allAccounts?.length || 1} account{(metaConnection?.allAccounts?.length || 1) !== 1 ? 's' : ''}
+              </span>
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 onClick={() => metaSyncMutation.mutate()}
                 disabled={metaSyncMutation.isPending || fullHistorySyncMutation.isPending}
-                className="gap-1 h-6 text-[10px] px-2"
+                className="gap-1 h-5 text-[9px] px-1.5"
                 data-testid="button-sync-meta-collapsed"
               >
-                <RefreshCw className={`w-3 h-3 ${metaSyncMutation.isPending ? "animate-spin" : ""}`} />
-                {metaSyncMutation.isPending ? "Syncing..." : "Sync Now"}
+                <RefreshCw className={`w-2.5 h-2.5 ${metaSyncMutation.isPending ? "animate-spin" : ""}`} />
               </Button>
             </div>
-            <span className="text-[9px] text-muted-foreground">
-              {metaConnection?.allAccounts?.length || 1} account{(metaConnection?.allAccounts?.length || 1) !== 1 ? 's' : ''}
-            </span>
           </CardFooter>
         )}
           </Card>
@@ -2220,11 +2228,16 @@ function ShiprocketCard({ storeId, lastSynced }: { storeId: number; lastSynced?:
                         Disconnect
                       </Button>
                     </div>
-                    {lastSynced && (
-                      <p className="text-[10px] text-muted-foreground text-center">
-                        Last synced: {formatDistanceToNow(new Date(lastSynced), { addSuffix: true })}
-                      </p>
-                    )}
+                    <div className="flex items-center justify-center gap-2">
+                      <Badge variant="outline" className="text-[8px] px-1.5 py-0 bg-green-50 text-green-600 border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-700">
+                        Auto-sync: 5 min
+                      </Badge>
+                      {lastSynced && (
+                        <span className="text-[10px] text-muted-foreground">
+                          Last: {formatDistanceToNow(new Date(lastSynced), { addSuffix: true })}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -2566,11 +2579,16 @@ function ExpressflyCard({ storeId, lastSynced }: { storeId: number; lastSynced?:
                   <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
                   {isSyncing ? "Syncing..." : "Sync Tracking Status"}
                 </Button>
-                {lastSynced && (
-                  <p className="text-[10px] text-muted-foreground text-center">
-                    Last synced: {formatDistanceToNow(new Date(lastSynced), { addSuffix: true })}
-                  </p>
-                )}
+                <div className="flex items-center justify-center gap-2">
+                  <Badge variant="outline" className="text-[8px] px-1.5 py-0 bg-green-50 text-green-600 border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-700">
+                    Auto-sync: 5 min
+                  </Badge>
+                  {lastSynced && (
+                    <span className="text-[10px] text-muted-foreground">
+                      Last: {formatDistanceToNow(new Date(lastSynced), { addSuffix: true })}
+                    </span>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="space-y-3">
@@ -2803,11 +2821,16 @@ function DelhiveryCard({ storeId, lastSynced }: { storeId: number; lastSynced?: 
                   <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
                   {isSyncing ? "Syncing..." : "Sync Tracking Status"}
                 </Button>
-                {lastSynced && (
-                  <p className="text-[10px] text-muted-foreground text-center">
-                    Last synced: {formatDistanceToNow(new Date(lastSynced), { addSuffix: true })}
-                  </p>
-                )}
+                <div className="flex items-center justify-center gap-2">
+                  <Badge variant="outline" className="text-[8px] px-1.5 py-0 bg-green-50 text-green-600 border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-700">
+                    Auto-sync: 5 min
+                  </Badge>
+                  {lastSynced && (
+                    <span className="text-[10px] text-muted-foreground">
+                      Last: {formatDistanceToNow(new Date(lastSynced), { addSuffix: true })}
+                    </span>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="space-y-3">
@@ -3030,11 +3053,16 @@ function IThinkLogisticsCard({ storeId, lastSynced }: { storeId: number; lastSyn
                   <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
                   {isSyncing ? "Syncing..." : "Sync Tracking Status"}
                 </Button>
-                {lastSynced && (
-                  <p className="text-[10px] text-muted-foreground text-center">
-                    Last synced: {formatDistanceToNow(new Date(lastSynced), { addSuffix: true })}
-                  </p>
-                )}
+                <div className="flex items-center justify-center gap-2">
+                  <Badge variant="outline" className="text-[8px] px-1.5 py-0 bg-green-50 text-green-600 border-green-200 dark:bg-green-900/20 dark:text-green-400 dark:border-green-700">
+                    Auto-sync: 5 min
+                  </Badge>
+                  {lastSynced && (
+                    <span className="text-[10px] text-muted-foreground">
+                      Last: {formatDistanceToNow(new Date(lastSynced), { addSuffix: true })}
+                    </span>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="space-y-3">
@@ -3496,11 +3524,9 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
     mutationFn: (data: any) => updateCostSettings(storeId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["costSettings", storeId] });
-      toast.success("Settings saved! Orders are syncing in the background.");
-      setTimeout(() => {
-        queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
-        queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
-      }, 2000);
+      toast.success("Settings saved! Recalculating orders...");
+      // Auto-trigger recalculation after saving
+      syncMutation.mutate();
     },
     onError: (error: any) => {
       toast.error(`Failed to save settings: ${error.message || 'Unknown error'}`);
@@ -3624,7 +3650,7 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="percentage">Percentage of Price</SelectItem>
-                    <SelectItem value="fixed">Fixed Amount (₹)</SelectItem>
+                    <SelectItem value="fixed">Average Product Cost (₹)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -3638,25 +3664,23 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
               <p className="text-[10px] text-muted-foreground">
                 {fallbackCogsType === "percentage" 
                   ? `COGS = ${fallbackCogs}% of selling price when product COGS is 0` 
-                  : `Fixed ₹${fallbackCogs} COGS when product COGS is 0`}
+                  : `Average ₹${fallbackCogs} cost applied when product COGS is 0`}
               </p>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
-              <Button 
-                onClick={() => syncMutation.mutate()} 
-                disabled={syncMutation.isPending} 
-                variant="outline"
-                size="sm" 
-                className="h-7 text-xs gap-1"
-                data-testid="button-sync-orders-settings"
-              >
-                <RefreshCw className={`h-3 w-3 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
-                {syncMutation.isPending ? "Syncing..." : "Recalculate All"}
-              </Button>
-              <Button onClick={handleSave} disabled={updateMutation.isPending} size="sm" className="h-7 text-xs gap-1" data-testid="button-save-cost-settings">
-                <Save className="h-3 w-3" />
-                {updateMutation.isPending ? "Saving..." : "Save Settings"}
+            <div className="flex items-center justify-end pt-2">
+              <Button onClick={handleSave} disabled={updateMutation.isPending || syncMutation.isPending} size="sm" className="h-7 text-xs gap-1" data-testid="button-save-cost-settings">
+                {(updateMutation.isPending || syncMutation.isPending) ? (
+                  <>
+                    <RefreshCw className="h-3 w-3 animate-spin" />
+                    {updateMutation.isPending ? "Saving..." : "Recalculating..."}
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-3 w-3" />
+                    Save & Recalculate
+                  </>
+                )}
               </Button>
             </div>
           </CardContent>

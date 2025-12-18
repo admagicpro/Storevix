@@ -4330,6 +4330,31 @@ export async function registerRoutes(
     }
   });
 
+  // Get count of orders pending courier status updates - MUST be before /api/orders/:id
+  app.get("/api/orders/pending-courier-status", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "Store ID is required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store || store.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      const stats = await getOrdersPendingCourierStatus(storeId);
+      res.json(stats);
+    } catch (error: any) {
+      console.error("Get pending courier status error:", error);
+      res.status(500).json({ error: error.message || "Failed to get pending status count" });
+    }
+  });
+
   app.get("/api/orders/:id", async (req, res) => {
     const id = parseInt(req.params.id);
     if (isNaN(id)) {
@@ -7839,31 +7864,6 @@ export async function registerRoutes(
     } catch (error: any) {
       console.error("Get sync times error:", error);
       res.status(500).json({ error: error.message || "Failed to get sync times" });
-    }
-  });
-
-  // Get count of orders pending courier status updates
-  app.get("/api/orders/pending-courier-status", async (req, res) => {
-    try {
-      if (!req.session.userId) {
-        return res.status(401).json({ error: "Not authenticated" });
-      }
-
-      const storeId = parseInt(req.query.storeId as string);
-      if (!storeId) {
-        return res.status(400).json({ error: "Store ID is required" });
-      }
-
-      const store = await storage.getStore(storeId);
-      if (!store || store.userId !== req.session.userId) {
-        return res.status(403).json({ error: "Access denied" });
-      }
-
-      const stats = await getOrdersPendingCourierStatus(storeId);
-      res.json(stats);
-    } catch (error: any) {
-      console.error("Get pending courier status error:", error);
-      res.status(500).json({ error: error.message || "Failed to get pending status count" });
     }
   });
 
