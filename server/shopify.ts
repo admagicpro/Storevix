@@ -255,7 +255,12 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string) 
       
       if (result.errors) {
         console.error("GraphQL errors:", result.errors);
-        throw new Error(`Shopify GraphQL error: ${result.errors[0]?.message || 'Unknown error'}`);
+        const errorMessage = result.errors[0]?.message || 'Unknown error';
+        // Check for protected customer data access error
+        if (errorMessage.includes('not approved to access') || errorMessage.includes('protected-customer-data')) {
+          throw new Error(`Protected customer data access required. Please enable "Protected customer data" in your Shopify Partner Dashboard app settings, then click "Reconnect" in Integrations to refresh permissions.`);
+        }
+        throw new Error(`Shopify GraphQL error: ${errorMessage}`);
       }
       
       const ordersData = result.data?.orders;

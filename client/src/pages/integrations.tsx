@@ -865,11 +865,49 @@ export default function Integrations() {
                 )}
                 
                 {isConnected && isShopifyEditing && (
-                  <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900 rounded-lg p-2.5 flex gap-2">
-                    <CheckCircle className="w-3.5 h-3.5 text-green-600 flex-shrink-0 mt-0.5" />
-                    <div className="text-[10px] text-green-800 dark:text-green-200">
-                      <p className="font-medium">Auto-sync enabled</p>
-                      <p className="mt-0.5">Connected: <span className="font-mono">{shopifyAuth?.shopifyUrl}</span></p>
+                  <div className="space-y-2">
+                    <div className="bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900 rounded-lg p-2.5 flex gap-2">
+                      <CheckCircle className="w-3.5 h-3.5 text-green-600 flex-shrink-0 mt-0.5" />
+                      <div className="text-[10px] text-green-800 dark:text-green-200">
+                        <p className="font-medium">Auto-sync enabled</p>
+                        <p className="mt-0.5">Connected: <span className="font-mono">{shopifyAuth?.shopifyUrl}</span></p>
+                      </div>
+                    </div>
+                    
+                    {/* Reconnect Option - for refreshing permissions */}
+                    <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-lg p-2.5">
+                      <div className="flex items-start gap-2">
+                        <RotateCw className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
+                        <div className="flex-1">
+                          <p className="text-[10px] font-medium text-amber-800 dark:text-amber-200">Permission Issues?</p>
+                          <p className="text-[10px] text-amber-700 dark:text-amber-300 mt-0.5 mb-2">
+                            If you're seeing "protected customer data" errors, reconnect to refresh permissions after updating your Shopify app settings.
+                          </p>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-6 text-[10px] gap-1 border-amber-300 text-amber-700 hover:bg-amber-100"
+                            onClick={() => {
+                              const storeUrl = shopifyAuth?.shopifyUrl;
+                              if (!storeUrl) {
+                                toast.error("Store URL not found. Please try disconnecting and reconnecting.");
+                                return;
+                              }
+                              // Normalize URL same as primary connect flow
+                              const normalizedUrl = storeUrl.toLowerCase().trim().replace('https://', '').replace('http://', '').replace(/\/$/, '');
+                              if (!normalizedUrl.includes('.myshopify.com')) {
+                                toast.error("Invalid store URL format. Please disconnect and reconnect your store.");
+                                return;
+                              }
+                              window.location.href = `/api/auth/shopify?shop=${encodeURIComponent(normalizedUrl)}&storeId=${storeId || ''}&force=true`;
+                            }}
+                            data-testid="button-reconnect-shopify"
+                          >
+                            <RotateCw className="w-3 h-3" />
+                            Reconnect to Refresh Permissions
+                          </Button>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 )}
