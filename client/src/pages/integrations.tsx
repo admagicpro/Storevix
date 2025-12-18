@@ -899,13 +899,13 @@ export default function Integrations() {
                                 size="sm"
                                 className="h-7 text-xs gap-1"
                                 onClick={() => {
-                                  if (!shopifyUrl || !accessToken) {
+                                  if (!shopifyUrl?.trim() || !accessToken?.trim()) {
                                     toast.error("Please enter both store URL and access token");
                                     return;
                                   }
                                   connectMutation.mutate();
                                 }}
-                                disabled={connectMutation.isPending}
+                                disabled={connectMutation.isPending || !shopifyUrl?.trim() || !accessToken?.trim()}
                                 data-testid="button-manual-connect"
                               >
                                 {connectMutation.isPending ? (
