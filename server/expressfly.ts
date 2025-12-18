@@ -413,28 +413,27 @@ export async function syncOrdersWithExpressfly(
     errors: [] as string[],
   };
 
-  // First, try to discover AWBs for orders that don't have them
-  const ordersWithoutAWB = orders.filter(o => !o.trackingNumber);
-  const ordersWithAWB = orders.filter(o => o.trackingNumber);
+  console.log(`[expressfly] Syncing ${orders.length} orders using order ID directly...`);
   
-  console.log(`[expressfly] Orders with AWB: ${ordersWithAWB.length}, without AWB: ${ordersWithoutAWB.length}`);
-  
-  // Try to discover AWBs for orders without them
-  if (ordersWithoutAWB.length > 0) {
-    const discoveryResult = await discoverAndSyncAWBs(token, ordersWithoutAWB);
-    results.discovered = discoveryResult.discovered;
-    results.synced += discoveryResult.synced;
-    results.updates.push(...discoveryResult.updates);
-    results.errors.push(...discoveryResult.errors);
-  }
-  
-  // Then sync orders that already have AWBs
-  for (const order of ordersWithAWB) {
-    if (order.trackingNumber) {
-      const trackingResult = await getTrackingByAwb(token, order.trackingNumber);
+  // ExpressFly API accepts Shopify order ID directly in the tracking endpoint
+  // No need for AWB discovery - just call /api-tracking-details/{orderNumber}
+  for (const order of orders) {
+    // Use order number if available, otherwise use tracking number
+    const lookupId = order.orderNumber || order.trackingNumber;
+    if (!lookupId) continue;
+    
+    // Remove # prefix from Shopify order numbers (e.g., #SH3605 → SH3605)
+    const cleanOrderId = lookupId.replace(/^#/, '').trim();
+    
+    try {
+      const trackingResult = await getTrackingByAwb(token, cleanOrderId);
       
       if (trackingResult.success && trackingResult.status) {
         results.synced++;
+        // If we got an AWB back and the order didn't have one, count as discovered
+        if (!order.trackingNumber && trackingResult.data?.awb) {
+          results.discovered++;
+        }
         results.updates.push({
           orderId: order.id,
           status: trackingResult.status,
@@ -442,10 +441,16 @@ export async function syncOrdersWithExpressfly(
         });
       } else {
         results.failed++;
-        results.errors.push(`Order ${order.orderNumber}: Tracking failed for AWB ${order.trackingNumber}`);
+        if (trackingResult.error && !trackingResult.error.includes("No tracking data found")) {
+          results.errors.push(`Order ${order.orderNumber}: ${trackingResult.error}`);
+        }
       }
+    } catch (error: any) {
+      results.failed++;
+      results.errors.push(`Order ${order.orderNumber}: ${error.message}`);
     }
   }
 
+  console.log(`[expressfly] Sync complete: ${results.synced} synced, ${results.discovered} AWBs discovered, ${results.failed} failed`);
   return results;
 }
