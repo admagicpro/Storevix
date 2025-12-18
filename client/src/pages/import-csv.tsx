@@ -593,51 +593,27 @@ export default function UpdateStatus() {
         </Button>
       </div>
 
-      {/* Last CSV Info */}
-      {csvInfo?.lastCsvFilename && (
-        <Card className="bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-100 dark:bg-blue-900/50 rounded-full">
-                <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              </div>
-              <div>
-                <p className="text-sm font-medium text-blue-900 dark:text-blue-100">Last CSV Import</p>
-                <p className="text-xs text-blue-700 dark:text-blue-300">
-                  <span className="font-medium">{csvInfo.lastCsvFilename}</span>
-                  {(syncTimes?.csv || csvInfo.lastCsvUpdateDate) && (
-                    <span className="ml-2">
-                      • {formatDistanceToNow(new Date(syncTimes?.csv || csvInfo.lastCsvUpdateDate), { addSuffix: true })}
-                    </span>
-                  )}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Orders Never Updated */}
+      {/* Orders Never Updated - Pending Orders */}
       {neverUpdatedOrders.length > 0 && (
-        <Card className="border-amber-200 dark:border-amber-800">
+        <Card className="border-amber-200 dark:border-amber-800 bg-gradient-to-br from-amber-50/50 to-orange-50/30 dark:from-amber-950/20 dark:to-orange-950/10">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600" />
                 <CardTitle className="text-sm font-semibold text-amber-800 dark:text-amber-200">
-                  Orders Never Updated ({neverUpdatedOrders.length})
+                  ⏳ Pending Update ({neverUpdatedOrders.length})
                 </CardTitle>
               </div>
-              <Badge variant="outline" className="text-amber-600 border-amber-300">
-                Status from Shopify only
+              <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-100 dark:bg-amber-900/30">
+                Awaiting Courier/CSV Updates
               </Badge>
             </div>
-            <CardDescription className="text-xs text-amber-600 dark:text-amber-400">
-              These orders have not been updated via CSV import - their status is from Shopify sync only
+            <CardDescription className="text-xs text-amber-700 dark:text-amber-300">
+              Orders with status from Shopify only. Upload CSV/Excel below to update them with courier delivery status.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <ScrollArea className="h-[200px]">
+            <ScrollArea className="h-[250px]">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -670,6 +646,30 @@ export default function UpdateStatus() {
                 </div>
               )}
             </ScrollArea>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Last CSV Info */}
+      {csvInfo?.lastCsvFilename && (
+        <Card className="bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-blue-100 dark:bg-blue-900/50 rounded-full">
+                <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-blue-900 dark:text-blue-100">Last CSV Import</p>
+                <p className="text-xs text-blue-700 dark:text-blue-300">
+                  <span className="font-medium">{csvInfo.lastCsvFilename}</span>
+                  {(syncTimes?.csv || csvInfo.lastCsvUpdateDate) && (
+                    <span className="ml-2">
+                      • {formatDistanceToNow(new Date(syncTimes?.csv || csvInfo.lastCsvUpdateDate), { addSuffix: true })}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
           </CardContent>
         </Card>
       )}
