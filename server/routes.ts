@@ -4688,9 +4688,17 @@ export async function registerRoutes(
           const update = updatesToProcess[i];
           try {
             const { orderNumber, status, courier, awb } = update;
-            if (!orderNumber || !status) {
+            
+            // Must have status and either orderNumber or AWB
+            if (!status) {
               failed++;
-              errors.push(`Invalid update: missing orderNumber or status`);
+              errors.push(`Invalid update: missing status`);
+              continue;
+            }
+            
+            if (!orderNumber && !awb) {
+              failed++;
+              errors.push(`Invalid update: missing both orderNumber and AWB`);
               continue;
             }
             
@@ -4698,22 +4706,30 @@ export async function registerRoutes(
             const normalizedStatus = normalizeStatus(status);
             if (!normalizedStatus) {
               failed++;
-              errors.push(`${orderNumber}: Invalid status "${status}"`);
+              errors.push(`${orderNumber || awb}: Invalid status "${status}"`);
               continue;
             }
             
-            // Clean up order number - remove #, Shopify# prefix
-            const cleanOrderNumber = orderNumber
-              .replace(/^#/, '')
-              .replace(/^Shopify#/, '')
-              .trim();
+            // Priority: Match by AWB first (most reliable), then by order number
+            let orders: any[] = [];
             
-            // Find order by order number pattern
-            const orders = await storage.getOrdersByPattern(cleanOrderNumber);
+            if (awb && awb.trim()) {
+              // Try AWB matching first
+              orders = await storage.getOrdersByAWB(awb.trim());
+            }
+            
+            if (orders.length === 0 && orderNumber) {
+              // Fall back to order number pattern matching
+              const cleanOrderNumber = orderNumber
+                .replace(/^#/, '')
+                .replace(/^Shopify#/, '')
+                .trim();
+              orders = await storage.getOrdersByPattern(cleanOrderNumber);
+            }
             
             if (orders.length === 0) {
               failed++;
-              errors.push(`Order ${orderNumber} not found`);
+              errors.push(`Order ${orderNumber || awb} not found`);
             } else {
               // Update each matching order with CURRENT cost settings
               for (const order of orders) {

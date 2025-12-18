@@ -153,6 +153,7 @@ export interface IStorage {
   getOrderByOrderId(storeId: number, orderId: string): Promise<Order | undefined>;
   getOrderByOrderNumberOrTracking(storeId: number, searchTerm: string): Promise<Order | undefined>;
   getOrdersByPattern(orderNumberPattern: string): Promise<Order[]>;
+  getOrdersByAWB(awb: string): Promise<Order[]>;
   createOrder(order: InsertOrder): Promise<Order>;
   updateOrder(id: number, order: UpdateOrder): Promise<Order | undefined>;
   bulkUpdateOrderStatus(updates: Array<{ orderId: string; status: string; storeId: number }>): Promise<void>;
@@ -632,6 +633,14 @@ export class DatabaseStorage implements IStorage {
     // Search by orderNumber (display name like "#SH1458") not orderId (internal Shopify ID)
     return db.select().from(schema.orders)
       .where(like(schema.orders.orderNumber, `%${orderNumberPattern}%`));
+  }
+
+  async getOrdersByAWB(awb: string): Promise<Order[]> {
+    // Find orders by tracking number (AWB) - case-insensitive exact match
+    const cleanAWB = awb.trim();
+    if (!cleanAWB) return [];
+    return db.select().from(schema.orders)
+      .where(drizzleSql`LOWER(${schema.orders.trackingNumber}) = LOWER(${cleanAWB})`);
   }
 
   async createOrder(order: InsertOrder): Promise<Order> {
