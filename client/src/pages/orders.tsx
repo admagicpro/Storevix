@@ -110,6 +110,7 @@ export default function Orders() {
   const { storeId } = useStoreId();
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -334,8 +335,25 @@ export default function Orders() {
     return [...enrichedOrders]
       .filter((order: any) => {
         const matchesStatus = statusFilter === "all" || order.status.toLowerCase() === statusFilter;
-        const matchesSearch = order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase());
-        return matchesStatus && matchesSearch;
+        const matchesSearch = order.orderNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (order.trackingNumber && order.trackingNumber.toLowerCase().includes(searchQuery.toLowerCase()));
+        
+        // Source filter logic
+        let matchesSource = true;
+        if (sourceFilter !== "all") {
+          const source = order.statusSource || 'shopify';
+          const isShopifyOnly = source === 'shopify';
+          const isCourierUpdated = ['shiprocket', 'delhivery', 'expressfly', 'ithinklogistics', 'webhook'].includes(source);
+          const isCsvUpdated = source === 'csv_import';
+          const isPending = isShopifyOnly && ['in transit', 'created', 'manifested', 'ndr'].includes(order.status.toLowerCase());
+          
+          if (sourceFilter === "shopify") matchesSource = isShopifyOnly;
+          else if (sourceFilter === "courier") matchesSource = isCourierUpdated;
+          else if (sourceFilter === "csv") matchesSource = isCsvUpdated;
+          else if (sourceFilter === "pending") matchesSource = isPending;
+        }
+        
+        return matchesStatus && matchesSearch && matchesSource;
       })
       .sort((a: any, b: any) => {
         const direction = sortConfig.direction === 'asc' ? 1 : -1;
@@ -369,7 +387,7 @@ export default function Orders() {
             return 0;
         }
       });
-  }, [enrichedOrders, statusFilter, searchQuery, sortConfig]);
+  }, [enrichedOrders, statusFilter, sourceFilter, searchQuery, sortConfig]);
 
   // Pagination
   const totalPages = Math.ceil(filteredOrders.length / itemsPerPage);
@@ -572,6 +590,18 @@ export default function Orders() {
             <SelectItem value="rto" className="text-xs">RTO</SelectItem>
             <SelectItem value="ndr" className="text-xs">NDR</SelectItem>
             <SelectItem value="cancelled" className="text-xs">Cancelled</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={sourceFilter} onValueChange={setSourceFilter}>
+          <SelectTrigger className="w-[110px] h-7 text-xs" data-testid="select-source-filter">
+            <SelectValue placeholder="Source" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all" className="text-xs">All Sources</SelectItem>
+            <SelectItem value="pending" className="text-xs">⏳ Pending Update</SelectItem>
+            <SelectItem value="courier" className="text-xs">📦 Courier Updated</SelectItem>
+            <SelectItem value="csv" className="text-xs">📄 CSV Updated</SelectItem>
+            <SelectItem value="shopify" className="text-xs">🛒 Shopify Only</SelectItem>
           </SelectContent>
         </Select>
         <Select value={itemsPerPage.toString()} onValueChange={(v) => setItemsPerPage(Number(v))}>
@@ -836,43 +866,52 @@ export default function Orders() {
                             )}
                           </div>
                         )}
-                        {order.statusSource && order.statusSource !== 'shopify' && (
-                          <TooltipProvider>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <span className={cn(
-                                  "inline-flex items-center gap-0.5 text-[8px] px-1 py-0.5 rounded font-medium",
-                                  order.statusSource === 'csv_import' && "bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300",
-                                  order.statusSource === 'shiprocket' && "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300",
-                                  order.statusSource === 'delhivery' && "bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300",
-                                  order.statusSource === 'expressfly' && "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300",
-                                  order.statusSource === 'ithinklogistics' && "bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300",
-                                  order.statusSource === 'webhook' && "bg-teal-100 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300",
-                                  !['csv_import', 'shiprocket', 'delhivery', 'expressfly', 'ithinklogistics', 'webhook'].includes(order.statusSource) && "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400"
-                                )}>
-                                  {order.statusSource === 'csv_import' ? 'CSV' : 
-                                   order.statusSource === 'shiprocket' ? 'SR' :
-                                   order.statusSource === 'delhivery' ? 'DLV' :
-                                   order.statusSource === 'expressfly' ? 'EF' :
-                                   order.statusSource === 'ithinklogistics' ? 'iTL' :
-                                   order.statusSource === 'webhook' ? 'WH' :
-                                   order.statusSource}
-                                </span>
-                              </TooltipTrigger>
-                              <TooltipContent side="top" className="text-xs">
-                                Status from: {
-                                  order.statusSource === 'csv_import' ? 'CSV Import' : 
-                                  order.statusSource === 'shiprocket' ? 'Shiprocket' :
-                                  order.statusSource === 'delhivery' ? 'Delhivery' :
-                                  order.statusSource === 'expressfly' ? 'ExpressFly' :
-                                  order.statusSource === 'ithinklogistics' ? 'iThink Logistics' :
-                                  order.statusSource === 'webhook' ? 'Webhook' :
-                                  order.statusSource
-                                }
-                              </TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
-                        )}
+                        {(() => {
+                          const source = order.statusSource || 'shopify';
+                          const isPending = source === 'shopify' && ['in transit', 'created', 'manifested', 'ndr'].includes(order.status.toLowerCase());
+                          
+                          return (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span className={cn(
+                                    "inline-flex items-center gap-0.5 text-[8px] px-1 py-0.5 rounded font-medium",
+                                    source === 'csv_import' && "bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300",
+                                    source === 'shiprocket' && "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300",
+                                    source === 'delhivery' && "bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300",
+                                    source === 'expressfly' && "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300",
+                                    source === 'ithinklogistics' && "bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300",
+                                    source === 'webhook' && "bg-teal-100 dark:bg-teal-900/30 text-teal-700 dark:text-teal-300",
+                                    source === 'shopify' && isPending && "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 animate-pulse",
+                                    source === 'shopify' && !isPending && "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300"
+                                  )}>
+                                    {isPending ? '⏳' : null}
+                                    {source === 'csv_import' ? 'CSV' : 
+                                     source === 'shiprocket' ? 'SR' :
+                                     source === 'delhivery' ? 'DLV' :
+                                     source === 'expressfly' ? 'EF' :
+                                     source === 'ithinklogistics' ? 'iTL' :
+                                     source === 'webhook' ? 'WH' :
+                                     source === 'shopify' ? (isPending ? 'Pending' : 'Shop') :
+                                     source}
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent side="top" className="text-xs">
+                                  {isPending ? 'Awaiting courier/CSV update' : `Status from: ${
+                                    source === 'csv_import' ? 'CSV Import' : 
+                                    source === 'shiprocket' ? 'Shiprocket' :
+                                    source === 'delhivery' ? 'Delhivery' :
+                                    source === 'expressfly' ? 'ExpressFly' :
+                                    source === 'ithinklogistics' ? 'iThink Logistics' :
+                                    source === 'webhook' ? 'Webhook' :
+                                    source === 'shopify' ? 'Shopify' :
+                                    source
+                                  }`}
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          );
+                        })()}
                       </div>
                     </TableCell>
                     <TableCell className="py-1.5 px-2 hidden xl:table-cell">
