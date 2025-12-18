@@ -4663,6 +4663,7 @@ export async function registerRoutes(
       const processUpdates = async () => {
         let success = 0;
         let failed = 0;
+        let skippedCourier = 0; // Orders skipped because courier API already updated them
         const errors: string[] = [];
         
         // Collect all unique storeIds from orders to fetch cost settings
@@ -4719,6 +4720,17 @@ export async function registerRoutes(
             } else {
               // Update each matching order with CURRENT cost settings
               for (const order of orders) {
+                // PRIORITY CHECK: Skip orders already updated by courier APIs
+                // Courier APIs have highest priority - CSV should NOT override them
+                const courierSources = ["shiprocket", "delhivery", "expressfly", "ithinklogistics", "webhook"];
+                const existingSource = (order.statusSource || "shopify").toLowerCase();
+                if (courierSources.includes(existingSource)) {
+                  // Skip this order - it was already updated by a courier API
+                  console.log(`[csv-import] Skipping ${order.orderNumber} (AWB: ${awb}) - already updated by ${existingSource}`);
+                  skippedCourier++;
+                  continue;
+                }
+                
                 const orderStoreId = order.storeId;
                 
                 // Cache cost settings per store
@@ -4819,12 +4831,13 @@ export async function registerRoutes(
         
         // Mark as completed
         if (storeId) {
+          const skippedMsg = skippedCourier > 0 ? `, ${skippedCourier} skipped (already from courier)` : '';
           updateCsvImportStatus(storeId, {
             status: 'completed',
             processedOrders: updatesToProcess.length,
             successCount: success,
             failedCount: failed,
-            message: `Completed! Updated ${success} orders${failed > 0 ? `, ${failed} failed` : ''}`,
+            message: `Completed! Updated ${success} orders${failed > 0 ? `, ${failed} failed` : ''}${skippedMsg}`,
             completedAt: new Date(),
           });
           
@@ -4833,6 +4846,7 @@ export async function registerRoutes(
             storeId,
             success,
             failed,
+            skippedCourier,
             filename,
           });
           
@@ -4841,7 +4855,11 @@ export async function registerRoutes(
           invalidateCache(`kpis:${storeId}`);
         }
         
-        return { success, failed, errors, lastUpdated: updateTimestamp };
+        if (skippedCourier > 0) {
+          console.log(`[csv-import] Skipped ${skippedCourier} orders - already updated by courier APIs`);
+        }
+        
+        return { success, failed, skipped: skippedCourier, errors, lastUpdated: updateTimestamp };
       };
       
       // If background mode, start processing and return immediately
