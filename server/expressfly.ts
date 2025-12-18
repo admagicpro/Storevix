@@ -135,17 +135,8 @@ export async function getTrackingByAwb(
 function mapExpressflyStatus(expressflyStatus: string): string {
   const status = expressflyStatus?.toLowerCase() || "";
   
-  // Delivered statuses
-  if (
-    status.includes("delivered") ||
-    status === "dlvd" ||
-    status === "pod" ||
-    status.includes("shipment delivered")
-  ) {
-    return "Delivered";
-  }
-  
-  // RTO statuses
+  // IMPORTANT: Check RTO FIRST before Delivered
+  // "RTO Delivered" should map to RTO, not Delivered
   if (
     status.includes("rto") ||
     status.includes("return") ||
@@ -156,6 +147,24 @@ function mapExpressflyStatus(expressflyStatus: string): string {
     status.includes("rejected")
   ) {
     return "RTO";
+  }
+  
+  // Delivered statuses (check after RTO to avoid "RTO Delivered" matching here)
+  if (
+    status.includes("delivered") ||
+    status === "dlvd" ||
+    status === "pod" ||
+    status.includes("shipment delivered")
+  ) {
+    return "Delivered";
+  }
+  
+  // Cancelled statuses
+  if (
+    status.includes("cancel") ||
+    status === "cn"
+  ) {
+    return "Cancelled";
   }
   
   // In Transit statuses
@@ -175,12 +184,13 @@ function mapExpressflyStatus(expressflyStatus: string): string {
     return "In Transit";
   }
   
-  // NDR (Non-Delivery Report) - treat as In Transit (still has chance)
+  // NDR (Non-Delivery Report) - treat as In Transit (still has chance to deliver)
   if (status.includes("ndr") || status.includes("attempted")) {
     return "In Transit";
   }
   
   // Default to In Transit for unknown statuses
+  console.log(`[expressfly] Unknown status: "${expressflyStatus}", defaulting to In Transit`);
   return "In Transit";
 }
 
