@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Switch } from "@/components/ui/switch";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -387,6 +388,14 @@ async function updateTokenPermission(userId: string, canUseTokenConnection: bool
     body: JSON.stringify({ canUseTokenConnection }),
   });
   if (!res.ok) throw new Error("Failed to update token permission");
+}
+
+async function deleteUser(userId: string): Promise<void> {
+  const res = await fetch(`/api/admin/users/${userId}`, { method: "DELETE" });
+  if (!res.ok) {
+    const error = await res.json();
+    throw new Error(error.error || "Failed to delete user");
+  }
 }
 
 async function createCoupon(coupon: Partial<Coupon>): Promise<Coupon> {
@@ -785,6 +794,21 @@ export default function Admin() {
     },
   });
 
+  const [userToDelete, setUserToDelete] = useState<AdminUser | null>(null);
+  
+  const deleteUserMutation = useMutation({
+    mutationFn: deleteUser,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-overview"] });
+      toast.success("User deleted successfully");
+      setUserToDelete(null);
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to delete user");
+    },
+  });
+
   const stopImpersonationMutation = useMutation({
     mutationFn: stopImpersonation,
     onSuccess: () => {
@@ -1098,6 +1122,17 @@ export default function Admin() {
                           >
                             <Ticket className="h-3.5 w-3.5" />
                           </Button>
+                          {user.role !== 'admin' && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setUserToDelete(user)}
+                              className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                              data-testid={`btn-delete-${user.id}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1946,6 +1981,35 @@ export default function Admin() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Delete User Confirmation Dialog */}
+      <AlertDialog open={!!userToDelete} onOpenChange={(open) => !open && setUserToDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-destructive" />
+              Delete User
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete <span className="font-medium">{userToDelete?.email || userToDelete?.username}</span>? 
+              This will permanently delete all their data including orders, products, store settings, and wallet. 
+              This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => userToDelete && deleteUserMutation.mutate(userToDelete.id)}
+              disabled={deleteUserMutation.isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="btn-confirm-delete-user"
+            >
+              {deleteUserMutation.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
+              Delete User
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Recharge Wallet Dialog */}
       <Dialog open={showRechargeDialog} onOpenChange={setShowRechargeDialog}>

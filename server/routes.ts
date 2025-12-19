@@ -7233,6 +7233,37 @@ export async function registerRoutes(
     });
   });
 
+  // Admin - Delete user and all their data
+  app.delete("/api/admin/users/:userId", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        
+        // Prevent deleting self
+        if (req.session.userId === userId) {
+          return res.status(400).json({ error: "Cannot delete yourself" });
+        }
+        
+        const user = await storage.getUser(userId);
+        if (!user) {
+          return res.status(404).json({ error: "User not found" });
+        }
+        
+        // Prevent deleting other admins
+        if (user.role === 'admin') {
+          return res.status(400).json({ error: "Cannot delete admin users" });
+        }
+        
+        await storage.deleteUser(userId);
+        
+        res.json({ success: true, message: "User and all their data deleted successfully" });
+      } catch (error) {
+        console.error("Admin delete user error:", error);
+        res.status(500).json({ error: "Failed to delete user" });
+      }
+    });
+  });
+
   // Admin Impersonation - Login as any user
   app.post("/api/admin/impersonate/:userId", async (req, res) => {
     await requireAdmin(req, res, async () => {

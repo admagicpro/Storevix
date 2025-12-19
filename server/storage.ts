@@ -120,6 +120,7 @@ export interface IStorage {
   canCreateOrder(user: User, currentOrderCount: number): { allowed: boolean; reason?: string };
   updateUserPassword(userId: string, hashedPassword: string): Promise<void>;
   updateUserTokenPermission(userId: string, canUseTokenConnection: boolean): Promise<User | undefined>;
+  deleteUser(userId: string): Promise<void>;
 
   // OTP Codes
   createOtpCode(email: string, code: string, expiresAt: Date): Promise<OtpCode>;
@@ -1311,6 +1312,46 @@ export class DatabaseStorage implements IStorage {
       .where(eq(schema.users.id, userId))
       .returning();
     return updated;
+  }
+
+  async deleteUser(userId: string): Promise<void> {
+    // Delete user's store and all related data
+    const store = await this.getStoreByUserId(userId);
+    if (store) {
+      // Delete orders
+      await db.delete(schema.orders).where(eq(schema.orders.storeId, store.id));
+      // Delete products
+      await db.delete(schema.products).where(eq(schema.products.storeId, store.id));
+      // Delete cost settings
+      await db.delete(schema.costSettings).where(eq(schema.costSettings.storeId, store.id));
+      // Delete csv mappings
+      await db.delete(schema.csvMappings).where(eq(schema.csvMappings.storeId, store.id));
+      // Delete ad spend
+      await db.delete(schema.adSpend).where(eq(schema.adSpend.storeId, store.id));
+      // Delete meta connections
+      await db.delete(schema.metaConnections).where(eq(schema.metaConnections.storeId, store.id));
+      // Delete meta optimization rules
+      await db.delete(schema.metaOptimizationRules).where(eq(schema.metaOptimizationRules.storeId, store.id));
+      // Delete the store
+      await db.delete(schema.stores).where(eq(schema.stores.id, store.id));
+    }
+    
+    // Delete marketing wallet and transactions
+    const wallet = await this.getMarketingWallet(userId);
+    if (wallet) {
+      await db.delete(schema.walletTransactions).where(eq(schema.walletTransactions.walletId, wallet.id));
+      await db.delete(schema.dailyBillingLogs).where(eq(schema.dailyBillingLogs.walletId, wallet.id));
+      await db.delete(schema.marketingWallets).where(eq(schema.marketingWallets.id, wallet.id));
+    }
+    
+    // Delete user discounts
+    await db.delete(schema.userDiscounts).where(eq(schema.userDiscounts.userId, userId));
+    
+    // Delete user slab overrides
+    await db.delete(schema.userSlabOverrides).where(eq(schema.userSlabOverrides.userId, userId));
+    
+    // Finally delete the user
+    await db.delete(schema.users).where(eq(schema.users.id, userId));
   }
 
   // Meta Connections

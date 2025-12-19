@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { 
@@ -588,15 +588,27 @@ export default function MetaAdsManager() {
   }, [marketingStores, selectedStoreId]);
 
   // Auto-select first ad account when store changes
-  // Use JSON.stringify to properly detect when metaConnections array changes
-  const metaConnectionsKey = JSON.stringify(metaConnections.map(c => c.adAccountId));
   useEffect(() => {
-    if (metaConnections.length > 0) {
-      setSelectedAccount(metaConnections[0].adAccountId);
-    } else {
+    if (selectedStoreId === null) {
       setSelectedAccount("");
+      return;
     }
-  }, [selectedStoreId, metaConnectionsKey]);
+    if (metaConnections.length === 0) {
+      setSelectedAccount("");
+      return;
+    }
+    const stillValid = metaConnections.some(conn => conn.adAccountId === selectedAccount);
+    if (!stillValid) {
+      setSelectedAccount(metaConnections[0].adAccountId);
+    }
+  }, [selectedStoreId, metaConnections, selectedAccount]);
+
+  // Handler for store change - clears account before switching
+  const handleStoreChange = useCallback((value: string) => {
+    const nextStoreId = Number(value);
+    setSelectedAccount("");
+    setSelectedStoreId(Number.isNaN(nextStoreId) ? null : nextStoreId);
+  }, []);
 
   const { data: campaigns = [], isLoading: loadingCampaigns, refetch: refetchCampaigns } = useQuery({
     queryKey: ["optimization-campaigns", selectedStoreId, selectedAccount],
@@ -611,6 +623,12 @@ export default function MetaAdsManager() {
     enabled: !!selectedStoreId && !!selectedAccount && hasAccess,
     refetchInterval: 60000,
   });
+
+  // Handler for refresh - guards against null values
+  const handleRefreshCampaigns = useCallback(() => {
+    if (selectedStoreId === null || !selectedAccount) return;
+    refetchCampaigns();
+  }, [selectedStoreId, selectedAccount, refetchCampaigns]);
 
   const { data: rule } = useQuery({
     queryKey: ["optimization-rule", selectedStoreId, selectedAccount],
@@ -796,7 +814,7 @@ export default function MetaAdsManager() {
           {/* Store/User selector */}
           <Select 
             value={selectedStoreId?.toString() || ""} 
-            onValueChange={(val) => setSelectedStoreId(parseInt(val))}
+            onValueChange={handleStoreChange}
           >
             <SelectTrigger className="w-[220px]" data-testid="select-store">
               <Store className="h-4 w-4 mr-2" />
@@ -832,7 +850,7 @@ export default function MetaAdsManager() {
           <Button 
             variant="outline" 
             size="icon"
-            onClick={() => isReady && refetchCampaigns()}
+            onClick={handleRefreshCampaigns}
             disabled={!isReady}
             data-testid="refresh-campaigns"
           >
