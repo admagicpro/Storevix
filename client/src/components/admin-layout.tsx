@@ -13,7 +13,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Shield,
-  LogOut
+  LogOut,
+  Target
 } from "lucide-react";
 
 interface AdminLayoutProps {
@@ -26,6 +27,7 @@ const navItems = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "users", label: "Users", icon: Users },
   { id: "marketing", label: "Marketing", icon: Wallet },
+  { id: "metaAds", label: "Meta Ads", icon: Target },
   { id: "plans", label: "Plans & Billing", icon: CreditCard },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "settings", label: "Settings", icon: Settings },
