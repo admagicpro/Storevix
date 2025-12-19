@@ -181,6 +181,7 @@ Preferred communication style: Simple, everyday language.
 
 **Meta ROAS Optimization Engine**:
 - Automated campaign budget optimization based on ROAS and CPP targets
+- **Access Control**: Only admin users OR users with Marketing Services enabled can access
 - Scoring algorithm: 60% ROAS performance + 40% CPP efficiency
 - Score-based actions:
   - Score >= 1.2: Budget increase (with momentum bonus)
@@ -193,7 +194,7 @@ Preferred communication style: Simple, everyday language.
 - Full logging of all optimization actions
 - Dry-run mode for testing before live execution
 - Database tables: `meta_optimization_rules`, `meta_roas_momentum`, `meta_optimization_logs`
-- API endpoints: `/api/meta/optimization/*`
+- API endpoints: `/api/meta/optimization/*` (requires Marketing Services)
 
 **Neon Database**:
 - Serverless PostgreSQL hosting

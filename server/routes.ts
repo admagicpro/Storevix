@@ -4405,10 +4405,44 @@ export async function registerRoutes(
   });
 
   // ==================== Meta ROAS Optimization Engine ====================
+  // NOTE: These endpoints are ONLY accessible by:
+  // 1. Admin users (role === 'admin')
+  // 2. Users with Marketing Services enabled (have an active marketing wallet)
+
+  // Helper function to check if user can access optimization features
+  async function canAccessOptimization(req: any): Promise<{ allowed: boolean; isAdmin: boolean; userId?: string }> {
+    const userId = req.session?.userId;
+    if (!userId) {
+      return { allowed: false, isAdmin: false };
+    }
+    
+    const user = await storage.getUser(userId);
+    if (!user) {
+      return { allowed: false, isAdmin: false };
+    }
+    
+    // Admin always has access
+    if (user.role === 'admin') {
+      return { allowed: true, isAdmin: true, userId };
+    }
+    
+    // Check if user has marketing services enabled (has a marketing wallet with isEnabled = true and status = active)
+    const wallet = await storage.getMarketingWallet(userId);
+    if (wallet && wallet.isEnabled && wallet.status === 'active') {
+      return { allowed: true, isAdmin: false, userId };
+    }
+    
+    return { allowed: false, isAdmin: false, userId };
+  }
 
   // Get optimization rules for a store
   app.get("/api/meta/optimization/rules", async (req, res) => {
     try {
+      const access = await canAccessOptimization(req);
+      if (!access.allowed) {
+        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+      }
+
       const storeId = parseInt(req.query.storeId as string);
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
@@ -4425,6 +4459,11 @@ export async function registerRoutes(
   // Get a specific optimization rule
   app.get("/api/meta/optimization/rules/:adAccountId", async (req, res) => {
     try {
+      const access = await canAccessOptimization(req);
+      if (!access.allowed) {
+        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+      }
+
       const storeId = parseInt(req.query.storeId as string);
       const { adAccountId } = req.params;
       
@@ -4443,6 +4482,11 @@ export async function registerRoutes(
   // Create or update optimization rule
   app.post("/api/meta/optimization/rules", async (req, res) => {
     try {
+      const access = await canAccessOptimization(req);
+      if (!access.allowed) {
+        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+      }
+
       const { storeId, adAccountId, ...ruleData } = req.body;
       
       if (!storeId || !adAccountId) {
@@ -4472,6 +4516,11 @@ export async function registerRoutes(
   // Toggle optimization on/off
   app.post("/api/meta/optimization/toggle", async (req, res) => {
     try {
+      const access = await canAccessOptimization(req);
+      if (!access.allowed) {
+        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+      }
+
       const { storeId, adAccountId, isEnabled } = req.body;
       
       if (!storeId || !adAccountId || typeof isEnabled !== 'boolean') {
@@ -4495,6 +4544,11 @@ export async function registerRoutes(
   // Get optimization logs
   app.get("/api/meta/optimization/logs", async (req, res) => {
     try {
+      const access = await canAccessOptimization(req);
+      if (!access.allowed) {
+        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+      }
+
       const storeId = parseInt(req.query.storeId as string);
       const adAccountId = req.query.adAccountId as string;
       const limit = parseInt(req.query.limit as string) || 100;
@@ -4519,6 +4573,11 @@ export async function registerRoutes(
   // Get campaigns with insights for optimization preview
   app.get("/api/meta/optimization/campaigns", async (req, res) => {
     try {
+      const access = await canAccessOptimization(req);
+      if (!access.allowed) {
+        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+      }
+
       const storeId = parseInt(req.query.storeId as string);
       const adAccountId = req.query.adAccountId as string;
       
@@ -4577,6 +4636,11 @@ export async function registerRoutes(
   // Manual trigger optimization for testing/preview
   app.post("/api/meta/optimization/run", async (req, res) => {
     try {
+      const access = await canAccessOptimization(req);
+      if (!access.allowed) {
+        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+      }
+
       const { storeId, adAccountId, dryRun = true } = req.body;
       
       if (!storeId || !adAccountId) {
@@ -4737,6 +4801,11 @@ export async function registerRoutes(
   // Delete optimization rule
   app.delete("/api/meta/optimization/rules/:ruleId", async (req, res) => {
     try {
+      const access = await canAccessOptimization(req);
+      if (!access.allowed) {
+        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+      }
+
       const ruleId = parseInt(req.params.ruleId);
       
       if (!ruleId) {
