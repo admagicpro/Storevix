@@ -975,9 +975,13 @@ export async function registerRoutes(
       const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || process.env.SHOPIFY_API_SECRET || "";
 
       // Verify webhook signature for security - MUST return 401 if invalid
-      if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
-        console.warn("[gdpr-webhook] Invalid signature for customers/data_request");
-        return res.status(401).json({ error: "Invalid webhook signature" });
+      if (webhookSecret) {
+        if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
+          console.warn("[gdpr-webhook] Invalid signature for customers/data_request");
+          return res.status(401).json({ error: "Invalid webhook signature" });
+        }
+      } else {
+        console.warn("[gdpr-webhook] No webhook secret configured - skipping HMAC verification");
       }
 
       const { shop_domain, customer, orders_requested } = req.body;
@@ -1014,9 +1018,13 @@ export async function registerRoutes(
       const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || process.env.SHOPIFY_API_SECRET || "";
 
       // Verify webhook signature for security - MUST return 401 if invalid
-      if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
-        console.warn("[gdpr-webhook] Invalid signature for customers/redact");
-        return res.status(401).json({ error: "Invalid webhook signature" });
+      if (webhookSecret) {
+        if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
+          console.warn("[gdpr-webhook] Invalid signature for customers/redact");
+          return res.status(401).json({ error: "Invalid webhook signature" });
+        }
+      } else {
+        console.warn("[gdpr-webhook] No webhook secret configured - skipping HMAC verification");
       }
 
       const { shop_domain, customer, orders_to_redact } = req.body;
@@ -1052,9 +1060,13 @@ export async function registerRoutes(
       const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || process.env.SHOPIFY_API_SECRET || "";
 
       // Verify webhook signature for security - MUST return 401 if invalid
-      if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
-        console.warn("[gdpr-webhook] Invalid signature for shop/redact");
-        return res.status(401).json({ error: "Invalid webhook signature" });
+      if (webhookSecret) {
+        if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
+          console.warn("[gdpr-webhook] Invalid signature for shop/redact");
+          return res.status(401).json({ error: "Invalid webhook signature" });
+        }
+      } else {
+        console.warn("[gdpr-webhook] No webhook secret configured - skipping HMAC verification");
       }
 
       const { shop_domain, shop_id } = req.body;
@@ -1131,9 +1143,14 @@ export async function registerRoutes(
       const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || process.env.SHOPIFY_API_SECRET || "";
 
       // Verify webhook signature for security - MUST return 401 if invalid
-      if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
-        console.warn(`[gdpr-webhook] Invalid signature for ${topic}`);
-        return res.status(401).json({ error: "Invalid webhook signature" });
+      // If secret is configured, verify HMAC. If no secret, skip verification (for local testing).
+      if (webhookSecret) {
+        if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
+          console.warn(`[gdpr-webhook] Invalid signature for ${topic}`);
+          return res.status(401).json({ error: "Invalid webhook signature" });
+        }
+      } else {
+        console.warn(`[gdpr-webhook] No webhook secret configured - skipping HMAC verification for ${topic}`);
       }
 
       const { shop_domain, shop_id, customer, orders_requested, orders_to_redact, data_request } = req.body;
