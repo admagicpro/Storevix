@@ -5,7 +5,7 @@ import {
   ChevronDown, ChevronRight, Power, RefreshCw, Settings2, 
   TrendingUp, TrendingDown, Minus, Zap, History, Target,
   DollarSign, MousePointer, ShoppingCart, AlertCircle, Check,
-  Calendar, Play, Pause, Eye
+  Calendar, Play, Pause, Eye, Users, Store
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -21,7 +21,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { useStoreId } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 interface Campaign {
@@ -534,9 +533,18 @@ function LogsSheet({
   );
 }
 
+interface MarketingStore {
+  userId: string;
+  username: string;
+  email: string;
+  storeId: number;
+  storeName: string;
+  metaAccounts: { adAccountId: string; adAccountName: string }[];
+}
+
 export default function MetaAdsManager() {
-  const { storeId } = useStoreId();
   const queryClient = useQueryClient();
+  const [selectedStoreId, setSelectedStoreId] = useState<number | null>(null);
   const [selectedAccount, setSelectedAccount] = useState<string>("");
   const [expandedCampaigns, setExpandedCampaigns] = useState<Set<string>>(new Set());
   const [showSettings, setShowSettings] = useState(false);
@@ -557,54 +565,71 @@ export default function MetaAdsManager() {
   // Only admin has access to Meta Ads Manager
   const hasAccess = accessCheck?.isAdmin;
 
-  const { data: metaConnections = [] } = useQuery({
-    queryKey: ["meta-connections", storeId],
+  // Fetch all stores with marketing services enabled and Meta connections
+  const { data: marketingStores = [], isLoading: loadingStores } = useQuery<MarketingStore[]>({
+    queryKey: ["marketing-stores"],
     queryFn: async () => {
-      const res = await fetch(`/api/meta/connection?storeId=${storeId}`);
-      const data = await res.json();
-      return data.accounts || [];
+      const res = await fetch("/api/admin/marketing-stores");
+      if (!res.ok) return [];
+      return res.json();
     },
-    enabled: !!storeId && hasAccess,
+    enabled: hasAccess,
   });
 
+  // Get selected store data
+  const selectedStore = marketingStores.find(s => s.storeId === selectedStoreId);
+  const metaConnections = selectedStore?.metaAccounts || [];
+
+  // Auto-select first store when data loads
   useEffect(() => {
-    if (metaConnections.length > 0 && !selectedAccount) {
-      setSelectedAccount(metaConnections[0].adAccountId);
+    if (marketingStores.length > 0 && !selectedStoreId) {
+      setSelectedStoreId(marketingStores[0].storeId);
     }
-  }, [metaConnections, selectedAccount]);
+  }, [marketingStores, selectedStoreId]);
+
+  // Auto-select first ad account when store changes
+  // Use JSON.stringify to properly detect when metaConnections array changes
+  const metaConnectionsKey = JSON.stringify(metaConnections.map(c => c.adAccountId));
+  useEffect(() => {
+    if (metaConnections.length > 0) {
+      setSelectedAccount(metaConnections[0].adAccountId);
+    } else {
+      setSelectedAccount("");
+    }
+  }, [selectedStoreId, metaConnectionsKey]);
 
   const { data: campaigns = [], isLoading: loadingCampaigns, refetch: refetchCampaigns } = useQuery({
-    queryKey: ["optimization-campaigns", storeId, selectedAccount],
+    queryKey: ["optimization-campaigns", selectedStoreId, selectedAccount],
     queryFn: async () => {
-      const res = await fetch(`/api/meta/optimization/campaigns?storeId=${storeId}&adAccountId=${selectedAccount}`);
+      const res = await fetch(`/api/meta/optimization/campaigns?storeId=${selectedStoreId}&adAccountId=${selectedAccount}`);
       if (!res.ok) {
         const error = await res.json();
         throw new Error(error.error || "Failed to fetch campaigns");
       }
       return res.json();
     },
-    enabled: !!storeId && !!selectedAccount && hasAccess,
+    enabled: !!selectedStoreId && !!selectedAccount && hasAccess,
     refetchInterval: 60000,
   });
 
   const { data: rule } = useQuery({
-    queryKey: ["optimization-rule", storeId, selectedAccount],
+    queryKey: ["optimization-rule", selectedStoreId, selectedAccount],
     queryFn: async () => {
-      const res = await fetch(`/api/meta/optimization/rules/${selectedAccount}?storeId=${storeId}`);
+      const res = await fetch(`/api/meta/optimization/rules/${selectedAccount}?storeId=${selectedStoreId}`);
       if (!res.ok) return null;
       return res.json();
     },
-    enabled: !!storeId && !!selectedAccount && hasAccess,
+    enabled: !!selectedStoreId && !!selectedAccount && hasAccess,
   });
 
   const { data: logs = [] } = useQuery({
-    queryKey: ["optimization-logs", storeId, selectedAccount],
+    queryKey: ["optimization-logs", selectedStoreId, selectedAccount],
     queryFn: async () => {
-      const res = await fetch(`/api/meta/optimization/logs?storeId=${storeId}&adAccountId=${selectedAccount}&limit=50`);
+      const res = await fetch(`/api/meta/optimization/logs?storeId=${selectedStoreId}&adAccountId=${selectedAccount}&limit=50`);
       if (!res.ok) return [];
       return res.json();
     },
-    enabled: !!storeId && !!selectedAccount && hasAccess,
+    enabled: !!selectedStoreId && !!selectedAccount && hasAccess,
   });
 
   const toggleMutation = useMutation({
@@ -612,7 +637,7 @@ export default function MetaAdsManager() {
       const res = await fetch("/api/meta/optimization/toggle", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ storeId, adAccountId: selectedAccount, isEnabled }),
+        body: JSON.stringify({ storeId: selectedStoreId, adAccountId: selectedAccount, isEnabled }),
       });
       if (!res.ok) {
         const error = await res.json();
@@ -637,7 +662,7 @@ export default function MetaAdsManager() {
       const res = await fetch("/api/meta/campaign/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ storeId, adAccountId: selectedAccount, campaignId, status }),
+        body: JSON.stringify({ storeId: selectedStoreId, adAccountId: selectedAccount, campaignId, status }),
       });
       if (!res.ok) {
         const error = await res.json();
@@ -661,7 +686,7 @@ export default function MetaAdsManager() {
       const res = await fetch("/api/meta/optimization/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ storeId, adAccountId: selectedAccount, dryRun }),
+        body: JSON.stringify({ storeId: selectedStoreId, adAccountId: selectedAccount, dryRun }),
       });
       if (!res.ok) {
         const error = await res.json();
@@ -709,19 +734,53 @@ export default function MetaAdsManager() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-yellow-500">
               <AlertCircle className="h-5 w-5" />
-              Access Required
+              Admin Access Required
             </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-muted-foreground">
-              The ROAS Optimization Engine is only available for users with Marketing Services enabled.
-              Please contact support to enable this feature for your account.
+              The Meta Ads Manager is only available to administrators.
             </p>
           </CardContent>
         </Card>
       </div>
     );
   }
+
+  if (loadingStores) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <div className="text-center">
+          <div className="h-8 w-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-muted-foreground">Loading marketing stores...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (marketingStores.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <Card className="max-w-md">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-muted-foreground">
+              <Users className="h-5 w-5" />
+              No Marketing Stores
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-muted-foreground">
+              No users with Marketing Services enabled and Meta connected found.
+              Enable Marketing Services for a user and ensure they have connected their Meta account.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  // Guard: Wait for store/account selection before rendering full UI
+  const isReady = selectedStoreId !== null && selectedAccount !== "";
 
   return (
     <div className="space-y-4">
@@ -731,16 +790,38 @@ export default function MetaAdsManager() {
             <Zap className="h-6 w-6 text-yellow-500" />
             Meta Ads Manager
           </h1>
-          <p className="text-muted-foreground text-sm">AI-powered campaign optimization</p>
+          <p className="text-muted-foreground text-sm">Manage ads for Marketing Services users</p>
         </div>
         <div className="flex items-center gap-2">
+          {/* Store/User selector */}
+          <Select 
+            value={selectedStoreId?.toString() || ""} 
+            onValueChange={(val) => setSelectedStoreId(parseInt(val))}
+          >
+            <SelectTrigger className="w-[220px]" data-testid="select-store">
+              <Store className="h-4 w-4 mr-2" />
+              <SelectValue placeholder="Select user store" />
+            </SelectTrigger>
+            <SelectContent>
+              {marketingStores.map((store) => (
+                <SelectItem key={store.storeId} value={store.storeId.toString()}>
+                  <div className="flex flex-col">
+                    <span>{store.storeName}</span>
+                    <span className="text-xs text-muted-foreground">{store.email}</span>
+                  </div>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Ad Account selector */}
           {metaConnections.length > 1 && (
             <Select value={selectedAccount} onValueChange={setSelectedAccount}>
               <SelectTrigger className="w-[200px]" data-testid="select-ad-account">
                 <SelectValue placeholder="Select account" />
               </SelectTrigger>
               <SelectContent>
-                {metaConnections.map((conn: any) => (
+                {metaConnections.map((conn) => (
                   <SelectItem key={conn.adAccountId} value={conn.adAccountId}>
                     {conn.adAccountName || conn.adAccountId}
                   </SelectItem>
@@ -751,7 +832,8 @@ export default function MetaAdsManager() {
           <Button 
             variant="outline" 
             size="icon"
-            onClick={() => refetchCampaigns()}
+            onClick={() => isReady && refetchCampaigns()}
+            disabled={!isReady}
             data-testid="refresh-campaigns"
           >
             <RefreshCw className={cn("h-4 w-4", loadingCampaigns && "animate-spin")} />
@@ -767,6 +849,7 @@ export default function MetaAdsManager() {
           <Button 
             variant="outline"
             onClick={() => setShowSettings(true)}
+            disabled={!isReady}
             data-testid="open-settings"
           >
             <Settings2 className="h-4 w-4 mr-2" />
@@ -829,6 +912,7 @@ export default function MetaAdsManager() {
                 <Switch
                   checked={rule?.isEnabled ?? false}
                   onCheckedChange={(checked) => {
+                    if (!isReady) return;
                     if (!rule) {
                       setShowSettings(true);
                       toast.info("Please configure settings first");
@@ -836,7 +920,7 @@ export default function MetaAdsManager() {
                     }
                     toggleMutation.mutate(checked);
                   }}
-                  disabled={toggleMutation.isPending}
+                  disabled={toggleMutation.isPending || !isReady}
                   data-testid="toggle-ai-optimization"
                 />
                 <span className={cn("text-sm", rule?.isEnabled ? "text-green-500" : "text-muted-foreground")}>
@@ -849,7 +933,7 @@ export default function MetaAdsManager() {
                 variant="outline"
                 size="sm"
                 onClick={() => runOptimizationMutation.mutate(true)}
-                disabled={runOptimizationMutation.isPending || !rule}
+                disabled={runOptimizationMutation.isPending || !rule || !isReady}
                 data-testid="run-dry-run"
               >
                 <Eye className="h-4 w-4 mr-2" />
@@ -859,7 +943,7 @@ export default function MetaAdsManager() {
                 <Button
                   size="sm"
                   onClick={() => runOptimizationMutation.mutate(false)}
-                  disabled={runOptimizationMutation.isPending}
+                  disabled={runOptimizationMutation.isPending || !isReady}
                   data-testid="run-optimization"
                 >
                   <Play className="h-4 w-4 mr-2" />
@@ -982,14 +1066,16 @@ export default function MetaAdsManager() {
         </CardContent>
       </Card>
 
-      <RuleConfigSheet
-        open={showSettings}
-        onOpenChange={setShowSettings}
-        storeId={storeId}
-        adAccountId={selectedAccount}
-        rule={rule}
-        onSave={() => queryClient.invalidateQueries({ queryKey: ["optimization-rule"] })}
-      />
+      {isReady && (
+        <RuleConfigSheet
+          open={showSettings}
+          onOpenChange={setShowSettings}
+          storeId={selectedStoreId}
+          adAccountId={selectedAccount}
+          rule={rule}
+          onSave={() => queryClient.invalidateQueries({ queryKey: ["optimization-rule"] })}
+        />
+      )}
 
       <LogsSheet
         open={showLogs}

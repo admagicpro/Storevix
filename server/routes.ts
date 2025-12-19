@@ -4428,6 +4428,53 @@ export async function registerRoutes(
     return { allowed: false, isAdmin: false, userId };
   }
 
+  // Get all stores with marketing services enabled and their Meta connections (admin only)
+  app.get("/api/admin/marketing-stores", async (req, res) => {
+    try {
+      const access = await canAccessOptimization(req);
+      if (!access.allowed) {
+        return res.status(403).json({ error: "Access denied. Admin only." });
+      }
+
+      // Get all marketing wallets that are enabled and active
+      const allWallets = await storage.getAllMarketingWallets();
+      const activeWallets = allWallets.filter(w => w.isEnabled && w.status === 'active');
+
+      // For each active wallet, get the user and their store with Meta connections
+      const storesWithMeta = await Promise.all(
+        activeWallets.map(async (wallet) => {
+          const user = await storage.getUser(wallet.userId);
+          if (!user) return null;
+          
+          const store = await storage.getStoreByUserId(user.id);
+          if (!store) return null;
+          
+          const metaConnections = await storage.getMetaConnections(store.id);
+          if (metaConnections.length === 0) return null;
+
+          return {
+            userId: user.id,
+            username: user.username,
+            email: user.email,
+            storeId: store.id,
+            storeName: store.shopifyUrl?.replace('.myshopify.com', '') || store.name || 'Unknown Store',
+            metaAccounts: metaConnections.map(mc => ({
+              adAccountId: mc.adAccountId,
+              adAccountName: mc.adAccountName || mc.adAccountId,
+            })),
+          };
+        })
+      );
+
+      // Filter out nulls
+      const validStores = storesWithMeta.filter(s => s !== null);
+      res.json(validStores);
+    } catch (error) {
+      console.error("Get marketing stores error:", error);
+      res.status(500).json({ error: "Failed to fetch marketing stores" });
+    }
+  });
+
   // Get optimization rules for a store
   app.get("/api/meta/optimization/rules", async (req, res) => {
     try {
