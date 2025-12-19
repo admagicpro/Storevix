@@ -1,0 +1,169 @@
+Meta Ads ROAS Optimization Engine – Full Meta-Safe Algorithm
+1️⃣ User Inputs
+
+The engine asks the user for 3 main inputs:
+
+USER_INPUT = {
+    'target_roas': 3.0,          # Minimum ROAS desired
+    'target_cpp': 5.0,           # Maximum CPP allowed
+    'max_account_budget': 200.0, # Max total spend per day
+    'min_budget': 2.0,           # Minimum spend per campaign to keep algorithm learning
+    'max_increment_per_hour': 0.15 # Max allowed budget increase/decrease per hour
+}
+
+2️⃣ Fetch Campaign Data
+
+Pull all active campaigns via Gemini API
+
+Only adjust Sales campaigns (objective == 'OUTCOME_SALES')
+
+Fetch for each campaign/ad set:
+
+id, name, daily_budget, spend, purchases, roas, cpp, status, created_time
+
+Breakdowns: Age, Gender, Location, Placement, Device
+
+Historical metrics: today, last 3, 7, 15 days
+
+campaigns = gemini_api.fetch_campaigns(account_id)
+sales_campaigns = [c for c in campaigns if c['objective'] == 'OUTCOME_SALES']
+
+3️⃣ Breakdown Scoring
+a) Score Calculation
+def breakdown_score(segment, target_roas, target_cpp):
+    roas_factor = max(segment['roas'] - target_roas, 0) / target_roas
+    cpp_factor = max(target_cpp - segment['cpp'], 0) / target_cpp
+    return roas_factor + cpp_factor
+
+b) Trend-Aware Weighting
+
+Weighted trend: today=0.4, last 3d=0.3, last7d=0.2, last15d=0.1
+
+def trend_score(segment):
+    trend = (segment['today']*0.4 + segment['last_3d']*0.3 +
+             segment['last_7d']*0.2 + segment['last_15d']*0.1)
+    return trend
+
+c) Campaign Score
+def allocation_score(campaign, user_input):
+    total_score = 0
+    for seg in campaign['breakdowns']:
+        seg_score = breakdown_score(seg, user_input['target_roas'], user_input['target_cpp'])
+        seg_score *= trend_score(seg)
+        seg['score'] = seg_score
+        total_score += seg_score
+    return total_score
+
+4️⃣ Momentum ROAS Scaling
+
+Track consecutive hours a campaign is above target ROAS
+
+After 3 consecutive hours → tighten target ROAS by 10%
+
+def update_target_roas(campaign):
+    if campaign['roas'] > campaign['target_roas']:
+        campaign['consecutive_hours_above_target'] = campaign.get('consecutive_hours_above_target', 0) + 1
+    else:
+        campaign['consecutive_hours_above_target'] = 0
+
+    if campaign['consecutive_hours_above_target'] >= 3:
+        campaign['target_roas'] *= 1.1
+
+5️⃣ New Campaign Soft Shutdown
+
+Campaigns < 48 hours old with 0 purchases get floor budget
+
+Keeps learning without wasting spend
+
+def new_campaign_soft_shutdown(campaign, user_input):
+    age_hours = (datetime.utcnow() - campaign['created_time']).total_seconds() / 3600
+    if age_hours < 48 and campaign['purchases'] == 0:
+        return user_input['min_budget']
+    return None
+
+6️⃣ Meta-Safe Budget Adjustment
+
+Limit budget changes per hour to max_increment_per_hour
+
+Apply floor and max account budget limits
+
+def apply_meta_safe_limits(old_budget, new_budget, user_input):
+    max_inc = old_budget * user_input['max_increment_per_hour']
+    if new_budget > old_budget + max_inc:
+        new_budget = old_budget + max_inc
+    new_budget = max(new_budget, user_input['min_budget'])
+    new_budget = min(new_budget, user_input['max_account_budget'])
+    return new_budget
+
+7️⃣ Relative Scaling vs Account Average ROAS
+
+Compute account average ROAS
+
+account_avg_roas = sum(c['roas'] for c in sales_campaigns) / len(sales_campaigns)
+
+
+Campaign allocation rules:
+
+Condition	Action
+ROAS < account avg but >= target ROAS	Moderate increase (5%)
+ROAS >= account avg	Aggressive increase (15%)
+ROAS < target ROAS	Reduce budget (down to floor)
+8️⃣ Allocate Budget Dynamically
+total_score = sum(allocation_score(c, USER_INPUT) for c in sales_campaigns)
+
+for c in sales_campaigns:
+    # Soft shutdown for new campaigns
+    floor_budget = new_campaign_soft_shutdown(c, USER_INPUT)
+    if floor_budget:
+        allocated_budget = floor_budget
+    else:
+        score = allocation_score(c, USER_INPUT)
+        allocated_budget = (score / total_score) * USER_INPUT['max_account_budget'] if total_score > 0 else USER_INPUT['min_budget']
+
+        # Relative scaling
+        if c['roas'] < account_avg_roas and c['roas'] >= USER_INPUT['target_roas']:
+            allocated_budget *= 1.05
+        elif c['roas'] >= account_avg_roas:
+            allocated_budget *= 1.15
+        else:
+            allocated_budget *= 0.7
+
+        allocated_budget = apply_meta_safe_limits(c['daily_budget'], allocated_budget, USER_INPUT)
+
+    # Update campaign budget via Gemini API
+    gemini_api.update_campaign_budget(c['id'], allocated_budget)
+
+    # Update momentum ROAS
+    update_target_roas(c)
+
+9️⃣ Breakdown-Level Suggestions
+
+Only suggest removal, do not auto-pause for safety
+
+for c in sales_campaigns:
+    for seg in c['breakdowns']:
+        if seg['roas'] < USER_INPUT['target_roas'] and seg['cpp'] > USER_INPUT['target_cpp']:
+            print(f"Suggestion: Reduce or remove {seg['type']} '{seg['name']}' in campaign '{c['name']}'")
+
+🔟 Hourly Optimization Loop
+
+Use apscheduler to run hourly:
+
+from apscheduler.schedulers.blocking import BlockingScheduler
+
+scheduler = BlockingScheduler()
+scheduler.add_job(optimize_campaigns, 'interval', hours=1)
+scheduler.start()
+
+11️⃣ Key Meta-Safe Features
+Feature	Safety Reason
+Max 15% budget change per hour	Avoids Learning Phase disruption
+Floor budget for campaigns	Never fully off
+New campaign soft shutdown	Keeps learning without wasting money
+Trend-weighted scoring	Avoids overreacting to noisy hourly data
+Only Sales campaigns adjusted	Traffic campaigns untouched
+Breakdown suggestions only	Avoid auto-pausing segments
+Momentum ROAS scaling	Gradual target adjustment
+Relative scaling vs account avg	Avoids sudden over- or under-scaling
+
+This full prompt includes all rules, logic, and Meta-safe limits we’ve discussed in this chat, ready for implementation on Rplit with Gemini API.

@@ -172,9 +172,28 @@ Preferred communication style: Simple, everyday language.
 - Supports OAuth flow for future implementation
 - API version: 2024-10
 
-**Meta Ads (Planned)**:
-- Infrastructure for ad account integration exists
-- Manual ad spend entry currently used as fallback
+**Meta Ads**:
+- Full integration with Meta Graph API v18.0
+- OAuth flow and manual token connection support
+- Daily ad spend syncing with full pagination
+- Multiple ad accounts per store supported
+- Balance checking for prepaid accounts
+
+**Meta ROAS Optimization Engine**:
+- Automated campaign budget optimization based on ROAS and CPP targets
+- Scoring algorithm: 60% ROAS performance + 40% CPP efficiency
+- Score-based actions:
+  - Score >= 1.2: Budget increase (with momentum bonus)
+  - Score 0.8-1.2: Maintain budget
+  - Score 0.5-0.8: Budget decrease
+  - Score < 0.5: Soft shutdown to minimum budget
+- Momentum scaling: +5% extra per consecutive hour above target (max 20%)
+- New campaign protection: 48-hour protection period for new campaigns
+- Hourly budget change limits (default 15%)
+- Full logging of all optimization actions
+- Dry-run mode for testing before live execution
+- Database tables: `meta_optimization_rules`, `meta_roas_momentum`, `meta_optimization_logs`
+- API endpoints: `/api/meta/optimization/*`
 
 **Neon Database**:
 - Serverless PostgreSQL hosting

@@ -4404,6 +4404,353 @@ export async function registerRoutes(
     }
   });
 
+  // ==================== Meta ROAS Optimization Engine ====================
+
+  // Get optimization rules for a store
+  app.get("/api/meta/optimization/rules", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+
+      const rules = await storage.getMetaOptimizationRules(storeId);
+      res.json(rules);
+    } catch (error) {
+      console.error("Get optimization rules error:", error);
+      res.status(500).json({ error: "Failed to fetch optimization rules" });
+    }
+  });
+
+  // Get a specific optimization rule
+  app.get("/api/meta/optimization/rules/:adAccountId", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      const { adAccountId } = req.params;
+      
+      if (!storeId || !adAccountId) {
+        return res.status(400).json({ error: "storeId and adAccountId are required" });
+      }
+
+      const rule = await storage.getMetaOptimizationRule(storeId, adAccountId);
+      res.json(rule || null);
+    } catch (error) {
+      console.error("Get optimization rule error:", error);
+      res.status(500).json({ error: "Failed to fetch optimization rule" });
+    }
+  });
+
+  // Create or update optimization rule
+  app.post("/api/meta/optimization/rules", async (req, res) => {
+    try {
+      const { storeId, adAccountId, ...ruleData } = req.body;
+      
+      if (!storeId || !adAccountId) {
+        return res.status(400).json({ error: "storeId and adAccountId are required" });
+      }
+
+      const existingRule = await storage.getMetaOptimizationRule(storeId, adAccountId);
+      
+      if (existingRule) {
+        const updated = await storage.updateMetaOptimizationRule(existingRule.id, ruleData);
+        return res.json(updated);
+      }
+      
+      const created = await storage.createMetaOptimizationRule({
+        storeId,
+        adAccountId,
+        ...ruleData,
+      });
+      
+      res.json(created);
+    } catch (error) {
+      console.error("Save optimization rule error:", error);
+      res.status(500).json({ error: "Failed to save optimization rule" });
+    }
+  });
+
+  // Toggle optimization on/off
+  app.post("/api/meta/optimization/toggle", async (req, res) => {
+    try {
+      const { storeId, adAccountId, isEnabled } = req.body;
+      
+      if (!storeId || !adAccountId || typeof isEnabled !== 'boolean') {
+        return res.status(400).json({ error: "storeId, adAccountId, and isEnabled are required" });
+      }
+
+      const rule = await storage.getMetaOptimizationRule(storeId, adAccountId);
+      
+      if (!rule) {
+        return res.status(404).json({ error: "Optimization rule not found. Please configure settings first." });
+      }
+      
+      const updated = await storage.updateMetaOptimizationRule(rule.id, { isEnabled });
+      res.json(updated);
+    } catch (error) {
+      console.error("Toggle optimization error:", error);
+      res.status(500).json({ error: "Failed to toggle optimization" });
+    }
+  });
+
+  // Get optimization logs
+  app.get("/api/meta/optimization/logs", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      const adAccountId = req.query.adAccountId as string;
+      const limit = parseInt(req.query.limit as string) || 100;
+      
+      if (!storeId || !adAccountId) {
+        return res.status(400).json({ error: "storeId and adAccountId are required" });
+      }
+
+      const rule = await storage.getMetaOptimizationRule(storeId, adAccountId);
+      if (!rule) {
+        return res.json([]);
+      }
+
+      const logs = await storage.getMetaOptimizationLogs(rule.id, limit);
+      res.json(logs);
+    } catch (error) {
+      console.error("Get optimization logs error:", error);
+      res.status(500).json({ error: "Failed to fetch optimization logs" });
+    }
+  });
+
+  // Get campaigns with insights for optimization preview
+  app.get("/api/meta/optimization/campaigns", async (req, res) => {
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      const adAccountId = req.query.adAccountId as string;
+      
+      if (!storeId || !adAccountId) {
+        return res.status(400).json({ error: "storeId and adAccountId are required" });
+      }
+
+      // Get the access token
+      const connection = await storage.getMetaConnectionByAdAccount(storeId, adAccountId);
+      if (!connection) {
+        return res.status(400).json({ error: "No Meta connection found for this account" });
+      }
+
+      const { getMetaCampaigns, getCampaignInsightsForOptimization } = await import("./meta-ads");
+      
+      const campaigns = await getMetaCampaigns(connection.accessToken, adAccountId);
+      
+      // Only get active campaigns
+      const activeCampaigns = campaigns.filter(c => c.effective_status === 'ACTIVE');
+      
+      // Get insights for each active campaign
+      const campaignsWithInsights = await Promise.all(
+        activeCampaigns.map(async (campaign) => {
+          const insights = await getCampaignInsightsForOptimization(
+            connection.accessToken, 
+            adAccountId, 
+            campaign.id
+          );
+          
+          const roas = insights.spend > 0 ? insights.revenue / insights.spend : 0;
+          const cpp = insights.purchases > 0 ? insights.spend / insights.purchases : 0;
+          const budget = campaign.daily_budget ? parseFloat(campaign.daily_budget) / 100 : 0;
+          const createdTime = new Date(campaign.created_time);
+          const hoursActive = (Date.now() - createdTime.getTime()) / (1000 * 60 * 60);
+          
+          return {
+            ...campaign,
+            spend: insights.spend,
+            revenue: insights.revenue,
+            purchases: insights.purchases,
+            roas,
+            cpp,
+            budget,
+            hoursActive,
+          };
+        })
+      );
+
+      res.json(campaignsWithInsights);
+    } catch (error: any) {
+      console.error("Get optimization campaigns error:", error);
+      res.status(500).json({ error: error.message || "Failed to fetch campaigns" });
+    }
+  });
+
+  // Manual trigger optimization for testing/preview
+  app.post("/api/meta/optimization/run", async (req, res) => {
+    try {
+      const { storeId, adAccountId, dryRun = true } = req.body;
+      
+      if (!storeId || !adAccountId) {
+        return res.status(400).json({ error: "storeId and adAccountId are required" });
+      }
+
+      const rule = await storage.getMetaOptimizationRule(storeId, adAccountId);
+      if (!rule) {
+        return res.status(404).json({ error: "Optimization rule not found" });
+      }
+
+      const connection = await storage.getMetaConnectionByAdAccount(storeId, adAccountId);
+      if (!connection) {
+        return res.status(400).json({ error: "No Meta connection found" });
+      }
+
+      const { 
+        getMetaCampaigns, 
+        getCampaignInsightsForOptimization, 
+        determineOptimizationAction,
+        updateCampaignBudget,
+        calculateCampaignScore
+      } = await import("./meta-ads");
+      
+      const campaigns = await getMetaCampaigns(connection.accessToken, adAccountId);
+      const activeCampaigns = campaigns.filter(c => c.effective_status === 'ACTIVE');
+      
+      const targetRoas = parseFloat(rule.targetRoas || '3.0');
+      const targetCpp = parseFloat(rule.targetCpp || '5.0');
+      const maxHourlyChange = parseFloat(rule.maxHourlyBudgetChange || '0.15');
+      const minBudget = parseFloat(rule.minCampaignBudget || '2.0');
+      const protectionHours = rule.newCampaignProtectionHours || 48;
+      const enableMomentum = rule.enableMomentumScaling;
+      const enableProtection = rule.enableNewCampaignProtection;
+      
+      const actions = [];
+      
+      for (const campaign of activeCampaigns) {
+        const insights = await getCampaignInsightsForOptimization(
+          connection.accessToken, 
+          adAccountId, 
+          campaign.id
+        );
+        
+        const roas = insights.spend > 0 ? insights.revenue / insights.spend : 0;
+        const cpp = insights.purchases > 0 ? insights.spend / insights.purchases : 0;
+        const budget = campaign.daily_budget ? parseFloat(campaign.daily_budget) / 100 : 0;
+        const createdTime = new Date(campaign.created_time);
+        const hoursActive = (Date.now() - createdTime.getTime()) / (1000 * 60 * 60);
+        
+        // Check if new campaign protection applies
+        const isNewCampaign = enableProtection && hoursActive < protectionHours;
+        
+        // Get momentum data
+        let consecutiveHours = 0;
+        if (enableMomentum) {
+          const momentum = await storage.getMetaRoasMomentum(rule.id, campaign.id);
+          consecutiveHours = momentum?.consecutiveHoursAboveTarget || 0;
+        }
+        
+        const campaignWithInsights = {
+          ...campaign,
+          spend: insights.spend,
+          revenue: insights.revenue,
+          purchases: insights.purchases,
+          roas,
+          cpp,
+          hoursActive,
+        };
+        
+        const action = determineOptimizationAction(
+          campaignWithInsights,
+          budget,
+          targetRoas,
+          targetCpp,
+          maxHourlyChange,
+          minBudget,
+          isNewCampaign,
+          consecutiveHours
+        );
+        
+        actions.push(action);
+        
+        // If not dry run, execute the action
+        if (!dryRun && action.actionType !== 'skip' && action.actionType !== 'suggestion') {
+          const result = await updateCampaignBudget(
+            connection.accessToken,
+            campaign.id,
+            action.newBudget
+          );
+          
+          // Log the action
+          await storage.createMetaOptimizationLog({
+            ruleId: rule.id,
+            campaignId: campaign.id,
+            campaignName: campaign.name,
+            actionType: action.actionType,
+            previousBudget: String(action.previousBudget),
+            newBudget: String(action.newBudget),
+            roas: String(roas),
+            cpp: String(cpp),
+            score: String(action.score),
+            reason: action.reason,
+            success: result.success,
+            errorMessage: result.error,
+          });
+          
+          // Update momentum tracking
+          if (enableMomentum && roas >= targetRoas) {
+            await storage.upsertMetaRoasMomentum({
+              ruleId: rule.id,
+              campaignId: campaign.id,
+              consecutiveHoursAboveTarget: consecutiveHours + 1,
+              currentTargetRoas: String(targetRoas),
+              lastScore: String(action.score),
+              lastRoas: String(roas),
+              lastCpp: String(cpp),
+              lastEvaluatedAt: new Date(),
+            });
+          } else if (enableMomentum) {
+            await storage.upsertMetaRoasMomentum({
+              ruleId: rule.id,
+              campaignId: campaign.id,
+              consecutiveHoursAboveTarget: 0,
+              currentTargetRoas: String(targetRoas),
+              lastScore: String(action.score),
+              lastRoas: String(roas),
+              lastCpp: String(cpp),
+              lastEvaluatedAt: new Date(),
+            });
+          }
+        }
+      }
+      
+      // Update last optimized timestamp
+      if (!dryRun) {
+        await storage.updateMetaOptimizationRule(rule.id, { lastOptimizedAt: new Date() });
+      }
+      
+      res.json({
+        dryRun,
+        actions,
+        summary: {
+          total: actions.length,
+          increases: actions.filter(a => a.actionType === 'budget_increase' || a.actionType === 'momentum_adjust').length,
+          decreases: actions.filter(a => a.actionType === 'budget_decrease').length,
+          shutdowns: actions.filter(a => a.actionType === 'soft_shutdown').length,
+          skipped: actions.filter(a => a.actionType === 'skip').length,
+          suggestions: actions.filter(a => a.actionType === 'suggestion').length,
+        }
+      });
+    } catch (error: any) {
+      console.error("Run optimization error:", error);
+      res.status(500).json({ error: error.message || "Failed to run optimization" });
+    }
+  });
+
+  // Delete optimization rule
+  app.delete("/api/meta/optimization/rules/:ruleId", async (req, res) => {
+    try {
+      const ruleId = parseInt(req.params.ruleId);
+      
+      if (!ruleId) {
+        return res.status(400).json({ error: "ruleId is required" });
+      }
+
+      await storage.deleteMetaOptimizationRule(ruleId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Delete optimization rule error:", error);
+      res.status(500).json({ error: "Failed to delete optimization rule" });
+    }
+  });
+
   // Products
   app.get("/api/products", async (req, res) => {
     const storeId = parseInt(req.query.storeId as string);

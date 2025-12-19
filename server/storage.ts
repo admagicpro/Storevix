@@ -263,6 +263,21 @@ export interface IStorage {
   // Billing Helpers
   getUserMtdRevenue(userId: string, monthStart: Date, monthEnd: Date): Promise<number>;
   getApplicableSlab(userId: string, revenue: number): Promise<{ minRevenue: number; maxRevenue: number | null; feePercent: number } | null>;
+
+  // Meta Optimization
+  getMetaOptimizationRule(storeId: number, adAccountId: string): Promise<schema.MetaOptimizationRule | undefined>;
+  getMetaOptimizationRules(storeId: number): Promise<schema.MetaOptimizationRule[]>;
+  createMetaOptimizationRule(rule: schema.InsertMetaOptimizationRule): Promise<schema.MetaOptimizationRule>;
+  updateMetaOptimizationRule(ruleId: number, updates: Partial<schema.InsertMetaOptimizationRule>): Promise<schema.MetaOptimizationRule | undefined>;
+  deleteMetaOptimizationRule(ruleId: number): Promise<void>;
+
+  // Meta Momentum Tracking
+  getMetaRoasMomentum(ruleId: number, campaignId: string): Promise<schema.MetaRoasMomentum | undefined>;
+  upsertMetaRoasMomentum(data: schema.InsertMetaRoasMomentum): Promise<schema.MetaRoasMomentum>;
+
+  // Meta Optimization Logs
+  createMetaOptimizationLog(log: schema.InsertMetaOptimizationLog): Promise<schema.MetaOptimizationLog>;
+  getMetaOptimizationLogs(ruleId: number, limit?: number): Promise<schema.MetaOptimizationLog[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2108,6 +2123,87 @@ export class DatabaseStorage implements IStorage {
     }
 
     return null;
+  }
+
+  // Meta Optimization
+  async getMetaOptimizationRule(storeId: number, adAccountId: string): Promise<schema.MetaOptimizationRule | undefined> {
+    const [rule] = await db.select()
+      .from(schema.metaOptimizationRules)
+      .where(and(
+        eq(schema.metaOptimizationRules.storeId, storeId),
+        eq(schema.metaOptimizationRules.adAccountId, adAccountId)
+      ));
+    return rule;
+  }
+
+  async getMetaOptimizationRules(storeId: number): Promise<schema.MetaOptimizationRule[]> {
+    return db.select()
+      .from(schema.metaOptimizationRules)
+      .where(eq(schema.metaOptimizationRules.storeId, storeId));
+  }
+
+  async createMetaOptimizationRule(rule: schema.InsertMetaOptimizationRule): Promise<schema.MetaOptimizationRule> {
+    const [created] = await db.insert(schema.metaOptimizationRules)
+      .values(rule)
+      .returning();
+    return created;
+  }
+
+  async updateMetaOptimizationRule(ruleId: number, updates: Partial<schema.InsertMetaOptimizationRule>): Promise<schema.MetaOptimizationRule | undefined> {
+    const [updated] = await db.update(schema.metaOptimizationRules)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(schema.metaOptimizationRules.id, ruleId))
+      .returning();
+    return updated;
+  }
+
+  async deleteMetaOptimizationRule(ruleId: number): Promise<void> {
+    await db.delete(schema.metaOptimizationRules)
+      .where(eq(schema.metaOptimizationRules.id, ruleId));
+  }
+
+  // Meta Momentum Tracking
+  async getMetaRoasMomentum(ruleId: number, campaignId: string): Promise<schema.MetaRoasMomentum | undefined> {
+    const [momentum] = await db.select()
+      .from(schema.metaRoasMomentum)
+      .where(and(
+        eq(schema.metaRoasMomentum.ruleId, ruleId),
+        eq(schema.metaRoasMomentum.campaignId, campaignId)
+      ));
+    return momentum;
+  }
+
+  async upsertMetaRoasMomentum(data: schema.InsertMetaRoasMomentum): Promise<schema.MetaRoasMomentum> {
+    const existing = await this.getMetaRoasMomentum(data.ruleId, data.campaignId);
+    
+    if (existing) {
+      const [updated] = await db.update(schema.metaRoasMomentum)
+        .set({ ...data, updatedAt: new Date() })
+        .where(eq(schema.metaRoasMomentum.id, existing.id))
+        .returning();
+      return updated;
+    }
+    
+    const [created] = await db.insert(schema.metaRoasMomentum)
+      .values(data)
+      .returning();
+    return created;
+  }
+
+  // Meta Optimization Logs
+  async createMetaOptimizationLog(log: schema.InsertMetaOptimizationLog): Promise<schema.MetaOptimizationLog> {
+    const [created] = await db.insert(schema.metaOptimizationLogs)
+      .values(log)
+      .returning();
+    return created;
+  }
+
+  async getMetaOptimizationLogs(ruleId: number, limit: number = 100): Promise<schema.MetaOptimizationLog[]> {
+    return db.select()
+      .from(schema.metaOptimizationLogs)
+      .where(eq(schema.metaOptimizationLogs.ruleId, ruleId))
+      .orderBy(desc(schema.metaOptimizationLogs.createdAt))
+      .limit(limit);
   }
 }
 

@@ -534,6 +534,60 @@ export const monthlyBillingReconciliation = pgTable("monthly_billing_reconciliat
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+// Meta Ads ROAS Optimization Engine Tables
+export const metaOptimizationRules = pgTable("meta_optimization_rules", {
+  id: serial("id").primaryKey(),
+  storeId: integer("store_id").references(() => stores.id).notNull(),
+  adAccountId: text("ad_account_id").notNull(),
+  isEnabled: boolean("is_enabled").default(false).notNull(),
+  targetRoas: numeric("target_roas", { precision: 5, scale: 2 }).default("3.0").notNull(),
+  targetCpp: numeric("target_cpp", { precision: 10, scale: 2 }).default("5.0").notNull(),
+  maxAccountBudget: numeric("max_account_budget", { precision: 12, scale: 2 }).default("200.0").notNull(),
+  minCampaignBudget: numeric("min_campaign_budget", { precision: 10, scale: 2 }).default("2.0").notNull(),
+  maxHourlyBudgetChange: numeric("max_hourly_budget_change", { precision: 5, scale: 2 }).default("0.15").notNull(),
+  enableMomentumScaling: boolean("enable_momentum_scaling").default(true).notNull(),
+  enableNewCampaignProtection: boolean("enable_new_campaign_protection").default(true).notNull(),
+  newCampaignProtectionHours: integer("new_campaign_protection_hours").default(48).notNull(),
+  lastOptimizedAt: timestamp("last_optimized_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  storeAdAccountIdx: uniqueIndex("store_ad_account_idx").on(table.storeId, table.adAccountId),
+}));
+
+export const metaRoasMomentum = pgTable("meta_roas_momentum", {
+  id: serial("id").primaryKey(),
+  ruleId: integer("rule_id").references(() => metaOptimizationRules.id).notNull(),
+  campaignId: text("campaign_id").notNull(),
+  consecutiveHoursAboveTarget: integer("consecutive_hours_above_target").default(0).notNull(),
+  currentTargetRoas: numeric("current_target_roas", { precision: 5, scale: 2 }).notNull(),
+  lastScore: numeric("last_score", { precision: 10, scale: 4 }),
+  lastRoas: numeric("last_roas", { precision: 8, scale: 4 }),
+  lastCpp: numeric("last_cpp", { precision: 10, scale: 2 }),
+  lastEvaluatedAt: timestamp("last_evaluated_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  ruleCampaignIdx: uniqueIndex("rule_campaign_idx").on(table.ruleId, table.campaignId),
+}));
+
+export const metaOptimizationLogs = pgTable("meta_optimization_logs", {
+  id: serial("id").primaryKey(),
+  ruleId: integer("rule_id").references(() => metaOptimizationRules.id).notNull(),
+  campaignId: text("campaign_id").notNull(),
+  campaignName: text("campaign_name"),
+  actionType: text("action_type").notNull(), // budget_increase, budget_decrease, soft_shutdown, momentum_adjust, suggestion
+  previousBudget: numeric("previous_budget", { precision: 12, scale: 2 }),
+  newBudget: numeric("new_budget", { precision: 12, scale: 2 }),
+  roas: numeric("roas", { precision: 8, scale: 4 }),
+  cpp: numeric("cpp", { precision: 10, scale: 2 }),
+  score: numeric("score", { precision: 10, scale: 4 }),
+  reason: text("reason"),
+  success: boolean("success").default(true).notNull(),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 // Insert schemas for Marketing Services
 export const insertMarketingWalletSchema = createInsertSchema(marketingWallets).omit({
   id: true,
@@ -568,6 +622,24 @@ export const insertMonthlyReconciliationSchema = createInsertSchema(monthlyBilli
   createdAt: true,
 });
 
+// Insert schemas for Meta Optimization
+export const insertMetaOptimizationRuleSchema = createInsertSchema(metaOptimizationRules).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertMetaRoasMomentumSchema = createInsertSchema(metaRoasMomentum).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertMetaOptimizationLogSchema = createInsertSchema(metaOptimizationLogs).omit({
+  id: true,
+  createdAt: true,
+});
+
 // Types for Marketing Services
 export type MarketingWallet = typeof marketingWallets.$inferSelect;
 export type InsertMarketingWallet = z.infer<typeof insertMarketingWalletSchema>;
@@ -586,3 +658,13 @@ export type InsertDailyBillingLog = z.infer<typeof insertDailyBillingLogSchema>;
 
 export type MonthlyBillingReconciliation = typeof monthlyBillingReconciliation.$inferSelect;
 export type InsertMonthlyReconciliation = z.infer<typeof insertMonthlyReconciliationSchema>;
+
+// Types for Meta Optimization
+export type MetaOptimizationRule = typeof metaOptimizationRules.$inferSelect;
+export type InsertMetaOptimizationRule = z.infer<typeof insertMetaOptimizationRuleSchema>;
+
+export type MetaRoasMomentum = typeof metaRoasMomentum.$inferSelect;
+export type InsertMetaRoasMomentum = z.infer<typeof insertMetaRoasMomentumSchema>;
+
+export type MetaOptimizationLog = typeof metaOptimizationLogs.$inferSelect;
+export type InsertMetaOptimizationLog = z.infer<typeof insertMetaOptimizationLogSchema>;
