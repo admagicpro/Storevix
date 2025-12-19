@@ -1121,6 +1121,106 @@ export async function registerRoutes(
     }
   });
 
+  // Unified GDPR Webhook Endpoint (for Shopify CLI/TOML configuration)
+  // This single endpoint handles all compliance webhook topics
+  app.post("/api/webhooks/shopify/gdpr", async (req, res) => {
+    try {
+      const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
+      const topic = req.headers["x-shopify-topic"] as string;
+      const rawBody = JSON.stringify(req.body);
+      const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || process.env.SHOPIFY_API_SECRET || "";
+
+      // Verify webhook signature for security - MUST return 401 if invalid
+      if (!hmacHeader || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
+        console.warn(`[gdpr-webhook] Invalid signature for ${topic}`);
+        return res.status(401).json({ error: "Invalid webhook signature" });
+      }
+
+      const { shop_domain, shop_id, customer, orders_requested, orders_to_redact, data_request } = req.body;
+      
+      console.log(`[gdpr-webhook] Received ${topic} from ${shop_domain}`);
+
+      // Route to appropriate handler based on topic
+      switch (topic) {
+        case "customers/data_request":
+          console.log(`[gdpr-webhook] Customer data request - Customer: ${customer?.email || customer?.id || 'unknown'}`);
+          console.log(`[gdpr-webhook] Orders requested: ${orders_requested?.length || 0}`);
+          return res.status(200).json({ 
+            success: true, 
+            message: "Data request acknowledged",
+            shop: shop_domain
+          });
+
+        case "customers/redact":
+          console.log(`[gdpr-webhook] Customer redact - Customer ID: ${customer?.id || 'unknown'}`);
+          console.log(`[gdpr-webhook] Orders to redact: ${orders_to_redact?.length || 0}`);
+          return res.status(200).json({ 
+            success: true, 
+            message: "Customer redaction acknowledged",
+            shop: shop_domain
+          });
+
+        case "shop/redact":
+          console.log(`[gdpr-webhook] Shop redact for ${shop_domain} (ID: ${shop_id})`);
+          
+          try {
+            const allStores = await storage.getStores();
+            const storeToDelete = allStores.find(s => 
+              s.shopifyUrl?.toLowerCase().includes(shop_domain.toLowerCase()) ||
+              s.shopifyUrl?.toLowerCase() === shop_domain.toLowerCase()
+            );
+            
+            if (storeToDelete) {
+              console.log(`[gdpr-webhook] Found store to redact: ${storeToDelete.name} (ID: ${storeToDelete.id})`);
+              
+              await storage.updateStore(storeToDelete.id, {
+                shopifyAccessToken: null,
+                shopifyUrl: null,
+                shiprocketToken: null,
+                shiprocketEmail: null,
+                shiprocketConnected: false,
+                delhiveryApiKey: null,
+                delhiveryConnected: false,
+                expressflyApiKey: null,
+                expressflyConnected: false,
+                ithinkApiKey: null,
+                ithinkAccessToken: null,
+                ithinkConnected: false,
+                metaAccessToken: null,
+                metaAdAccountId: null,
+                metaConnected: false,
+              } as any);
+              
+              const deletedOrders = await storage.deleteAllOrdersForStore(storeToDelete.id);
+              const deletedProducts = await storage.deleteAllProductsForStore(storeToDelete.id);
+              console.log(`[gdpr-webhook] Deleted ${deletedOrders} orders, ${deletedProducts} products for store ${storeToDelete.id}`);
+            } else {
+              console.log(`[gdpr-webhook] No matching store found for ${shop_domain}`);
+            }
+          } catch (deleteError) {
+            console.error("[gdpr-webhook] Error processing shop redact:", deleteError);
+          }
+          
+          return res.status(200).json({ 
+            success: true, 
+            message: "Shop redaction processed",
+            shop: shop_domain
+          });
+
+        default:
+          console.log(`[gdpr-webhook] Unknown topic: ${topic}`);
+          return res.status(200).json({ 
+            success: true, 
+            message: "Webhook received",
+            topic
+          });
+      }
+    } catch (error) {
+      console.error("[gdpr-webhook] Error:", error);
+      res.status(500).json({ error: "Webhook processing failed" });
+    }
+  });
+
   // API to register webhooks for a store
   app.post("/api/shopify/register-webhooks", async (req, res) => {
     try {

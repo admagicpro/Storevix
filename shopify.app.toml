@@ -1,0 +1,24 @@
+# Shopify App Configuration
+# This file configures compliance webhooks required for Shopify App Store
+
+name = "Storevix"
+client_id = ""
+
+[access_scopes]
+scopes = "read_orders,read_products,read_fulfillments,write_fulfillments"
+
+[auth]
+redirect_urls = [
+  "https://storevix.com/api/shopify/callback",
+  "https://storevix.replit.app/api/shopify/callback"
+]
+
+[webhooks]
+api_version = "2024-10"
+
+[[webhooks.subscriptions]]
+compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+uri = "https://storevix.com/api/webhooks/shopify/gdpr"
+
+[pos]
+embedded = false
