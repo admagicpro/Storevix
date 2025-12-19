@@ -20,6 +20,7 @@ import Analytics from "@/pages/analytics";
 import Admin from "@/pages/admin";
 import AdminLogin from "@/pages/admin-login";
 import Marketing from "@/pages/marketing";
+import MetaAdsManager from "@/pages/meta-ads-manager";
 import OnboardingTour from "@/components/onboarding-tour";
 import { OrderNotificationToast } from "@/components/order-notification";
 import { PWAInstallPrompt, PWAInstallGate } from "@/components/pwa-install-prompt";
@@ -694,7 +695,10 @@ function AuthenticatedContent({
             <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Integrations"}</NavLink>
             
             {hasMarketing && (
-              <NavLink href="/marketing" icon={Wallet} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Billing"}</NavLink>
+              <>
+                <NavLink href="/marketing" icon={Wallet} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Billing"}</NavLink>
+                <NavLink href="/meta-ads" icon={TrendingUp} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Meta Ads"}</NavLink>
+              </>
             )}
             
             {isAdmin && (
@@ -891,6 +895,7 @@ function AuthenticatedContent({
               <Route path="/integrations" component={Integrations} />
               <Route path="/settings" component={Settings} />
               <Route path="/marketing" component={Marketing} />
+              <Route path="/meta-ads" component={MetaAdsManager} />
               <Route path="/admin" component={Admin} />
               <Route component={NotFound} />
             </Switch>

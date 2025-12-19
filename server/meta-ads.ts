@@ -450,6 +450,33 @@ export async function updateCampaignBudget(
   }
 }
 
+export async function updateCampaignStatus(
+  accessToken: string,
+  campaignId: string,
+  status: 'ACTIVE' | 'PAUSED'
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const response = await fetch(
+      `${META_GRAPH_API_URL}/${campaignId}?access_token=${accessToken}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      }
+    );
+    
+    if (!response.ok) {
+      const error = await response.json();
+      return { success: false, error: error.error?.message || "Failed to update campaign status" };
+    }
+    
+    return { success: true };
+  } catch (error: any) {
+    console.error(`Error updating campaign ${campaignId} status:`, error);
+    return { success: false, error: error.message || "Unknown error" };
+  }
+}
+
 export function calculateCampaignScore(
   roas: number,
   cpp: number,

@@ -4541,6 +4541,43 @@ export async function registerRoutes(
     }
   });
 
+  // Update campaign status (pause/activate)
+  app.post("/api/meta/campaign/status", async (req, res) => {
+    try {
+      const access = await canAccessOptimization(req);
+      if (!access.allowed) {
+        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+      }
+
+      const { storeId, adAccountId, campaignId, status } = req.body;
+      
+      if (!storeId || !adAccountId || !campaignId || !status) {
+        return res.status(400).json({ error: "storeId, adAccountId, campaignId, and status are required" });
+      }
+
+      if (status !== "ACTIVE" && status !== "PAUSED") {
+        return res.status(400).json({ error: "Status must be ACTIVE or PAUSED" });
+      }
+
+      const connection = await storage.getMetaConnectionByAdAccount(storeId, adAccountId);
+      if (!connection) {
+        return res.status(400).json({ error: "No Meta connection found for this account" });
+      }
+
+      const { updateCampaignStatus } = await import("./meta-ads");
+      const result = await updateCampaignStatus(connection.accessToken, campaignId, status);
+      
+      if (!result.success) {
+        return res.status(400).json({ error: result.error || "Failed to update campaign status" });
+      }
+
+      res.json({ success: true, campaignId, status });
+    } catch (error) {
+      console.error("Update campaign status error:", error);
+      res.status(500).json({ error: "Failed to update campaign status" });
+    }
+  });
+
   // Get optimization logs
   app.get("/api/meta/optimization/logs", async (req, res) => {
     try {
@@ -4595,12 +4632,14 @@ export async function registerRoutes(
       
       const campaigns = await getMetaCampaigns(connection.accessToken, adAccountId);
       
-      // Only get active campaigns
-      const activeCampaigns = campaigns.filter(c => c.effective_status === 'ACTIVE');
+      // Include both ACTIVE and PAUSED campaigns (so users can toggle them)
+      const managableCampaigns = campaigns.filter(c => 
+        c.effective_status === 'ACTIVE' || c.effective_status === 'PAUSED'
+      );
       
-      // Get insights for each active campaign
+      // Get insights for each campaign
       const campaignsWithInsights = await Promise.all(
-        activeCampaigns.map(async (campaign) => {
+        managableCampaigns.map(async (campaign) => {
           const insights = await getCampaignInsightsForOptimization(
             connection.accessToken, 
             adAccountId, 
