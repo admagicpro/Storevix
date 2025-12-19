@@ -971,11 +971,11 @@ export async function registerRoutes(
   app.post("/api/webhooks/shopify/customers/data_request", async (req, res) => {
     try {
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
-      const rawBody = JSON.stringify(req.body);
+      const rawBody = req.rawBody as Buffer | string;
       const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || process.env.SHOPIFY_API_SECRET || "";
 
-      // Verify webhook signature for security
-      if (webhookSecret && (!hmacHeader || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret))) {
+      // Verify webhook signature for security - MUST return 401 if invalid
+      if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
         console.warn("[gdpr-webhook] Invalid signature for customers/data_request");
         return res.status(401).json({ error: "Invalid webhook signature" });
       }
@@ -1010,11 +1010,11 @@ export async function registerRoutes(
   app.post("/api/webhooks/shopify/customers/redact", async (req, res) => {
     try {
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
-      const rawBody = JSON.stringify(req.body);
+      const rawBody = req.rawBody as Buffer | string;
       const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || process.env.SHOPIFY_API_SECRET || "";
 
-      // Verify webhook signature for security
-      if (webhookSecret && (!hmacHeader || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret))) {
+      // Verify webhook signature for security - MUST return 401 if invalid
+      if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
         console.warn("[gdpr-webhook] Invalid signature for customers/redact");
         return res.status(401).json({ error: "Invalid webhook signature" });
       }
@@ -1048,11 +1048,11 @@ export async function registerRoutes(
   app.post("/api/webhooks/shopify/shop/redact", async (req, res) => {
     try {
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
-      const rawBody = JSON.stringify(req.body);
+      const rawBody = req.rawBody as Buffer | string;
       const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || process.env.SHOPIFY_API_SECRET || "";
 
-      // Verify webhook signature for security
-      if (webhookSecret && (!hmacHeader || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret))) {
+      // Verify webhook signature for security - MUST return 401 if invalid
+      if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
         console.warn("[gdpr-webhook] Invalid signature for shop/redact");
         return res.status(401).json({ error: "Invalid webhook signature" });
       }
@@ -1127,11 +1127,11 @@ export async function registerRoutes(
     try {
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
       const topic = req.headers["x-shopify-topic"] as string;
-      const rawBody = JSON.stringify(req.body);
+      const rawBody = req.rawBody as Buffer | string;
       const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || process.env.SHOPIFY_API_SECRET || "";
 
       // Verify webhook signature for security - MUST return 401 if invalid
-      if (!hmacHeader || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
+      if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
         console.warn(`[gdpr-webhook] Invalid signature for ${topic}`);
         return res.status(401).json({ error: "Invalid webhook signature" });
       }
