@@ -695,16 +695,14 @@ function AuthenticatedContent({
             <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Integrations"}</NavLink>
             
             {hasMarketing && (
-              <>
-                <NavLink href="/marketing" icon={Wallet} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Billing"}</NavLink>
-                <NavLink href="/meta-ads" icon={TrendingUp} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Meta Ads"}</NavLink>
-              </>
+              <NavLink href="/marketing" icon={Wallet} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Billing"}</NavLink>
             )}
             
             {isAdmin && (
               <>
                 <div className="my-2 border-t border-border" />
                 <NavLink href="/admin" icon={Shield} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Admin"}</NavLink>
+                <NavLink href="/meta-ads" icon={TrendingUp} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Meta Ads"}</NavLink>
               </>
             )}
           </nav>
