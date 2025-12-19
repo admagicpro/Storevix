@@ -4405,11 +4405,10 @@ export async function registerRoutes(
   });
 
   // ==================== Meta ROAS Optimization Engine ====================
-  // NOTE: These endpoints are ONLY accessible by:
-  // 1. Admin users (role === 'admin')
-  // 2. Users with Marketing Services enabled (have an active marketing wallet)
+  // NOTE: These endpoints are ONLY accessible by Admin users (role === 'admin')
+  // Admin manages Meta ads for users who have Marketing Services enabled
 
-  // Helper function to check if user can access optimization features
+  // Helper function to check if user is admin
   async function canAccessOptimization(req: any): Promise<{ allowed: boolean; isAdmin: boolean; userId?: string }> {
     const userId = req.session?.userId;
     if (!userId) {
@@ -4421,15 +4420,9 @@ export async function registerRoutes(
       return { allowed: false, isAdmin: false };
     }
     
-    // Admin always has access
+    // Only admin has access to optimization features
     if (user.role === 'admin') {
       return { allowed: true, isAdmin: true, userId };
-    }
-    
-    // Check if user has marketing services enabled (has a marketing wallet with isEnabled = true and status = active)
-    const wallet = await storage.getMarketingWallet(userId);
-    if (wallet && wallet.isEnabled && wallet.status === 'active') {
-      return { allowed: true, isAdmin: false, userId };
     }
     
     return { allowed: false, isAdmin: false, userId };

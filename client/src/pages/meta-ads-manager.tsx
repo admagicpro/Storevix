@@ -546,20 +546,16 @@ export default function MetaAdsManager() {
   const { data: accessCheck, isLoading: checkingAccess } = useQuery({
     queryKey: ["optimization-access"],
     queryFn: async () => {
-      const [adminRes, walletRes] = await Promise.all([
-        fetch("/api/admin/check"),
-        fetch("/api/marketing/my-wallet"),
-      ]);
+      const adminRes = await fetch("/api/admin/check");
       const adminData = await adminRes.json();
-      const walletData = await walletRes.json();
       return {
         isAdmin: adminData.isAdmin || false,
-        hasMarketing: walletData.enabled && walletData.wallet?.status === "active",
       };
     },
   });
 
-  const hasAccess = accessCheck?.isAdmin || accessCheck?.hasMarketing;
+  // Only admin has access to Meta Ads Manager
+  const hasAccess = accessCheck?.isAdmin;
 
   const { data: metaConnections = [] } = useQuery({
     queryKey: ["meta-connections", storeId],
