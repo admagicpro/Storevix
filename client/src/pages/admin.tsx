@@ -1519,6 +1519,31 @@ export default function Admin() {
               </div>
             )}
             
+            {/* Meta Ads Manager Link */}
+            <Card className="bg-gradient-to-r from-blue-500/10 via-purple-500/10 to-pink-500/10 border-blue-500/20">
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center">
+                      <BarChart3 className="h-5 w-5 text-white" />
+                    </div>
+                    <div>
+                      <h3 className="font-semibold">Meta Ads Manager & ROAS Engine</h3>
+                      <p className="text-sm text-muted-foreground">Manage Meta campaigns, optimize ROAS, and control budgets for users with Marketing Services</p>
+                    </div>
+                  </div>
+                  <Button 
+                    onClick={() => setLocation("/meta-ads-manager")}
+                    className="bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600"
+                    data-testid="btn-open-meta-ads-manager"
+                  >
+                    <ExternalLink className="h-4 w-4 mr-2" />
+                    Open Manager
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
             {/* Global Actions */}
             <div className="flex items-center justify-between">
               <div>
