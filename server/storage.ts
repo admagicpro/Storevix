@@ -48,6 +48,8 @@ import type {
   InsertDailyBillingLog,
   MonthlyBillingReconciliation,
   InsertMonthlyReconciliation,
+  PaygicPayment,
+  InsertPaygicPayment,
 } from "@shared/schema";
 
 const sql = neon(process.env.DATABASE_URL!);
@@ -279,6 +281,19 @@ export interface IStorage {
   // Meta Optimization Logs
   createMetaOptimizationLog(log: schema.InsertMetaOptimizationLog): Promise<schema.MetaOptimizationLog>;
   getMetaOptimizationLogs(ruleId: number, limit?: number): Promise<schema.MetaOptimizationLog[]>;
+
+  // Paygic Payments
+  createPaygicPayment(payment: InsertPaygicPayment): Promise<PaygicPayment>;
+  getPaygicPaymentByOrderId(orderId: string): Promise<PaygicPayment | undefined>;
+  getPaygicPaymentsByUserId(userId: string): Promise<PaygicPayment[]>;
+  updatePaygicPayment(id: number, updates: Partial<InsertPaygicPayment>): Promise<PaygicPayment | undefined>;
+
+  // Marketing Wallet helpers
+  getMarketingWalletByUserId(userId: string): Promise<MarketingWallet | undefined>;
+  rechargeMarketingWallet(walletId: number, amount: number, description: string): Promise<WalletTransaction>;
+
+  // User updates
+  updateUser(userId: string, updates: Partial<User>): Promise<User | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2245,6 +2260,79 @@ export class DatabaseStorage implements IStorage {
       .where(eq(schema.metaOptimizationLogs.ruleId, ruleId))
       .orderBy(desc(schema.metaOptimizationLogs.createdAt))
       .limit(limit);
+  }
+
+  // Paygic Payments
+  async createPaygicPayment(payment: InsertPaygicPayment): Promise<PaygicPayment> {
+    const [created] = await db.insert(schema.paygicPayments)
+      .values(payment)
+      .returning();
+    return created;
+  }
+
+  async getPaygicPaymentByOrderId(orderId: string): Promise<PaygicPayment | undefined> {
+    const [payment] = await db.select()
+      .from(schema.paygicPayments)
+      .where(eq(schema.paygicPayments.paygicOrderId, orderId));
+    return payment;
+  }
+
+  async getPaygicPaymentsByUserId(userId: string): Promise<PaygicPayment[]> {
+    return db.select()
+      .from(schema.paygicPayments)
+      .where(eq(schema.paygicPayments.userId, userId))
+      .orderBy(desc(schema.paygicPayments.createdAt));
+  }
+
+  async updatePaygicPayment(id: number, updates: Partial<InsertPaygicPayment>): Promise<PaygicPayment | undefined> {
+    const [updated] = await db.update(schema.paygicPayments)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(schema.paygicPayments.id, id))
+      .returning();
+    return updated;
+  }
+
+  // Marketing Wallet helpers
+  async getMarketingWalletByUserId(userId: string): Promise<MarketingWallet | undefined> {
+    const [wallet] = await db.select()
+      .from(schema.marketingWallets)
+      .where(eq(schema.marketingWallets.userId, userId));
+    return wallet;
+  }
+
+  async rechargeMarketingWallet(walletId: number, amount: number, description: string): Promise<WalletTransaction> {
+    const wallet = await this.getMarketingWalletById(walletId);
+    if (!wallet) {
+      throw new Error("Wallet not found");
+    }
+    
+    const currentBalance = parseFloat(wallet.balance);
+    const newBalance = currentBalance + amount;
+    
+    await db.update(schema.marketingWallets)
+      .set({ balance: String(newBalance) })
+      .where(eq(schema.marketingWallets.id, walletId));
+    
+    const [transaction] = await db.insert(schema.walletTransactions)
+      .values({
+        walletId,
+        type: "credit",
+        amount: String(amount),
+        balanceAfter: String(newBalance),
+        description,
+      })
+      .returning();
+    
+    return transaction;
+  }
+
+  // User updates
+  async updateUser(userId: string, updates: Partial<User>): Promise<User | undefined> {
+    const [updated] = await db.update(schema.users)
+      .set(updates)
+      .where(eq(schema.users.id, userId))
+      .returning();
+    return updated;
   }
 }
 

@@ -29,6 +29,7 @@ import Login from "@/pages/login";
 import ShopifyAuth from "@/pages/shopify-auth";
 import NotFound from "@/pages/not-found";
 import { RefundPolicy, TermsAndConditions, ShippingPolicy, PrivacyPolicy, ContactUs } from "@/pages/policy";
+import PaymentCallback from "@/pages/payment-callback";
 import { cn } from "@/lib/utils";
 import { clearStoreCache, useStoreId } from "@/lib/store";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -488,6 +489,7 @@ function AuthenticatedApp() {
         <Route path="/shipping-policy" component={ShippingPolicy} />
         <Route path="/privacy-policy" component={PrivacyPolicy} />
         <Route path="/contact" component={ContactUs} />
+        <Route path="/payment-callback" component={PaymentCallback} />
         <Route path="/" component={Landing} />
         <Route component={Landing} />
       </Switch>
@@ -895,6 +897,7 @@ function AuthenticatedContent({
               <Route path="/marketing" component={Marketing} />
               <Route path="/meta-ads" component={MetaAdsManager} />
               <Route path="/admin" component={Admin} />
+              <Route path="/payment-callback" component={PaymentCallback} />
               <Route component={NotFound} />
             </Switch>
           </div>

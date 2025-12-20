@@ -45,6 +45,7 @@ import {
   runMonthEndReconciliationForAll
 } from "./billing-service";
 import { syncCourierStatuses, syncSingleStore, syncFullMetaHistory, triggerBackgroundSync, getOrdersPendingCourierStatus } from "./sync-service";
+import { createPaygicOrder, checkPaygicOrderStatus, PLAN_PRICES_INR, MIN_WALLET_RECHARGE } from "./paygic";
 
 // WebSocket clients for real-time notifications
 const wsClients = new Set<WebSocket>();
@@ -103,6 +104,66 @@ const STATUS_SOURCE_PRIORITY: Record<string, number> = {
   "true": 80,          // Legacy CSV marker
   "shopify": 10,       // Shopify is lowest priority (fallback only)
 };
+
+// Plan-based date range limits for data access (paywall feature)
+// Free: 7 days, Starter: 30 days, Pro: unlimited
+const PLAN_DATE_LIMITS: Record<string, number> = {
+  "free": 7,
+  "starter": 30,
+  "pro": 365 * 10, // Effectively unlimited (10 years)
+};
+
+interface PlanDateRestriction {
+  maxDays: number;
+  earliestDate: Date;
+  planExpired: boolean;
+  plan: string;
+}
+
+// Get the maximum allowed date range based on user's plan
+async function getPlanDateRestriction(userId: string): Promise<PlanDateRestriction> {
+  const user = await storage.getUser(userId);
+  if (!user) {
+    return { maxDays: 7, earliestDate: getDateDaysAgo(7), planExpired: false, plan: "free" };
+  }
+  
+  const plan = user.plan || "free";
+  const maxDays = PLAN_DATE_LIMITS[plan] || 7;
+  
+  // Check if plan is expired (only for paid plans)
+  let planExpired = false;
+  if (plan !== "free" && user.planExpiresAt) {
+    planExpired = new Date(user.planExpiresAt) < new Date();
+  }
+  
+  // If plan is expired, treat as free plan
+  const effectiveDays = planExpired ? 7 : maxDays;
+  
+  return {
+    maxDays: effectiveDays,
+    earliestDate: getDateDaysAgo(effectiveDays),
+    planExpired,
+    plan: planExpired ? "free (expired)" : plan,
+  };
+}
+
+function getDateDaysAgo(days: number): Date {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
+// Apply date restriction to orders based on plan
+function applyDateRestriction<T extends { orderDate: Date | string }>(
+  orders: T[],
+  restriction: PlanDateRestriction
+): T[] {
+  return orders.filter(order => {
+    const orderDate = new Date(order.orderDate);
+    return orderDate >= restriction.earliestDate;
+  });
+}
 
 // Check if a new source can override the existing source
 export function canOverrideStatus(existingSource: string | null | undefined, newSource: string): boolean {
@@ -425,12 +486,17 @@ export async function registerRoutes(
     const orderLimit = storage.getUserOrderLimit(effectivePlan);
     const isOnTrial = storage.isUserOnTrial(user);
     
+    // Get plan-based date limits
+    const planRestriction = await getPlanDateRestriction(req.session.userId);
+    
     res.json({ 
       id: req.session.userId, 
       username: req.session.username,
       role: user.role ?? 'user',
       tourCompleted: user.tourCompleted ?? false,
       plan: user.plan ?? 'free',
+      planPriceInr: user.planPriceInr ?? 0,
+      planExpiresAt: user.planExpiresAt,
       effectivePlan,
       isOnTrial,
       trialEndsAt: user.trialEndsAt,
@@ -438,6 +504,10 @@ export async function registerRoutes(
       monthlyOrderCount: user.monthlyOrderCount ?? 0,
       orderLimit, // null means unlimited
       canUseTokenConnection: user.canUseTokenConnection ?? false,
+      // Date-range paywall info
+      maxDataDays: planRestriction.maxDays,
+      planExpired: planRestriction.planExpired,
+      earliestDataDate: planRestriction.earliestDate.toISOString(),
     });
   });
 
@@ -558,6 +628,261 @@ export async function registerRoutes(
       res.status(500).json({ error: "Failed to activate trial" });
     }
   });
+
+  // ==== PAYGIC PAYMENT ENDPOINTS ====
+
+  // Get plan pricing info
+  app.get("/api/payments/plans", (req, res) => {
+    res.json({
+      plans: [
+        { id: "free", name: "Free", priceInr: 0, dateDays: 7, description: "Last 7 days of data" },
+        { id: "starter", name: "Starter", priceInr: 999, dateDays: 30, description: "Last 30 days of data" },
+        { id: "pro", name: "Pro", priceInr: 1999, dateDays: null, description: "Unlimited data history" },
+      ],
+      minWalletRecharge: MIN_WALLET_RECHARGE,
+    });
+  });
+
+  // Create payment order for plan upgrade
+  app.post("/api/payments/upgrade-plan", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+
+    try {
+      const { plan } = req.body;
+      
+      if (!plan || !["starter", "pro"].includes(plan)) {
+        return res.status(400).json({ error: "Invalid plan. Choose starter or pro." });
+      }
+
+      const user = await storage.getUser(req.session.userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      const amount = PLAN_PRICES_INR[plan as keyof typeof PLAN_PRICES_INR];
+      if (!amount) {
+        return res.status(400).json({ error: "Invalid plan price" });
+      }
+
+      const uniqueRequestId = `PLAN_${req.session.userId}_${Date.now()}`;
+      const appUrl = process.env.APP_URL || `https://${req.headers.host}`;
+      const redirectUrl = `${appUrl}/payment-callback?type=plan&plan=${plan}`;
+
+      const result = await createPaygicOrder({
+        amount,
+        uniqueRequestId,
+        userId: req.session.userId,
+        userEmail: user.email,
+        paymentType: "plan_upgrade",
+        planName: plan,
+        redirectUrl,
+      });
+
+      if (result.success && result.paymentUrl) {
+        // Save payment record
+        await storage.createPaygicPayment({
+          userId: req.session.userId,
+          paymentType: "plan_subscription",
+          amount: String(amount),
+          currency: "INR",
+          status: "pending",
+          paygicOrderId: result.orderKeyId || uniqueRequestId,
+          planType: plan,
+        });
+
+        res.json({ 
+          success: true, 
+          paymentUrl: result.paymentUrl,
+          orderKeyId: result.orderKeyId,
+        });
+      } else {
+        res.status(500).json({ error: result.error || "Failed to create payment order" });
+      }
+    } catch (error: any) {
+      console.error("Plan upgrade error:", error);
+      res.status(500).json({ error: error.message || "Failed to create payment" });
+    }
+  });
+
+  // Create payment order for wallet recharge
+  app.post("/api/payments/recharge-wallet", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+
+    try {
+      const { amount } = req.body;
+      
+      if (!amount || amount < MIN_WALLET_RECHARGE) {
+        return res.status(400).json({ error: `Minimum recharge amount is ₹${MIN_WALLET_RECHARGE}` });
+      }
+
+      const user = await storage.getUser(req.session.userId);
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      // Check if user has a marketing wallet
+      const wallet = await storage.getMarketingWalletByUserId(req.session.userId);
+      if (!wallet) {
+        return res.status(400).json({ error: "Marketing services not enabled for your account" });
+      }
+
+      const uniqueRequestId = `WALLET_${req.session.userId}_${Date.now()}`;
+      const appUrl = process.env.APP_URL || `https://${req.headers.host}`;
+      const redirectUrl = `${appUrl}/payment-callback?type=wallet&amount=${amount}`;
+
+      const result = await createPaygicOrder({
+        amount,
+        uniqueRequestId,
+        userId: req.session.userId,
+        userEmail: user.email,
+        paymentType: "wallet_recharge",
+        redirectUrl,
+      });
+
+      if (result.success && result.paymentUrl) {
+        // Save payment record
+        await storage.createPaygicPayment({
+          userId: req.session.userId,
+          paymentType: "wallet_recharge",
+          amount: String(amount),
+          currency: "INR",
+          status: "pending",
+          paygicOrderId: result.orderKeyId || uniqueRequestId,
+          walletId: wallet.id,
+        });
+
+        res.json({ 
+          success: true, 
+          paymentUrl: result.paymentUrl,
+          orderKeyId: result.orderKeyId,
+        });
+      } else {
+        res.status(500).json({ error: result.error || "Failed to create payment order" });
+      }
+    } catch (error: any) {
+      console.error("Wallet recharge error:", error);
+      res.status(500).json({ error: error.message || "Failed to create payment" });
+    }
+  });
+
+  // Verify payment status (called from frontend after redirect)
+  app.post("/api/payments/verify", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+
+    try {
+      const { orderKeyId } = req.body;
+      
+      if (!orderKeyId) {
+        return res.status(400).json({ error: "Order ID is required" });
+      }
+
+      // Find the payment record
+      const payment = await storage.getPaygicPaymentByOrderId(orderKeyId);
+      if (!payment) {
+        return res.status(404).json({ error: "Payment not found" });
+      }
+
+      if (payment.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      // If already processed, return cached status
+      if (payment.status === "success") {
+        return res.json({ success: true, status: "success", message: "Payment already processed" });
+      }
+
+      // Check with Paygic
+      const status = await checkPaygicOrderStatus(orderKeyId);
+      
+      if (status.paid) {
+        // Update payment record
+        await storage.updatePaygicPayment(payment.id, {
+          status: "success",
+          paygicTransactionId: status.paymentTransactionId,
+          callbackReceived: true,
+        });
+
+        // Process based on payment type
+        if (payment.paymentType === "plan_subscription" && payment.planType) {
+          // Calculate expiry date (1 month from now)
+          const expiresAt = new Date();
+          expiresAt.setMonth(expiresAt.getMonth() + 1);
+          
+          await storage.updateUser(payment.userId, {
+            plan: payment.planType,
+            planPriceInr: PLAN_PRICES_INR[payment.planType as keyof typeof PLAN_PRICES_INR] || 0,
+            planExpiresAt: expiresAt,
+            lastPaymentId: orderKeyId,
+            lastPaymentAt: new Date(),
+          });
+
+          res.json({ 
+            success: true, 
+            status: "success", 
+            message: `Successfully upgraded to ${payment.planType} plan!`,
+            plan: payment.planType,
+            expiresAt,
+          });
+        } else if (payment.paymentType === "wallet_recharge" && payment.walletId) {
+          // Add funds to wallet
+          await storage.rechargeMarketingWallet(
+            payment.walletId, 
+            parseFloat(payment.amount),
+            `Paygic recharge - ${orderKeyId}`
+          );
+
+          res.json({ 
+            success: true, 
+            status: "success", 
+            message: `Successfully added ₹${payment.amount} to wallet!`,
+            amount: payment.amount,
+          });
+        } else {
+          res.json({ success: true, status: "success", message: "Payment processed" });
+        }
+      } else {
+        // Update as failed if not paid
+        if (status.success) {
+          await storage.updatePaygicPayment(payment.id, {
+            status: "failed",
+            callbackReceived: true,
+          });
+        }
+
+        res.json({ 
+          success: false, 
+          status: "failed", 
+          message: status.paymentStatus || "Payment not completed",
+        });
+      }
+    } catch (error: any) {
+      console.error("Payment verification error:", error);
+      res.status(500).json({ error: error.message || "Failed to verify payment" });
+    }
+  });
+
+  // Get user's payment history
+  app.get("/api/payments/history", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+
+    try {
+      const payments = await storage.getPaygicPaymentsByUserId(req.session.userId);
+      res.json(payments);
+    } catch (error: any) {
+      console.error("Payment history error:", error);
+      res.status(500).json({ error: "Failed to fetch payment history" });
+    }
+  });
+
+  // ==== END PAYGIC PAYMENT ENDPOINTS ====
 
   // Shopify Webhook for Fulfillment Events
   app.post("/api/webhooks/shopify/fulfillments", async (req, res) => {
@@ -5060,24 +5385,39 @@ export async function registerRoutes(
       return res.status(400).json({ error: "storeId is required" });
     }
     
+    // Get plan-based date restriction
+    const userId = req.session?.userId;
+    let planRestriction: PlanDateRestriction | null = null;
+    if (userId) {
+      planRestriction = await getPlanDateRestriction(userId);
+    }
+    
     // Check for force refresh parameter
     const forceRefresh = req.query.refresh === 'true';
     
-    const cacheKey = `orders:${storeId}`;
+    const cacheKey = `orders:${storeId}:${planRestriction?.maxDays || 7}`;
     if (!forceRefresh) {
       const cached = getCached<any[]>(cacheKey);
       if (cached && cached.length > 0) {
         res.setHeader('X-Cache', 'HIT');
+        res.setHeader('X-Plan-Days', String(planRestriction?.maxDays || 7));
         return res.json(cached);
       }
     }
     
-    const orders = await storage.getOrders(storeId);
+    let orders = await storage.getOrders(storeId);
+    
+    // Apply plan-based date restriction (paywall)
+    if (planRestriction) {
+      orders = applyDateRestriction(orders, planRestriction);
+    }
+    
     // Only cache if we have orders (don't cache empty results)
     if (orders.length > 0) {
       setCache(cacheKey, orders, 15000); // Cache for 15 seconds
     }
     res.setHeader('X-Cache', 'MISS');
+    res.setHeader('X-Plan-Days', String(planRestriction?.maxDays || 7));
     res.json(orders);
   });
 
@@ -5962,14 +6302,19 @@ export async function registerRoutes(
       return res.status(400).json({ error: "storeId is required" });
     }
     
-    const allOrders = await storage.getOrders(storeId);
+    // Get plan-based date restriction
+    const userId = req.session?.userId;
+    let planRestriction: PlanDateRestriction | null = null;
+    if (userId) {
+      planRestriction = await getPlanDateRestriction(userId);
+    }
     
-    // Apply date filtering if provided
-    // IMPORTANT: Shopify stores display dates in India timezone (IST, UTC+5:30)
-    // We need to filter using IST boundaries to match Shopify's "Today" definition
-    let start: Date | null = null;
-    let end: Date | null = null;
-    let orders = allOrders;
+    let allOrders = await storage.getOrders(storeId);
+    
+    // Apply plan-based date restriction (paywall)
+    if (planRestriction) {
+      allOrders = applyDateRestriction(allOrders, planRestriction);
+    }
     
     // Helper to convert UTC date to IST date string (YYYY-MM-DD)
     const getISTDateString = (utcDate: Date): string => {
@@ -5979,14 +6324,31 @@ export async function registerRoutes(
       return istDate.toISOString().split('T')[0]; // YYYY-MM-DD
     };
     
-    if (startDate && endDate) {
+    // Clamp client-provided date range to plan restriction (paywall enforcement)
+    let effectiveStartDate = startDate;
+    let effectiveEndDate = endDate;
+    if (planRestriction && startDate) {
+      const clientStart = new Date(startDate);
+      if (clientStart < planRestriction.earliestDate) {
+        effectiveStartDate = planRestriction.earliestDate.toISOString();
+      }
+    }
+    
+    // Apply date filtering if provided
+    // IMPORTANT: Shopify stores display dates in India timezone (IST, UTC+5:30)
+    // We need to filter using IST boundaries to match Shopify's "Today" definition
+    let start: Date | null = null;
+    let end: Date | null = null;
+    let orders = allOrders;
+    
+    if (effectiveStartDate && effectiveEndDate) {
       // Parse dates - these come from frontend as ISO strings representing user's local dates
-      start = new Date(startDate);
-      end = new Date(endDate);
+      start = new Date(effectiveStartDate);
+      end = new Date(effectiveEndDate);
       
-      // Extract just the date parts (YYYY-MM-DD) for comparison
-      const startDateStr = startDate.split('T')[0];
-      const endDateStr = endDate.split('T')[0];
+      // Extract just the date parts (YYYY-MM-DD) for comparison (using effective dates for paywall)
+      const startDateStr = effectiveStartDate.split('T')[0];
+      const endDateStr = effectiveEndDate.split('T')[0];
       
       orders = allOrders.filter(o => {
         // Convert order's UTC date to IST and extract date string
@@ -5998,9 +6360,9 @@ export async function registerRoutes(
     
     // Calculate previous period for comparison (same duration, shifted back)
     let previousOrders: any[] = [];
-    if (start && end) {
-      const startDateStr = startDate.split('T')[0];
-      const endDateStr = endDate.split('T')[0];
+    if (start && end && effectiveStartDate && effectiveEndDate) {
+      const startDateStr = effectiveStartDate.split('T')[0];
+      const endDateStr = effectiveEndDate.split('T')[0];
       
       // Calculate number of days in range
       const startParts = startDateStr.split('-').map(Number);
@@ -6033,10 +6395,10 @@ export async function registerRoutes(
       const firstOrderTime = Math.min(...orderDates);
       const lastOrderTime = Math.max(...orderDates);
       daysInRange = Math.max(1, Math.ceil((lastOrderTime - firstOrderTime) / (1000 * 60 * 60 * 24)) + 1);
-    } else if (startDate && endDate) {
-      // Use date string comparison for accurate day count
-      const startDateStr = startDate.split('T')[0];
-      const endDateStr = endDate.split('T')[0];
+    } else if (effectiveStartDate && effectiveEndDate) {
+      // Use effective dates (clamped by paywall) for accurate day count
+      const startDateStr = effectiveStartDate.split('T')[0];
+      const endDateStr = effectiveEndDate.split('T')[0];
       const startParts = startDateStr.split('-').map(Number);
       const endParts = endDateStr.split('-').map(Number);
       const startMs = new Date(startParts[0], startParts[1] - 1, startParts[2]).getTime();
