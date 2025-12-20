@@ -41,6 +41,15 @@ function getAuthHeader(): string {
 
 export async function createPaygicOrder(request: PaygicOrderRequest): Promise<PaygicOrderResponse> {
   try {
+    // Check if password is configured
+    if (!PAYGIC_PASSWORD) {
+      console.error("Paygic password not configured");
+      return {
+        success: false,
+        error: "Payment service not configured. Please contact support.",
+      };
+    }
+
     const payload = {
       MID: PAYGIC_MID,
       UniqueRequestId: request.uniqueRequestId,
@@ -109,7 +118,14 @@ export async function createPaygicOrder(request: PaygicOrderRequest): Promise<Pa
       },
     };
 
-    const response = await fetch(`${BASE_URL}/create`, {
+    const apiUrl = `${BASE_URL}/create`;
+    const isDebug = process.env.PAYGIC_DEBUG === "true";
+    
+    if (isDebug) {
+      console.log(`[Paygic] Creating order at ${apiUrl}, Amount=${request.amount}`);
+    }
+
+    const response = await fetch(apiUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -120,11 +136,12 @@ export async function createPaygicOrder(request: PaygicOrderRequest): Promise<Pa
 
     // Handle empty or non-JSON responses
     const responseText = await response.text();
+    
     if (!responseText || responseText.trim() === "") {
-      console.error("Paygic API returned empty response, status:", response.status);
+      console.error(`[Paygic] Empty response. Status: ${response.status}`);
       return {
         success: false,
-        error: "Payment service returned empty response. Please try again.",
+        error: `Payment service returned empty response (HTTP ${response.status}). Please try again.`,
       };
     }
 
@@ -132,7 +149,7 @@ export async function createPaygicOrder(request: PaygicOrderRequest): Promise<Pa
     try {
       data = JSON.parse(responseText);
     } catch (parseError) {
-      console.error("Paygic API returned invalid JSON:", responseText.substring(0, 500));
+      console.error(`[Paygic] Invalid JSON response (length: ${responseText.length})`);
       return {
         success: false,
         error: "Payment service returned invalid response. Please try again.",
@@ -140,20 +157,23 @@ export async function createPaygicOrder(request: PaygicOrderRequest): Promise<Pa
     }
 
     if (data.PaymentProcessUrl) {
+      console.log(`[Paygic] Order created successfully`);
       return {
         success: true,
         paymentUrl: data.PaymentProcessUrl,
         orderKeyId: data.OrderKeyId,
       };
     } else {
-      console.error("Paygic order creation failed:", data);
+      // Log only error codes, not full response which may contain PII
+      const errorCode = data.StatusCode || data.ErrorCode || "unknown";
+      console.error(`[Paygic] Order failed. Code: ${errorCode}`);
       return {
         success: false,
-        error: data.Message || data.ErrorMessage || "Failed to create payment order",
+        error: data.Message || data.ErrorMessage || data.message || "Failed to create payment order",
       };
     }
   } catch (error: any) {
-    console.error("Paygic API error:", error);
+    console.error("[Paygic] API exception:", error.message);
     return {
       success: false,
       error: error.message || "Payment service unavailable",
