@@ -2,7 +2,7 @@ import { Router, Route, Switch, useLocation, Link } from "wouter";
 import { QueryClientProvider, QueryClient, useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { Toaster, toast } from "sonner";
 import { ThemeProvider, useTheme } from "next-themes";
-import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown, Wallet, Lock, Eye, EyeOff, AlertCircle } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown, Wallet, Lock, Eye, EyeOff, AlertCircle, Settings as SettingsIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -695,6 +695,7 @@ function AuthenticatedContent({
             <NavLink href="/orders" icon={ShoppingCart} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Orders"}</NavLink>
             <NavLink href="/import-csv" icon={Upload} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Update Status"}</NavLink>
             <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Integrations"}</NavLink>
+            <NavLink href="/settings" icon={SettingsIcon} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Settings"}</NavLink>
             
             {hasMarketing && (
               <NavLink href="/marketing" icon={Wallet} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Billing"}</NavLink>
