@@ -121,14 +121,15 @@ interface PlanDateRestriction {
 }
 
 // Get the maximum allowed date range based on user's plan
-async function getPlanDateRestriction(userId: string): Promise<PlanDateRestriction> {
+async function getPlanDateRestriction(userId: string): Promise<PlanDateRestriction & { bonusDays: number; baseDays: number }> {
   const user = await storage.getUser(userId);
   if (!user) {
-    return { maxDays: 7, earliestDate: getDateDaysAgo(7), planExpired: false, plan: "free" };
+    return { maxDays: 7, earliestDate: getDateDaysAgo(7), planExpired: false, plan: "free", bonusDays: 0, baseDays: 7 };
   }
   
   const plan = user.plan || "free";
-  const maxDays = PLAN_DATE_LIMITS[plan] || 7;
+  const baseDays = PLAN_DATE_LIMITS[plan] || 7;
+  const bonusDays = user.bonusDays || 0;
   
   // Check if plan is expired (only for paid plans)
   let planExpired = false;
@@ -136,14 +137,17 @@ async function getPlanDateRestriction(userId: string): Promise<PlanDateRestricti
     planExpired = new Date(user.planExpiresAt) < new Date();
   }
   
-  // If plan is expired, treat as free plan
-  const effectiveDays = planExpired ? 7 : maxDays;
+  // If plan is expired, treat as free plan but keep bonus days
+  const planDays = planExpired ? 7 : baseDays;
+  const effectiveDays = planDays + bonusDays;
   
   return {
     maxDays: effectiveDays,
     earliestDate: getDateDaysAgo(effectiveDays),
     planExpired,
     plan: planExpired ? "free (expired)" : plan,
+    bonusDays,
+    baseDays: planDays,
   };
 }
 
@@ -506,6 +510,8 @@ export async function registerRoutes(
       canUseTokenConnection: user.canUseTokenConnection ?? false,
       // Date-range paywall info
       maxDataDays: planRestriction.maxDays,
+      baseDays: planRestriction.baseDays,
+      bonusDays: planRestriction.bonusDays,
       planExpired: planRestriction.planExpired,
       earliestDataDate: planRestriction.earliestDate.toISOString(),
     });
@@ -7470,6 +7476,7 @@ export async function registerRoutes(
               hasShopifyConnected,
               storeId: store?.id,
               canUseTokenConnection: user.canUseTokenConnection,
+              bonusDays: user.bonusDays || 0,
               createdAt: user.createdAt,
             };
           })
@@ -7591,6 +7598,30 @@ export async function registerRoutes(
       } catch (error) {
         console.error("Admin update token permission error:", error);
         res.status(500).json({ error: "Failed to update token connection permission" });
+      }
+    });
+  });
+
+  // Admin - Update user's bonus days (extra data access days)
+  app.patch("/api/admin/users/:userId/bonus-days", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const { bonusDays } = req.body;
+        
+        if (typeof bonusDays !== 'number' || bonusDays < 0) {
+          return res.status(400).json({ error: "bonusDays must be a non-negative number" });
+        }
+        
+        const updated = await storage.updateUser(userId, { bonusDays });
+        if (!updated) {
+          return res.status(404).json({ error: "User not found" });
+        }
+        
+        res.json({ success: true, bonusDays: updated.bonusDays });
+      } catch (error) {
+        console.error("Admin update bonus days error:", error);
+        res.status(500).json({ error: "Failed to update bonus days" });
       }
     });
   });

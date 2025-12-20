@@ -6,7 +6,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Switch } from "@/components/ui/switch";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis, Line, LineChart } from "recharts";
-import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield, ChevronDown, Check, ArrowRight, MapPin, Target, Info, Wallet, History, CreditCard } from "lucide-react";
+import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield, ChevronDown, Check, ArrowRight, MapPin, Target, Info, Wallet, History, CreditCard, Lock, Crown } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,7 @@ import { DateRange } from "react-day-picker";
 import { formatIndianNumber, formatIndianNumberNoSymbol } from "@/lib/formatters";
 import { motion } from "framer-motion";
 import { OnboardingChecklist } from "@/components/onboarding-checklist";
+import { Link } from "wouter";
 
 type DatePreset = 'bfcm2025' | 'today' | 'yesterday' | 'last30mins' | 'last12hours' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'last12months' | 'lastWeek' | 'lastMonth' | 'lastQuarter' | 'lastYear' | 'weekToDate' | 'monthToDate' | 'quarterToDate' | 'yearToDate' | 'thisMonth' | 'custom' | 'all';
 type MetricType = 'revenue' | 'netRevenue' | 'profit' | 'orders' | 'aov' | 'rtoLoss' | 'deliveryRate' | 'profitPerOrder';
@@ -372,6 +373,48 @@ export default function Dashboard() {
   }, [datePreset, customDateRange]);
   
   const queryClient = useQueryClient();
+
+  // Get user's plan and data access limits for paywall
+  const { data: userData } = useQuery({
+    queryKey: ["auth-me"],
+    queryFn: async () => {
+      const res = await fetch("/api/auth/me");
+      if (!res.ok) return null;
+      return res.json();
+    },
+  });
+  const maxDataDays = userData?.maxDataDays || 7;
+  const baseDays = userData?.baseDays || 7;
+  const userPlan = userData?.plan || "free";
+  const bonusDays = userData?.bonusDays || 0;
+
+  // Check if a preset exceeds the user's plan limit
+  const getPresetDays = (preset: DatePreset): number | null => {
+    switch (preset) {
+      case 'today': case 'yesterday': case 'last30mins': case 'last12hours':
+        return 1;
+      case 'last7days': case 'lastWeek': case 'weekToDate':
+        return 7;
+      case 'last30days': case 'lastMonth': case 'monthToDate': case 'thisMonth':
+        return 30;
+      case 'last90days': case 'lastQuarter': case 'quarterToDate':
+        return 90;
+      case 'last365days': case 'lastYear': case 'yearToDate': case 'last12months':
+        return 365;
+      case 'all':
+        return 3650; // 10 years
+      case 'bfcm2025':
+        return 30; // Approximate
+      default:
+        return null;
+    }
+  };
+
+  const isPresetLocked = (preset: DatePreset): boolean => {
+    const days = getPresetDays(preset);
+    if (days === null) return false;
+    return days > maxDataDays;
+  };
   
   const { data: kpiData, isLoading: kpiLoading } = useQuery({
     queryKey: ["kpis", storeId, dateRange ? format(dateRange.from, 'yyyy-MM-dd') : 'all', dateRange ? format(dateRange.to, 'yyyy-MM-dd') : 'all'],
@@ -588,6 +631,35 @@ export default function Dashboard() {
       {/* Onboarding Checklist */}
       <OnboardingChecklist />
       
+      {/* Data Access Limit Banner for non-Pro users */}
+      {userPlan !== 'pro' && (
+        <div className="bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/30 border border-amber-200 dark:border-amber-800 rounded-lg p-3 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="p-1.5 bg-amber-100 dark:bg-amber-900 rounded-md">
+              <CalendarIcon className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-amber-900 dark:text-amber-100">
+                {bonusDays > 0 ? (
+                  <>Viewing last {maxDataDays} days of data <span className="text-amber-600 dark:text-amber-400">({baseDays} plan + {bonusDays} bonus)</span></>
+                ) : (
+                  <>Viewing last {maxDataDays} days of data</>
+                )}
+              </p>
+              <p className="text-xs text-amber-700 dark:text-amber-300">
+                Upgrade your plan to unlock historical data and deeper insights
+              </p>
+            </div>
+          </div>
+          <Link href="/settings">
+            <Button size="sm" className="bg-amber-600 hover:bg-amber-700 text-white gap-1.5">
+              <Crown className="h-3.5 w-3.5" />
+              Upgrade Plan
+            </Button>
+          </Link>
+        </div>
+      )}
+      
       {/* Header with Date Selector */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -622,27 +694,42 @@ export default function Dashboard() {
             <div className="flex bg-background rounded-md overflow-hidden">
               {/* Left side - Presets */}
               <div className="w-[140px] border-r border-border bg-muted/20 py-2 px-1.5">
-                {datePresets.map((preset) => (
-                  <button
-                    key={preset.value}
-                    onClick={() => {
-                      setDatePreset(preset.value);
-                      if (preset.value !== 'custom') {
-                        setCustomDateRange(undefined);
-                        setCalendarOpen(false);
-                      }
-                    }}
-                    className={cn(
-                      "w-full text-left px-2.5 py-1.5 text-xs rounded transition-all flex items-center justify-between",
-                      datePreset === preset.value
-                        ? "bg-primary text-primary-foreground font-medium"
-                        : "hover:bg-muted text-foreground"
-                    )}
-                  >
-                    {preset.label}
-                    {datePreset === preset.value && <Check className="h-3 w-3" />}
-                  </button>
-                ))}
+                {datePresets.map((preset) => {
+                  const locked = isPresetLocked(preset.value);
+                  return (
+                    <button
+                      key={preset.value}
+                      onClick={() => {
+                        if (locked) {
+                          // Show upgrade prompt for locked presets
+                          toast.error(
+                            `Upgrade to access ${preset.label}`,
+                            { description: `Your ${userPlan} plan allows ${maxDataDays} days of data. Upgrade to unlock more.` }
+                          );
+                          return;
+                        }
+                        setDatePreset(preset.value);
+                        if (preset.value !== 'custom') {
+                          setCustomDateRange(undefined);
+                          setCalendarOpen(false);
+                        }
+                      }}
+                      className={cn(
+                        "w-full text-left px-2.5 py-1.5 text-xs rounded transition-all flex items-center justify-between",
+                        locked && "opacity-50 cursor-not-allowed",
+                        datePreset === preset.value && !locked
+                          ? "bg-primary text-primary-foreground font-medium"
+                          : "hover:bg-muted text-foreground"
+                      )}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        {preset.label}
+                        {locked && <Lock className="h-2.5 w-2.5 text-amber-500" />}
+                      </span>
+                      {datePreset === preset.value && !locked && <Check className="h-3 w-3" />}
+                    </button>
+                  );
+                })}
               </div>
               
               {/* Right side - Calendar */}

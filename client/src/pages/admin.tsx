@@ -51,6 +51,7 @@ interface AdminUser {
   hasShopifyConnected: boolean;
   storeId: number | null;
   canUseTokenConnection: boolean;
+  bonusDays: number;
   createdAt: string;
 }
 
@@ -391,6 +392,15 @@ async function updateTokenPermission(userId: string, canUseTokenConnection: bool
   if (!res.ok) throw new Error("Failed to update token permission");
 }
 
+async function updateBonusDays(userId: string, bonusDays: number): Promise<void> {
+  const res = await fetch(`/api/admin/users/${userId}/bonus-days`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ bonusDays }),
+  });
+  if (!res.ok) throw new Error("Failed to update bonus days");
+}
+
 async function deleteUser(userId: string): Promise<void> {
   const res = await fetch(`/api/admin/users/${userId}`, { method: "DELETE" });
   if (!res.ok) {
@@ -516,6 +526,7 @@ export default function Admin() {
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
   const [editingPlan, setEditingPlan] = useState<string>("");
   const [editingRole, setEditingRole] = useState<string>("");
+  const [editingBonusDays, setEditingBonusDays] = useState<number>(0);
   
   const [showCouponDialog, setShowCouponDialog] = useState(false);
   const [newCoupon, setNewCoupon] = useState({ code: "", discountPercent: 20, validForPlan: "pro" });
@@ -774,6 +785,15 @@ export default function Admin() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
       toast.success("Token permission updated");
+    },
+  });
+
+  const updateBonusDaysMutation = useMutation({
+    mutationFn: ({ userId, bonusDays }: { userId: string; bonusDays: number }) => 
+      updateBonusDays(userId, bonusDays),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+      toast.success("Bonus days updated");
     },
   });
 
@@ -1107,6 +1127,7 @@ export default function Admin() {
                               setSelectedUser(user);
                               setEditingPlan(user.plan);
                               setEditingRole(user.role);
+                              setEditingBonusDays(user.bonusDays || 0);
                             }}
                             data-testid={`btn-edit-${user.id}`}
                           >
@@ -1966,6 +1987,23 @@ export default function Admin() {
                 data-testid="switch-token-permission"
               />
             </div>
+            <div className="space-y-2">
+              <Label>Bonus Days</Label>
+              <p className="text-xs text-muted-foreground">Extra data access days (added to plan limit)</p>
+              <div className="flex gap-2">
+                <Input
+                  type="number"
+                  min="0"
+                  value={editingBonusDays}
+                  onChange={(e) => setEditingBonusDays(parseInt(e.target.value) || 0)}
+                  className="w-24"
+                  data-testid="input-bonus-days"
+                />
+                <span className="text-sm text-muted-foreground self-center">
+                  Total: {(editingPlan === 'pro' ? '∞' : (editingPlan === 'starter' ? 30 : 7) + editingBonusDays)} days access
+                </span>
+              </div>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setSelectedUser(null)}>Cancel</Button>
@@ -1978,9 +2016,12 @@ export default function Admin() {
                   if (editingRole !== selectedUser.role) {
                     updateRoleMutation.mutate({ userId: selectedUser.id, role: editingRole });
                   }
+                  if (editingBonusDays !== (selectedUser.bonusDays || 0)) {
+                    updateBonusDaysMutation.mutate({ userId: selectedUser.id, bonusDays: editingBonusDays });
+                  }
                 }
               }}
-              disabled={updatePlanMutation.isPending || updateRoleMutation.isPending}
+              disabled={updatePlanMutation.isPending || updateRoleMutation.isPending || updateBonusDaysMutation.isPending}
               data-testid="btn-save-user"
             >
               Save Changes
