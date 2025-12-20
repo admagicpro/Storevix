@@ -118,7 +118,26 @@ export async function createPaygicOrder(request: PaygicOrderRequest): Promise<Pa
       body: JSON.stringify(payload),
     });
 
-    const data = await response.json();
+    // Handle empty or non-JSON responses
+    const responseText = await response.text();
+    if (!responseText || responseText.trim() === "") {
+      console.error("Paygic API returned empty response, status:", response.status);
+      return {
+        success: false,
+        error: "Payment service returned empty response. Please try again.",
+      };
+    }
+
+    let data;
+    try {
+      data = JSON.parse(responseText);
+    } catch (parseError) {
+      console.error("Paygic API returned invalid JSON:", responseText.substring(0, 500));
+      return {
+        success: false,
+        error: "Payment service returned invalid response. Please try again.",
+      };
+    }
 
     if (data.PaymentProcessUrl) {
       return {
@@ -159,7 +178,28 @@ export async function checkPaygicOrderStatus(orderKeyId: string): Promise<Paygic
       body: JSON.stringify(payload),
     });
 
-    const data = await response.json();
+    // Handle empty or non-JSON responses
+    const responseText = await response.text();
+    if (!responseText || responseText.trim() === "") {
+      console.error("Paygic status API returned empty response, status:", response.status);
+      return {
+        success: false,
+        paid: false,
+        error: "Payment status service returned empty response",
+      };
+    }
+
+    let data;
+    try {
+      data = JSON.parse(responseText);
+    } catch (parseError) {
+      console.error("Paygic status API returned invalid JSON:", responseText.substring(0, 500));
+      return {
+        success: false,
+        paid: false,
+        error: "Payment status service returned invalid response",
+      };
+    }
 
     const isPaid = data.OrderPaymentStatus === 0 && 
                    (data.OrderPaymentStatusText === "Paid" || data.PaymentResponseText === "Approved");
