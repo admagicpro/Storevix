@@ -10,8 +10,12 @@ export const users = pgTable("users", {
   password: text("password"), // Optional, now using OTP auth
   role: text("role").default("user").notNull(), // user, admin
   plan: text("plan").default("free").notNull(), // free, starter, pro
+  planPriceInr: integer("plan_price_inr").default(0), // Plan price: 0=free, 999=starter, 1999=pro
+  planExpiresAt: timestamp("plan_expires_at"), // When current plan period expires (null=free/no expiry)
   trialEndsAt: timestamp("trial_ends_at"), // null if no trial or trial ended
   subscriptionEndsAt: timestamp("subscription_ends_at"), // null if free tier
+  lastPaymentId: text("last_payment_id"), // Paygic payment reference ID
+  lastPaymentAt: timestamp("last_payment_at"), // When last payment was made
   monthlyOrderCount: integer("monthly_order_count").default(0).notNull(),
   orderCountResetAt: timestamp("order_count_reset_at").defaultNow().notNull(),
   tourCompleted: boolean("tour_completed").default(false).notNull(),
@@ -668,3 +672,71 @@ export type InsertMetaRoasMomentum = z.infer<typeof insertMetaRoasMomentumSchema
 
 export type MetaOptimizationLog = typeof metaOptimizationLogs.$inferSelect;
 export type InsertMetaOptimizationLog = z.infer<typeof insertMetaOptimizationLogSchema>;
+
+// Hourly Billing Logs for Marketing Services (runs every hour instead of daily)
+export const hourlyBillingLogs = pgTable("hourly_billing_logs", {
+  id: serial("id").primaryKey(),
+  walletId: integer("wallet_id").references(() => marketingWallets.id).notNull(),
+  billingHour: timestamp("billing_hour").notNull(), // The hour this billing is for
+  mtdRevenue: numeric("mtd_revenue", { precision: 14, scale: 2 }).notNull(),
+  applicableSlabDescription: text("applicable_slab_description").notNull(),
+  feePercent: numeric("fee_percent", { precision: 5, scale: 2 }).notNull(),
+  correctMonthlyFee: numeric("correct_monthly_fee", { precision: 12, scale: 2 }).notNull(), // What fee should be for MTD
+  previousDeductions: numeric("previous_deductions", { precision: 12, scale: 2 }).notNull(), // Already deducted this month
+  hourlyDeduction: numeric("hourly_deduction", { precision: 12, scale: 2 }).notNull(), // Deducted this hour
+  totalDeductionsAfter: numeric("total_deductions_after", { precision: 12, scale: 2 }).notNull(),
+  balanceAfter: numeric("balance_after", { precision: 12, scale: 2 }).notNull(),
+  action: text("action").notNull(), // debit, credit (if overcharged), pause (insufficient balance)
+  success: boolean("success").default(true).notNull(),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// Paygic Payment Tracking
+export const paygicPayments = pgTable("paygic_payments", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  paymentType: text("payment_type").notNull(), // plan_subscription, wallet_recharge
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  currency: text("currency").default("INR").notNull(),
+  status: text("status").default("pending").notNull(), // pending, success, failed
+  paygicOrderId: text("paygic_order_id"), // Paygic's order ID
+  paygicTransactionId: text("paygic_transaction_id"), // Paygic's transaction ID
+  planType: text("plan_type"), // starter, pro (for plan_subscription)
+  walletId: integer("wallet_id"), // For wallet_recharge
+  callbackReceived: boolean("callback_received").default(false).notNull(),
+  callbackData: json("callback_data"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertHourlyBillingLogSchema = createInsertSchema(hourlyBillingLogs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertPaygicPaymentSchema = createInsertSchema(paygicPayments).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type HourlyBillingLog = typeof hourlyBillingLogs.$inferSelect;
+export type InsertHourlyBillingLog = z.infer<typeof insertHourlyBillingLogSchema>;
+
+export type PaygicPayment = typeof paygicPayments.$inferSelect;
+export type InsertPaygicPayment = z.infer<typeof insertPaygicPaymentSchema>;
+
+// Plan pricing constants (INR)
+export const PLAN_PRICES_INR = {
+  free: 0,
+  starter: 999,
+  pro: 1999,
+} as const;
+
+// Date range limits by plan (in days)
+export const PLAN_DATE_RANGE_LIMITS = {
+  free: 7,      // Last 7 days only
+  starter: 30,  // Last 30 days
+  pro: null,    // Unlimited
+} as const;

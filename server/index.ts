@@ -5,7 +5,7 @@ import connectPgSimple from "connect-pg-simple";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
-import { startSyncService } from "./sync-service";
+// Background sync removed - now sync on-demand only when user opens dashboard
 import pg from "pg";
 
 const app = express();
@@ -146,8 +146,8 @@ app.use((req, res, next) => {
     },
     () => {
       log(`serving on port ${port}`);
-      // Start automatic Shopify order sync service
-      startSyncService();
+      // Background sync removed - sync happens on-demand when user opens dashboard
+      log("Sync service: on-demand only (no background polling)");
     },
   );
 })();

@@ -607,7 +607,7 @@ export default function Admin() {
   const { data: marketingAnalytics, isLoading: analyticsLoading } = useQuery({
     queryKey: ["admin-marketing-analytics"],
     queryFn: fetchMarketingAnalytics,
-    enabled: isAdmin && activeSection === "marketing",
+    enabled: isAdmin && (activeSection === "marketing" || activeSection === "marketingAnalytics"),
   });
 
   const { data: walletTransactions } = useQuery({
@@ -1789,6 +1789,102 @@ export default function Admin() {
           </div>
         )}
 
+        {/* Marketing Analytics Section */}
+        {activeSection === "marketingAnalytics" && (
+          <div className="p-6">
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-bold">Marketing Analytics</h2>
+                <p className="text-sm text-muted-foreground">Combined metrics for all marketing-enabled clients</p>
+              </div>
+              
+              {marketingAnalytics && (
+                <>
+                  <div className="grid grid-cols-4 gap-4">
+                    <Card>
+                      <CardContent className="pt-6">
+                        <div className="text-center">
+                          <p className="text-sm text-muted-foreground">Active Clients</p>
+                          <p className="text-3xl font-bold text-green-600">{marketingAnalytics.summary.activeClients}</p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                    <Card>
+                      <CardContent className="pt-6">
+                        <div className="text-center">
+                          <p className="text-sm text-muted-foreground">MTD Revenue (All)</p>
+                          <p className="text-3xl font-bold text-blue-600">₹{(marketingAnalytics.summary.totalRevenue / 100000).toFixed(1)}L</p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                    <Card>
+                      <CardContent className="pt-6">
+                        <div className="text-center">
+                          <p className="text-sm text-muted-foreground">Expected Fees</p>
+                          <p className="text-3xl font-bold text-purple-600">₹{(marketingAnalytics.summary.totalExpectedFees / 1000).toFixed(1)}K</p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                    <Card>
+                      <CardContent className="pt-6">
+                        <div className="text-center">
+                          <p className="text-sm text-muted-foreground">Total Wallet Balance</p>
+                          <p className="text-3xl font-bold text-amber-600">₹{(marketingAnalytics.summary.totalWalletBalance / 1000).toFixed(1)}K</p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </div>
+                  
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Client Details</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr className="border-b">
+                              <th className="text-left py-2 px-3">Client</th>
+                              <th className="text-right py-2 px-3">MTD Revenue</th>
+                              <th className="text-right py-2 px-3">Fee %</th>
+                              <th className="text-right py-2 px-3">Expected Fee</th>
+                              <th className="text-right py-2 px-3">Deducted</th>
+                              <th className="text-right py-2 px-3">Balance</th>
+                              <th className="text-center py-2 px-3">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {marketingAnalytics.clients.map((client) => (
+                              <tr key={client.userId} className="border-b hover:bg-muted/50">
+                                <td className="py-2 px-3">
+                                  <div>
+                                    <p className="font-medium">{client.username || client.email}</p>
+                                    <p className="text-xs text-muted-foreground">{client.email}</p>
+                                  </div>
+                                </td>
+                                <td className="text-right py-2 px-3">₹{(client.mtdRevenue / 100000).toFixed(2)}L</td>
+                                <td className="text-right py-2 px-3">{client.feePercent}%</td>
+                                <td className="text-right py-2 px-3">₹{client.expectedFee.toLocaleString()}</td>
+                                <td className="text-right py-2 px-3">₹{client.cumulativeDeductions.toLocaleString()}</td>
+                                <td className="text-right py-2 px-3">₹{client.balance.toLocaleString()}</td>
+                                <td className="text-center py-2 px-3">
+                                  <Badge variant={client.status === "active" ? "default" : "destructive"}>
+                                    {client.status}
+                                  </Badge>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Meta Ads Section */}
         {activeSection === "metaAds" && (
           <div className="p-6">
@@ -1833,9 +1929,9 @@ export default function Admin() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="free">Free</SelectItem>
-                  <SelectItem value="starter">Starter ($19/mo)</SelectItem>
-                  <SelectItem value="pro">Pro ($35/mo)</SelectItem>
+                  <SelectItem value="free">Free (7 days)</SelectItem>
+                  <SelectItem value="starter">Starter (₹999/mo - 30 days)</SelectItem>
+                  <SelectItem value="pro">Pro (₹1,999/mo - Unlimited)</SelectItem>
                 </SelectContent>
               </Select>
             </div>

@@ -12,9 +12,11 @@ import {
   Settings, 
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Shield,
   LogOut,
-  Target
+  Target,
+  TrendingUp
 } from "lucide-react";
 
 interface AdminLayoutProps {
@@ -23,11 +25,25 @@ interface AdminLayoutProps {
   onSectionChange: (section: string) => void;
 }
 
-const navItems = [
+interface NavItem {
+  id: string;
+  label: string;
+  icon: any;
+  children?: NavItem[];
+}
+
+const navItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "users", label: "Users", icon: Users },
-  { id: "marketing", label: "Marketing", icon: Wallet },
-  { id: "metaAds", label: "Meta Ads", icon: Target },
+  { 
+    id: "marketing", 
+    label: "Marketing", 
+    icon: Wallet,
+    children: [
+      { id: "marketingAnalytics", label: "Analytics", icon: TrendingUp },
+      { id: "metaAds", label: "Meta Ads Manager", icon: Target },
+    ]
+  },
   { id: "plans", label: "Plans & Billing", icon: CreditCard },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "settings", label: "Settings", icon: Settings },
@@ -35,7 +51,20 @@ const navItems = [
 
 export function AdminLayout({ children, activeSection, onSectionChange }: AdminLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const [expandedMenus, setExpandedMenus] = useState<string[]>(["marketing"]); // Marketing expanded by default
   const [, setLocation] = useLocation();
+
+  const toggleMenu = (menuId: string) => {
+    setExpandedMenus(prev => 
+      prev.includes(menuId) 
+        ? prev.filter(id => id !== menuId)
+        : [...prev, menuId]
+    );
+  };
+
+  const isChildActive = (item: NavItem) => {
+    return item.children?.some(child => activeSection === child.id) || false;
+  };
 
   return (
     <div className="flex h-screen bg-background">
@@ -69,20 +98,66 @@ export function AdminLayout({ children, activeSection, onSectionChange }: AdminL
         <ScrollArea className="flex-1 py-4">
           <nav className="space-y-1 px-2">
             {navItems.map((item) => (
-              <Button
-                key={item.id}
-                variant={activeSection === item.id ? "secondary" : "ghost"}
-                className={cn(
-                  "w-full justify-start gap-3",
-                  collapsed && "justify-center px-2",
-                  activeSection === item.id && "bg-primary/10 text-primary"
+              <div key={item.id}>
+                {item.children ? (
+                  <>
+                    <Button
+                      variant={isChildActive(item) ? "secondary" : "ghost"}
+                      className={cn(
+                        "w-full justify-start gap-3",
+                        collapsed && "justify-center px-2",
+                        isChildActive(item) && "bg-primary/10 text-primary"
+                      )}
+                      onClick={() => !collapsed && toggleMenu(item.id)}
+                      data-testid={`nav-${item.id}`}
+                    >
+                      <item.icon className="h-5 w-5 flex-shrink-0" />
+                      {!collapsed && (
+                        <>
+                          <span className="flex-1 text-left">{item.label}</span>
+                          <ChevronDown className={cn(
+                            "h-4 w-4 transition-transform",
+                            expandedMenus.includes(item.id) && "rotate-180"
+                          )} />
+                        </>
+                      )}
+                    </Button>
+                    {!collapsed && expandedMenus.includes(item.id) && (
+                      <div className="ml-4 mt-1 space-y-1 border-l pl-2">
+                        {item.children.map((child) => (
+                          <Button
+                            key={child.id}
+                            variant={activeSection === child.id ? "secondary" : "ghost"}
+                            className={cn(
+                              "w-full justify-start gap-2 h-9 text-sm",
+                              activeSection === child.id && "bg-primary/10 text-primary"
+                            )}
+                            onClick={() => onSectionChange(child.id)}
+                            data-testid={`nav-${child.id}`}
+                          >
+                            <child.icon className="h-4 w-4 flex-shrink-0" />
+                            <span>{child.label}</span>
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <Button
+                    variant={activeSection === item.id ? "secondary" : "ghost"}
+                    className={cn(
+                      "w-full justify-start gap-3",
+                      collapsed && "justify-center px-2",
+                      activeSection === item.id && "bg-primary/10 text-primary"
+                    )}
+                    onClick={() => onSectionChange(item.id)}
+                    data-testid={`nav-${item.id}`}
+                  >
+                    <item.icon className="h-5 w-5 flex-shrink-0" />
+                    {!collapsed && <span>{item.label}</span>}
+                  </Button>
                 )}
-                onClick={() => onSectionChange(item.id)}
-                data-testid={`nav-${item.id}`}
-              >
-                <item.icon className="h-5 w-5 flex-shrink-0" />
-                {!collapsed && <span>{item.label}</span>}
-              </Button>
+              </div>
             ))}
           </nav>
         </ScrollArea>
