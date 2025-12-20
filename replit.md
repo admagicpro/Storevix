@@ -36,7 +36,15 @@ Important: Only Delivered and RTO orders affect profit/loss calculations. In Tra
 
 **Cost Settings**:
 - Fixed Shipping Cost: Applied to every order
-- Ad Spend Per Order: Applied to every order (not divided across daily orders)
+- Ad Spend Per Order: Fallback value used when no Meta data is available for that day
+
+**Dynamic Ad Attribution (Meta Connected)**:
+When Meta Ads is connected, ad spend is calculated dynamically per order:
+- For each day: Ad Cost Per Order = Daily Meta Spend ÷ Number of Orders that day
+- Example: ₹5,000 Meta spend with 10 orders = ₹500 ad cost per order
+- Fallback: If no Meta data for a day (e.g., older orders), uses the "Ad Spend Per Order" setting
+- Attribution is recalculated automatically after Meta sync and Shopify order sync
+- Limited to last 90 days for performance
 
 **Real-Time Shopify Webhooks**:
 - Orders/create: Instantly syncs new orders when placed

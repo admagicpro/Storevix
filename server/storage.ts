@@ -186,6 +186,10 @@ export interface IStorage {
   deleteAdSpendByDateRange(storeId: number, startDate: Date, endDate: Date): Promise<void>;
   deleteAdSpendBySource(storeId: number, source: string): Promise<void>;
   deleteAdSpendByAccountId(storeId: number, adAccountId: string): Promise<void>;
+  
+  // Daily Ad Attribution
+  recalculateDailyAdAttribution(storeId: number, startDate: Date, endDate: Date): Promise<{ ordersUpdated: number; datesProcessed: number }>;
+  getDailyMetaSpend(storeId: number, date: Date): Promise<number>;
 
   // Meta Connections (supports multiple ad accounts per store)
   getMetaConnection(storeId: number): Promise<MetaConnection | undefined>;
@@ -1213,6 +1217,123 @@ export class DatabaseStorage implements IStorage {
         eq(schema.adSpend.storeId, storeId),
         eq(schema.adSpend.adAccountId, adAccountId)
       ));
+  }
+
+  // Daily Ad Attribution - calculates ad cost per order based on daily Meta spend / daily order count
+  async getDailyMetaSpend(storeId: number, date: Date): Promise<number> {
+    // Get the start and end of the day for comparison
+    const dayStart = new Date(date);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(date);
+    dayEnd.setHours(23, 59, 59, 999);
+    
+    const result = await db.select({
+      total: drizzleSql<string>`COALESCE(SUM(${schema.adSpend.spend}), 0)`
+    }).from(schema.adSpend)
+      .where(and(
+        eq(schema.adSpend.storeId, storeId),
+        gte(schema.adSpend.date, dayStart),
+        lte(schema.adSpend.date, dayEnd)
+      ));
+    return parseFloat(result[0]?.total || "0");
+  }
+
+  async recalculateDailyAdAttribution(storeId: number, startDate: Date, endDate: Date): Promise<{ ordersUpdated: number; datesProcessed: number }> {
+    // Normalize date boundaries to start/end of day
+    const normalizedStart = new Date(startDate);
+    normalizedStart.setHours(0, 0, 0, 0);
+    const normalizedEnd = new Date(endDate);
+    normalizedEnd.setHours(23, 59, 59, 999);
+    
+    // Limit to last 90 days max to prevent extremely long-running updates
+    const ninetyDaysAgo = new Date();
+    ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
+    ninetyDaysAgo.setHours(0, 0, 0, 0);
+    const effectiveStart = normalizedStart < ninetyDaysAgo ? ninetyDaysAgo : normalizedStart;
+    
+    console.log(`[ad-attribution] Recalculating for store ${storeId} from ${effectiveStart.toISOString().split('T')[0]} to ${normalizedEnd.toISOString().split('T')[0]}`);
+    
+    // Get fallback ad spend from cost settings (this is a per-order amount)
+    const costSettings = await this.getCostSettings(storeId);
+    const fallbackAdSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
+    
+    // Get all orders in date range
+    const orders = await db.select()
+      .from(schema.orders)
+      .where(and(
+        eq(schema.orders.storeId, storeId),
+        gte(schema.orders.orderDate, effectiveStart),
+        lte(schema.orders.orderDate, normalizedEnd)
+      ));
+    
+    if (orders.length === 0) {
+      console.log(`[ad-attribution] No orders found in date range`);
+      return { ordersUpdated: 0, datesProcessed: 0 };
+    }
+    
+    // Group orders by date
+    const ordersByDate = new Map<string, typeof orders>();
+    for (const order of orders) {
+      const dateKey = order.orderDate.toISOString().split('T')[0];
+      if (!ordersByDate.has(dateKey)) {
+        ordersByDate.set(dateKey, []);
+      }
+      ordersByDate.get(dateKey)!.push(order);
+    }
+    
+    let ordersUpdated = 0;
+    const datesProcessed = ordersByDate.size;
+    
+    // For each date, calculate ad cost per order
+    for (const [dateKey, dateOrders] of Array.from(ordersByDate.entries())) {
+      const date = new Date(dateKey);
+      const dailyMetaSpend = await this.getDailyMetaSpend(storeId, date);
+      
+      // Calculate ad cost per order:
+      // - If Meta spend exists: Daily Meta Spend / Order count
+      // - If no Meta data: Use fallback per-order amount from cost settings
+      let adCostPerOrder: number;
+      if (dailyMetaSpend > 0) {
+        adCostPerOrder = dailyMetaSpend / dateOrders.length;
+      } else {
+        adCostPerOrder = fallbackAdSpendPerOrder;
+      }
+      
+      // Update each order with new ad cost and recalculate profit
+      for (const order of dateOrders) {
+        const sellingPrice = parseFloat(order.sellingPrice as string);
+        const cogs = parseFloat(order.cogs as string || "0");
+        const shippingCost = parseFloat(order.shippingCost as string);
+        const statusLower = order.status.toLowerCase();
+        
+        // Calculate profit based on status (matches existing logic)
+        let profit = 0;
+        if (statusLower === "delivered") {
+          profit = sellingPrice - cogs - shippingCost - adCostPerOrder;
+        } else if (statusLower === "rto" || statusLower === "returned") {
+          profit = -(shippingCost + adCostPerOrder);
+        } else if (statusLower === "lost") {
+          profit = -(cogs + shippingCost + adCostPerOrder);
+        } else if (statusLower === "cancelled") {
+          profit = -adCostPerOrder;
+        }
+        // In transit and others: profit stays 0
+        
+        // Update order with new ad cost and profit
+        await db.update(schema.orders)
+          .set({
+            adCost: adCostPerOrder.toFixed(2),
+            profit: profit.toFixed(2),
+            updatedAt: new Date(),
+          })
+          .where(eq(schema.orders.id, order.id));
+        
+        ordersUpdated++;
+      }
+    }
+    
+    console.log(`[ad-attribution] Complete: ${ordersUpdated} orders updated across ${datesProcessed} days`);
+    return { ordersUpdated, datesProcessed };
   }
 
   // Admin methods

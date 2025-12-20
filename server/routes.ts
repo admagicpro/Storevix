@@ -3484,6 +3484,17 @@ export async function registerRoutes(
       // Invalidate cache after sync
       invalidateCache(`orders:${storeId}`);
       invalidateCache(`kpis:${storeId}`);
+      
+      // Recalculate ad attribution for synced orders using Meta data
+      // Use the date range from synced orders (first order to last order)
+      if (shopifyOrders.length > 0) {
+        const orderDates = shopifyOrders.map(o => new Date(o.created_at));
+        const minDate = new Date(Math.min(...orderDates.map(d => d.getTime())));
+        const maxDate = new Date(Math.max(...orderDates.map(d => d.getTime())));
+        console.log(`[sync] Recalculating ad attribution for orders from ${minDate.toISOString().split('T')[0]} to ${maxDate.toISOString().split('T')[0]}`);
+        const attributionResult = await storage.recalculateDailyAdAttribution(storeId, minDate, maxDate);
+        console.log(`[sync] Ad attribution updated: ${attributionResult.ordersUpdated} orders across ${attributionResult.datesProcessed} days`);
+      }
 
       res.json({ 
         success: true, 

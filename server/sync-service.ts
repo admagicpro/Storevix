@@ -139,6 +139,11 @@ export async function syncFullMetaHistory(
   // Compute monthly aggregations
   await storage.computeMonthlyAdSpend(storeId);
   
+  // Recalculate ad attribution for orders in the synced date range
+  console.log(`[sync] Recalculating ad attribution for orders...`);
+  const attributionResult = await storage.recalculateDailyAdAttribution(storeId, startDate, endDate);
+  console.log(`[sync] Ad attribution updated: ${attributionResult.ordersUpdated} orders across ${attributionResult.datesProcessed} days`);
+  
   console.log(`[sync] Full history sync complete: ${totalDays} total days, ₹${totalSpend.toFixed(2)} total spend`);
   
   return { totalDays, totalSpend };
