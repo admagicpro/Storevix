@@ -1,0 +1,196 @@
+📊 Marketing Analytics – Agency Dashboard (Product Spec)
+1️⃣ Header Actions
+
+Add Users Button
+
+Button label: Add User
+
+Purpose: Add internal agency users (Admin, Manager, Analyst roles)
+
+Access: Admin only
+
+2️⃣ Global Date Filter
+
+Same date filter logic as User Dashboard
+
+Options:
+
+Today
+
+Yesterday
+
+Last 7 Days
+
+Last 30 Days
+
+This Month
+
+Last Month
+
+Custom Date Range
+
+This date filter should affect all metrics except:
+
+❌ Predicted (Expected) Fees
+
+3️⃣ Top-Level Metrics (Cards)
+
+Show these metrics as summary cards at the top:
+
+Active Clients
+
+Count of all active stores/clients
+
+Total Revenue (All Clients)
+
+Sum of revenue of all connected stores (Shopify)
+
+Date-filter dependent
+
+Total Ad Spend
+
+Combined ad spend of all clients
+
+Date-filter dependent
+
+Average ROAS (Combined)
+
+Formula:
+
+Total Revenue / Total Ad Spend
+
+
+Weighted average (not simple mean)
+
+Agency Revenue (Fees)
+
+Total fees earned by agency
+
+Based on:
+
+Flat fee OR
+
+% of client revenue (as defined per client)
+
+Date-filter dependent
+
+Total Client Wallet Balance
+
+Sum of current wallet balances of all clients
+
+Real-time (not date dependent)
+
+4️⃣ Predicted (Expected) Fees – Special Metric
+
+⚠️ Not affected by date filter
+
+Label: This Month Expected Fees
+
+Logic:
+
+If today is day X of the month
+
+Current fees earned till today = F
+
+Total days in month = D
+
+Prediction Formula:
+
+Expected Fees = (F / X) * D
+
+
+Example:
+
+Today: 15th
+
+Fees till today: ₹2,00,000
+
+Expected fees ≈ ₹4,00,000
+
+5️⃣ Stores / Clients Table
+
+A detailed table listing all client stores
+
+Columns:
+
+Store Name
+
+Client Status (Active / Paused)
+
+Store Revenue (Date-filter dependent)
+
+Ad Spend (Date-filter dependent)
+
+ROAS
+
+Agency Fees
+
+Client Wallet Balance
+
+Sorting Options:
+
+Sort by:
+
+ROAS (High → Low / Low → High)
+
+Store Revenue
+
+Agency Fees
+
+Wallet Balance
+
+Optional Filters:
+
+Active clients only
+
+Low wallet balance (below threshold)
+
+ROAS < X
+
+6️⃣ Data Consistency Rules
+
+All metrics must:
+
+Use same attribution logic as User Dashboard
+
+Respect selected date range (except Expected Fees)
+
+Currency should be consistent (₹ default)
+
+7️⃣ Access Control
+
+Admin
+
+Full access
+
+Can add users
+
+Manager
+
+View-only analytics
+
+Analyst
+
+Read-only, no financial edits
+
+8️⃣ Performance Notes
+
+Metrics should load fast using:
+
+Aggregated queries
+
+Cached daily summaries
+
+Wallet balance should always be real-time
+
+9️⃣ Naming & UX Notes
+
+Keep labels simple and agency-friendly
+
+No client-level confusion (this is Agency View, not Client View)
+
+Show tooltips for:
+
+ROAS calculation
+
+Predicted fees logic

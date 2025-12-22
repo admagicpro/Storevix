@@ -168,23 +168,32 @@ interface MarketingAnalytics {
     activeClients: number;
     pausedClients: number;
     totalRevenue: number;
-    totalExpectedFees: number;
+    totalAdSpend: number;
+    avgRoas: number;
+    totalFees: number;
     totalWalletBalance: number;
-    avgFeePercent: string;
-    month: string;
+    predictedMonthlyFees: number;
+    dayOfMonth: number;
+    daysInMonth: number;
   };
   clients: Array<{
     userId: string;
     email: string;
     username: string;
-    mtdRevenue: number;
-    expectedFee: number;
+    storeName: string;
+    revenue: number;
+    adSpend: number;
+    roas: number;
+    fees: number;
     cumulativeDeductions: number;
     balance: number;
     status: string;
     feePercent: number;
-    minimumFee: number;
   }>;
+  dateRange: {
+    start: string;
+    end: string;
+  };
 }
 
 async function fetchMarketingWallets(): Promise<MarketingWalletWithUser[]> {
@@ -193,8 +202,11 @@ async function fetchMarketingWallets(): Promise<MarketingWalletWithUser[]> {
   return res.json();
 }
 
-async function fetchMarketingAnalytics(): Promise<MarketingAnalytics> {
-  const res = await fetch("/api/admin/marketing-analytics");
+async function fetchMarketingAnalytics(startDate?: string, endDate?: string): Promise<MarketingAnalytics> {
+  const params = new URLSearchParams();
+  if (startDate) params.append("startDate", startDate);
+  if (endDate) params.append("endDate", endDate);
+  const res = await fetch(`/api/admin/marketing-analytics?${params.toString()}`);
   if (!res.ok) throw new Error("Failed to fetch marketing analytics");
   return res.json();
 }
@@ -552,6 +564,52 @@ export default function Admin() {
   const [showUserSlabsDialog, setShowUserSlabsDialog] = useState(false);
   const [editingUserSlabs, setEditingUserSlabs] = useState<Array<{ minRevenue: string; maxRevenue: string; feePercent: string }>>([]);
   const [editingUserMinFee, setEditingUserMinFee] = useState<string>("");
+  
+  // Marketing Analytics date filter and sort
+  const [analyticsDatePreset, setAnalyticsDatePreset] = useState<string>("thisMonth");
+  const [analyticsSortBy, setAnalyticsSortBy] = useState<string>("revenue");
+  const [analyticsSortDir, setAnalyticsSortDir] = useState<"asc" | "desc">("desc");
+  
+  // Calculate date range based on preset
+  const getAnalyticsDateRange = (): { startDate: string; endDate: string } | undefined => {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    
+    switch (analyticsDatePreset) {
+      case "today":
+        return { startDate: today.toISOString(), endDate: now.toISOString() };
+      case "yesterday": {
+        const yesterday = new Date(today);
+        yesterday.setDate(yesterday.getDate() - 1);
+        const yesterdayEnd = new Date(yesterday);
+        yesterdayEnd.setHours(23, 59, 59, 999);
+        return { startDate: yesterday.toISOString(), endDate: yesterdayEnd.toISOString() };
+      }
+      case "last7days": {
+        const start = new Date(today);
+        start.setDate(start.getDate() - 6);
+        return { startDate: start.toISOString(), endDate: now.toISOString() };
+      }
+      case "last30days": {
+        const start = new Date(today);
+        start.setDate(start.getDate() - 29);
+        return { startDate: start.toISOString(), endDate: now.toISOString() };
+      }
+      case "thisMonth": {
+        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+        return { startDate: monthStart.toISOString(), endDate: now.toISOString() };
+      }
+      case "lastMonth": {
+        const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
+        return { startDate: lastMonthStart.toISOString(), endDate: lastMonthEnd.toISOString() };
+      }
+      default:
+        return undefined;
+    }
+  };
+  
+  const analyticsDateRange = getAnalyticsDateRange();
 
   const { data: adminCheck, isLoading: checkLoading } = useQuery({
     queryKey: ["admin-check"],
@@ -615,11 +673,30 @@ export default function Admin() {
     enabled: isAdmin && activeSection === "marketing",
   });
 
-  const { data: marketingAnalytics, isLoading: analyticsLoading } = useQuery({
-    queryKey: ["admin-marketing-analytics"],
-    queryFn: fetchMarketingAnalytics,
+  const { data: marketingAnalytics, isLoading: analyticsLoading, refetch: refetchAnalytics } = useQuery({
+    queryKey: ["admin-marketing-analytics", analyticsDateRange?.startDate, analyticsDateRange?.endDate],
+    queryFn: () => fetchMarketingAnalytics(analyticsDateRange?.startDate, analyticsDateRange?.endDate),
     enabled: isAdmin && (activeSection === "marketing" || activeSection === "marketingAnalytics"),
   });
+  
+  // Sort analytics clients
+  const sortedClients = useMemo(() => {
+    if (!marketingAnalytics?.clients) return [];
+    const clients = [...marketingAnalytics.clients];
+    clients.sort((a, b) => {
+      let aVal: number, bVal: number;
+      switch (analyticsSortBy) {
+        case "revenue": aVal = a.revenue; bVal = b.revenue; break;
+        case "adSpend": aVal = a.adSpend; bVal = b.adSpend; break;
+        case "roas": aVal = a.roas; bVal = b.roas; break;
+        case "fees": aVal = a.fees; bVal = b.fees; break;
+        case "balance": aVal = a.balance; bVal = b.balance; break;
+        default: aVal = a.revenue; bVal = b.revenue;
+      }
+      return analyticsSortDir === "desc" ? bVal - aVal : aVal - bVal;
+    });
+    return clients;
+  }, [marketingAnalytics?.clients, analyticsSortBy, analyticsSortDir]);
 
   const { data: walletTransactions } = useQuery({
     queryKey: ["admin-wallet-transactions", selectedWalletUser?.userId],
@@ -1814,35 +1891,111 @@ export default function Admin() {
         {activeSection === "marketingAnalytics" && (
           <div className="p-6">
             <div className="space-y-6">
-              <div>
-                <h2 className="text-2xl font-bold">Marketing Analytics</h2>
-                <p className="text-sm text-muted-foreground">Combined metrics for all marketing-enabled clients</p>
+              {/* Header with Add User button and Date Filter */}
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-2xl font-bold">Marketing Analytics</h2>
+                  <p className="text-sm text-muted-foreground">Combined metrics for all marketing-enabled clients</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Select value={analyticsDatePreset} onValueChange={setAnalyticsDatePreset}>
+                    <SelectTrigger className="w-[160px]" data-testid="select-analytics-date">
+                      <Calendar className="h-4 w-4 mr-2" />
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="today">Today</SelectItem>
+                      <SelectItem value="yesterday">Yesterday</SelectItem>
+                      <SelectItem value="last7days">Last 7 Days</SelectItem>
+                      <SelectItem value="last30days">Last 30 Days</SelectItem>
+                      <SelectItem value="thisMonth">This Month</SelectItem>
+                      <SelectItem value="lastMonth">Last Month</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => refetchAnalytics()}
+                    data-testid="btn-refresh-analytics"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                  </Button>
+                  <Button 
+                    onClick={() => setShowAddUserDialog(true)}
+                    data-testid="btn-add-user-marketing"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add User
+                  </Button>
+                </div>
               </div>
               
-              {marketingAnalytics && (
+              {analyticsLoading ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                </div>
+              ) : marketingAnalytics && (
                 <>
+                  {/* Metric Cards - First Row */}
                   <div className="grid grid-cols-4 gap-4">
                     <Card>
                       <CardContent className="pt-6">
                         <div className="text-center">
                           <p className="text-sm text-muted-foreground">Active Clients</p>
                           <p className="text-3xl font-bold text-green-600">{marketingAnalytics.summary.activeClients}</p>
+                          <p className="text-xs text-muted-foreground mt-1">of {marketingAnalytics.summary.totalClients} total</p>
                         </div>
                       </CardContent>
                     </Card>
                     <Card>
                       <CardContent className="pt-6">
                         <div className="text-center">
-                          <p className="text-sm text-muted-foreground">MTD Revenue (All)</p>
-                          <p className="text-3xl font-bold text-blue-600">₹{(marketingAnalytics.summary.totalRevenue / 100000).toFixed(1)}L</p>
+                          <p className="text-sm text-muted-foreground">Total Revenue</p>
+                          <p className="text-3xl font-bold text-blue-600">
+                            ₹{marketingAnalytics.summary.totalRevenue >= 100000 
+                              ? `${(marketingAnalytics.summary.totalRevenue / 100000).toFixed(1)}L`
+                              : `${(marketingAnalytics.summary.totalRevenue / 1000).toFixed(1)}K`}
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-1">Delivered orders</p>
                         </div>
                       </CardContent>
                     </Card>
                     <Card>
                       <CardContent className="pt-6">
                         <div className="text-center">
-                          <p className="text-sm text-muted-foreground">Expected Fees</p>
-                          <p className="text-3xl font-bold text-purple-600">₹{(marketingAnalytics.summary.totalExpectedFees / 1000).toFixed(1)}K</p>
+                          <p className="text-sm text-muted-foreground">Total Ad Spend</p>
+                          <p className="text-3xl font-bold text-red-600">
+                            ₹{marketingAnalytics.summary.totalAdSpend >= 100000 
+                              ? `${(marketingAnalytics.summary.totalAdSpend / 100000).toFixed(1)}L`
+                              : `${(marketingAnalytics.summary.totalAdSpend / 1000).toFixed(1)}K`}
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-1">All orders</p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                    <Card>
+                      <CardContent className="pt-6">
+                        <div className="text-center">
+                          <p className="text-sm text-muted-foreground">Avg ROAS</p>
+                          <p className="text-3xl font-bold text-indigo-600">{marketingAnalytics.summary.avgRoas.toFixed(2)}x</p>
+                          <p className="text-xs text-muted-foreground mt-1">Revenue ÷ Ad Spend</p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </div>
+                  
+                  {/* Metric Cards - Second Row */}
+                  <div className="grid grid-cols-3 gap-4">
+                    <Card>
+                      <CardContent className="pt-6">
+                        <div className="text-center">
+                          <p className="text-sm text-muted-foreground">Agency Fees</p>
+                          <p className="text-3xl font-bold text-purple-600">
+                            ₹{marketingAnalytics.summary.totalFees >= 100000 
+                              ? `${(marketingAnalytics.summary.totalFees / 100000).toFixed(1)}L`
+                              : `${(marketingAnalytics.summary.totalFees / 1000).toFixed(1)}K`}
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-1">Based on selected date range</p>
                         </div>
                       </CardContent>
                     </Card>
@@ -1850,51 +2003,127 @@ export default function Admin() {
                       <CardContent className="pt-6">
                         <div className="text-center">
                           <p className="text-sm text-muted-foreground">Total Wallet Balance</p>
-                          <p className="text-3xl font-bold text-amber-600">₹{(marketingAnalytics.summary.totalWalletBalance / 1000).toFixed(1)}K</p>
+                          <p className="text-3xl font-bold text-amber-600">
+                            ₹{marketingAnalytics.summary.totalWalletBalance >= 100000 
+                              ? `${(marketingAnalytics.summary.totalWalletBalance / 100000).toFixed(1)}L`
+                              : `${(marketingAnalytics.summary.totalWalletBalance / 1000).toFixed(1)}K`}
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-1">Real-time balance</p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                    <Card className="border-dashed border-2">
+                      <CardContent className="pt-6">
+                        <div className="text-center">
+                          <p className="text-sm text-muted-foreground flex items-center justify-center gap-1">
+                            <TrendingUp className="h-3 w-3" />
+                            Predicted Fees (This Month)
+                          </p>
+                          <p className="text-3xl font-bold text-emerald-600">
+                            ₹{marketingAnalytics.summary.predictedMonthlyFees >= 100000 
+                              ? `${(marketingAnalytics.summary.predictedMonthlyFees / 100000).toFixed(1)}L`
+                              : `${(marketingAnalytics.summary.predictedMonthlyFees / 1000).toFixed(1)}K`}
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Day {marketingAnalytics.summary.dayOfMonth} of {marketingAnalytics.summary.daysInMonth}
+                          </p>
                         </div>
                       </CardContent>
                     </Card>
                   </div>
                   
+                  {/* Clients Table */}
                   <Card>
                     <CardHeader>
-                      <CardTitle>Client Details</CardTitle>
+                      <div className="flex items-center justify-between">
+                        <CardTitle>Client Stores</CardTitle>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm text-muted-foreground">Sort by:</span>
+                          <Select value={analyticsSortBy} onValueChange={setAnalyticsSortBy}>
+                            <SelectTrigger className="w-[130px]" data-testid="select-sort-by">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="revenue">Revenue</SelectItem>
+                              <SelectItem value="adSpend">Ad Spend</SelectItem>
+                              <SelectItem value="roas">ROAS</SelectItem>
+                              <SelectItem value="fees">Fees</SelectItem>
+                              <SelectItem value="balance">Balance</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setAnalyticsSortDir(d => d === "desc" ? "asc" : "desc")}
+                            data-testid="btn-toggle-sort"
+                          >
+                            {analyticsSortDir === "desc" ? "↓" : "↑"}
+                          </Button>
+                        </div>
+                      </div>
                     </CardHeader>
                     <CardContent>
                       <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                           <thead>
                             <tr className="border-b">
-                              <th className="text-left py-2 px-3">Client</th>
-                              <th className="text-right py-2 px-3">MTD Revenue</th>
-                              <th className="text-right py-2 px-3">Fee %</th>
-                              <th className="text-right py-2 px-3">Expected Fee</th>
-                              <th className="text-right py-2 px-3">Deducted</th>
-                              <th className="text-right py-2 px-3">Balance</th>
-                              <th className="text-center py-2 px-3">Status</th>
+                              <th className="text-left py-3 px-3 font-medium">Store</th>
+                              <th className="text-right py-3 px-3 font-medium">Revenue</th>
+                              <th className="text-right py-3 px-3 font-medium">Ad Spend</th>
+                              <th className="text-right py-3 px-3 font-medium">ROAS</th>
+                              <th className="text-right py-3 px-3 font-medium">Fee %</th>
+                              <th className="text-right py-3 px-3 font-medium">Fees</th>
+                              <th className="text-right py-3 px-3 font-medium">Balance</th>
+                              <th className="text-center py-3 px-3 font-medium">Status</th>
                             </tr>
                           </thead>
                           <tbody>
-                            {marketingAnalytics.clients.map((client) => (
+                            {sortedClients.map((client) => (
                               <tr key={client.userId} className="border-b hover:bg-muted/50">
-                                <td className="py-2 px-3">
+                                <td className="py-3 px-3">
                                   <div>
-                                    <p className="font-medium">{client.username || client.email}</p>
+                                    <p className="font-medium">{client.storeName}</p>
                                     <p className="text-xs text-muted-foreground">{client.email}</p>
                                   </div>
                                 </td>
-                                <td className="text-right py-2 px-3">₹{(client.mtdRevenue / 100000).toFixed(2)}L</td>
-                                <td className="text-right py-2 px-3">{client.feePercent}%</td>
-                                <td className="text-right py-2 px-3">₹{client.expectedFee.toLocaleString()}</td>
-                                <td className="text-right py-2 px-3">₹{client.cumulativeDeductions.toLocaleString()}</td>
-                                <td className="text-right py-2 px-3">₹{client.balance.toLocaleString()}</td>
-                                <td className="text-center py-2 px-3">
+                                <td className="text-right py-3 px-3 font-medium">
+                                  ₹{client.revenue >= 100000 
+                                    ? `${(client.revenue / 100000).toFixed(2)}L`
+                                    : client.revenue.toLocaleString()}
+                                </td>
+                                <td className="text-right py-3 px-3 text-red-600">
+                                  ₹{client.adSpend >= 100000 
+                                    ? `${(client.adSpend / 100000).toFixed(2)}L`
+                                    : client.adSpend.toLocaleString()}
+                                </td>
+                                <td className="text-right py-3 px-3">
+                                  <span className={client.roas >= 2 ? "text-green-600 font-medium" : client.roas >= 1 ? "text-amber-600" : "text-red-600"}>
+                                    {client.roas.toFixed(2)}x
+                                  </span>
+                                </td>
+                                <td className="text-right py-3 px-3">{client.feePercent}%</td>
+                                <td className="text-right py-3 px-3 text-purple-600 font-medium">
+                                  ₹{client.fees.toLocaleString()}
+                                </td>
+                                <td className="text-right py-3 px-3">
+                                  <span className={client.balance < 5000 ? "text-red-600" : "text-amber-600"}>
+                                    ₹{client.balance.toLocaleString()}
+                                  </span>
+                                </td>
+                                <td className="text-center py-3 px-3">
                                   <Badge variant={client.status === "active" ? "default" : "destructive"}>
                                     {client.status}
                                   </Badge>
                                 </td>
                               </tr>
                             ))}
+                            {sortedClients.length === 0 && (
+                              <tr>
+                                <td colSpan={8} className="py-8 text-center text-muted-foreground">
+                                  No marketing clients found
+                                </td>
+                              </tr>
+                            )}
                           </tbody>
                         </table>
                       </div>

@@ -8567,54 +8567,108 @@ export async function registerRoutes(
     });
   });
 
-  // Admin - Marketing analytics overview
+  // Admin - Marketing analytics overview with date filtering
   app.get("/api/admin/marketing-analytics", async (req, res) => {
     await requireAdmin(req, res, async () => {
       try {
+        const { startDate, endDate } = req.query;
         const now = new Date();
-        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+        
+        // Parse date range (defaults to this month if not provided)
+        let filterStart = new Date(now.getFullYear(), now.getMonth(), 1);
+        let filterEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+        
+        if (startDate && typeof startDate === 'string') {
+          filterStart = new Date(startDate);
+        }
+        if (endDate && typeof endDate === 'string') {
+          filterEnd = new Date(endDate);
+          filterEnd.setHours(23, 59, 59, 999);
+        }
         
         const wallets = await storage.getAllMarketingWallets();
         const enabledWallets = wallets.filter(w => w.isEnabled);
         
         let totalRevenue = 0;
+        let totalAdSpend = 0;
         let totalFees = 0;
         let totalBalance = 0;
         let activeClients = 0;
         let pausedClients = 0;
+        let mtdFeesThisMonth = 0;
         
         const clients: Array<{
           userId: string;
           email: string;
           username: string;
-          mtdRevenue: number;
-          expectedFee: number;
+          storeName: string;
+          revenue: number;
+          adSpend: number;
+          roas: number;
+          fees: number;
           cumulativeDeductions: number;
           balance: number;
           status: string;
           feePercent: number;
-          minimumFee: number;
         }> = [];
         
         for (const wallet of enabledWallets) {
-          const user = await storage.getUser(parseInt(wallet.userId));
+          const user = await storage.getUser(wallet.userId);
           if (!user) continue;
           
-          // Use calculateDailyFee to get MTD revenue - this respects walletStartDate
+          // Get user's store to fetch orders
+          const store = await storage.getStoreByUserId(wallet.userId);
+          if (!store) continue;
+          
+          // Fetch orders for the date range
+          const orders = await storage.getOrders(store.id);
+          const filteredOrders = orders.filter(o => {
+            const orderDate = new Date(o.orderDate);
+            return orderDate >= filterStart && orderDate <= filterEnd;
+          });
+          
+          // Calculate metrics for filtered date range
+          let clientRevenue = 0;
+          let clientAdSpend = 0;
+          
+          for (const order of filteredOrders) {
+            // Only count delivered orders for revenue
+            if (order.status === 'Delivered') {
+              clientRevenue += parseFloat(order.subtotalPrice);
+            }
+            // Ad spend is counted for all orders (ads were spent regardless of delivery)
+            clientAdSpend += parseFloat(order.adCost || '0');
+          }
+          
+          const clientRoas = clientAdSpend > 0 ? clientRevenue / clientAdSpend : 0;
+          
+          // Use calculateDailyFee to get current MTD metrics (for expected fees this month)
           const calculation = await calculateDailyFee(wallet.userId);
           
           const balance = parseFloat(wallet.balance || "0");
-          const minimumFee = parseFloat(wallet.minimumFee || "20000");
-          // Use mtdRevenue from calculation to ensure consistency (respects walletStartDate)
-          const mtdRevenue = calculation?.mtdRevenue || 0;
-          const expectedFee = calculation?.expectedMonthlyFee || minimumFee;
           const cumulativeDeductions = calculation?.cumulativeDeductions || 0;
           const feePercent = calculation?.feePercent || 0;
           
-          totalRevenue += mtdRevenue;
-          totalFees += expectedFee;
+          // Calculate fees for the filtered date range based on revenue
+          const slabs = await storage.getRevenueSlabs();
+          let applicableFeePercent = 3; // Default 3%
+          for (const slab of slabs) {
+            const min = parseFloat(slab.minRevenue || '0');
+            const max = slab.maxRevenue ? parseFloat(slab.maxRevenue) : Infinity;
+            if (clientRevenue >= min && clientRevenue < max) {
+              applicableFeePercent = parseFloat(slab.feePercent);
+              break;
+            }
+          }
+          const clientFees = clientRevenue * (applicableFeePercent / 100);
+          const minimumFee = parseFloat(wallet.minimumFee || "20000");
+          const finalFees = Math.max(clientFees, minimumFee);
+          
+          totalRevenue += clientRevenue;
+          totalAdSpend += clientAdSpend;
+          totalFees += finalFees;
           totalBalance += balance;
+          mtdFeesThisMonth += (calculation?.expectedMonthlyFee || minimumFee);
           
           if (wallet.status === "active") {
             activeClients++;
@@ -8626,17 +8680,25 @@ export async function registerRoutes(
             userId: wallet.userId,
             email: user.email || "",
             username: user.username || "",
-            mtdRevenue,
-            expectedFee,
+            storeName: store.name || user.username || user.email || "",
+            revenue: clientRevenue,
+            adSpend: clientAdSpend,
+            roas: clientRoas,
+            fees: finalFees,
             cumulativeDeductions,
             balance,
             status: wallet.status || "active",
-            feePercent,
-            minimumFee,
+            feePercent: applicableFeePercent,
           });
         }
         
-        const avgFeePercent = totalRevenue > 0 ? (totalFees / totalRevenue) * 100 : 0;
+        // Calculate weighted average ROAS
+        const avgRoas = totalAdSpend > 0 ? totalRevenue / totalAdSpend : 0;
+        
+        // Calculate predicted fees for this month
+        const dayOfMonth = now.getDate();
+        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        const predictedMonthlyFees = dayOfMonth > 0 ? (mtdFeesThisMonth / dayOfMonth) * daysInMonth : 0;
         
         res.json({
           summary: {
@@ -8644,12 +8706,19 @@ export async function registerRoutes(
             activeClients,
             pausedClients,
             totalRevenue,
-            totalExpectedFees: totalFees,
+            totalAdSpend,
+            avgRoas,
+            totalFees,
             totalWalletBalance: totalBalance,
-            avgFeePercent: avgFeePercent.toFixed(2),
-            month: monthStart.toISOString(),
+            predictedMonthlyFees,
+            dayOfMonth,
+            daysInMonth,
           },
-          clients: clients.sort((a, b) => b.mtdRevenue - a.mtdRevenue),
+          clients: clients.sort((a, b) => b.revenue - a.revenue),
+          dateRange: {
+            start: filterStart.toISOString(),
+            end: filterEnd.toISOString(),
+          },
         });
       } catch (error) {
         console.error("Marketing analytics error:", error);
