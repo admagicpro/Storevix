@@ -16,13 +16,59 @@ import {
   Plus, Trash2, Edit, LogIn, ChevronDown, X, AlertTriangle, User,
   Wallet, CreditCard, RefreshCw, History, Percent, Play, CheckCircle, XCircle, Pause, FileText, ExternalLink, IndianRupee
 } from "lucide-react";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from "recharts";
 import { AdminLayout } from "@/components/admin-layout";
 import MetaAdsManager from "@/pages/meta-ads-manager";
+
+function AnimatedNumber({ value, formatter, decimals = 0 }: { value: number; formatter?: (n: number) => string; decimals?: number }) {
+  const [displayValue, setDisplayValue] = useState(value);
+  const previousValueRef = useRef(value);
+  
+  useEffect(() => {
+    const startValue = previousValueRef.current;
+    const endValue = value;
+    
+    if (startValue === endValue) return;
+    
+    const duration = 800;
+    const startTime = performance.now();
+    let animationFrame: number;
+    
+    const animate = (currentTime: number) => {
+      const elapsed = currentTime - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      
+      const easeOutQuart = 1 - Math.pow(1 - progress, 4);
+      const current = startValue + (endValue - startValue) * easeOutQuart;
+      
+      setDisplayValue(current);
+      
+      if (progress < 1) {
+        animationFrame = requestAnimationFrame(animate);
+      } else {
+        previousValueRef.current = endValue;
+      }
+    };
+    
+    animationFrame = requestAnimationFrame(animate);
+    
+    return () => {
+      if (animationFrame) {
+        cancelAnimationFrame(animationFrame);
+      }
+    };
+  }, [value]);
+  
+  const roundedValue = decimals > 0 
+    ? Number(displayValue.toFixed(decimals)) 
+    : Math.round(displayValue);
+  const formatted = formatter ? formatter(roundedValue) : roundedValue.toString();
+  return <>{formatted}</>;
+}
 
 const ADMIN_EMAIL = "osmgrowthfactory@gmail.com";
 
@@ -1641,8 +1687,8 @@ export default function Admin() {
                       <Users className="h-4 w-4" />
                       <span className="text-xs font-medium">Active Clients</span>
                     </div>
-                    <p className="text-2xl font-bold">{marketingAnalytics.summary.activeClients}</p>
-                    <p className="text-xs text-muted-foreground">of {marketingAnalytics.summary.totalClients} total</p>
+                    <p className="text-2xl font-bold"><AnimatedNumber value={marketingAnalytics.summary.activeClients} /></p>
+                    <p className="text-xs text-muted-foreground">of <AnimatedNumber value={marketingAnalytics.summary.totalClients} /> total</p>
                   </CardContent>
                 </Card>
                 <Card className="bg-gradient-to-br from-blue-500/10 to-indigo-500/10 border-blue-500/20">
@@ -1651,7 +1697,7 @@ export default function Admin() {
                       <IndianRupee className="h-4 w-4" />
                       <span className="text-xs font-medium">MTD Revenue</span>
                     </div>
-                    <p className="text-2xl font-bold">₹{(marketingAnalytics.summary.totalRevenue / 100000).toFixed(1)}L</p>
+                    <p className="text-2xl font-bold">₹<AnimatedNumber value={marketingAnalytics.summary.totalRevenue / 100000} decimals={1} />L</p>
                     <p className="text-xs text-muted-foreground">Across all clients</p>
                   </CardContent>
                 </Card>
@@ -1661,8 +1707,8 @@ export default function Admin() {
                       <TrendingUp className="h-4 w-4" />
                       <span className="text-xs font-medium">Expected Fees</span>
                     </div>
-                    <p className="text-2xl font-bold">₹{(marketingAnalytics.summary.totalFees / 1000).toFixed(0)}K</p>
-                    <p className="text-xs text-muted-foreground">ROAS: {marketingAnalytics.summary.avgRoas.toFixed(1)}x</p>
+                    <p className="text-2xl font-bold">₹<AnimatedNumber value={marketingAnalytics.summary.totalFees / 1000} decimals={0} />K</p>
+                    <p className="text-xs text-muted-foreground">ROAS: <AnimatedNumber value={marketingAnalytics.summary.avgRoas} decimals={1} />x</p>
                   </CardContent>
                 </Card>
                 <Card className="bg-gradient-to-br from-amber-500/10 to-orange-500/10 border-amber-500/20">
@@ -1671,8 +1717,8 @@ export default function Admin() {
                       <Wallet className="h-4 w-4" />
                       <span className="text-xs font-medium">Total Balance</span>
                     </div>
-                    <p className="text-2xl font-bold">₹{(marketingAnalytics.summary.totalWalletBalance / 1000).toFixed(0)}K</p>
-                    <p className="text-xs text-muted-foreground">{marketingAnalytics.summary.pausedClients} paused</p>
+                    <p className="text-2xl font-bold">₹<AnimatedNumber value={marketingAnalytics.summary.totalWalletBalance / 1000} decimals={0} />K</p>
+                    <p className="text-xs text-muted-foreground"><AnimatedNumber value={marketingAnalytics.summary.pausedClients} /> paused</p>
                   </CardContent>
                 </Card>
               </div>
@@ -2013,8 +2059,8 @@ export default function Admin() {
                       <CardContent className="pt-6">
                         <div className="text-center">
                           <p className="text-sm text-muted-foreground">Active Clients</p>
-                          <p className="text-3xl font-bold text-green-600">{marketingAnalytics.summary.activeClients}</p>
-                          <p className="text-xs text-muted-foreground mt-1">of {marketingAnalytics.summary.totalClients} total</p>
+                          <p className="text-3xl font-bold text-green-600"><AnimatedNumber value={marketingAnalytics.summary.activeClients} /></p>
+                          <p className="text-xs text-muted-foreground mt-1">of <AnimatedNumber value={marketingAnalytics.summary.totalClients} /> total</p>
                         </div>
                       </CardContent>
                     </Card>
@@ -2023,9 +2069,12 @@ export default function Admin() {
                         <div className="text-center">
                           <p className="text-sm text-muted-foreground">Total Revenue</p>
                           <p className="text-3xl font-bold text-blue-600">
-                            ₹{marketingAnalytics.summary.totalRevenue >= 100000 
-                              ? `${(marketingAnalytics.summary.totalRevenue / 100000).toFixed(1)}L`
-                              : `${(marketingAnalytics.summary.totalRevenue / 1000).toFixed(1)}K`}
+                            ₹<AnimatedNumber 
+                              value={marketingAnalytics.summary.totalRevenue >= 100000 
+                                ? marketingAnalytics.summary.totalRevenue / 100000 
+                                : marketingAnalytics.summary.totalRevenue / 1000} 
+                              decimals={1} 
+                            />{marketingAnalytics.summary.totalRevenue >= 100000 ? 'L' : 'K'}
                           </p>
                           <p className="text-xs text-muted-foreground mt-1">Delivered orders</p>
                         </div>
@@ -2036,9 +2085,12 @@ export default function Admin() {
                         <div className="text-center">
                           <p className="text-sm text-muted-foreground">Total Ad Spend</p>
                           <p className="text-3xl font-bold text-red-600">
-                            ₹{marketingAnalytics.summary.totalAdSpend >= 100000 
-                              ? `${(marketingAnalytics.summary.totalAdSpend / 100000).toFixed(1)}L`
-                              : `${(marketingAnalytics.summary.totalAdSpend / 1000).toFixed(1)}K`}
+                            ₹<AnimatedNumber 
+                              value={marketingAnalytics.summary.totalAdSpend >= 100000 
+                                ? marketingAnalytics.summary.totalAdSpend / 100000 
+                                : marketingAnalytics.summary.totalAdSpend / 1000} 
+                              decimals={1} 
+                            />{marketingAnalytics.summary.totalAdSpend >= 100000 ? 'L' : 'K'}
                           </p>
                           <p className="text-xs text-muted-foreground mt-1">All orders</p>
                         </div>
@@ -2048,7 +2100,7 @@ export default function Admin() {
                       <CardContent className="pt-6">
                         <div className="text-center">
                           <p className="text-sm text-muted-foreground">Avg ROAS</p>
-                          <p className="text-3xl font-bold text-indigo-600">{marketingAnalytics.summary.avgRoas.toFixed(2)}x</p>
+                          <p className="text-3xl font-bold text-indigo-600"><AnimatedNumber value={marketingAnalytics.summary.avgRoas} decimals={2} />x</p>
                           <p className="text-xs text-muted-foreground mt-1">Revenue ÷ Ad Spend</p>
                         </div>
                       </CardContent>
@@ -2062,9 +2114,12 @@ export default function Admin() {
                         <div className="text-center">
                           <p className="text-sm text-muted-foreground">Agency Fees</p>
                           <p className="text-3xl font-bold text-purple-600">
-                            ₹{marketingAnalytics.summary.totalFees >= 100000 
-                              ? `${(marketingAnalytics.summary.totalFees / 100000).toFixed(1)}L`
-                              : `${(marketingAnalytics.summary.totalFees / 1000).toFixed(1)}K`}
+                            ₹<AnimatedNumber 
+                              value={marketingAnalytics.summary.totalFees >= 100000 
+                                ? marketingAnalytics.summary.totalFees / 100000 
+                                : marketingAnalytics.summary.totalFees / 1000} 
+                              decimals={1} 
+                            />{marketingAnalytics.summary.totalFees >= 100000 ? 'L' : 'K'}
                           </p>
                           <p className="text-xs text-muted-foreground mt-1">Based on selected date range</p>
                         </div>
@@ -2075,9 +2130,12 @@ export default function Admin() {
                         <div className="text-center">
                           <p className="text-sm text-muted-foreground">Total Wallet Balance</p>
                           <p className="text-3xl font-bold text-amber-600">
-                            ₹{marketingAnalytics.summary.totalWalletBalance >= 100000 
-                              ? `${(marketingAnalytics.summary.totalWalletBalance / 100000).toFixed(1)}L`
-                              : `${(marketingAnalytics.summary.totalWalletBalance / 1000).toFixed(1)}K`}
+                            ₹<AnimatedNumber 
+                              value={marketingAnalytics.summary.totalWalletBalance >= 100000 
+                                ? marketingAnalytics.summary.totalWalletBalance / 100000 
+                                : marketingAnalytics.summary.totalWalletBalance / 1000} 
+                              decimals={1} 
+                            />{marketingAnalytics.summary.totalWalletBalance >= 100000 ? 'L' : 'K'}
                           </p>
                           <p className="text-xs text-muted-foreground mt-1">Real-time balance</p>
                         </div>
@@ -2091,12 +2149,15 @@ export default function Admin() {
                             Predicted Fees (This Month)
                           </p>
                           <p className="text-3xl font-bold text-emerald-600">
-                            ₹{marketingAnalytics.summary.predictedMonthlyFees >= 100000 
-                              ? `${(marketingAnalytics.summary.predictedMonthlyFees / 100000).toFixed(1)}L`
-                              : `${(marketingAnalytics.summary.predictedMonthlyFees / 1000).toFixed(1)}K`}
+                            ₹<AnimatedNumber 
+                              value={marketingAnalytics.summary.predictedMonthlyFees >= 100000 
+                                ? marketingAnalytics.summary.predictedMonthlyFees / 100000 
+                                : marketingAnalytics.summary.predictedMonthlyFees / 1000} 
+                              decimals={1} 
+                            />{marketingAnalytics.summary.predictedMonthlyFees >= 100000 ? 'L' : 'K'}
                           </p>
                           <p className="text-xs text-muted-foreground mt-1">
-                            Day {marketingAnalytics.summary.dayOfMonth} of {marketingAnalytics.summary.daysInMonth}
+                            Day <AnimatedNumber value={marketingAnalytics.summary.dayOfMonth} /> of {marketingAnalytics.summary.daysInMonth}
                           </p>
                         </div>
                       </CardContent>
