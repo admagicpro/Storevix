@@ -2326,7 +2326,7 @@ export class DatabaseStorage implements IStorage {
       storeId: schema.orders.storeId,
       orderCount: drizzleSql<number>`count(*)::int`,
       deliveredCount: drizzleSql<number>`count(*) filter (where status = 'Delivered')::int`,
-      revenue: drizzleSql<number>`coalesce(sum(case when status = 'Delivered' then selling_price::numeric else 0 end), 0)::numeric`
+      revenue: drizzleSql<number>`coalesce(sum(case when status = 'Delivered' then (selling_price::numeric - coalesce(total_refunds::numeric, 0)) else 0 end), 0)::numeric`
     })
       .from(schema.orders)
       .where(and(

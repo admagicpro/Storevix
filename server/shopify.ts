@@ -4,7 +4,7 @@ const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
  * Validate Shopify credentials by making a simple API call
  * Returns { valid: boolean, error?: string }
  */
-export async function validateShopifyCredentials(storeUrl: string, accessToken: string): Promise<{ valid: boolean; error?: string }> {
+export async function validateShopifyCredentials(storeUrl: string, accessToken: string): Promise<{ valid: boolean; error?: string; shopName?: string }> {
   try {
     // Clean up store URL - remove https://, trailing slashes
     let cleanUrl = storeUrl.trim();
@@ -20,7 +20,9 @@ export async function validateShopifyCredentials(storeUrl: string, accessToken: 
     });
 
     if (response.ok) {
-      return { valid: true };
+      const data = await response.json();
+      const shopName = data.shop?.name || null;
+      return { valid: true, shopName };
     }
 
     if (response.status === 401) {
@@ -39,6 +41,33 @@ export async function validateShopifyCredentials(storeUrl: string, accessToken: 
   } catch (error) {
     console.error("Shopify credential validation error:", error);
     return { valid: false, error: "Could not connect to Shopify. Please check your store URL format." };
+  }
+}
+
+/**
+ * Fetch shop info (name, etc) from Shopify API
+ */
+export async function fetchShopifyShopInfo(storeUrl: string, accessToken: string): Promise<{ name: string | null; domain: string | null }> {
+  try {
+    const cleanUrl = normalizeStoreUrl(storeUrl);
+    const response = await fetch(`https://${cleanUrl}/admin/api/2024-10/shop.json`, {
+      headers: {
+        "X-Shopify-Access-Token": accessToken,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (response.ok) {
+      const data = await response.json();
+      return {
+        name: data.shop?.name || null,
+        domain: data.shop?.domain || null
+      };
+    }
+    return { name: null, domain: null };
+  } catch (error) {
+    console.error("Error fetching Shopify shop info:", error);
+    return { name: null, domain: null };
   }
 }
 

@@ -3127,6 +3127,7 @@ export async function registerRoutes(
         shopifyAccessToken: accessToken,
         shopifyApiKey: apiKey,
         shopifyApiSecret: apiSecret,
+        shopifyStoreName: validation.shopName || null,
       });
       if (!store) {
         return res.status(404).json({ error: "Store not found" });
@@ -8634,11 +8635,19 @@ export async function registerRoutes(
           // Check if this client is stale
           const lastSynced = store!.shopifyLastSyncedAt;
           const isStale = !lastSynced || (now.getTime() - new Date(lastSynced).getTime() > staleThreshold);
+          // Determine display name: user override > Shopify name > default
+          const displayName = (store!.name !== "My Store" ? store!.name : null) 
+            || store!.shopifyStoreName 
+            || store!.name 
+            || user!.username 
+            || user!.email 
+            || "";
+            
           if (isStale) {
             staleClients.push({
               userId: wallet.userId,
               storeId: store!.id,
-              storeName: store!.name || user!.username || user!.email || "",
+              storeName: displayName,
               lastSyncedAt: lastSynced ? lastSynced.toISOString() : null
             });
           }
@@ -8670,7 +8679,7 @@ export async function registerRoutes(
             userId: wallet.userId,
             email: user!.email || "",
             username: user!.username || "",
-            storeName: store!.name || user!.username || user!.email || "",
+            storeName: displayName,
             storeId: store!.id,
             revenue: clientRevenue,
             adSpend: clientAdSpend,

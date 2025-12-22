@@ -2047,118 +2047,84 @@ export default function Admin() {
               </div>
               
               {analyticsLoading ? (
-                <div className="flex items-center justify-center py-12">
-                  <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                 </div>
               ) : marketingAnalytics && (
                 <>
-                  {/* Metric Cards - First Row */}
-                  <div className="grid grid-cols-4 gap-4">
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="text-center">
-                          <p className="text-sm text-muted-foreground">Active Clients</p>
-                          <p className="text-3xl font-bold text-green-600"><AnimatedNumber value={marketingAnalytics.summary.activeClients} /></p>
-                          <p className="text-xs text-muted-foreground mt-1">of <AnimatedNumber value={marketingAnalytics.summary.totalClients} /> total</p>
-                        </div>
+                  {/* Compact Metric Cards - Single Row */}
+                  <div className="grid grid-cols-6 gap-3">
+                    <Card className="shadow-sm">
+                      <CardContent className="p-3">
+                        <p className="text-xs text-muted-foreground">Active Clients</p>
+                        <p className="text-xl font-semibold text-green-600"><AnimatedNumber value={marketingAnalytics.summary.activeClients} /></p>
+                        <p className="text-[10px] text-muted-foreground">of {marketingAnalytics.summary.totalClients} total</p>
                       </CardContent>
                     </Card>
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="text-center">
-                          <p className="text-sm text-muted-foreground">Total Revenue</p>
-                          <p className="text-3xl font-bold text-blue-600">
-                            ₹<AnimatedNumber 
-                              value={marketingAnalytics.summary.totalRevenue >= 100000 
-                                ? marketingAnalytics.summary.totalRevenue / 100000 
-                                : marketingAnalytics.summary.totalRevenue / 1000} 
-                              decimals={1} 
-                            />{marketingAnalytics.summary.totalRevenue >= 100000 ? 'L' : 'K'}
-                          </p>
-                          <p className="text-xs text-muted-foreground mt-1">Delivered orders</p>
-                        </div>
+                    <Card className="shadow-sm">
+                      <CardContent className="p-3">
+                        <p className="text-xs text-muted-foreground">Net Revenue</p>
+                        <p className="text-xl font-semibold text-blue-600">
+                          ₹<AnimatedNumber 
+                            value={marketingAnalytics.summary.totalRevenue >= 100000 
+                              ? marketingAnalytics.summary.totalRevenue / 100000 
+                              : marketingAnalytics.summary.totalRevenue / 1000} 
+                            decimals={1} 
+                          />{marketingAnalytics.summary.totalRevenue >= 100000 ? 'L' : 'K'}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">Delivered - Refunds</p>
                       </CardContent>
                     </Card>
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="text-center">
-                          <p className="text-sm text-muted-foreground">Total Ad Spend</p>
-                          <p className="text-3xl font-bold text-red-600">
-                            ₹<AnimatedNumber 
-                              value={marketingAnalytics.summary.totalAdSpend >= 100000 
-                                ? marketingAnalytics.summary.totalAdSpend / 100000 
-                                : marketingAnalytics.summary.totalAdSpend / 1000} 
-                              decimals={1} 
-                            />{marketingAnalytics.summary.totalAdSpend >= 100000 ? 'L' : 'K'}
-                          </p>
-                          <p className="text-xs text-muted-foreground mt-1">All orders</p>
-                        </div>
+                    <Card className="shadow-sm">
+                      <CardContent className="p-3">
+                        <p className="text-xs text-muted-foreground">Ad Spend</p>
+                        <p className="text-xl font-semibold text-red-600">
+                          ₹<AnimatedNumber 
+                            value={marketingAnalytics.summary.totalAdSpend >= 100000 
+                              ? marketingAnalytics.summary.totalAdSpend / 100000 
+                              : marketingAnalytics.summary.totalAdSpend / 1000} 
+                            decimals={1} 
+                          />{marketingAnalytics.summary.totalAdSpend >= 100000 ? 'L' : 'K'}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">Meta spend</p>
                       </CardContent>
                     </Card>
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="text-center">
-                          <p className="text-sm text-muted-foreground">Avg ROAS</p>
-                          <p className="text-3xl font-bold text-indigo-600"><AnimatedNumber value={marketingAnalytics.summary.avgRoas} decimals={2} />x</p>
-                          <p className="text-xs text-muted-foreground mt-1">Revenue ÷ Ad Spend</p>
-                        </div>
+                    <Card className="shadow-sm">
+                      <CardContent className="p-3">
+                        <p className="text-xs text-muted-foreground">Avg ROAS</p>
+                        <p className="text-xl font-semibold text-indigo-600"><AnimatedNumber value={marketingAnalytics.summary.avgRoas} decimals={2} />x</p>
+                        <p className="text-[10px] text-muted-foreground">Revenue ÷ Spend</p>
                       </CardContent>
                     </Card>
-                  </div>
-                  
-                  {/* Metric Cards - Second Row */}
-                  <div className="grid grid-cols-3 gap-4">
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="text-center">
-                          <p className="text-sm text-muted-foreground">Agency Fees</p>
-                          <p className="text-3xl font-bold text-purple-600">
-                            ₹<AnimatedNumber 
-                              value={marketingAnalytics.summary.totalFees >= 100000 
-                                ? marketingAnalytics.summary.totalFees / 100000 
-                                : marketingAnalytics.summary.totalFees / 1000} 
-                              decimals={1} 
-                            />{marketingAnalytics.summary.totalFees >= 100000 ? 'L' : 'K'}
-                          </p>
-                          <p className="text-xs text-muted-foreground mt-1">Based on selected date range</p>
-                        </div>
+                    <Card className="shadow-sm">
+                      <CardContent className="p-3">
+                        <p className="text-xs text-muted-foreground">Agency Fees</p>
+                        <p className="text-xl font-semibold text-purple-600">
+                          ₹<AnimatedNumber 
+                            value={marketingAnalytics.summary.totalFees >= 100000 
+                              ? marketingAnalytics.summary.totalFees / 100000 
+                              : marketingAnalytics.summary.totalFees / 1000} 
+                            decimals={1} 
+                          />{marketingAnalytics.summary.totalFees >= 100000 ? 'L' : 'K'}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">This period</p>
                       </CardContent>
                     </Card>
-                    <Card>
-                      <CardContent className="pt-6">
-                        <div className="text-center">
-                          <p className="text-sm text-muted-foreground">Total Wallet Balance</p>
-                          <p className="text-3xl font-bold text-amber-600">
-                            ₹<AnimatedNumber 
-                              value={marketingAnalytics.summary.totalWalletBalance >= 100000 
-                                ? marketingAnalytics.summary.totalWalletBalance / 100000 
-                                : marketingAnalytics.summary.totalWalletBalance / 1000} 
-                              decimals={1} 
-                            />{marketingAnalytics.summary.totalWalletBalance >= 100000 ? 'L' : 'K'}
-                          </p>
-                          <p className="text-xs text-muted-foreground mt-1">Real-time balance</p>
-                        </div>
-                      </CardContent>
-                    </Card>
-                    <Card className="border-dashed border-2">
-                      <CardContent className="pt-6">
-                        <div className="text-center">
-                          <p className="text-sm text-muted-foreground flex items-center justify-center gap-1">
-                            <TrendingUp className="h-3 w-3" />
-                            Predicted Fees (This Month)
-                          </p>
-                          <p className="text-3xl font-bold text-emerald-600">
-                            ₹<AnimatedNumber 
-                              value={marketingAnalytics.summary.predictedMonthlyFees >= 100000 
-                                ? marketingAnalytics.summary.predictedMonthlyFees / 100000 
-                                : marketingAnalytics.summary.predictedMonthlyFees / 1000} 
-                              decimals={1} 
-                            />{marketingAnalytics.summary.predictedMonthlyFees >= 100000 ? 'L' : 'K'}
-                          </p>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Day <AnimatedNumber value={marketingAnalytics.summary.dayOfMonth} /> of {marketingAnalytics.summary.daysInMonth}
-                          </p>
-                        </div>
+                    <Card className="shadow-sm border-dashed">
+                      <CardContent className="p-3">
+                        <p className="text-xs text-muted-foreground flex items-center gap-1">
+                          <TrendingUp className="h-3 w-3" />
+                          Predicted
+                        </p>
+                        <p className="text-xl font-semibold text-emerald-600">
+                          ₹<AnimatedNumber 
+                            value={marketingAnalytics.summary.predictedMonthlyFees >= 100000 
+                              ? marketingAnalytics.summary.predictedMonthlyFees / 100000 
+                              : marketingAnalytics.summary.predictedMonthlyFees / 1000} 
+                            decimals={1} 
+                          />{marketingAnalytics.summary.predictedMonthlyFees >= 100000 ? 'L' : 'K'}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">Day {marketingAnalytics.summary.dayOfMonth}/{marketingAnalytics.summary.daysInMonth}</p>
                       </CardContent>
                     </Card>
                   </div>

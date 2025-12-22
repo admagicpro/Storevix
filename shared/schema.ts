@@ -38,6 +38,7 @@ export const stores = pgTable("stores", {
   id: serial("id").primaryKey(),
   userId: varchar("user_id"),
   name: text("name").notNull(),
+  shopifyStoreName: text("shopify_store_name"), // Auto-fetched from Shopify API
   shopifyUrl: text("shopify_url"),
   shopifyAccessToken: text("shopify_access_token"),
   shopifyApiKey: text("shopify_api_key"),
