@@ -1,23 +1,32 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Wallet, TrendingUp, Receipt, Calendar, IndianRupee, AlertCircle, Clock, CheckCircle2, ArrowDown, ArrowUp, FileText, HelpCircle } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Wallet, TrendingUp, Receipt, Calendar, IndianRupee, AlertCircle, Clock, CheckCircle2, ArrowDown, ArrowUp, FileText, HelpCircle, Plus, Loader2, Link } from "lucide-react";
 import { format, startOfMonth, subMonths } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useState, useMemo } from "react";
+import { toast } from "sonner";
 
 export default function Marketing() {
+  const queryClient = useQueryClient();
   const [selectedInvoiceMonth, setSelectedInvoiceMonth] = useState<string>(() => {
     const now = new Date();
     return format(startOfMonth(now), "yyyy-MM");
   });
+  const [rechargeDialogOpen, setRechargeDialogOpen] = useState(false);
+  const [rechargeAmount, setRechargeAmount] = useState("");
+  const [screenshotUrl, setScreenshotUrl] = useState("");
 
   const { data: walletData, isLoading: walletLoading } = useQuery({
     queryKey: ["my-wallet"],
     queryFn: async () => {
-      const res = await fetch("/api/marketing/my-wallet");
+      const res = await fetch("/api/marketing/my-wallet", { credentials: "include" });
       return res.json();
     },
   });
@@ -25,7 +34,7 @@ export default function Marketing() {
   const { data: feePreview, isLoading: feeLoading } = useQuery({
     queryKey: ["my-fee-preview"],
     queryFn: async () => {
-      const res = await fetch("/api/marketing/my-fee-preview");
+      const res = await fetch("/api/marketing/my-fee-preview", { credentials: "include" });
       return res.json();
     },
     enabled: walletData?.enabled,
@@ -34,7 +43,7 @@ export default function Marketing() {
   const { data: transactionsData } = useQuery({
     queryKey: ["my-transactions"],
     queryFn: async () => {
-      const res = await fetch("/api/marketing/my-transactions");
+      const res = await fetch("/api/marketing/my-transactions", { credentials: "include" });
       return res.json();
     },
     enabled: walletData?.enabled,
@@ -43,7 +52,7 @@ export default function Marketing() {
   const { data: billingLogsData } = useQuery({
     queryKey: ["my-billing-logs"],
     queryFn: async () => {
-      const res = await fetch("/api/marketing/my-billing-logs");
+      const res = await fetch("/api/marketing/my-billing-logs", { credentials: "include" });
       return res.json();
     },
     enabled: walletData?.enabled,
@@ -52,11 +61,71 @@ export default function Marketing() {
   const { data: invoiceBillingLogs } = useQuery({
     queryKey: ["my-billing-logs", selectedInvoiceMonth],
     queryFn: async () => {
-      const res = await fetch(`/api/marketing/my-billing-logs?month=${selectedInvoiceMonth}-01`);
+      const res = await fetch(`/api/marketing/my-billing-logs?month=${selectedInvoiceMonth}-01`, { credentials: "include" });
       return res.json();
     },
     enabled: walletData?.enabled,
   });
+
+  const { data: myRechargeRequests } = useQuery({
+    queryKey: ["my-recharge-requests"],
+    queryFn: async () => {
+      const res = await fetch("/api/recharge-requests", { credentials: "include" });
+      return res.json();
+    },
+    enabled: walletData?.enabled,
+  });
+
+  const submitRechargeMutation = useMutation({
+    mutationFn: async (data: { amount: number; screenshotUrl?: string }) => {
+      const res = await fetch("/api/recharge-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to submit recharge request");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      toast.success("Recharge request submitted successfully");
+      queryClient.invalidateQueries({ queryKey: ["my-recharge-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["my-wallet"] });
+      setRechargeDialogOpen(false);
+      setRechargeAmount("");
+      setScreenshotUrl("");
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to submit request");
+    },
+  });
+
+  const handleSubmitRecharge = () => {
+    const amount = parseFloat(rechargeAmount);
+    if (!amount || amount <= 0) {
+      toast.error("Please enter a valid amount");
+      return;
+    }
+    let validatedUrl: string | undefined;
+    const trimmedUrl = screenshotUrl.trim();
+    if (trimmedUrl) {
+      try {
+        const url = new URL(trimmedUrl);
+        if (!["http:", "https:"].includes(url.protocol)) {
+          toast.error("Please enter a valid http/https URL for screenshot");
+          return;
+        }
+        validatedUrl = trimmedUrl;
+      } catch {
+        toast.error("Please enter a valid URL for the screenshot");
+        return;
+      }
+    }
+    submitRechargeMutation.mutate({ amount, screenshotUrl: validatedUrl });
+  };
 
   const invoiceSummary = useMemo(() => {
     const logs = invoiceBillingLogs?.logs || [];
@@ -136,12 +205,102 @@ export default function Marketing() {
     }
   };
 
+  const pendingRequests = (myRechargeRequests?.requests || []).filter((r: any) => r.status === "pending");
+
   return (
     <div className="space-y-6" data-testid="marketing-page">
-      <div>
-        <h1 className="text-2xl font-bold">Billing & Wallet</h1>
-        <p className="text-muted-foreground">Manage your marketing wallet and view billing details</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Billing & Wallet</h1>
+          <p className="text-muted-foreground">Manage your marketing wallet and view billing details</p>
+        </div>
+        <Button 
+          onClick={() => setRechargeDialogOpen(true)}
+          data-testid="button-recharge-wallet"
+          className="gap-2"
+        >
+          <Plus className="h-4 w-4" />
+          Recharge Wallet
+        </Button>
       </div>
+
+      <Dialog open={rechargeDialogOpen} onOpenChange={setRechargeDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Recharge Wallet</DialogTitle>
+            <DialogDescription>
+              Submit a recharge request. Add your payment screenshot link for faster processing.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="amount">Amount (₹)</Label>
+              <Input
+                id="amount"
+                type="number"
+                placeholder="Enter amount"
+                value={rechargeAmount}
+                onChange={(e) => setRechargeAmount(e.target.value)}
+                data-testid="input-recharge-amount"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="screenshot-url">Payment Screenshot URL (Optional)</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="screenshot-url"
+                  type="url"
+                  placeholder="Paste image URL (e.g., from Google Drive, Imgur)"
+                  value={screenshotUrl}
+                  onChange={(e) => setScreenshotUrl(e.target.value)}
+                  data-testid="input-screenshot-url"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Upload your screenshot to Google Drive or any image host and paste the link here
+              </p>
+              {screenshotUrl && (
+                <div className="mt-2">
+                  <img 
+                    src={screenshotUrl} 
+                    alt="Payment screenshot preview" 
+                    className="max-h-24 rounded border"
+                    onError={(e) => (e.currentTarget.style.display = "none")}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRechargeDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleSubmitRecharge}
+              disabled={submitRechargeMutation.isPending || !rechargeAmount}
+              data-testid="button-submit-recharge"
+            >
+              {submitRechargeMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : null}
+              Submit Request
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {pendingRequests.length > 0 && (
+        <Card className="border-yellow-500/30 bg-yellow-500/5">
+          <CardContent className="py-3">
+            <div className="flex items-center gap-2 text-yellow-600">
+              <Clock className="h-4 w-4" />
+              <span className="text-sm font-medium">
+                You have {pendingRequests.length} pending recharge request(s) awaiting approval
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card data-testid="wallet-balance-card">

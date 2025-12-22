@@ -252,7 +252,7 @@ interface MarketingAnalytics {
 }
 
 async function fetchMarketingWallets(): Promise<MarketingWalletWithUser[]> {
-  const res = await fetch("/api/admin/marketing/wallets");
+  const res = await fetch("/api/admin/marketing/wallets", { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch wallets");
   return res.json();
 }
@@ -261,31 +261,31 @@ async function fetchMarketingAnalytics(startDate?: string, endDate?: string): Pr
   const params = new URLSearchParams();
   if (startDate) params.append("startDate", startDate);
   if (endDate) params.append("endDate", endDate);
-  const res = await fetch(`/api/admin/marketing-analytics?${params.toString()}`);
+  const res = await fetch(`/api/admin/marketing-analytics?${params.toString()}`, { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch marketing analytics");
   return res.json();
 }
 
 async function fetchGlobalSlabs(): Promise<RevenueSlab[]> {
-  const res = await fetch("/api/admin/marketing/slabs");
+  const res = await fetch("/api/admin/marketing/slabs", { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch slabs");
   return res.json();
 }
 
 async function fetchWalletTransactions(userId: string): Promise<WalletTransaction[]> {
-  const res = await fetch(`/api/admin/marketing/wallet/${userId}/transactions`);
+  const res = await fetch(`/api/admin/marketing/wallet/${userId}/transactions`, { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch transactions");
   return res.json();
 }
 
 async function fetchBillingLogs(userId: string): Promise<BillingLog[]> {
-  const res = await fetch(`/api/admin/marketing/wallet/${userId}/billing-logs`);
+  const res = await fetch(`/api/admin/marketing/wallet/${userId}/billing-logs`, { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch billing logs");
   return res.json();
 }
 
 async function fetchFeePreview(userId: string): Promise<FeePreview> {
-  const res = await fetch(`/api/admin/marketing/billing/preview/${userId}`);
+  const res = await fetch(`/api/admin/marketing/billing/preview/${userId}`, { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch fee preview");
   return res.json();
 }
@@ -296,7 +296,7 @@ interface UserSlabOverride {
 }
 
 async function fetchUserSlabOverride(userId: string): Promise<UserSlabOverride> {
-  const res = await fetch(`/api/admin/marketing/wallet/${userId}/slabs`);
+  const res = await fetch(`/api/admin/marketing/wallet/${userId}/slabs`, { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch user slab override");
   return res.json();
 }
@@ -305,18 +305,19 @@ async function updateUserSlabOverride(userId: string, customSlabs: Array<{ minRe
   const res = await fetch(`/api/admin/marketing/wallet/${userId}/slabs`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ customSlabs, customMinimumFee }),
   });
   if (!res.ok) throw new Error("Failed to update user slab override");
 }
 
 async function enableMarketingService(userId: string): Promise<void> {
-  const res = await fetch(`/api/admin/marketing/enable/${userId}`, { method: "POST" });
+  const res = await fetch(`/api/admin/marketing/enable/${userId}`, { method: "POST", credentials: "include" });
   if (!res.ok) throw new Error("Failed to enable service");
 }
 
 async function disableMarketingService(userId: string): Promise<void> {
-  const res = await fetch(`/api/admin/marketing/disable/${userId}`, { method: "POST" });
+  const res = await fetch(`/api/admin/marketing/disable/${userId}`, { method: "POST", credentials: "include" });
   if (!res.ok) throw new Error("Failed to disable service");
 }
 
@@ -324,6 +325,7 @@ async function rechargeWallet(userId: string, amount: number, description: strin
   const res = await fetch(`/api/admin/marketing/wallet/${userId}/recharge`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ amount, description }),
   });
   if (!res.ok) throw new Error("Failed to recharge wallet");
@@ -333,6 +335,7 @@ async function deductWallet(userId: string, amount: number, description: string)
   const res = await fetch(`/api/admin/marketing/wallet/${userId}/deduct`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ amount, description }),
   });
   if (!res.ok) throw new Error("Failed to deduct from wallet");
@@ -342,6 +345,7 @@ async function updateMinimumFee(userId: string, minimumFee: number): Promise<voi
   const res = await fetch(`/api/admin/marketing/wallet/${userId}/minimum-fee`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ minimumFee }),
   });
   if (!res.ok) throw new Error("Failed to update minimum fee");
@@ -351,6 +355,7 @@ async function updateWalletStartDate(userId: string, walletStartDate: string | n
   const res = await fetch(`/api/admin/marketing/wallet/${userId}/start-date`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ walletStartDate }),
   });
   if (!res.ok) throw new Error("Failed to update wallet start date");
@@ -360,75 +365,76 @@ async function updateGlobalSlabs(slabs: Array<{ minRevenue: number; maxRevenue: 
   const res = await fetch("/api/admin/marketing/slabs", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ slabs }),
   });
   if (!res.ok) throw new Error("Failed to update slabs");
 }
 
 async function runDailyBilling(userId: string): Promise<void> {
-  const res = await fetch(`/api/admin/marketing/billing/run/${userId}`, { method: "POST" });
+  const res = await fetch(`/api/admin/marketing/billing/run/${userId}`, { method: "POST", credentials: "include" });
   if (!res.ok) throw new Error("Failed to run billing");
 }
 
 async function runAllBilling(): Promise<void> {
-  const res = await fetch("/api/admin/marketing/billing/run-all", { method: "POST" });
+  const res = await fetch("/api/admin/marketing/billing/run-all", { method: "POST", credentials: "include" });
   if (!res.ok) throw new Error("Failed to run billing for all");
 }
 
 async function fetchAdminCheck(): Promise<{ isAdmin: boolean; email?: string }> {
-  const res = await fetch("/api/admin/check");
+  const res = await fetch("/api/admin/check", { credentials: "include" });
   return res.json();
 }
 
 async function fetchAdminOverview(): Promise<AdminOverview> {
-  const res = await fetch("/api/admin/overview");
+  const res = await fetch("/api/admin/overview", { credentials: "include" });
   if (!res.ok) throw new Error("Admin access required");
   return res.json();
 }
 
 async function fetchAdminUsers(): Promise<AdminUser[]> {
-  const res = await fetch("/api/admin/users");
+  const res = await fetch("/api/admin/users", { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch users");
   return res.json();
 }
 
 async function fetchAdminStats(): Promise<AdminStats> {
-  const res = await fetch("/api/admin/stats");
+  const res = await fetch("/api/admin/stats", { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch stats");
   return res.json();
 }
 
 async function fetchCoupons(): Promise<Coupon[]> {
-  const res = await fetch("/api/admin/coupons");
+  const res = await fetch("/api/admin/coupons", { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch coupons");
   return res.json();
 }
 
 async function fetchUserDiscounts(): Promise<UserDiscount[]> {
-  const res = await fetch("/api/admin/user-discounts");
+  const res = await fetch("/api/admin/user-discounts", { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch discounts");
   return res.json();
 }
 
 async function fetchPlatformPricing(): Promise<PlatformPricing> {
-  const res = await fetch("/api/admin/pricing");
+  const res = await fetch("/api/admin/pricing", { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch pricing");
   return res.json();
 }
 
 async function fetchImpersonationStatus(): Promise<{ impersonating: boolean; originalAdminId?: string }> {
-  const res = await fetch("/api/admin/impersonation-status");
+  const res = await fetch("/api/admin/impersonation-status", { credentials: "include" });
   return res.json();
 }
 
 async function impersonateUser(userId: string): Promise<any> {
-  const res = await fetch(`/api/admin/impersonate/${userId}`, { method: "POST" });
+  const res = await fetch(`/api/admin/impersonate/${userId}`, { method: "POST", credentials: "include" });
   if (!res.ok) throw new Error("Failed to impersonate");
   return res.json();
 }
 
 async function stopImpersonation(): Promise<void> {
-  const res = await fetch("/api/admin/stop-impersonation", { method: "POST" });
+  const res = await fetch("/api/admin/stop-impersonation", { method: "POST", credentials: "include" });
   if (!res.ok) throw new Error("Failed to stop impersonation");
 }
 
@@ -436,6 +442,7 @@ async function updateUserPlan(userId: string, plan: string): Promise<void> {
   const res = await fetch(`/api/admin/users/${userId}/plan`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ plan }),
   });
   if (!res.ok) throw new Error("Failed to update plan");
@@ -445,6 +452,7 @@ async function updateUserRole(userId: string, role: string): Promise<void> {
   const res = await fetch(`/api/admin/users/${userId}/role`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ role }),
   });
   if (!res.ok) throw new Error("Failed to update role");
@@ -454,6 +462,7 @@ async function updateTokenPermission(userId: string, canUseTokenConnection: bool
   const res = await fetch(`/api/admin/users/${userId}/token-permission`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ canUseTokenConnection }),
   });
   if (!res.ok) throw new Error("Failed to update token permission");
@@ -463,13 +472,14 @@ async function updateBonusDays(userId: string, bonusDays: number): Promise<void>
   const res = await fetch(`/api/admin/users/${userId}/bonus-days`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify({ bonusDays }),
   });
   if (!res.ok) throw new Error("Failed to update bonus days");
 }
 
 async function deleteUser(userId: string): Promise<void> {
-  const res = await fetch(`/api/admin/users/${userId}`, { method: "DELETE" });
+  const res = await fetch(`/api/admin/users/${userId}`, { method: "DELETE", credentials: "include" });
   if (!res.ok) {
     const error = await res.json();
     throw new Error(error.error || "Failed to delete user");
@@ -480,6 +490,7 @@ async function createCoupon(coupon: Partial<Coupon>): Promise<Coupon> {
   const res = await fetch("/api/admin/coupons", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify(coupon),
   });
   if (!res.ok) throw new Error("Failed to create coupon");
@@ -487,7 +498,7 @@ async function createCoupon(coupon: Partial<Coupon>): Promise<Coupon> {
 }
 
 async function deleteCoupon(id: number): Promise<void> {
-  const res = await fetch(`/api/admin/coupons/${id}`, { method: "DELETE" });
+  const res = await fetch(`/api/admin/coupons/${id}`, { method: "DELETE", credentials: "include" });
   if (!res.ok) throw new Error("Failed to delete coupon");
 }
 
@@ -495,6 +506,7 @@ async function createUserDiscount(discount: Partial<UserDiscount>): Promise<User
   const res = await fetch("/api/admin/user-discounts", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify(discount),
   });
   if (!res.ok) throw new Error("Failed to create discount");
@@ -502,7 +514,7 @@ async function createUserDiscount(discount: Partial<UserDiscount>): Promise<User
 }
 
 async function deleteUserDiscount(id: number): Promise<void> {
-  const res = await fetch(`/api/admin/user-discounts/${id}`, { method: "DELETE" });
+  const res = await fetch(`/api/admin/user-discounts/${id}`, { method: "DELETE", credentials: "include" });
   if (!res.ok) throw new Error("Failed to delete discount");
 }
 
@@ -510,6 +522,7 @@ async function updatePlatformPricing(pricing: Partial<PlatformPricing>): Promise
   const res = await fetch("/api/admin/pricing", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     body: JSON.stringify(pricing),
   });
   if (!res.ok) throw new Error("Failed to update pricing");
@@ -2048,21 +2061,21 @@ export default function Admin() {
                   >
                     <RefreshCw className="h-4 w-4" />
                   </Button>
-                  {pendingRechargeRequests?.requests?.length > 0 && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setShowRechargeRequestsDialog(true)}
-                      className="relative"
-                      data-testid="btn-recharge-requests"
-                    >
-                      <Wallet className="h-4 w-4 mr-2" />
-                      Recharge Requests
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowRechargeRequestsDialog(true)}
+                    className="relative"
+                    data-testid="btn-recharge-requests"
+                  >
+                    <Wallet className="h-4 w-4 mr-2" />
+                    Recharge Requests
+                    {pendingRechargeRequests?.requests?.length > 0 && (
                       <span className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center bg-red-500 text-white text-xs rounded-full">
                         {pendingRechargeRequests.requests.length}
                       </span>
-                    </Button>
-                  )}
+                    )}
+                  </Button>
                   <Button 
                     onClick={() => setShowAddUserDialog(true)}
                     data-testid="btn-add-user-marketing"
