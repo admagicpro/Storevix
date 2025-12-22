@@ -181,6 +181,7 @@ interface MarketingAnalytics {
     email: string;
     username: string;
     storeName: string;
+    storeId: number;
     revenue: number;
     adSpend: number;
     roas: number;
@@ -189,6 +190,14 @@ interface MarketingAnalytics {
     balance: number;
     status: string;
     feePercent: number;
+    lastSyncedAt: string | null;
+    isStale: boolean;
+  }>;
+  staleClients: Array<{
+    userId: string;
+    storeId: number;
+    storeName: string;
+    lastSyncedAt: string | null;
   }>;
   dateRange: {
     start: string;
@@ -570,6 +579,10 @@ export default function Admin() {
   const [analyticsSortBy, setAnalyticsSortBy] = useState<string>("revenue");
   const [analyticsSortDir, setAnalyticsSortDir] = useState<"asc" | "desc">("desc");
   
+  // Background sync tracking for stale clients
+  const [syncingStoreIds, setSyncingStoreIds] = useState<number[]>([]);
+  const [syncTriggered, setSyncTriggered] = useState(false);
+  
   // Calculate date range based on preset
   const getAnalyticsDateRange = (): { startDate: string; endDate: string } | undefined => {
     const now = new Date();
@@ -677,7 +690,54 @@ export default function Admin() {
     queryKey: ["admin-marketing-analytics", analyticsDateRange?.startDate, analyticsDateRange?.endDate],
     queryFn: () => fetchMarketingAnalytics(analyticsDateRange?.startDate, analyticsDateRange?.endDate),
     enabled: isAdmin && (activeSection === "marketing" || activeSection === "marketingAnalytics"),
+    refetchInterval: syncingStoreIds.length > 0 ? 5000 : false, // Poll every 5s when syncing
   });
+
+  // Auto-trigger background sync for stale clients when analytics loads
+  useEffect(() => {
+    if (marketingAnalytics?.staleClients && marketingAnalytics.staleClients.length > 0 && !syncTriggered) {
+      const staleStoreIds = marketingAnalytics.staleClients.map(c => c.storeId);
+      setSyncingStoreIds(staleStoreIds);
+      setSyncTriggered(true);
+      
+      // Trigger background sync
+      fetch("/api/admin/marketing-sync-stale", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ storeIds: staleStoreIds }),
+      }).catch(err => console.error("Background sync error:", err));
+    }
+  }, [marketingAnalytics?.staleClients, syncTriggered]);
+
+  // Poll sync status and clear when complete
+  useEffect(() => {
+    if (syncingStoreIds.length === 0) return;
+    
+    const checkStatus = async () => {
+      try {
+        const res = await fetch("/api/admin/marketing-sync-status", { credentials: "include" });
+        if (!res.ok) return;
+        const data = await res.json();
+        
+        // Check if all syncs are complete
+        const stillSyncing = syncingStoreIds.filter(id => {
+          const status = data.statuses?.[id];
+          return status && status.status === 'syncing';
+        });
+        
+        if (stillSyncing.length === 0) {
+          setSyncingStoreIds([]);
+          refetchAnalytics(); // Final refresh
+        }
+      } catch (err) {
+        console.error("Sync status check error:", err);
+      }
+    };
+    
+    const interval = setInterval(checkStatus, 3000);
+    return () => clearInterval(interval);
+  }, [syncingStoreIds, refetchAnalytics]);
   
   // Sort analytics clients
   const sortedClients = useMemo(() => {
@@ -1601,8 +1661,8 @@ export default function Admin() {
                       <TrendingUp className="h-4 w-4" />
                       <span className="text-xs font-medium">Expected Fees</span>
                     </div>
-                    <p className="text-2xl font-bold">₹{(marketingAnalytics.summary.totalExpectedFees / 1000).toFixed(0)}K</p>
-                    <p className="text-xs text-muted-foreground">Avg: {marketingAnalytics.summary.avgFeePercent}%</p>
+                    <p className="text-2xl font-bold">₹{(marketingAnalytics.summary.totalFees / 1000).toFixed(0)}K</p>
+                    <p className="text-xs text-muted-foreground">ROAS: {marketingAnalytics.summary.avgRoas.toFixed(1)}x</p>
                   </CardContent>
                 </Card>
                 <Card className="bg-gradient-to-br from-amber-500/10 to-orange-500/10 border-amber-500/20">
@@ -1894,8 +1954,19 @@ export default function Admin() {
               {/* Header with Add User button and Date Filter */}
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="text-2xl font-bold">Marketing Analytics</h2>
-                  <p className="text-sm text-muted-foreground">Combined metrics for all marketing-enabled clients</p>
+                  <h2 className="text-2xl font-bold flex items-center gap-2">
+                    Marketing Analytics
+                    {syncingStoreIds.length > 0 && (
+                      <span className="text-sm font-normal text-muted-foreground flex items-center gap-1 bg-blue-50 dark:bg-blue-900/20 px-2 py-1 rounded-full">
+                        <Loader2 className="h-3 w-3 animate-spin text-blue-500" />
+                        <span className="text-blue-600 dark:text-blue-400">Syncing {syncingStoreIds.length} stores...</span>
+                      </span>
+                    )}
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    Combined metrics for all marketing-enabled clients
+                    {syncingStoreIds.length > 0 && " (auto-updating)"}
+                  </p>
                 </div>
                 <div className="flex items-center gap-3">
                   <Select value={analyticsDatePreset} onValueChange={setAnalyticsDatePreset}>

@@ -8593,6 +8593,28 @@ export async function registerRoutes(
         ]);
         const enabledWallets = wallets.filter(w => w.isEnabled);
         
+        // Fetch user and store data for all wallets in parallel
+        const walletDataPromises = enabledWallets.map(async (wallet) => {
+          const [user, store] = await Promise.all([
+            storage.getUser(wallet.userId),
+            storage.getStoreByUserId(wallet.userId)
+          ]);
+          return { wallet, user, store };
+        });
+        const walletDataResults = await Promise.all(walletDataPromises);
+        const validWalletData = walletDataResults.filter(d => d.user && d.store);
+        
+        // Get all store IDs for SQL aggregation
+        const storeIds = validWalletData.map(d => d.store!.id);
+        
+        // Fast SQL aggregation - single query for all stores
+        const aggregatedStats = await storage.getMarketingAnalyticsAggregated(storeIds, filterStart, filterEnd);
+        const statsMap = new Map(aggregatedStats.map(s => [s.storeId, s]));
+        
+        // Determine stale clients (not synced in last 6 hours)
+        const staleThreshold = 6 * 60 * 60 * 1000; // 6 hours
+        const staleClients: Array<{ userId: string; storeId: number; storeName: string; lastSyncedAt: string | null }> = [];
+        
         let totalRevenue = 0;
         let totalAdSpend = 0;
         let totalFees = 0;
@@ -8601,35 +8623,25 @@ export async function registerRoutes(
         let pausedClients = 0;
         let mtdFeesThisMonth = 0;
         
-        // Process clients in parallel for better performance
-        const clientPromises = enabledWallets.map(async (wallet) => {
-          const [user, store] = await Promise.all([
-            storage.getUser(wallet.userId),
-            storage.getStoreByUserId(wallet.userId)
-          ]);
-          
-          if (!user || !store) return null;
-          
-          // Fetch orders for the store
-          const orders = await storage.getOrders(store.id);
-          const filteredOrders = orders.filter(o => {
-            const orderDate = new Date(o.orderDate);
-            return orderDate >= filterStart && orderDate <= filterEnd;
-          });
-          
-          // Calculate metrics for filtered date range
-          let clientRevenue = 0;
-          let clientAdSpend = 0;
-          
-          for (const order of filteredOrders) {
-            if (order.status === 'Delivered') {
-              clientRevenue += parseFloat(order.subtotalPrice);
-            }
-            clientAdSpend += parseFloat(order.adCost || '0');
-          }
-          
+        // Build client list from aggregated data
+        const clients = validWalletData.map(({ wallet, user, store }) => {
+          const stats = statsMap.get(store!.id) || { revenue: 0, adSpend: 0, orderCount: 0, deliveredCount: 0 };
+          const clientRevenue = stats.revenue;
+          const clientAdSpend = stats.adSpend;
           const clientRoas = clientAdSpend > 0 ? clientRevenue / clientAdSpend : 0;
           const balance = parseFloat(wallet.balance || "0");
+          
+          // Check if this client is stale
+          const lastSynced = store!.shopifyLastSyncedAt;
+          const isStale = !lastSynced || (now.getTime() - new Date(lastSynced).getTime() > staleThreshold);
+          if (isStale) {
+            staleClients.push({
+              userId: wallet.userId,
+              storeId: store!.id,
+              storeName: store!.name || user!.username || user!.email || "",
+              lastSyncedAt: lastSynced ? lastSynced.toISOString() : null
+            });
+          }
           
           // Calculate fees using pre-fetched slabs
           let applicableFeePercent = 3;
@@ -8645,11 +8657,21 @@ export async function registerRoutes(
           const minimumFee = parseFloat(wallet.minimumFee || "20000");
           const finalFees = Math.max(clientFees, minimumFee);
           
+          // Aggregate totals
+          totalRevenue += clientRevenue;
+          totalAdSpend += clientAdSpend;
+          totalFees += finalFees;
+          totalBalance += balance;
+          mtdFeesThisMonth += finalFees;
+          if (wallet.status === "active") activeClients++;
+          if (wallet.status === "paused") pausedClients++;
+          
           return {
             userId: wallet.userId,
-            email: user.email || "",
-            username: user.username || "",
-            storeName: store.name || user.username || user.email || "",
+            email: user!.email || "",
+            username: user!.username || "",
+            storeName: store!.name || user!.username || user!.email || "",
+            storeId: store!.id,
             revenue: clientRevenue,
             adSpend: clientAdSpend,
             roas: clientRoas,
@@ -8660,22 +8682,10 @@ export async function registerRoutes(
             feePercent: applicableFeePercent,
             isActive: wallet.status === "active",
             isPaused: wallet.status === "paused",
+            lastSyncedAt: store!.shopifyLastSyncedAt ? store!.shopifyLastSyncedAt.toISOString() : null,
+            isStale,
           };
         });
-        
-        const clientResults = await Promise.all(clientPromises);
-        const clients = clientResults.filter((c): c is NonNullable<typeof c> => c !== null);
-        
-        // Aggregate totals
-        for (const client of clients) {
-          totalRevenue += client.revenue;
-          totalAdSpend += client.adSpend;
-          totalFees += client.fees;
-          totalBalance += client.balance;
-          mtdFeesThisMonth += client.fees;
-          if (client.isActive) activeClients++;
-          if (client.isPaused) pausedClients++;
-        }
         
         // Calculate weighted average ROAS
         const avgRoas = totalAdSpend > 0 ? totalRevenue / totalAdSpend : 0;
@@ -8700,6 +8710,7 @@ export async function registerRoutes(
             daysInMonth,
           },
           clients: clients.sort((a, b) => b.revenue - a.revenue),
+          staleClients,
           dateRange: {
             start: filterStart.toISOString(),
             end: filterEnd.toISOString(),
@@ -8709,6 +8720,140 @@ export async function registerRoutes(
         console.error("Marketing analytics error:", error);
         res.status(500).json({ error: "Failed to get marketing analytics" });
       }
+    });
+  });
+
+  // Admin - Background sync for stale marketing clients
+  // In-memory tracking for active syncs
+  const activeSyncs = new Map<number, { status: string; startedAt: Date; progress?: string }>();
+
+  app.post("/api/admin/marketing-sync-stale", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { storeIds } = req.body;
+        
+        if (!storeIds || !Array.isArray(storeIds) || storeIds.length === 0) {
+          return res.status(400).json({ error: "Store IDs required" });
+        }
+
+        // Return immediately, sync in background
+        res.json({ 
+          message: `Starting background sync for ${storeIds.length} stores`,
+          syncing: storeIds,
+        });
+
+        // Background sync - don't await
+        (async () => {
+          for (const storeId of storeIds) {
+            try {
+              activeSyncs.set(storeId, { status: 'syncing', startedAt: new Date(), progress: 'fetching orders' });
+              
+              const store = await storage.getStore(storeId);
+              if (!store || !store.shopifyUrl || !store.shopifyAccessToken) continue;
+
+              const costSettings = await storage.getCostSettings(storeId);
+              const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+              const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
+              const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+              const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
+
+              // Fetch products for COGS and image mapping
+              const storedProducts = await storage.getProducts(storeId);
+              const productImageMap = buildProductImageMap(storedProducts);
+              const productCogsMap = new Map<string, number>();
+              storedProducts.forEach(p => {
+                if (p.productId && p.cogs !== null) {
+                  productCogsMap.set(p.productId, parseFloat(p.cogs));
+                }
+              });
+
+              // Fetch Shopify orders
+              const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
+              
+              if (shopifyOrders.length > 0) {
+                activeSyncs.set(storeId, { status: 'syncing', startedAt: new Date(), progress: `processing ${shopifyOrders.length} orders` });
+                
+                for (const shopifyOrder of shopifyOrders) {
+                  // Transform order using standard function (3 params: order, storeId, imageMap)
+                  const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, productImageMap);
+                  
+                  // Calculate COGS
+                  let totalCogs = 0;
+                  for (const item of transformedOrder.items || []) {
+                    const productCogs = productCogsMap.get(item.productId);
+                    if (productCogs !== undefined) {
+                      totalCogs += productCogs * item.quantity;
+                    } else {
+                      // Fallback COGS
+                      const itemPrice = parseFloat(transformedOrder.sellingPrice) / (transformedOrder.items?.length || 1);
+                      if (fallbackCogsType === 'percentage') {
+                        totalCogs += (itemPrice * fallbackCogs / 100) * item.quantity;
+                      } else {
+                        totalCogs += fallbackCogs * item.quantity;
+                      }
+                    }
+                  }
+                  
+                  // Build complete order with costs
+                  const orderToSave = {
+                    ...transformedOrder,
+                    cogs: totalCogs.toFixed(2),
+                    shippingCost: fixedShippingCost.toFixed(2),
+                    adCost: adSpendPerOrder.toFixed(2),
+                    profit: calculateOrderProfit(
+                      parseFloat(transformedOrder.sellingPrice),
+                      totalCogs,
+                      fixedShippingCost,
+                      adSpendPerOrder,
+                      transformedOrder.status
+                    ).toFixed(2),
+                  };
+                  
+                  const existing = await storage.getOrderByOrderId(storeId, orderToSave.orderId);
+                  if (existing) {
+                    // Preserve CSV status if manually set
+                    if (existing.statusFromCsv === 'true') {
+                      orderToSave.status = existing.status;
+                      orderToSave.statusFromCsv = 'true';
+                    }
+                    await storage.updateOrder(existing.id, orderToSave);
+                  } else {
+                    await storage.createOrder(orderToSave);
+                  }
+                }
+
+                // Recalculate ad attribution
+                const ninetyDaysAgo = new Date();
+                ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
+                await storage.recalculateDailyAdAttribution(storeId, ninetyDaysAgo, new Date());
+              }
+
+              // Update last synced timestamp
+              await storage.updateStore(storeId, { shopifyLastSyncedAt: new Date() });
+              activeSyncs.set(storeId, { status: 'completed', startedAt: new Date() });
+              
+              console.log(`Background sync completed for store ${storeId}: ${shopifyOrders.length} orders`);
+            } catch (err) {
+              console.error(`Background sync error for store ${storeId}:`, err);
+              activeSyncs.set(storeId, { status: 'error', startedAt: new Date(), progress: String(err) });
+            }
+          }
+        })();
+      } catch (error) {
+        console.error("Marketing sync error:", error);
+        res.status(500).json({ error: "Failed to start sync" });
+      }
+    });
+  });
+
+  // Admin - Check sync status for stores
+  app.get("/api/admin/marketing-sync-status", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      const statuses: Record<string, { status: string; progress?: string }> = {};
+      activeSyncs.forEach((value, key) => {
+        statuses[key] = { status: value.status, progress: value.progress };
+      });
+      res.json({ statuses });
     });
   });
 

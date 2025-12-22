@@ -271,6 +271,15 @@ export interface IStorage {
   getUserMtdRevenue(userId: string, monthStart: Date, monthEnd: Date): Promise<number>;
   getApplicableSlab(userId: string, revenue: number): Promise<{ minRevenue: number; maxRevenue: number | null; feePercent: number } | null>;
 
+  // Marketing Analytics - Fast SQL Aggregation
+  getMarketingAnalyticsAggregated(storeIds: number[], startDate: Date, endDate: Date): Promise<Array<{
+    storeId: number;
+    revenue: number;
+    adSpend: number;
+    orderCount: number;
+    deliveredCount: number;
+  }>>;
+
   // Meta Optimization
   getMetaOptimizationRule(storeId: number, adAccountId: string): Promise<schema.MetaOptimizationRule | undefined>;
   getMetaOptimizationRules(storeId: number): Promise<schema.MetaOptimizationRule[]>;
@@ -2300,6 +2309,83 @@ export class DatabaseStorage implements IStorage {
     }
 
     return null;
+  }
+
+  // Marketing Analytics - Fast SQL Aggregation
+  async getMarketingAnalyticsAggregated(storeIds: number[], startDate: Date, endDate: Date): Promise<Array<{
+    storeId: number;
+    revenue: number;
+    adSpend: number;
+    orderCount: number;
+    deliveredCount: number;
+  }>> {
+    if (storeIds.length === 0) return [];
+
+    // SQL aggregation for orders by store within date range
+    const orderStats = await db.select({
+      storeId: schema.orders.storeId,
+      orderCount: sql<number>`count(*)::int`,
+      deliveredCount: sql<number>`count(*) filter (where ${schema.orders.status} = 'Delivered')::int`,
+      revenue: sql<number>`coalesce(sum(case when ${schema.orders.status} = 'Delivered' then ${schema.orders.sellingPrice}::numeric else 0 end), 0)::numeric`
+    })
+      .from(schema.orders)
+      .where(and(
+        inArray(schema.orders.storeId, storeIds),
+        gte(schema.orders.orderDate, startDate),
+        lte(schema.orders.orderDate, endDate)
+      ))
+      .groupBy(schema.orders.storeId);
+
+    // SQL aggregation for ad spend by store within date range
+    const adSpendStats = await db.select({
+      storeId: schema.adSpend.storeId,
+      totalSpend: sql<number>`coalesce(sum(${schema.adSpend.amount}::numeric), 0)::numeric`
+    })
+      .from(schema.adSpend)
+      .where(and(
+        inArray(schema.adSpend.storeId, storeIds),
+        gte(schema.adSpend.date, startDate),
+        lte(schema.adSpend.date, endDate)
+      ))
+      .groupBy(schema.adSpend.storeId);
+
+    // Create lookup maps
+    const adSpendMap = new Map(adSpendStats.map(a => [a.storeId, Number(a.totalSpend) || 0]));
+
+    // Combine results
+    const results: Array<{
+      storeId: number;
+      revenue: number;
+      adSpend: number;
+      orderCount: number;
+      deliveredCount: number;
+    }> = [];
+
+    // Add stores that have orders
+    for (const stat of orderStats) {
+      results.push({
+        storeId: stat.storeId,
+        revenue: Number(stat.revenue) || 0,
+        adSpend: adSpendMap.get(stat.storeId) || 0,
+        orderCount: stat.orderCount || 0,
+        deliveredCount: stat.deliveredCount || 0
+      });
+    }
+
+    // Add stores that only have ad spend (no orders in date range)
+    for (const ad of adSpendStats) {
+      if (!results.find(r => r.storeId === ad.storeId)) {
+        results.push({
+          storeId: ad.storeId,
+          revenue: 0,
+          adSpend: Number(ad.totalSpend) || 0,
+          orderCount: 0,
+          deliveredCount: 0
+        });
+      }
+    }
+
+    return results;
   }
 
   // Meta Optimization
