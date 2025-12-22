@@ -8635,13 +8635,19 @@ export async function registerRoutes(
           // Check if this client is stale
           const lastSynced = store!.shopifyLastSyncedAt;
           const isStale = !lastSynced || (now.getTime() - new Date(lastSynced).getTime() > staleThreshold);
-          // Determine display name: user override > Shopify name > default
+          // Determine display name: user override > Shopify API name > Shopify URL subdomain > email
+          // Extract store name from Shopify URL (e.g., "radiantsarees.myshopify.com" → "Radiantsarees")
+          let shopifyUrlName: string | null = null;
+          if (store!.shopifyUrl) {
+            const subdomain = store!.shopifyUrl.replace(/\.myshopify\.com$/, '').replace(/-/g, ' ');
+            shopifyUrlName = subdomain.charAt(0).toUpperCase() + subdomain.slice(1);
+          }
           const displayName = (store!.name !== "My Store" ? store!.name : null) 
             || store!.shopifyStoreName 
-            || store!.name 
+            || shopifyUrlName
+            || user!.email?.split('@')[0]
             || user!.username 
-            || user!.email 
-            || "";
+            || "Unknown Store";
             
           if (isStale) {
             staleClients.push({
