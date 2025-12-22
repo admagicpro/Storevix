@@ -2339,7 +2339,7 @@ export class DatabaseStorage implements IStorage {
     // SQL aggregation for ad spend by store within date range
     const adSpendStats = await db.select({
       storeId: schema.adSpend.storeId,
-      totalSpend: drizzleSql<number>`coalesce(sum(amount::numeric), 0)::numeric`
+      totalSpend: drizzleSql<number>`coalesce(sum(spend::numeric), 0)::numeric`
     })
       .from(schema.adSpend)
       .where(and(
