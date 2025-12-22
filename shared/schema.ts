@@ -489,6 +489,19 @@ export const walletTransactions = pgTable("wallet_transactions", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+// Recharge Requests - User requests recharge, admin approves/rejects
+export const rechargeRequests = pgTable("recharge_requests", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  screenshotUrl: text("screenshot_url"), // URL to uploaded payment screenshot
+  status: text("status").default("pending").notNull(), // pending, approved, rejected
+  adminNote: text("admin_note"), // Optional note from admin (reason for rejection, etc.)
+  processedBy: varchar("processed_by").references(() => users.id), // Admin who processed request
+  processedAt: timestamp("processed_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export const revenueSlabs = pgTable("revenue_slabs", {
   id: serial("id").primaryKey(),
   minRevenue: numeric("min_revenue", { precision: 14, scale: 2 }).notNull(), // e.g., 0
@@ -652,6 +665,14 @@ export type InsertMarketingWallet = z.infer<typeof insertMarketingWalletSchema>;
 
 export type WalletTransaction = typeof walletTransactions.$inferSelect;
 export type InsertWalletTransaction = z.infer<typeof insertWalletTransactionSchema>;
+
+export const insertRechargeRequestSchema = createInsertSchema(rechargeRequests).omit({
+  id: true,
+  createdAt: true,
+  processedAt: true,
+});
+export type RechargeRequest = typeof rechargeRequests.$inferSelect;
+export type InsertRechargeRequest = z.infer<typeof insertRechargeRequestSchema>;
 
 export type RevenueSlab = typeof revenueSlabs.$inferSelect;
 export type InsertRevenueSlab = z.infer<typeof insertRevenueSlabSchema>;

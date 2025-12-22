@@ -14,7 +14,7 @@ import {
   Shield, Store, Calendar, Loader2, ArrowLeft, UserCheck, 
   Eye, EyeOff, Ticket, Settings, BarChart3, TrendingUp,
   Plus, Trash2, Edit, LogIn, ChevronDown, X, AlertTriangle, User,
-  Wallet, CreditCard, RefreshCw, History, Percent, Play, CheckCircle, XCircle, Pause, FileText, ExternalLink, IndianRupee
+  Wallet, CreditCard, RefreshCw, History, Percent, Play, CheckCircle, XCircle, Pause, FileText, ExternalLink, IndianRupee, Check
 } from "lucide-react";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { format } from "date-fns";
@@ -619,6 +619,8 @@ export default function Admin() {
   const [showUserSlabsDialog, setShowUserSlabsDialog] = useState(false);
   const [editingUserSlabs, setEditingUserSlabs] = useState<Array<{ minRevenue: string; maxRevenue: string; feePercent: string }>>([]);
   const [editingUserMinFee, setEditingUserMinFee] = useState<string>("");
+  const [showRechargeRequestsDialog, setShowRechargeRequestsDialog] = useState(false);
+  const [refreshingStoreNames, setRefreshingStoreNames] = useState(false);
   
   // Marketing Analytics date filter and sort
   const [analyticsDatePreset, setAnalyticsDatePreset] = useState<string>("thisMonth");
@@ -736,6 +738,16 @@ export default function Admin() {
     queryFn: () => fetchMarketingAnalytics(analyticsDateRange?.startDate, analyticsDateRange?.endDate),
     enabled: isAdmin && (activeSection === "marketing" || activeSection === "marketingAnalytics"),
     refetchInterval: syncingStoreIds.length > 0 ? 5000 : false, // Poll every 5s when syncing
+  });
+
+  const { data: pendingRechargeRequests, refetch: refetchRechargeRequests } = useQuery({
+    queryKey: ["admin-pending-recharge-requests"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/recharge-requests/pending", { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch pending recharge requests");
+      return res.json();
+    },
+    enabled: isAdmin && (activeSection === "marketing" || activeSection === "marketingAnalytics"),
   });
 
   // Auto-trigger background sync for stale clients when analytics loads
@@ -2036,6 +2048,21 @@ export default function Admin() {
                   >
                     <RefreshCw className="h-4 w-4" />
                   </Button>
+                  {pendingRechargeRequests?.requests?.length > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowRechargeRequestsDialog(true)}
+                      className="relative"
+                      data-testid="btn-recharge-requests"
+                    >
+                      <Wallet className="h-4 w-4 mr-2" />
+                      Recharge Requests
+                      <span className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center bg-red-500 text-white text-xs rounded-full">
+                        {pendingRechargeRequests.requests.length}
+                      </span>
+                    </Button>
+                  )}
                   <Button 
                     onClick={() => setShowAddUserDialog(true)}
                     data-testid="btn-add-user-marketing"
@@ -2232,7 +2259,7 @@ export default function Admin() {
                                         minimumFee: String((client as any).minimumFee || 20000),
                                         status: client.status,
                                         createdAt: new Date().toISOString(),
-                                        updatedAt: new Date().toISOString(),
+                                        walletStartDate: null,
                                       });
                                       setShowUserSlabsDialog(true);
                                     }}
@@ -2896,6 +2923,107 @@ export default function Admin() {
               </div>
             </ScrollArea>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Recharge Requests Dialog */}
+      <Dialog open={showRechargeRequestsDialog} onOpenChange={setShowRechargeRequestsDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Wallet className="h-5 w-5 text-green-500" />
+              Pending Recharge Requests
+            </DialogTitle>
+            <DialogDescription>
+              Review and approve/reject wallet recharge requests from users
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <ScrollArea className="max-h-[400px]">
+              <div className="space-y-3">
+                {pendingRechargeRequests?.requests?.map((req: any) => (
+                  <div key={req.id} className="flex items-center justify-between p-4 border rounded-lg">
+                    <div className="flex items-center gap-3">
+                      <div className="h-10 w-10 rounded-full bg-gradient-to-br from-green-500 to-emerald-500 flex items-center justify-center text-white font-medium">
+                        {(req.user?.email || "?")[0].toUpperCase()}
+                      </div>
+                      <div>
+                        <p className="font-medium">{req.user?.email || req.userId}</p>
+                        <p className="text-lg font-bold text-green-600">₹{parseFloat(req.amount).toLocaleString()}</p>
+                        <p className="text-xs text-muted-foreground">
+                          Requested {new Date(req.createdAt).toLocaleDateString()} at {new Date(req.createdAt).toLocaleTimeString()}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {req.screenshotUrl && (
+                        <Button variant="outline" size="sm" asChild>
+                          <a href={req.screenshotUrl} target="_blank" rel="noopener noreferrer">
+                            View Screenshot
+                          </a>
+                        </Button>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="text-red-600 border-red-200 hover:bg-red-50"
+                        onClick={async () => {
+                          try {
+                            const res = await fetch(`/api/admin/recharge-requests/${req.id}/reject`, {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              credentials: "include",
+                              body: JSON.stringify({ adminNote: "Rejected" }),
+                            });
+                            if (res.ok) {
+                              toast.success("Request rejected");
+                              refetchRechargeRequests();
+                            }
+                          } catch (err) {
+                            toast.error("Failed to reject");
+                          }
+                        }}
+                        data-testid={`btn-reject-recharge-${req.id}`}
+                      >
+                        Reject
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="bg-green-600 hover:bg-green-700"
+                        onClick={async () => {
+                          try {
+                            const res = await fetch(`/api/admin/recharge-requests/${req.id}/approve`, {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              credentials: "include",
+                              body: JSON.stringify({}),
+                            });
+                            if (res.ok) {
+                              toast.success(`Approved and credited ₹${parseFloat(req.amount).toLocaleString()}`);
+                              refetchRechargeRequests();
+                              queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+                            }
+                          } catch (err) {
+                            toast.error("Failed to approve");
+                          }
+                        }}
+                        data-testid={`btn-approve-recharge-${req.id}`}
+                      >
+                        <Check className="h-4 w-4 mr-1" />
+                        Approve
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+                {(!pendingRechargeRequests?.requests || pendingRechargeRequests.requests.length === 0) && (
+                  <p className="text-center text-muted-foreground py-8">No pending recharge requests</p>
+                )}
+              </div>
+            </ScrollArea>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowRechargeRequestsDialog(false)}>Close</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

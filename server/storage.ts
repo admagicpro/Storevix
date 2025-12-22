@@ -106,6 +106,7 @@ export interface PaginatedOrders {
 export interface IStorage {
   // Users
   getUser(id: string): Promise<User | undefined>;
+  getUsersByIds(ids: string[]): Promise<User[]>;
   getUserByUsername(username: string): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser, password?: string): Promise<User>;
@@ -133,6 +134,7 @@ export interface IStorage {
   // Stores
   getStore(id: number): Promise<Store | undefined>;
   getStoreByUserId(userId: string): Promise<Store | undefined>;
+  getStoresByUserIds(userIds: string[]): Promise<Store[]>;
   getStoresByUserId(userId: string): Promise<Store[]>;
   getStores(): Promise<Store[]>;
   createStore(store: InsertStore): Promise<Store>;
@@ -256,6 +258,7 @@ export interface IStorage {
 
   // User Slab Overrides
   getUserSlabOverride(userId: string): Promise<UserSlabOverride | undefined>;
+  getAllUserSlabOverrides(): Promise<UserSlabOverride[]>;
   setUserSlabOverride(userId: string, customSlabs: Array<{ minRevenue: number; maxRevenue: number | null; feePercent: number }> | null, customMinimumFee: string | null): Promise<UserSlabOverride>;
 
   // Daily Billing Logs
@@ -305,6 +308,13 @@ export interface IStorage {
   getMarketingWalletByUserId(userId: string): Promise<MarketingWallet | undefined>;
   rechargeMarketingWallet(walletId: number, amount: number, description: string): Promise<WalletTransaction>;
 
+  // Recharge Requests
+  createRechargeRequest(request: schema.InsertRechargeRequest): Promise<schema.RechargeRequest>;
+  getRechargeRequestsByUser(userId: string): Promise<schema.RechargeRequest[]>;
+  getPendingRechargeRequests(): Promise<schema.RechargeRequest[]>;
+  getAllRechargeRequests(): Promise<schema.RechargeRequest[]>;
+  updateRechargeRequest(id: number, updates: Partial<schema.RechargeRequest>): Promise<schema.RechargeRequest | undefined>;
+
   // User updates
   updateUser(userId: string, updates: Partial<User>): Promise<User | undefined>;
 }
@@ -314,6 +324,11 @@ export class DatabaseStorage implements IStorage {
   async getUser(id: string): Promise<User | undefined> {
     const [user] = await db.select().from(schema.users).where(eq(schema.users.id, id));
     return user;
+  }
+
+  async getUsersByIds(ids: string[]): Promise<User[]> {
+    if (ids.length === 0) return [];
+    return db.select().from(schema.users).where(inArray(schema.users.id, ids));
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
@@ -534,6 +549,11 @@ export class DatabaseStorage implements IStorage {
   async getStoreByUserId(userId: string): Promise<Store | undefined> {
     const [store] = await db.select().from(schema.stores).where(eq(schema.stores.userId, userId));
     return store;
+  }
+
+  async getStoresByUserIds(userIds: string[]): Promise<Store[]> {
+    if (userIds.length === 0) return [];
+    return db.select().from(schema.stores).where(inArray(schema.stores.userId, userIds));
   }
 
   async getStoresByUserId(userId: string): Promise<Store[]> {
@@ -2180,6 +2200,10 @@ export class DatabaseStorage implements IStorage {
     return override;
   }
 
+  async getAllUserSlabOverrides(): Promise<UserSlabOverride[]> {
+    return db.select().from(schema.userSlabOverrides);
+  }
+
   async setUserSlabOverride(
     userId: string,
     customSlabs: Array<{ minRevenue: number; maxRevenue: number | null; feePercent: number }> | null,
@@ -2538,6 +2562,42 @@ export class DatabaseStorage implements IStorage {
     const [updated] = await db.update(schema.users)
       .set(updates)
       .where(eq(schema.users.id, userId))
+      .returning();
+    return updated;
+  }
+
+  // Recharge Requests
+  async createRechargeRequest(request: schema.InsertRechargeRequest): Promise<schema.RechargeRequest> {
+    const [created] = await db.insert(schema.rechargeRequests)
+      .values(request)
+      .returning();
+    return created;
+  }
+
+  async getRechargeRequestsByUser(userId: string): Promise<schema.RechargeRequest[]> {
+    return db.select()
+      .from(schema.rechargeRequests)
+      .where(eq(schema.rechargeRequests.userId, userId))
+      .orderBy(desc(schema.rechargeRequests.createdAt));
+  }
+
+  async getPendingRechargeRequests(): Promise<schema.RechargeRequest[]> {
+    return db.select()
+      .from(schema.rechargeRequests)
+      .where(eq(schema.rechargeRequests.status, "pending"))
+      .orderBy(schema.rechargeRequests.createdAt);
+  }
+
+  async getAllRechargeRequests(): Promise<schema.RechargeRequest[]> {
+    return db.select()
+      .from(schema.rechargeRequests)
+      .orderBy(desc(schema.rechargeRequests.createdAt));
+  }
+
+  async updateRechargeRequest(id: number, updates: Partial<schema.RechargeRequest>): Promise<schema.RechargeRequest | undefined> {
+    const [updated] = await db.update(schema.rechargeRequests)
+      .set(updates)
+      .where(eq(schema.rechargeRequests.id, id))
       .returning();
     return updated;
   }

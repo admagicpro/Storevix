@@ -8594,16 +8594,28 @@ export async function registerRoutes(
         ]);
         const enabledWallets = wallets.filter(w => w.isEnabled);
         
-        // Fetch user and store data for all wallets in parallel
-        const walletDataPromises = enabledWallets.map(async (wallet) => {
-          const [user, store] = await Promise.all([
-            storage.getUser(wallet.userId),
-            storage.getStoreByUserId(wallet.userId)
-          ]);
-          return { wallet, user, store };
-        });
-        const walletDataResults = await Promise.all(walletDataPromises);
-        const validWalletData = walletDataResults.filter(d => d.user && d.store);
+        // OPTIMIZED: Batch fetch all users and stores in 2 queries instead of 2N queries
+        const userIds = enabledWallets.map(w => w.userId);
+        const [allUsers, allStores, allSlabOverrides] = await Promise.all([
+          storage.getUsersByIds(userIds),
+          storage.getStoresByUserIds(userIds),
+          storage.getAllUserSlabOverrides()
+        ]);
+        
+        // Create lookup maps for O(1) access
+        const usersMap = new Map(allUsers.map(u => [u.id, u]));
+        const storesMap = new Map(allStores.map(s => [s.userId, s]));
+        const slabOverridesMap = new Map(allSlabOverrides.map(o => [o.userId, o]));
+        
+        // Build wallet data using maps (no async queries in loop)
+        const validWalletData = enabledWallets
+          .map(wallet => ({
+            wallet,
+            user: usersMap.get(wallet.userId),
+            store: storesMap.get(wallet.userId),
+            slabOverride: slabOverridesMap.get(wallet.userId)
+          }))
+          .filter(d => d.user && d.store);
         
         // Get all store IDs for SQL aggregation
         const storeIds = validWalletData.map(d => d.store!.id);
@@ -8625,7 +8637,7 @@ export async function registerRoutes(
         let mtdFeesThisMonth = 0;
         
         // Build client list from aggregated data
-        const clients = validWalletData.map(({ wallet, user, store }) => {
+        const clients = validWalletData.map(({ wallet, user, store, slabOverride }) => {
           const stats = statsMap.get(store!.id) || { revenue: 0, adSpend: 0, orderCount: 0, deliveredCount: 0 };
           const clientRevenue = stats.revenue;
           const clientAdSpend = stats.adSpend;
@@ -8669,7 +8681,8 @@ export async function registerRoutes(
             }
           }
           const clientFees = clientRevenue * (applicableFeePercent / 100);
-          const minimumFee = parseFloat(wallet.minimumFee || "20000");
+          // Use custom minimum fee from slab override if available, fallback to wallet or default
+          const minimumFee = parseFloat(slabOverride?.customMinimumFee || wallet.minimumFee || "20000");
           const finalFees = Math.max(clientFees, minimumFee);
           
           // Aggregate totals
@@ -8870,6 +8883,222 @@ export async function registerRoutes(
         statuses[key] = { status: value.status, progress: value.progress };
       });
       res.json({ statuses });
+    });
+  });
+
+  // ========== REFRESH SHOPIFY STORE NAMES ==========
+  
+  // Admin - Refresh store names from Shopify API for all connected stores
+  app.post("/api/admin/refresh-store-names", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const stores = await storage.getStores();
+        const updated: string[] = [];
+        const errors: string[] = [];
+        
+        for (const store of stores) {
+          if (store.shopifyUrl && store.shopifyAccessToken) {
+            try {
+              const shopInfo = await fetchShopifyShopInfo(store.shopifyUrl, store.shopifyAccessToken);
+              if (shopInfo.name && shopInfo.name !== store.shopifyShopName) {
+                await storage.updateStore(store.id, { shopifyShopName: shopInfo.name });
+                updated.push(`${store.id}: ${shopInfo.name}`);
+              }
+            } catch (err) {
+              errors.push(`Store ${store.id}: ${err}`);
+            }
+          }
+        }
+        
+        res.json({ 
+          success: true, 
+          updated: updated.length,
+          updatedStores: updated,
+          errors 
+        });
+      } catch (error) {
+        console.error("Refresh store names error:", error);
+        res.status(500).json({ error: "Failed to refresh store names" });
+      }
+    });
+  });
+
+  // ========== RECHARGE REQUESTS ==========
+  
+  // User - Submit recharge request
+  app.post("/api/recharge-requests", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      const { amount, screenshotUrl } = req.body;
+      if (!amount || amount <= 0) {
+        return res.status(400).json({ error: "Valid amount required" });
+      }
+      
+      const request = await storage.createRechargeRequest({
+        userId: req.session.userId,
+        amount: String(amount),
+        screenshotUrl: screenshotUrl || null,
+        status: "pending",
+      });
+      
+      res.json({ success: true, request });
+    } catch (error) {
+      console.error("Create recharge request error:", error);
+      res.status(500).json({ error: "Failed to create recharge request" });
+    }
+  });
+
+  // User - Get own recharge requests
+  app.get("/api/recharge-requests", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      
+      const requests = await storage.getRechargeRequestsByUser(req.session.userId);
+      res.json({ requests });
+    } catch (error) {
+      console.error("Get recharge requests error:", error);
+      res.status(500).json({ error: "Failed to get recharge requests" });
+    }
+  });
+
+  // Admin - Get all pending recharge requests
+  app.get("/api/admin/recharge-requests/pending", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const requests = await storage.getPendingRechargeRequests();
+        
+        // Enrich with user info
+        const userIds = [...new Set(requests.map(r => r.userId))];
+        const users = await storage.getUsersByIds(userIds);
+        const userMap = new Map(users.map(u => [u.id, u]));
+        
+        const enriched = requests.map(req => ({
+          ...req,
+          user: userMap.get(req.userId),
+        }));
+        
+        res.json({ requests: enriched });
+      } catch (error) {
+        console.error("Get pending recharge requests error:", error);
+        res.status(500).json({ error: "Failed to get pending requests" });
+      }
+    });
+  });
+
+  // Admin - Get all recharge requests
+  app.get("/api/admin/recharge-requests", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const requests = await storage.getAllRechargeRequests();
+        
+        // Enrich with user info
+        const userIds = [...new Set(requests.map(r => r.userId))];
+        const users = await storage.getUsersByIds(userIds);
+        const userMap = new Map(users.map(u => [u.id, u]));
+        
+        const enriched = requests.map(req => ({
+          ...req,
+          user: userMap.get(req.userId),
+        }));
+        
+        res.json({ requests: enriched });
+      } catch (error) {
+        console.error("Get all recharge requests error:", error);
+        res.status(500).json({ error: "Failed to get requests" });
+      }
+    });
+  });
+
+  // Admin - Approve recharge request
+  app.post("/api/admin/recharge-requests/:id/approve", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const requestId = parseInt(req.params.id);
+        const { adminNote } = req.body;
+        
+        // Get the request
+        const requests = await storage.getAllRechargeRequests();
+        const request = requests.find(r => r.id === requestId);
+        
+        if (!request) {
+          return res.status(404).json({ error: "Request not found" });
+        }
+        
+        if (request.status !== "pending") {
+          return res.status(400).json({ error: "Request already processed" });
+        }
+        
+        // Get or create wallet for user
+        let wallet = await storage.getMarketingWalletByUserId(request.userId);
+        if (!wallet) {
+          wallet = await storage.createMarketingWallet({
+            userId: request.userId,
+            balance: "0",
+            status: "active",
+          });
+        }
+        
+        // Recharge wallet
+        const amount = parseFloat(request.amount);
+        await storage.rechargeMarketingWallet(
+          wallet.id,
+          amount,
+          `Recharge request #${requestId} approved`
+        );
+        
+        // Update request status
+        await storage.updateRechargeRequest(requestId, {
+          status: "approved",
+          adminNote: adminNote || null,
+          processedBy: req.session.userId,
+          processedAt: new Date(),
+        });
+        
+        res.json({ success: true, message: `Approved and credited ₹${amount}` });
+      } catch (error) {
+        console.error("Approve recharge request error:", error);
+        res.status(500).json({ error: "Failed to approve request" });
+      }
+    });
+  });
+
+  // Admin - Reject recharge request
+  app.post("/api/admin/recharge-requests/:id/reject", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const requestId = parseInt(req.params.id);
+        const { adminNote } = req.body;
+        
+        // Get the request
+        const requests = await storage.getAllRechargeRequests();
+        const request = requests.find(r => r.id === requestId);
+        
+        if (!request) {
+          return res.status(404).json({ error: "Request not found" });
+        }
+        
+        if (request.status !== "pending") {
+          return res.status(400).json({ error: "Request already processed" });
+        }
+        
+        // Update request status
+        await storage.updateRechargeRequest(requestId, {
+          status: "rejected",
+          adminNote: adminNote || "Rejected by admin",
+          processedBy: req.session.userId,
+          processedAt: new Date(),
+        });
+        
+        res.json({ success: true, message: "Request rejected" });
+      } catch (error) {
+        console.error("Reject recharge request error:", error);
+        res.status(500).json({ error: "Failed to reject request" });
+      }
     });
   });
 
