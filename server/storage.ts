@@ -2325,8 +2325,8 @@ export class DatabaseStorage implements IStorage {
     const orderStats = await db.select({
       storeId: schema.orders.storeId,
       orderCount: sql<number>`count(*)::int`,
-      deliveredCount: sql<number>`count(*) filter (where ${schema.orders.status} = 'Delivered')::int`,
-      revenue: sql<number>`coalesce(sum(case when ${schema.orders.status} = 'Delivered' then ${schema.orders.sellingPrice}::numeric else 0 end), 0)::numeric`
+      deliveredCount: sql<number>`count(*) filter (where status = 'Delivered')::int`,
+      revenue: sql<number>`coalesce(sum(case when status = 'Delivered' then selling_price::numeric else 0 end), 0)::numeric`
     })
       .from(schema.orders)
       .where(and(
@@ -2339,7 +2339,7 @@ export class DatabaseStorage implements IStorage {
     // SQL aggregation for ad spend by store within date range
     const adSpendStats = await db.select({
       storeId: schema.adSpend.storeId,
-      totalSpend: sql<number>`coalesce(sum(${schema.adSpend.amount}::numeric), 0)::numeric`
+      totalSpend: sql<number>`coalesce(sum(amount::numeric), 0)::numeric`
     })
       .from(schema.adSpend)
       .where(and(
