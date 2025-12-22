@@ -415,6 +415,8 @@ function AuthenticatedApp() {
   const [showTour, setShowTour] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
 
+  const [location, setLocation] = useLocation();
+  
   useEffect(() => {
     Promise.all([
       fetch("/api/auth/me").then((res) => {
@@ -425,8 +427,15 @@ function AuthenticatedApp() {
     ])
       .then(([userData, adminData]) => {
         setUser(userData);
-        setIsAdmin(adminData.isAdmin || false);
-        if (!userData.tourCompleted) {
+        const userIsAdmin = adminData.isAdmin || false;
+        setIsAdmin(userIsAdmin);
+        
+        // Auto-redirect admin users to admin dashboard
+        if (userIsAdmin && (location === "/" || location === "/dashboard")) {
+          setLocation("/admin");
+        }
+        
+        if (!userData.tourCompleted && !userIsAdmin) {
           setShowTour(true);
         }
       })
