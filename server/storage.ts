@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
-import { eq, desc, and, like, or, gte, lte, sql as drizzleSql } from "drizzle-orm";
+import { eq, desc, and, like, or, gte, lte, sql as drizzleSql, inArray } from "drizzle-orm";
 import * as schema from "@shared/schema";
 import * as bcrypt from "bcryptjs";
 import type {
@@ -2324,9 +2324,9 @@ export class DatabaseStorage implements IStorage {
     // SQL aggregation for orders by store within date range
     const orderStats = await db.select({
       storeId: schema.orders.storeId,
-      orderCount: sql<number>`count(*)::int`,
-      deliveredCount: sql<number>`count(*) filter (where status = 'Delivered')::int`,
-      revenue: sql<number>`coalesce(sum(case when status = 'Delivered' then selling_price::numeric else 0 end), 0)::numeric`
+      orderCount: drizzleSql<number>`count(*)::int`,
+      deliveredCount: drizzleSql<number>`count(*) filter (where status = 'Delivered')::int`,
+      revenue: drizzleSql<number>`coalesce(sum(case when status = 'Delivered' then selling_price::numeric else 0 end), 0)::numeric`
     })
       .from(schema.orders)
       .where(and(
@@ -2339,7 +2339,7 @@ export class DatabaseStorage implements IStorage {
     // SQL aggregation for ad spend by store within date range
     const adSpendStats = await db.select({
       storeId: schema.adSpend.storeId,
-      totalSpend: sql<number>`coalesce(sum(amount::numeric), 0)::numeric`
+      totalSpend: drizzleSql<number>`coalesce(sum(amount::numeric), 0)::numeric`
     })
       .from(schema.adSpend)
       .where(and(
