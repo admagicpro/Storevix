@@ -2169,9 +2169,11 @@ export default function Admin() {
                               <th className="text-right py-3 px-3 font-medium">Ad Spend</th>
                               <th className="text-right py-3 px-3 font-medium">ROAS</th>
                               <th className="text-right py-3 px-3 font-medium">Fee %</th>
+                              <th className="text-right py-3 px-3 font-medium">Min Fee</th>
                               <th className="text-right py-3 px-3 font-medium">Fees</th>
                               <th className="text-right py-3 px-3 font-medium">Balance</th>
                               <th className="text-center py-3 px-3 font-medium">Status</th>
+                              <th className="text-center py-3 px-3 font-medium">Actions</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -2199,6 +2201,9 @@ export default function Admin() {
                                   </span>
                                 </td>
                                 <td className="text-right py-3 px-3">{client.feePercent}%</td>
+                                <td className="text-right py-3 px-3 text-muted-foreground">
+                                  ₹{((client as any).minimumFee || 20000).toLocaleString()}
+                                </td>
                                 <td className="text-right py-3 px-3 text-purple-600 font-medium">
                                   ₹{client.fees.toLocaleString()}
                                 </td>
@@ -2212,11 +2217,36 @@ export default function Admin() {
                                     {client.status}
                                   </Badge>
                                 </td>
+                                <td className="text-center py-3 px-3">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                      setSelectedWalletUser({
+                                        id: 0,
+                                        userId: client.userId,
+                                        email: client.email,
+                                        username: client.username,
+                                        isEnabled: true,
+                                        balance: String(client.balance),
+                                        minimumFee: String((client as any).minimumFee || 20000),
+                                        status: client.status,
+                                        createdAt: new Date().toISOString(),
+                                        updatedAt: new Date().toISOString(),
+                                      });
+                                      setShowUserSlabsDialog(true);
+                                    }}
+                                    data-testid={`btn-configure-${client.userId}`}
+                                    title="Configure fixed fees & slabs"
+                                  >
+                                    <Settings className="h-4 w-4" />
+                                  </Button>
+                                </td>
                               </tr>
                             ))}
                             {sortedClients.length === 0 && (
                               <tr>
-                                <td colSpan={8} className="py-8 text-center text-muted-foreground">
+                                <td colSpan={10} className="py-8 text-center text-muted-foreground">
                                   No marketing clients found
                                 </td>
                               </tr>

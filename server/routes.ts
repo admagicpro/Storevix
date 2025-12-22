@@ -8691,6 +8691,7 @@ export async function registerRoutes(
             adSpend: clientAdSpend,
             roas: clientRoas,
             fees: finalFees,
+            minimumFee,
             cumulativeDeductions: 0,
             balance,
             status: wallet.status || "active",
