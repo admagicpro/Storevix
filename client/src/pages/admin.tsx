@@ -629,14 +629,15 @@ export default function Admin() {
   const [syncingStoreIds, setSyncingStoreIds] = useState<number[]>([]);
   const [syncTriggered, setSyncTriggered] = useState(false);
   
-  // Calculate date range based on preset
-  const getAnalyticsDateRange = (): { startDate: string; endDate: string } | undefined => {
+  // Calculate date range based on preset - memoized to prevent query key thrashing
+  const analyticsDateRange = useMemo((): { startDate: string; endDate: string } | undefined => {
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     
     switch (analyticsDatePreset) {
       case "today":
-        return { startDate: today.toISOString(), endDate: now.toISOString() };
+        return { startDate: today.toISOString(), endDate: endOfDay.toISOString() };
       case "yesterday": {
         const yesterday = new Date(today);
         yesterday.setDate(yesterday.getDate() - 1);
@@ -647,16 +648,16 @@ export default function Admin() {
       case "last7days": {
         const start = new Date(today);
         start.setDate(start.getDate() - 6);
-        return { startDate: start.toISOString(), endDate: now.toISOString() };
+        return { startDate: start.toISOString(), endDate: endOfDay.toISOString() };
       }
       case "last30days": {
         const start = new Date(today);
         start.setDate(start.getDate() - 29);
-        return { startDate: start.toISOString(), endDate: now.toISOString() };
+        return { startDate: start.toISOString(), endDate: endOfDay.toISOString() };
       }
       case "thisMonth": {
         const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        return { startDate: monthStart.toISOString(), endDate: now.toISOString() };
+        return { startDate: monthStart.toISOString(), endDate: endOfDay.toISOString() };
       }
       case "lastMonth": {
         const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
@@ -666,9 +667,7 @@ export default function Admin() {
       default:
         return undefined;
     }
-  };
-  
-  const analyticsDateRange = getAnalyticsDateRange();
+  }, [analyticsDatePreset]);
 
   const { data: adminCheck, isLoading: checkLoading } = useQuery({
     queryKey: ["admin-check"],
