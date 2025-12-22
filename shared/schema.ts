@@ -529,12 +529,16 @@ export const dailyBillingLogs = pgTable("daily_billing_logs", {
   id: serial("id").primaryKey(),
   walletId: integer("wallet_id").references(() => marketingWallets.id).notNull(),
   billingDate: timestamp("billing_date").notNull(),
-  mtdRevenue: numeric("mtd_revenue", { precision: 14, scale: 2 }).notNull(), // Month-to-date revenue
+  entryType: text("entry_type").default("DAILY_FEE").notNull(), // DAILY_FEE, MINIMUM_FEE_ADJUSTMENT, RECHARGE
+  mtdRevenue: numeric("mtd_revenue", { precision: 14, scale: 2 }).notNull(), // Month-to-date revenue snapshot
   applicableSlab: text("applicable_slab").notNull(), // e.g., "0-10L at 3%"
   feePercent: numeric("fee_percent", { precision: 5, scale: 2 }).notNull(),
+  feeDue: numeric("fee_due", { precision: 12, scale: 2 }), // revenue_mtd × slab% (calculated fee)
+  totalFeeDeductedMtd: numeric("total_fee_deducted_mtd", { precision: 12, scale: 2 }), // Total deducted so far this month
   expectedMonthlyFee: numeric("expected_monthly_fee", { precision: 12, scale: 2 }).notNull(),
   dailyDeduction: numeric("daily_deduction", { precision: 12, scale: 2 }).notNull(),
   cumulativeDeductions: numeric("cumulative_deductions", { precision: 12, scale: 2 }).notNull(),
+  note: text("note"), // Explanation when deduction is 0 or for adjustments
   success: boolean("success").default(true).notNull(),
   errorMessage: text("error_message"),
   createdAt: timestamp("created_at").defaultNow().notNull(),

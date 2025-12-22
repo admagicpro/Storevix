@@ -131,10 +131,14 @@ export default function Marketing() {
     const logs = invoiceBillingLogs?.logs || [];
     if (logs.length === 0) return null;
     
-    const totalRevenue = logs.reduce((sum: number, log: any) => 
-      sum + parseFloat(log.dailyRevenue || "0"), 0);
+    // Get final MTD revenue from the last log entry
+    const lastLog = logs[logs.length - 1];
+    const totalRevenue = parseFloat(lastLog?.mtdRevenue || lastLog?.dailyRevenue || "0");
+    
+    // Sum all daily deductions
     const totalFees = logs.reduce((sum: number, log: any) => 
-      sum + parseFloat(log.feeAmount || "0"), 0);
+      sum + parseFloat(log.dailyDeduction || log.feeAmount || "0"), 0);
+    
     const avgFeePercent = totalRevenue > 0 
       ? (totalFees / totalRevenue) * 100 
       : 0;
@@ -515,28 +519,39 @@ export default function Marketing() {
         </Card>
       </div>
 
-      <Card data-testid="monthly-invoices-card">
+      <Card data-testid="billing-statement-card">
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-4">
             <div>
               <CardTitle className="text-lg flex items-center gap-2">
                 <FileText className="h-5 w-5" />
-                Monthly Invoices
+                Billing Statement
               </CardTitle>
-              <CardDescription>View billing summary by month</CardDescription>
+              <CardDescription>Daily fee statement like bank passbook</CardDescription>
             </div>
-            <Select value={selectedInvoiceMonth} onValueChange={setSelectedInvoiceMonth}>
-              <SelectTrigger className="w-[180px]" data-testid="invoice-month-select">
-                <SelectValue placeholder="Select month" />
-              </SelectTrigger>
-              <SelectContent>
-                {monthOptions.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex items-center gap-2">
+              <Select value={selectedInvoiceMonth} onValueChange={setSelectedInvoiceMonth}>
+                <SelectTrigger className="w-[180px]" data-testid="invoice-month-select">
+                  <SelectValue placeholder="Select month" />
+                </SelectTrigger>
+                <SelectContent>
+                  {monthOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button 
+                variant="outline" 
+                size="sm"
+                onClick={() => setRechargeDialogOpen(true)}
+                className="gap-1"
+              >
+                <Plus className="h-3 w-3" />
+                Recharge
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent>
@@ -544,7 +559,7 @@ export default function Marketing() {
             <div className="space-y-6">
               <div className="grid gap-4 md:grid-cols-4">
                 <div className="p-4 rounded-lg bg-muted/50">
-                  <p className="text-sm text-muted-foreground">Total Revenue</p>
+                  <p className="text-sm text-muted-foreground">Final Revenue (MTD)</p>
                   <p className="text-xl font-bold text-green-600">
                     ₹{invoiceSummary.totalRevenue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
                   </p>
@@ -556,9 +571,9 @@ export default function Marketing() {
                   </p>
                 </div>
                 <div className="p-4 rounded-lg bg-muted/50">
-                  <p className="text-sm text-muted-foreground">Avg Fee Rate</p>
+                  <p className="text-sm text-muted-foreground">Effective Fee Rate</p>
                   <p className="text-xl font-bold">
-                    {invoiceSummary.avgFeePercent.toFixed(1)}%
+                    {invoiceSummary.avgFeePercent.toFixed(2)}%
                   </p>
                 </div>
                 <div className="p-4 rounded-lg bg-muted/50">
@@ -569,43 +584,203 @@ export default function Marketing() {
                 </div>
               </div>
 
-              <div>
-                <h4 className="font-medium mb-3">Daily Breakdown</h4>
-                <div className="space-y-2 max-h-[300px] overflow-y-auto">
-                  {(invoiceBillingLogs?.logs || []).map((log: any) => (
-                    <div
-                      key={log.id}
-                      className="flex items-center justify-between p-3 rounded-lg bg-muted/30"
-                      data-testid={`invoice-log-${log.id}`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <Calendar className="h-4 w-4 text-muted-foreground" />
-                        <div>
-                          <p className="font-medium text-sm">
-                            {format(new Date(log.billingDate), "MMM d, yyyy")}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            Revenue: ₹{parseFloat(log.dailyRevenue || "0").toLocaleString("en-IN", { maximumFractionDigits: 0 })} | 
-                            Rate: {log.feePercent}%
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-semibold text-red-600">
-                          -₹{parseFloat(log.feeAmount).toLocaleString("en-IN", { maximumFractionDigits: 0 })}
-                        </p>
-                        <Badge variant={log.status === "success" ? "default" : "destructive"} className="text-xs">
-                          {log.status}
-                        </Badge>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm" data-testid="billing-statement-table">
+                  <thead>
+                    <tr className="border-b bg-muted/30">
+                      <th className="text-left p-3 font-medium">Date</th>
+                      <th className="text-right p-3 font-medium">Revenue MTD</th>
+                      <th className="text-center p-3 font-medium">Slab</th>
+                      <th className="text-right p-3 font-medium">Fee Due</th>
+                      <th className="text-right p-3 font-medium">Today's Deduction</th>
+                      <th className="text-right p-3 font-medium">Total Deducted</th>
+                      <th className="text-center p-3 font-medium">Entry</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(invoiceBillingLogs?.logs || []).map((log: any, index: number) => {
+                      const dailyDeduction = parseFloat(log.dailyDeduction || log.feeAmount || "0");
+                      const mtdRevenue = parseFloat(log.mtdRevenue || log.dailyRevenue || "0");
+                      const feeDue = parseFloat(log.feeDue || log.expectedMonthlyFee || "0");
+                      const totalDeducted = parseFloat(log.cumulativeDeductions || log.totalFeeDeductedMtd || "0");
+                      const isPause = dailyDeduction === 0 && log.note;
+                      const entryType = log.entryType || (dailyDeduction === 0 ? "Pause" : "Fee");
+                      
+                      return (
+                        <tr 
+                          key={log.id} 
+                          className={cn(
+                            "border-b hover:bg-muted/20",
+                            isPause && "bg-yellow-500/5"
+                          )}
+                          data-testid={`statement-row-${log.id}`}
+                        >
+                          <td className="p-3">
+                            <div className="flex items-center gap-2">
+                              <Calendar className="h-3 w-3 text-muted-foreground" />
+                              {format(new Date(log.billingDate), "d MMM")}
+                            </div>
+                          </td>
+                          <td className="p-3 text-right font-mono">
+                            ₹{mtdRevenue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                          </td>
+                          <td className="p-3 text-center">
+                            <span className="text-xs px-2 py-1 rounded bg-muted">
+                              {log.feePercent || "3"}%
+                            </span>
+                          </td>
+                          <td className="p-3 text-right font-mono">
+                            ₹{feeDue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                          </td>
+                          <td className={cn(
+                            "p-3 text-right font-mono font-medium",
+                            dailyDeduction > 0 ? "text-red-600" : "text-muted-foreground"
+                          )}>
+                            {dailyDeduction > 0 ? `-₹${dailyDeduction.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` : "₹0"}
+                          </td>
+                          <td className="p-3 text-right font-mono">
+                            ₹{totalDeducted.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                          </td>
+                          <td className="p-3 text-center">
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger>
+                                  <Badge 
+                                    variant={isPause ? "outline" : entryType === "MINIMUM_FEE_ADJUSTMENT" ? "destructive" : "default"}
+                                    className={cn(
+                                      "text-xs cursor-help",
+                                      isPause && "border-yellow-500 text-yellow-600"
+                                    )}
+                                  >
+                                    {entryType === "DAILY_FEE" ? (isPause ? "Pause" : "Fee") : 
+                                     entryType === "MINIMUM_FEE_ADJUSTMENT" ? "Min Fee" :
+                                     entryType === "RECHARGE" ? "Recharge" : entryType}
+                                  </Badge>
+                                </TooltipTrigger>
+                                {log.note && (
+                                  <TooltipContent className="max-w-xs">
+                                    <p className="text-xs">{log.note}</p>
+                                  </TooltipContent>
+                                )}
+                              </Tooltip>
+                            </TooltipProvider>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
+              
+              {selectedInvoiceMonth === format(startOfMonth(new Date()), "yyyy-MM") && (
+                <p className="text-xs text-muted-foreground text-center">
+                  Showing till-date entries for current month. Final invoice will be available at month end.
+                </p>
+              )}
             </div>
           ) : (
             <p className="text-muted-foreground text-center py-8">No billing data for this month</p>
           )}
+        </CardContent>
+      </Card>
+
+      <Card data-testid="how-billing-works-card">
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            <HelpCircle className="h-5 w-5" />
+            How Billing Works
+          </CardTitle>
+          <CardDescription>
+            Understand how daily fees are calculated with example scenarios
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="prose prose-sm dark:prose-invert max-w-none">
+            <div className="p-4 rounded-lg bg-blue-500/5 border border-blue-500/20 mb-6">
+              <h4 className="font-semibold text-blue-600 dark:text-blue-400 mt-0">Daily Fee Formula</h4>
+              <p className="text-sm mb-2">
+                <strong>Fee Due</strong> = Revenue MTD × Slab %<br/>
+                <strong>Today's Deduction</strong> = max(0, Fee Due - Total Already Deducted)
+              </p>
+              <p className="text-xs text-muted-foreground mb-0">
+                When slab changes reduce fee due below what's already deducted, deduction pauses until revenue grows again.
+              </p>
+            </div>
+
+            <h4 className="font-medium">Example 1: Normal Case with Slab Reduction</h4>
+            <p className="text-sm text-muted-foreground mb-2">
+              When revenue crosses ₹10L, slab drops from 3% to 2.5%. Previous 3% deductions may cover new 2.5% fee temporarily.
+            </p>
+            <div className="overflow-x-auto">
+              <table className="text-xs w-full">
+                <thead>
+                  <tr className="bg-muted/50">
+                    <th className="p-2 text-left">Date</th>
+                    <th className="p-2 text-right">Revenue MTD</th>
+                    <th className="p-2 text-center">Slab</th>
+                    <th className="p-2 text-right">Fee Due</th>
+                    <th className="p-2 text-right">Deduction</th>
+                    <th className="p-2 text-right">Total Deducted</th>
+                    <th className="p-2 text-center">Entry</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  <tr><td className="p-2">19 Dec</td><td className="p-2 text-right">₹10,00,000</td><td className="p-2 text-center">3%</td><td className="p-2 text-right">₹30,000</td><td className="p-2 text-right text-red-600">₹1,500</td><td className="p-2 text-right">₹30,000</td><td className="p-2 text-center"><Badge variant="default" className="text-xs">Fee</Badge></td></tr>
+                  <tr className="bg-yellow-500/5"><td className="p-2">20 Dec</td><td className="p-2 text-right">₹10,50,000</td><td className="p-2 text-center">2.5%</td><td className="p-2 text-right">₹26,250</td><td className="p-2 text-right text-muted-foreground">₹0</td><td className="p-2 text-right">₹30,000</td><td className="p-2 text-center"><Badge variant="outline" className="text-xs border-yellow-500 text-yellow-600">Pause</Badge></td></tr>
+                  <tr className="bg-yellow-500/5"><td className="p-2">21 Dec</td><td className="p-2 text-right">₹11,00,000</td><td className="p-2 text-center">2.5%</td><td className="p-2 text-right">₹27,500</td><td className="p-2 text-right text-muted-foreground">₹0</td><td className="p-2 text-right">₹30,000</td><td className="p-2 text-center"><Badge variant="outline" className="text-xs border-yellow-500 text-yellow-600">Pause</Badge></td></tr>
+                  <tr><td className="p-2">24 Dec</td><td className="p-2 text-right">₹12,50,000</td><td className="p-2 text-center">2.5%</td><td className="p-2 text-right">₹31,250</td><td className="p-2 text-right text-red-600">₹1,250</td><td className="p-2 text-right">₹31,250</td><td className="p-2 text-center"><Badge variant="default" className="text-xs">Fee</Badge></td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h4 className="font-medium mt-6">Example 2: Minimum Fee Applied</h4>
+            <p className="text-sm text-muted-foreground mb-2">
+              If calculated fees are below minimum (₹20,000), the difference is adjusted at month-end.
+            </p>
+            <div className="overflow-x-auto">
+              <table className="text-xs w-full">
+                <thead>
+                  <tr className="bg-muted/50">
+                    <th className="p-2 text-left">Date</th>
+                    <th className="p-2 text-right">Revenue MTD</th>
+                    <th className="p-2 text-center">Slab</th>
+                    <th className="p-2 text-right">Fee Due</th>
+                    <th className="p-2 text-right">Deduction</th>
+                    <th className="p-2 text-right">Total Deducted</th>
+                    <th className="p-2 text-center">Entry</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  <tr><td className="p-2">8 Dec</td><td className="p-2 text-right">₹4,00,000</td><td className="p-2 text-center">3%</td><td className="p-2 text-right">₹12,000</td><td className="p-2 text-right text-red-600">₹1,500</td><td className="p-2 text-right">₹12,000</td><td className="p-2 text-center"><Badge variant="default" className="text-xs">Fee</Badge></td></tr>
+                  <tr className="bg-red-500/5"><td className="p-2">30 Dec</td><td className="p-2 text-right">₹4,00,000</td><td className="p-2 text-center">Min</td><td className="p-2 text-right">₹20,000</td><td className="p-2 text-right text-red-600">₹8,000</td><td className="p-2 text-right">₹20,000</td><td className="p-2 text-center"><Badge variant="destructive" className="text-xs">Min Fee</Badge></td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h4 className="font-medium mt-6">Example 3: Recharge Flow</h4>
+            <p className="text-sm text-muted-foreground mb-2">
+              Wallet can go negative. Recharge adds balance; fees continue deducting.
+            </p>
+            <div className="overflow-x-auto">
+              <table className="text-xs w-full">
+                <thead>
+                  <tr className="bg-muted/50">
+                    <th className="p-2 text-left">Date</th>
+                    <th className="p-2 text-left">Event</th>
+                    <th className="p-2 text-right">Amount</th>
+                    <th className="p-2 text-right">Wallet Balance</th>
+                    <th className="p-2 text-center">Entry</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  <tr><td className="p-2">1 Dec</td><td className="p-2">Daily Fee</td><td className="p-2 text-right text-red-600">-₹3,000</td><td className="p-2 text-right">₹2,000</td><td className="p-2 text-center"><Badge variant="default" className="text-xs">Fee</Badge></td></tr>
+                  <tr><td className="p-2">2 Dec</td><td className="p-2">Daily Fee</td><td className="p-2 text-right text-red-600">-₹4,000</td><td className="p-2 text-right text-red-600">-₹2,000</td><td className="p-2 text-center"><Badge variant="default" className="text-xs">Fee</Badge></td></tr>
+                  <tr className="bg-green-500/5"><td className="p-2">5 Dec</td><td className="p-2">Recharge</td><td className="p-2 text-right text-green-600">+₹10,000</td><td className="p-2 text-right">₹3,000</td><td className="p-2 text-center"><Badge className="text-xs bg-green-500">Recharge</Badge></td></tr>
+                  <tr><td className="p-2">6 Dec</td><td className="p-2">Daily Fee</td><td className="p-2 text-right text-red-600">-₹4,000</td><td className="p-2 text-right text-red-600">-₹1,000</td><td className="p-2 text-center"><Badge variant="default" className="text-xs">Fee</Badge></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </CardContent>
       </Card>
     </div>

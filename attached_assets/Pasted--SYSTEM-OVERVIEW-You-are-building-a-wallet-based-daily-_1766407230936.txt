@@ -1,0 +1,209 @@
+🔐 SYSTEM OVERVIEW
+
+You are building a wallet-based daily fee accrual system:
+
+Fees calculated daily at 1:00 AM IST based on MTD revenue.
+
+Slabs applied (e.g., 3%, 2.5%, 2%).
+
+Only incremental fee is deducted.
+
+Wallet works as ledger + balance.
+
+Minimum monthly fee enforced at month-end.
+
+Pause periods are explained via entry notes.
+
+Ledger append-only; no history rewrite.
+
+Negative wallet is allowed.
+
+⚙️ GLOBAL RULES
+
+Daily calculation uses revenue till previous day.
+
+Deduction = fee_due - total_fee_deducted_mtd.
+
+Slab reduction triggers pause if previous deductions cover today’s fee.
+
+Month-end reconciliation applies minimum fee or credits excess.
+
+Ledger entry types:
+
+DAILY_FEE → deducted from wallet
+
+PAUSE_NOTE → no wallet change
+
+MINIMUM_FEE_ADJUSTMENT → deducted at month end
+
+RECONCILIATION_CREDIT → added back
+
+RECHARGE → added to wallet
+
+Admin can approve recharges, view ledger, reconcile monthly fees.
+
+🧮 SLAB EXAMPLE
+Revenue (MTD)	Fee %
+0 – 10,00,000	3%
+10,00,001+	2.5%
+20,00,001+	2%
+
+Minimum monthly fee: ₹20,000
+
+⚙️ DAILY FEE ENGINE LOGIC
+revenue_mtd_snapshot
+total_fee_deducted_mtd
+wallet_balance
+
+slab = slab_for(revenue_mtd_snapshot)
+fee_due = revenue_mtd_snapshot × slab%
+pending_fee = fee_due - total_fee_deducted_mtd
+
+if pending_fee > 0:
+    wallet_balance -= pending_fee
+    total_fee_deducted_mtd += pending_fee
+    entry_type = DAILY_FEE
+else:
+    entry_type = PAUSE_NOTE
+
+
+Month-end: if total_fee_deducted_mtd < minimum_fee, apply MINIMUM_FEE_ADJUSTMENT.
+
+Ledger always records entry_type, date, amount, MTD revenue, slab, total deducted, wallet balance.
+
+📊 FULL MONTH TABLES
+1️⃣ NORMAL CASE: SLAB REDUCTION 3% → 2.5%
+
+Initial Wallet Balance: ₹40,000
+Final Revenue: ₹20,00,000
+
+Date	Revenue MTD	Slab	Fee Due	Today Deduction	Total Deducted	Wallet Balance	Entry
+1 Dec	1,00,000	3%	3,000	3,000	3,000	37,000	Fee
+2 Dec	1,50,000	3%	4,500	1,500	4,500	35,500	Fee
+3 Dec	2,00,000	3%	6,000	1,500	6,000	34,000	Fee
+4 Dec	2,50,000	3%	7,500	1,500	7,500	32,500	Fee
+5 Dec	3,00,000	3%	9,000	1,500	9,000	31,000	Fee
+6 Dec	3,50,000	3%	10,500	1,500	10,500	29,500	Fee
+7 Dec	4,00,000	3%	12,000	1,500	12,000	28,000	Fee
+8 Dec	4,50,000	3%	13,500	1,500	13,500	26,500	Fee
+9 Dec	5,00,000	3%	15,000	1,500	15,000	25,000	Fee
+10 Dec	5,50,000	3%	16,500	1,500	16,500	23,500	Fee
+11 Dec	6,00,000	3%	18,000	1,500	18,000	22,000	Fee
+12 Dec	6,50,000	3%	19,500	1,500	19,500	20,500	Fee
+13 Dec	7,00,000	3%	21,000	1,500	21,000	19,000	Fee
+14 Dec	7,50,000	3%	22,500	1,500	22,500	17,500	Fee
+15 Dec	8,00,000	3%	24,000	1,500	24,000	16,000	Fee
+16 Dec	8,50,000	3%	25,500	1,500	25,500	14,500	Fee
+17 Dec	9,00,000	3%	27,000	1,500	27,000	13,000	Fee
+18 Dec	9,50,000	3%	28,500	1,500	28,500	11,500	Fee
+19 Dec	10,00,000	3%	30,000	1,500	30,000	10,000	Fee
+20 Dec	10,50,000	2.5%	26,250	0	30,000	10,000	Pause
+21 Dec	11,00,000	2.5%	27,500	0	30,000	10,000	Pause
+22 Dec	11,50,000	2.5%	28,750	0	30,000	10,000	Pause
+23 Dec	12,00,000	2.5%	30,000	0	30,000	10,000	Pause
+24 Dec	12,50,000	2.5%	31,250	1,250	31,250	8,750	Fee
+25 Dec	13,00,000	2.5%	32,500	1,250	32,500	7,500	Fee
+26 Dec	14,00,000	2.5%	35,000	2,500	35,000	5,000	Fee
+27 Dec	15,00,000	2.5%	37,500	2,500	37,500	2,500	Fee
+28 Dec	16,00,000	2.5%	40,000	2,500	40,000	0	Fee
+29 Dec	18,00,000	2.5%	45,000	5,000	45,000	-5,000	Fee
+30 Dec	20,00,000	2.5%	50,000	5,000	50,000	-10,000	Fee
+2️⃣ MINIMUM FEE NOT REACHED (FINAL ADJUSTMENT)
+
+Initial Wallet Balance: ₹15,000
+Final Revenue: ₹4,00,000
+Slab: 3%
+% Fee: ₹12,000 → Minimum fee applies = ₹20,000
+
+Date	Revenue MTD	Slab	Fee Due	Today Deduction	Total Deducted	Wallet Balance	Entry
+1 Dec	50,000	3%	1,500	1,500	1,500	13,500	Fee
+2 Dec	1,00,000	3%	3,000	1,500	3,000	12,000	Fee
+3 Dec	1,50,000	3%	4,500	1,500	4,500	10,500	Fee
+4 Dec	2,00,000	3%	6,000	1,500	6,000	9,000	Fee
+5 Dec	2,50,000	3%	7,500	1,500	7,500	7,500	Fee
+6 Dec	3,00,000	3%	9,000	1,500	9,000	6,000	Fee
+7 Dec	3,50,000	3%	10,500	1,500	10,500	4,500	Fee
+8 Dec	4,00,000	3%	12,000	1,500	12,000	3,000	Fee
+30 Dec	4,00,000	3%	12,000	8,000	20,000	-5,000	Minimum Fee Adjustment
+3️⃣ WALLET NEGATIVE + RECHARGE
+
+Initial Wallet Balance: ₹5,000
+Revenue: Daily incremental
+
+Date	Event	Amount	Wallet Balance	Entry
+1 Dec	Daily Fee	-3,000	2,000	Fee
+2 Dec	Daily Fee	-4,000	-2,000	Fee
+3 Dec	Daily Fee	-5,000	-7,000	Fee
+5 Dec	Recharge	+10,000	3,000	Recharge
+6 Dec	Daily Fee	-4,000	-1,000	Fee
+10 Dec	Daily Fee	-5,000	-6,000	Fee
+30 Dec	Minimum Fee Adjustment	-6,000	-12,000	Minimum Fee Adjustment
+👤 USER PANEL RECOMMENDATIONS
+
+Wallet Summary Card
+
+Wallet Balance: ₹-6,000
+Yesterday’s Deduction: ₹1,250
+Next Expected Deduction: ₹1,500
+
+
+Wallet Timeline
+
+Fee deductions
+
+Pause notes
+
+Recharges
+
+Minimum fee adjustments
+
+Monthly Invoice
+
+Revenue
+
+Slab applied
+
+% Fee
+
+Minimum fee applied (if any)
+
+Adjustments
+
+Tooltip / Info
+
+“Fees calculated daily based on revenue. Slab reductions or minimum fee adjustments are transparently shown.”
+
+🛠️ ADMIN PANEL RECOMMENDATIONS
+
+Wallet Ledger Table
+
+Filterable by type, user, month
+
+Append-only
+
+Daily Revenue Snapshot
+
+Shows date, revenue, slab, fee due, today deduction
+
+Recharge Management
+
+Upload screenshot, approve/reject
+
+Auto ledger entry
+
+Month-End Reconciliation
+
+Shows final revenue, total fee, total deducted, minimum fee gap, adjustment to apply
+
+Slab Configuration
+
+Edit revenue slabs, percentages, minimum fees
+
+✅ REPLIT IMPLEMENTATION PROMPT
+
+Build a wallet-based billing system with daily fee accrual at 1:00 AM IST.
+Apply percentage slabs and minimum monthly fee. Deduct only incremental fees.
+Support pause periods with entry notes. Ledger must be append-only. Wallet can be negative.
+Month-end reconciliation applies minimum fee or credits excess.
+User panel shows wallet timeline, pause notes, invoices.
+Admin panel manages wallet ledger, recharges, slabs, and month-end reconciliation.

@@ -5,9 +5,14 @@ interface FeeCalculationResult {
   mtdRevenue: number;
   applicableSlab: string;
   feePercent: number;
+  feeDue: number; // revenue_mtd × slab%
+  totalFeeDeductedMtd: number; // Total deducted so far this month
+  pendingFee: number; // feeDue - totalFeeDeductedMtd
+  dailyDeduction: number; // max(0, pendingFee)
   expectedMonthlyFee: number;
-  dailyDeduction: number;
   cumulativeDeductions: number;
+  isPaused: boolean; // True when previous deductions cover today's fee
+  note?: string; // Explanation for pause or adjustments
   success: boolean;
   errorMessage?: string;
 }
@@ -18,26 +23,36 @@ export async function calculateDailyFee(userId: string): Promise<FeeCalculationR
     return null;
   }
 
+  // IMPORTANT: Require admin to set wallet start date before billing runs
+  if (!wallet.walletStartDate) {
+    return {
+      mtdRevenue: 0,
+      applicableSlab: "Not configured",
+      feePercent: 0,
+      feeDue: 0,
+      totalFeeDeductedMtd: 0,
+      pendingFee: 0,
+      dailyDeduction: 0,
+      expectedMonthlyFee: 0,
+      cumulativeDeductions: 0,
+      isPaused: true,
+      note: "Billing start date not configured by admin",
+      success: false,
+      errorMessage: "Wallet start date not configured",
+    };
+  }
+
   const now = new Date();
   let monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
   
   // If walletStartDate is set and is within the current month, use it as the start date
-  // This ensures we only count revenue from when the wallet was activated
-  if (wallet.walletStartDate) {
-    const walletStart = new Date(wallet.walletStartDate);
-    // Only use walletStartDate if it's in the current month and after the default monthStart
-    if (walletStart.getFullYear() === now.getFullYear() && 
-        walletStart.getMonth() === now.getMonth() && 
-        walletStart > monthStart) {
-      monthStart = walletStart;
-    }
+  const walletStart = new Date(wallet.walletStartDate);
+  if (walletStart.getFullYear() === now.getFullYear() && 
+      walletStart.getMonth() === now.getMonth() && 
+      walletStart > monthStart) {
+    monthStart = walletStart;
   }
-  
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const currentDay = now.getDate();
-  // Remaining days including today (min 1 to avoid divide-by-zero)
-  const remainingDays = Math.max(1, daysInMonth - currentDay + 1);
 
   const mtdRevenue = await storage.getUserMtdRevenue(userId, monthStart, monthEnd);
   
@@ -47,47 +62,67 @@ export async function calculateDailyFee(userId: string): Promise<FeeCalculationR
       mtdRevenue,
       applicableSlab: "No slab found",
       feePercent: 0,
-      expectedMonthlyFee: 0,
+      feeDue: 0,
+      totalFeeDeductedMtd: 0,
+      pendingFee: 0,
       dailyDeduction: 0,
+      expectedMonthlyFee: 0,
       cumulativeDeductions: 0,
+      isPaused: false,
       success: false,
       errorMessage: "No applicable revenue slab found",
     };
   }
 
   const feePercent = applicableSlab.feePercent;
-  let expectedMonthlyFee = mtdRevenue * (feePercent / 100);
+  
+  // INCREMENTAL FORMULA: fee_due = revenue_mtd × slab%
+  const feeDue = mtdRevenue * (feePercent / 100);
 
+  // Get minimum fee configuration
   const minimumFee = parseFloat(wallet.minimumFee || "20000");
   const override = await storage.getUserSlabOverride(userId);
   const customMinFee = override?.customMinimumFee ? parseFloat(override.customMinimumFee) : null;
   const effectiveMinFee = customMinFee !== null ? customMinFee : minimumFee;
 
-  if (expectedMonthlyFee < effectiveMinFee) {
-    expectedMonthlyFee = effectiveMinFee;
-  }
+  // Expected monthly fee (for reference, minimum applied at month-end)
+  const expectedMonthlyFee = Math.max(feeDue, effectiveMinFee);
 
+  // Get total already deducted this month
   const billingLogs = await storage.getDailyBillingLogs(wallet.id, monthStart);
-  const cumulativeDeductions = billingLogs.reduce(
+  const totalFeeDeductedMtd = billingLogs.reduce(
     (sum, log) => sum + parseFloat(log.dailyDeduction || "0"),
     0
   );
 
-  const remainingFee = Math.max(0, expectedMonthlyFee - cumulativeDeductions);
-  // remainingDays is always >= 1 due to Math.max above
-  const dailyDeduction = remainingFee / remainingDays;
+  // INCREMENTAL DEDUCTION: pending_fee = fee_due - total_deducted_mtd
+  const pendingFee = feeDue - totalFeeDeductedMtd;
+  
+  // Daily deduction = max(0, pending_fee)
+  // If pending_fee <= 0, previous deductions cover today's fee (pause period)
+  const dailyDeduction = Math.max(0, pendingFee);
+  const isPaused = pendingFee <= 0;
 
   const slabLabel = applicableSlab.maxRevenue
     ? `₹${(applicableSlab.minRevenue / 100000).toFixed(1)}L - ₹${(applicableSlab.maxRevenue / 100000).toFixed(1)}L @ ${feePercent}%`
     : `₹${(applicableSlab.minRevenue / 100000).toFixed(1)}L+ @ ${feePercent}%`;
 
+  const note = isPaused 
+    ? `Previous deductions (₹${totalFeeDeductedMtd.toFixed(0)}) cover today's fee (₹${feeDue.toFixed(0)})`
+    : undefined;
+
   return {
     mtdRevenue,
     applicableSlab: slabLabel,
     feePercent,
-    expectedMonthlyFee,
+    feeDue,
+    totalFeeDeductedMtd,
+    pendingFee,
     dailyDeduction,
-    cumulativeDeductions,
+    expectedMonthlyFee,
+    cumulativeDeductions: totalFeeDeductedMtd,
+    isPaused,
+    note,
     success: true,
   };
 }
@@ -103,15 +138,18 @@ export async function processDailyBilling(userId: string): Promise<DailyBillingL
     return null;
   }
 
+  // Skip billing if start date not configured
+  if (!calculation.success && calculation.errorMessage === "Wallet start date not configured") {
+    return null;
+  }
+
   const currentBalance = parseFloat(wallet.balance);
   const willGoNegative = calculation.dailyDeduction > currentBalance;
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
-  // Always deduct the daily fee - allow negative balance
-  // This ensures billing continues even when balance is insufficient
+  // Only deduct from wallet if there's a pending fee (not in pause period)
   if (calculation.dailyDeduction > 0) {
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    
     await storage.updateWalletBalance(
       wallet.id,
       calculation.dailyDeduction.toFixed(2),
@@ -122,20 +160,33 @@ export async function processDailyBilling(userId: string): Promise<DailyBillingL
     );
   }
 
-  const newCumulative = calculation.cumulativeDeductions + calculation.dailyDeduction;
+  // Calculate totals AFTER applying today's deduction for consistency
+  const newTotalDeductedMtd = calculation.totalFeeDeductedMtd + calculation.dailyDeduction;
   const newBalance = currentBalance - calculation.dailyDeduction;
+
+  // Build note: prioritize pause note, then negative balance note
+  let note: string | null = null;
+  if (calculation.isPaused && calculation.note) {
+    note = calculation.note;
+  } else if (willGoNegative) {
+    note = `Balance went negative: ₹${newBalance.toFixed(2)}`;
+  }
 
   const log = await storage.createDailyBillingLog({
     walletId: wallet.id,
-    billingDate: new Date(),
+    billingDate: now,
+    entryType: "DAILY_FEE",
     mtdRevenue: calculation.mtdRevenue.toFixed(2),
     applicableSlab: calculation.applicableSlab,
     feePercent: calculation.feePercent.toFixed(2),
+    feeDue: calculation.feeDue.toFixed(2),
+    totalFeeDeductedMtd: newTotalDeductedMtd.toFixed(2), // AFTER today's deduction
     expectedMonthlyFee: calculation.expectedMonthlyFee.toFixed(2),
     dailyDeduction: calculation.dailyDeduction.toFixed(2),
-    cumulativeDeductions: newCumulative.toFixed(2),
+    cumulativeDeductions: newTotalDeductedMtd.toFixed(2), // Same as totalFeeDeductedMtd for consistency
+    note,
     success: true,
-    errorMessage: willGoNegative ? `Balance went negative: ₹${newBalance.toFixed(2)}` : null,
+    errorMessage: null,
   });
 
   return log;
@@ -224,16 +275,16 @@ export async function runMonthEndReconciliation(userId: string): Promise<{
   }
 
   const feePercent = applicableSlab.feePercent;
-  let calculatedFee = totalRevenue * (feePercent / 100);
+  const percentageFee = totalRevenue * (feePercent / 100);
 
   const minimumFee = parseFloat(wallet.minimumFee || "20000");
   const override = await storage.getUserSlabOverride(userId);
   const customMinFee = override?.customMinimumFee ? parseFloat(override.customMinimumFee) : null;
   const effectiveMinFee = customMinFee !== null ? customMinFee : minimumFee;
 
-  if (calculatedFee < effectiveMinFee) {
-    calculatedFee = effectiveMinFee;
-  }
+  // Check if minimum fee applies
+  const isMinimumFeeApplied = percentageFee < effectiveMinFee;
+  const calculatedFee = isMinimumFeeApplied ? effectiveMinFee : percentageFee;
 
   // Use canonical date for billing logs lookup
   const billingLogs = await storage.getDailyBillingLogs(wallet.id, canonicalMonthStart);
@@ -244,23 +295,48 @@ export async function runMonthEndReconciliation(userId: string): Promise<{
 
   const adjustment = calculatedFee - totalDeducted;
   let adjustmentType = "none";
+  let entryType = "RECONCILIATION";
 
   if (Math.abs(adjustment) > 0.01) {
     if (adjustment > 0) {
+      // Determine if this is a minimum fee adjustment or regular reconciliation
+      entryType = isMinimumFeeApplied ? "MINIMUM_FEE_ADJUSTMENT" : "RECONCILIATION_DEBIT";
       adjustmentType = "debit";
+      
       const currentBalance = parseFloat(wallet.balance);
-      if (adjustment <= currentBalance) {
-        await storage.updateWalletBalance(
-          wallet.id,
-          adjustment.toFixed(2),
-          "reconciliation_debit",
-          `Month-end reconciliation adjustment for ${canonicalMonthStart.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}`
-        );
-      } else {
-        await storage.updateMarketingWallet(wallet.id, { status: "paused" });
+      
+      // Always deduct - allow negative balance
+      await storage.updateWalletBalance(
+        wallet.id,
+        adjustment.toFixed(2),
+        "reconciliation_debit",
+        isMinimumFeeApplied 
+          ? `Minimum fee adjustment for ${canonicalMonthStart.toLocaleDateString("en-IN", { month: "long", year: "numeric" })} (₹${effectiveMinFee.toFixed(0)} minimum - ₹${totalDeducted.toFixed(0)} already deducted)`
+          : `Month-end reconciliation for ${canonicalMonthStart.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}`
+      );
+      
+      // Create a billing log entry for MINIMUM_FEE_ADJUSTMENT
+      if (isMinimumFeeApplied) {
+        await storage.createDailyBillingLog({
+          walletId: wallet.id,
+          billingDate: new Date(),
+          entryType: "MINIMUM_FEE_ADJUSTMENT",
+          mtdRevenue: totalRevenue.toFixed(2),
+          applicableSlab: `Minimum Fee Applied`,
+          feePercent: feePercent.toFixed(2),
+          feeDue: percentageFee.toFixed(2),
+          totalFeeDeductedMtd: totalDeducted.toFixed(2),
+          expectedMonthlyFee: effectiveMinFee.toFixed(2),
+          dailyDeduction: adjustment.toFixed(2),
+          cumulativeDeductions: (totalDeducted + adjustment).toFixed(2),
+          note: `Minimum fee (₹${effectiveMinFee.toFixed(0)}) applied. Calculated fee was ₹${percentageFee.toFixed(0)}`,
+          success: true,
+          errorMessage: null,
+        });
       }
     } else {
       adjustmentType = "credit";
+      entryType = "RECONCILIATION_CREDIT";
       await storage.updateWalletBalance(
         wallet.id,
         Math.abs(adjustment).toFixed(2),
