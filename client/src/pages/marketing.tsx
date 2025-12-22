@@ -190,7 +190,7 @@ export default function Marketing() {
                         <HelpCircle className="h-3 w-3 text-muted-foreground/50" />
                       </TooltipTrigger>
                       <TooltipContent className="max-w-xs">
-                        <p>Revenue from <strong>Delivered orders only</strong>. Agency fees are calculated on money you've actually received, not on in-transit or RTO orders.</p>
+                        <p><strong>Net Revenue</strong> = Total Sales minus Cancelled orders. Agency fees are calculated on your actual sales for the month.</p>
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>

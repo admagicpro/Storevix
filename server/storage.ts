@@ -2290,17 +2290,22 @@ export class DatabaseStorage implements IStorage {
 
     let totalRevenue = 0;
     for (const store of stores) {
+      // Get all orders in date range
       const orders = await db.select()
         .from(schema.orders)
         .where(and(
           eq(schema.orders.storeId, store.id),
           gte(schema.orders.orderDate, monthStart),
-          lte(schema.orders.orderDate, monthEnd),
-          eq(schema.orders.status, 'Delivered')
+          lte(schema.orders.orderDate, monthEnd)
         ));
 
+      // Calculate Net Revenue = All orders - Cancelled orders
       for (const order of orders) {
-        totalRevenue += parseFloat(order.sellingPrice || '0');
+        const status = (order.status || '').toLowerCase();
+        // Exclude cancelled orders from revenue calculation
+        if (status !== 'cancelled') {
+          totalRevenue += parseFloat(order.sellingPrice || '0');
+        }
       }
     }
 
@@ -2550,7 +2555,7 @@ export class DatabaseStorage implements IStorage {
         type: "credit",
         amount: String(amount),
         balanceAfter: String(newBalance),
-        description,
+        reason: description,
       })
       .returning();
     
