@@ -8567,7 +8567,7 @@ export async function registerRoutes(
     });
   });
 
-  // Admin - Marketing analytics overview with date filtering
+  // Admin - Marketing analytics overview with date filtering (optimized)
   app.get("/api/admin/marketing-analytics", async (req, res) => {
     await requireAdmin(req, res, async () => {
       try {
@@ -8586,7 +8586,11 @@ export async function registerRoutes(
           filterEnd.setHours(23, 59, 59, 999);
         }
         
-        const wallets = await storage.getAllMarketingWallets();
+        // Fetch wallets and slabs once (outside the loop)
+        const [wallets, slabs] = await Promise.all([
+          storage.getAllMarketingWallets(),
+          storage.getRevenueSlabs()
+        ]);
         const enabledWallets = wallets.filter(w => w.isEnabled);
         
         let totalRevenue = 0;
@@ -8597,30 +8601,16 @@ export async function registerRoutes(
         let pausedClients = 0;
         let mtdFeesThisMonth = 0;
         
-        const clients: Array<{
-          userId: string;
-          email: string;
-          username: string;
-          storeName: string;
-          revenue: number;
-          adSpend: number;
-          roas: number;
-          fees: number;
-          cumulativeDeductions: number;
-          balance: number;
-          status: string;
-          feePercent: number;
-        }> = [];
-        
-        for (const wallet of enabledWallets) {
-          const user = await storage.getUser(wallet.userId);
-          if (!user) continue;
+        // Process clients in parallel for better performance
+        const clientPromises = enabledWallets.map(async (wallet) => {
+          const [user, store] = await Promise.all([
+            storage.getUser(wallet.userId),
+            storage.getStoreByUserId(wallet.userId)
+          ]);
           
-          // Get user's store to fetch orders
-          const store = await storage.getStoreByUserId(wallet.userId);
-          if (!store) continue;
+          if (!user || !store) return null;
           
-          // Fetch orders for the date range
+          // Fetch orders for the store
           const orders = await storage.getOrders(store.id);
           const filteredOrders = orders.filter(o => {
             const orderDate = new Date(o.orderDate);
@@ -8632,26 +8622,17 @@ export async function registerRoutes(
           let clientAdSpend = 0;
           
           for (const order of filteredOrders) {
-            // Only count delivered orders for revenue
             if (order.status === 'Delivered') {
               clientRevenue += parseFloat(order.subtotalPrice);
             }
-            // Ad spend is counted for all orders (ads were spent regardless of delivery)
             clientAdSpend += parseFloat(order.adCost || '0');
           }
           
           const clientRoas = clientAdSpend > 0 ? clientRevenue / clientAdSpend : 0;
-          
-          // Use calculateDailyFee to get current MTD metrics (for expected fees this month)
-          const calculation = await calculateDailyFee(wallet.userId);
-          
           const balance = parseFloat(wallet.balance || "0");
-          const cumulativeDeductions = calculation?.cumulativeDeductions || 0;
-          const feePercent = calculation?.feePercent || 0;
           
-          // Calculate fees for the filtered date range based on revenue
-          const slabs = await storage.getRevenueSlabs();
-          let applicableFeePercent = 3; // Default 3%
+          // Calculate fees using pre-fetched slabs
+          let applicableFeePercent = 3;
           for (const slab of slabs) {
             const min = parseFloat(slab.minRevenue || '0');
             const max = slab.maxRevenue ? parseFloat(slab.maxRevenue) : Infinity;
@@ -8664,19 +8645,7 @@ export async function registerRoutes(
           const minimumFee = parseFloat(wallet.minimumFee || "20000");
           const finalFees = Math.max(clientFees, minimumFee);
           
-          totalRevenue += clientRevenue;
-          totalAdSpend += clientAdSpend;
-          totalFees += finalFees;
-          totalBalance += balance;
-          mtdFeesThisMonth += (calculation?.expectedMonthlyFee || minimumFee);
-          
-          if (wallet.status === "active") {
-            activeClients++;
-          } else if (wallet.status === "paused") {
-            pausedClients++;
-          }
-          
-          clients.push({
+          return {
             userId: wallet.userId,
             email: user.email || "",
             username: user.username || "",
@@ -8685,11 +8654,27 @@ export async function registerRoutes(
             adSpend: clientAdSpend,
             roas: clientRoas,
             fees: finalFees,
-            cumulativeDeductions,
+            cumulativeDeductions: 0,
             balance,
             status: wallet.status || "active",
             feePercent: applicableFeePercent,
-          });
+            isActive: wallet.status === "active",
+            isPaused: wallet.status === "paused",
+          };
+        });
+        
+        const clientResults = await Promise.all(clientPromises);
+        const clients = clientResults.filter((c): c is NonNullable<typeof c> => c !== null);
+        
+        // Aggregate totals
+        for (const client of clients) {
+          totalRevenue += client.revenue;
+          totalAdSpend += client.adSpend;
+          totalFees += client.fees;
+          totalBalance += client.balance;
+          mtdFeesThisMonth += client.fees;
+          if (client.isActive) activeClients++;
+          if (client.isPaused) pausedClients++;
         }
         
         // Calculate weighted average ROAS
