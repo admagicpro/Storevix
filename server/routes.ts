@@ -8713,6 +8713,7 @@ export async function registerRoutes(
             isPaused: wallet.status === "paused",
             lastSyncedAt: store!.shopifyLastSyncedAt ? store!.shopifyLastSyncedAt.toISOString() : null,
             isStale,
+            walletStartDate: wallet.walletStartDate ? wallet.walletStartDate.toISOString() : null,
           };
         });
         

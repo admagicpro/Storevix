@@ -2212,6 +2212,7 @@ export default function Admin() {
                               <th className="text-right py-3 px-3 font-medium">Min Fee</th>
                               <th className="text-right py-3 px-3 font-medium">Fees</th>
                               <th className="text-right py-3 px-3 font-medium">Balance</th>
+                              <th className="text-center py-3 px-3 font-medium">Start Date</th>
                               <th className="text-center py-3 px-3 font-medium">Status</th>
                               <th className="text-center py-3 px-3 font-medium">Actions</th>
                             </tr>
@@ -2253,6 +2254,57 @@ export default function Admin() {
                                   </span>
                                 </td>
                                 <td className="text-center py-3 px-3">
+                                  {editingStartDate?.userId === client.userId ? (
+                                    <div className="flex items-center gap-1 justify-center">
+                                      <Input
+                                        type="date"
+                                        value={editingStartDate.date}
+                                        onChange={(e) => setEditingStartDate({ userId: client.userId, date: e.target.value })}
+                                        className="h-7 w-32 text-xs px-1"
+                                        data-testid={`input-start-date-${client.userId}`}
+                                      />
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-6 w-6 p-0"
+                                        onClick={() => {
+                                          updateStartDateMutation.mutate({
+                                            userId: client.userId,
+                                            walletStartDate: editingStartDate.date && editingStartDate.date.trim() !== '' ? editingStartDate.date : null
+                                          });
+                                        }}
+                                        data-testid={`btn-save-start-date-${client.userId}`}
+                                      >
+                                        <CheckCircle className="h-3 w-3 text-emerald-500" />
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-6 w-6 p-0"
+                                        onClick={() => setEditingStartDate(null)}
+                                      >
+                                        <X className="h-3 w-3 text-red-500" />
+                                      </Button>
+                                    </div>
+                                  ) : (
+                                    <span 
+                                      className="flex items-center gap-1 cursor-pointer hover:text-foreground justify-center text-xs"
+                                      onClick={() => setEditingStartDate({ 
+                                        userId: client.userId, 
+                                        date: (client as any).walletStartDate ? format(new Date((client as any).walletStartDate), 'yyyy-MM-dd') : ''
+                                      })}
+                                      data-testid={`text-start-date-${client.userId}`}
+                                    >
+                                      {(client as any).walletStartDate ? (
+                                        <span className="text-green-600">{format(new Date((client as any).walletStartDate), 'dd MMM')}</span>
+                                      ) : (
+                                        <span className="text-amber-500">Not set</span>
+                                      )}
+                                      <Edit className="h-2.5 w-2.5 text-muted-foreground" />
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="text-center py-3 px-3">
                                   <Badge variant={client.status === "active" ? "default" : "destructive"}>
                                     {client.status}
                                   </Badge>
@@ -2286,7 +2338,7 @@ export default function Admin() {
                             ))}
                             {sortedClients.length === 0 && (
                               <tr>
-                                <td colSpan={10} className="py-8 text-center text-muted-foreground">
+                                <td colSpan={11} className="py-8 text-center text-muted-foreground">
                                   No marketing clients found
                                 </td>
                               </tr>
