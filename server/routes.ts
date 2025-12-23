@@ -8042,6 +8042,125 @@ export async function registerRoutes(
     });
   });
 
+  // Enable marketing services with full configuration (wizard)
+  app.post("/api/admin/marketing/enable-with-config", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId, walletStartDate, minimumFee, customSlabs } = req.body;
+
+        // Validate required fields
+        if (!userId) {
+          return res.status(400).json({ error: "User ID is required" });
+        }
+
+        if (!walletStartDate) {
+          return res.status(400).json({ error: "Wallet start date is required" });
+        }
+
+        const startDate = new Date(walletStartDate);
+        if (isNaN(startDate.getTime())) {
+          return res.status(400).json({ error: "Invalid start date format" });
+        }
+
+        // Validate custom slabs if provided
+        if (customSlabs && Array.isArray(customSlabs)) {
+          for (const slab of customSlabs) {
+            if (typeof slab.minRevenue !== 'number' || slab.minRevenue < 0) {
+              return res.status(400).json({ error: "Invalid slab: minRevenue must be a non-negative number" });
+            }
+            if (slab.maxRevenue !== null && (typeof slab.maxRevenue !== 'number' || slab.maxRevenue < slab.minRevenue)) {
+              return res.status(400).json({ error: "Invalid slab: maxRevenue must be greater than minRevenue" });
+            }
+            if (typeof slab.feePercent !== 'number' || slab.feePercent < 0 || slab.feePercent > 100) {
+              return res.status(400).json({ error: "Invalid slab: feePercent must be between 0 and 100" });
+            }
+          }
+        }
+
+        const validMinFee = minimumFee || "20000";
+
+        // Get existing wallet and slab override state for potential rollback
+        const existingWallet = await storage.getMarketingWallet(userId);
+        const existingOverride = await storage.getUserSlabOverride(userId);
+        const wasNewWallet = !existingWallet;
+        const wasEnabled = existingWallet?.isEnabled || false;
+        const previousMinFee = existingWallet?.minimumFee;
+        const previousStartDate = existingWallet?.walletStartDate;
+        const previousSlabs = existingOverride?.customSlabs || null;
+        const previousOverrideMinFee = existingOverride?.customMinimumFee || null;
+        let wallet = existingWallet;
+        let walletCreatedInThisCall = false;
+        
+        try {
+          // Step 1: Create or update wallet
+          if (!wallet) {
+            wallet = await storage.createMarketingWallet({
+              userId,
+              balance: "0",
+              isEnabled: true,
+              minimumFee: validMinFee,
+              status: "active",
+              walletStartDate: startDate,
+            });
+            walletCreatedInThisCall = true;
+          } else {
+            wallet = await storage.updateMarketingWallet(wallet.id, {
+              isEnabled: true,
+              status: "active",
+              minimumFee: validMinFee,
+              walletStartDate: startDate,
+            });
+          }
+
+          // Step 2: Set custom slabs - if this fails, rollback wallet changes
+          if (customSlabs && customSlabs.length > 0) {
+            await storage.setUserSlabOverride(userId, customSlabs, validMinFee);
+          } else {
+            await storage.setUserSlabOverride(userId, null, validMinFee);
+          }
+
+          res.json({ success: true, wallet });
+        } catch (innerError) {
+          // Rollback: restore wallet and slabs to previous state
+          console.error("Wizard step failed, attempting rollback:", innerError);
+          
+          try {
+            if (walletCreatedInThisCall && wallet) {
+              // If we created a new wallet, disable it and mark as failed setup
+              await storage.updateMarketingWallet(wallet.id, {
+                isEnabled: false,
+                status: "disabled",
+              });
+              console.log("Rollback: disabled newly created wallet:", wallet.id);
+            } else if (wallet) {
+              // Restore previous wallet state
+              await storage.updateMarketingWallet(wallet.id, {
+                isEnabled: wasEnabled,
+                status: wasEnabled ? "active" : "disabled",
+                minimumFee: previousMinFee || "20000",
+                walletStartDate: previousStartDate || null,
+              });
+              console.log("Rollback: restored previous wallet state:", wallet.id);
+            }
+            
+            // Restore previous slab override state
+            if (existingOverride) {
+              await storage.setUserSlabOverride(userId, previousSlabs, previousOverrideMinFee);
+              console.log("Rollback: restored previous slab overrides for user:", userId);
+            }
+          } catch (rollbackError) {
+            console.error("Rollback failed:", rollbackError);
+          }
+          
+          throw innerError;
+        }
+      } catch (error) {
+        console.error("Enable marketing with config error:", error);
+        res.status(500).json({ error: "Failed to enable marketing services" });
+      }
+    });
+  });
+
   // Disable marketing services for a user
   app.post("/api/admin/marketing/disable/:userId", async (req, res) => {
     await requireAdmin(req, res, async () => {

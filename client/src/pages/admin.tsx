@@ -5,6 +5,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Switch } from "@/components/ui/switch";
@@ -630,6 +632,14 @@ export default function Admin() {
   const [editingMinFee, setEditingMinFee] = useState<string>("");
   const [editingStartDate, setEditingStartDate] = useState<{ userId: string; date: string } | null>(null);
   const [showUserSlabsDialog, setShowUserSlabsDialog] = useState(false);
+  
+  // Enable Marketing Wizard state
+  const [showEnableWizard, setShowEnableWizard] = useState(false);
+  const [wizardUser, setWizardUser] = useState<{ id: string; email?: string; username?: string } | null>(null);
+  const [wizardStep, setWizardStep] = useState(1);
+  const [wizardStartDate, setWizardStartDate] = useState("");
+  const [wizardMinFee, setWizardMinFee] = useState("20000");
+  const [wizardCustomSlabs, setWizardCustomSlabs] = useState<Array<{ minRevenue: string; maxRevenue: string; feePercent: string }>>([]);
   const [editingUserSlabs, setEditingUserSlabs] = useState<Array<{ minRevenue: string; maxRevenue: string; feePercent: string }>>([]);
   const [editingUserMinFee, setEditingUserMinFee] = useState<string>("");
   const [showRechargeRequestsDialog, setShowRechargeRequestsDialog] = useState(false);
@@ -2954,22 +2964,17 @@ export default function Admin() {
                     <Button
                       size="sm"
                       onClick={() => {
-                        enableServiceMutation.mutate(user.id, {
-                          onSuccess: () => {
-                            setShowAddUserDialog(false);
-                            setAddUserSearch("");
-                          }
-                        });
+                        setWizardUser({ id: user.id, email: user.email, username: user.username });
+                        setWizardStep(1);
+                        setWizardStartDate(format(new Date(), 'yyyy-MM-dd'));
+                        setWizardMinFee("20000");
+                        setWizardCustomSlabs([]);
+                        setShowEnableWizard(true);
                       }}
-                      disabled={enableServiceMutation.isPending}
                       data-testid={`btn-enable-user-${user.id}`}
                     >
-                      {enableServiceMutation.isPending ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Plus className="h-4 w-4 mr-1" />
-                      )}
-                      Enable
+                      <Plus className="h-4 w-4 mr-1" />
+                      Configure
                     </Button>
                   </div>
                 ))}
@@ -3296,6 +3301,252 @@ export default function Admin() {
               ) : null}
               Save Custom Settings
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Enable Marketing Wizard Dialog */}
+      <Dialog open={showEnableWizard} onOpenChange={(open) => {
+        setShowEnableWizard(open);
+        if (!open) {
+          setWizardUser(null);
+          setWizardStep(1);
+        }
+      }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-purple-500" />
+              Enable Marketing Services
+            </DialogTitle>
+            <DialogDescription>
+              Configure billing for {wizardUser?.email || wizardUser?.username}
+            </DialogDescription>
+          </DialogHeader>
+          
+          {/* Progress Steps */}
+          <div className="flex items-center justify-center gap-2 py-2">
+            {[1, 2, 3].map((step) => (
+              <div key={step} className="flex items-center">
+                <div className={cn(
+                  "h-8 w-8 rounded-full flex items-center justify-center text-sm font-medium transition-colors",
+                  wizardStep === step ? "bg-purple-500 text-white" :
+                  wizardStep > step ? "bg-green-500 text-white" : "bg-muted text-muted-foreground"
+                )}>
+                  {wizardStep > step ? <CheckCircle className="h-4 w-4" /> : step}
+                </div>
+                {step < 3 && <div className={cn("w-8 h-0.5 mx-1", wizardStep > step ? "bg-green-500" : "bg-muted")} />}
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-center gap-8 text-xs text-muted-foreground mb-2">
+            <span className={wizardStep === 1 ? "text-purple-500 font-medium" : ""}>Start Date</span>
+            <span className={wizardStep === 2 ? "text-purple-500 font-medium" : ""}>Fees</span>
+            <span className={wizardStep === 3 ? "text-purple-500 font-medium" : ""}>Review</span>
+          </div>
+
+          <div className="py-4">
+            {/* Step 1: Start Date */}
+            {wizardStep === 1 && (
+              <div className="space-y-4">
+                <div className="p-4 rounded-lg bg-blue-500/10 border border-blue-500/20">
+                  <p className="text-sm text-blue-600 dark:text-blue-400">
+                    <strong>When should billing start?</strong><br />
+                    Daily fees will begin from this date. Set to today for immediate billing.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label>Billing Start Date *</Label>
+                  <Input
+                    type="date"
+                    value={wizardStartDate}
+                    onChange={(e) => setWizardStartDate(e.target.value)}
+                    className="w-full"
+                    data-testid="wizard-start-date"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Step 2: Fees & Slabs */}
+            {wizardStep === 2 && (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label>Minimum Monthly Fee (₹)</Label>
+                  <Input
+                    type="number"
+                    value={wizardMinFee}
+                    onChange={(e) => setWizardMinFee(e.target.value)}
+                    placeholder="20000"
+                    data-testid="wizard-min-fee"
+                  />
+                  <p className="text-xs text-muted-foreground">Default: ₹20,000. This is charged if calculated fees are lower.</p>
+                </div>
+
+                <Separator />
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label>Custom Fee Slabs (Optional)</Label>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setWizardCustomSlabs([...wizardCustomSlabs, { minRevenue: "", maxRevenue: "", feePercent: "" }])}
+                      data-testid="wizard-add-slab"
+                    >
+                      <Plus className="h-3 w-3 mr-1" /> Add Slab
+                    </Button>
+                  </div>
+                  {wizardCustomSlabs.length === 0 ? (
+                    <p className="text-xs text-muted-foreground p-3 rounded bg-muted text-center">
+                      No custom slabs. Global slabs will be used.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {wizardCustomSlabs.map((slab, idx) => (
+                        <div key={idx} className="flex items-center gap-2 p-2 rounded bg-muted/50">
+                          <Input
+                            type="number"
+                            placeholder="Min ₹"
+                            value={slab.minRevenue}
+                            onChange={(e) => {
+                              const updated = [...wizardCustomSlabs];
+                              updated[idx].minRevenue = e.target.value;
+                              setWizardCustomSlabs(updated);
+                            }}
+                            className="h-8 w-24 text-xs"
+                          />
+                          <span className="text-xs">to</span>
+                          <Input
+                            type="number"
+                            placeholder="Max ₹"
+                            value={slab.maxRevenue}
+                            onChange={(e) => {
+                              const updated = [...wizardCustomSlabs];
+                              updated[idx].maxRevenue = e.target.value;
+                              setWizardCustomSlabs(updated);
+                            }}
+                            className="h-8 w-24 text-xs"
+                          />
+                          <span className="text-xs">@</span>
+                          <Input
+                            type="number"
+                            placeholder="%"
+                            value={slab.feePercent}
+                            onChange={(e) => {
+                              const updated = [...wizardCustomSlabs];
+                              updated[idx].feePercent = e.target.value;
+                              setWizardCustomSlabs(updated);
+                            }}
+                            className="h-8 w-16 text-xs"
+                          />
+                          <span className="text-xs">%</span>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 w-6 p-0"
+                            onClick={() => setWizardCustomSlabs(wizardCustomSlabs.filter((_, i) => i !== idx))}
+                          >
+                            <X className="h-3 w-3 text-red-500" />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Step 3: Review */}
+            {wizardStep === 3 && (
+              <div className="space-y-4">
+                <div className="p-4 rounded-lg bg-green-500/10 border border-green-500/20">
+                  <p className="text-sm text-green-600 dark:text-green-400 font-medium mb-2">
+                    Review Configuration
+                  </p>
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">User:</span>
+                      <span className="font-medium">{wizardUser?.email || wizardUser?.username}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Start Date:</span>
+                      <span className="font-medium">{wizardStartDate ? format(new Date(wizardStartDate), 'dd MMM yyyy') : 'Not set'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Minimum Fee:</span>
+                      <span className="font-medium">₹{parseFloat(wizardMinFee || "20000").toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Custom Slabs:</span>
+                      <span className="font-medium">{wizardCustomSlabs.length > 0 ? `${wizardCustomSlabs.length} custom` : 'Global defaults'}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="flex justify-between">
+            <div>
+              {wizardStep > 1 && (
+                <Button variant="outline" onClick={() => setWizardStep(wizardStep - 1)}>
+                  Back
+                </Button>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setShowEnableWizard(false)}>
+                Cancel
+              </Button>
+              {wizardStep < 3 ? (
+                <Button 
+                  onClick={() => setWizardStep(wizardStep + 1)}
+                  disabled={wizardStep === 1 && !wizardStartDate}
+                  className="bg-purple-500 hover:bg-purple-600"
+                >
+                  Next
+                </Button>
+              ) : (
+                <Button
+                  onClick={async () => {
+                    if (!wizardUser) return;
+                    try {
+                      const res = await fetch("/api/admin/marketing/enable-with-config", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        credentials: "include",
+                        body: JSON.stringify({
+                          userId: wizardUser.id,
+                          walletStartDate: wizardStartDate,
+                          minimumFee: wizardMinFee || "20000",
+                          customSlabs: wizardCustomSlabs.length > 0 
+                            ? wizardCustomSlabs.map(s => ({
+                                minRevenue: parseFloat(s.minRevenue) || 0,
+                                maxRevenue: s.maxRevenue ? parseFloat(s.maxRevenue) : null,
+                                feePercent: parseFloat(s.feePercent) || 0,
+                              }))
+                            : null,
+                        }),
+                      });
+                      if (!res.ok) throw new Error("Failed to enable marketing");
+                      toast.success("Marketing services enabled successfully!");
+                      queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+                      queryClient.invalidateQueries({ queryKey: ["admin-marketing-analytics"] });
+                      setShowEnableWizard(false);
+                      setShowAddUserDialog(false);
+                      setAddUserSearch("");
+                    } catch (error: any) {
+                      toast.error(error.message || "Failed to enable marketing");
+                    }
+                  }}
+                  className="bg-green-500 hover:bg-green-600"
+                  data-testid="wizard-confirm"
+                >
+                  Enable Marketing
+                </Button>
+              )}
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
