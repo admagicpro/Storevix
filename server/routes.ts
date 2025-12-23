@@ -9053,6 +9053,146 @@ export async function registerRoutes(
     });
   });
 
+  // Admin - Sync a single marketing client's store (same sync as user's integration page)
+  app.post("/api/admin/marketing-sync-store", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { storeId } = req.body;
+        
+        if (!storeId || typeof storeId !== 'number') {
+          return res.status(400).json({ error: "Store ID required" });
+        }
+
+        const store = await storage.getStore(storeId);
+        if (!store || !store.shopifyUrl || !store.shopifyAccessToken) {
+          return res.status(404).json({ error: "Store not found or not connected to Shopify" });
+        }
+
+        // Check if already syncing
+        const existingSync = activeSyncs.get(storeId);
+        if (existingSync && existingSync.status === 'syncing') {
+          return res.json({ message: "Sync already in progress", syncing: true });
+        }
+
+        // Return immediately, sync in background
+        res.json({ 
+          message: `Starting sync for store ${storeId}`,
+          syncing: true,
+          storeId,
+        });
+
+        // Background sync - same logic as marketing-sync-stale but for single store
+        (async () => {
+          try {
+            activeSyncs.set(storeId, { status: 'syncing', startedAt: new Date(), progress: 'fetching orders' });
+            
+            // Get cost settings for the store
+            const costSettings = await storage.getCostSettingsByStoreId(storeId);
+            const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+            const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "0");
+            const fallbackCogsType = costSettings?.fallbackCogsType || 'percentage';
+
+            // Fetch all Shopify orders
+            const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl!, store.shopifyAccessToken!, 250);
+            activeSyncs.set(storeId, { status: 'syncing', startedAt: new Date(), progress: `processing ${shopifyOrders.length} orders` });
+
+            if (shopifyOrders.length > 0) {
+              // Get products for COGS lookup
+              const products = await storage.getProducts(storeId);
+              const productMap = new Map(products.map(p => [p.productId, p]));
+
+              // Get ad spend for attribution
+              const adSpendData = await storage.getAdSpendByStoreId(storeId);
+              const adSpendByDate = new Map<string, number>();
+              for (const ad of adSpendData) {
+                const dateKey = ad.date.toISOString().split('T')[0];
+                adSpendByDate.set(dateKey, (adSpendByDate.get(dateKey) || 0) + parseFloat(ad.spend));
+              }
+
+              // Count orders per day for ad attribution
+              const ordersPerDay = new Map<string, number>();
+              for (const order of shopifyOrders) {
+                const dateKey = new Date(order.created_at).toISOString().split('T')[0];
+                ordersPerDay.set(dateKey, (ordersPerDay.get(dateKey) || 0) + 1);
+              }
+
+              // Process orders
+              for (const order of shopifyOrders) {
+                const transformedOrder = await transformShopifyOrder(order, storeId, store.shopifyUrl!);
+                const orderDateKey = new Date(order.created_at).toISOString().split('T')[0];
+                
+                // Calculate ad cost per order
+                const dailyAdSpend = adSpendByDate.get(orderDateKey) || 0;
+                const dailyOrderCount = ordersPerDay.get(orderDateKey) || 1;
+                const adSpendPerOrder = dailyAdSpend / dailyOrderCount;
+
+                // Calculate COGS
+                let totalCogs = 0;
+                for (const item of transformedOrder.items || []) {
+                  const product = productMap.get(item.product_id?.toString());
+                  const productCogs = product?.cogs !== undefined ? parseFloat(product.cogs) : undefined;
+                  
+                  if (productCogs !== undefined) {
+                    totalCogs += productCogs * item.quantity;
+                  } else {
+                    const itemPrice = parseFloat(transformedOrder.sellingPrice) / (transformedOrder.items?.length || 1);
+                    if (fallbackCogsType === 'percentage') {
+                      totalCogs += (itemPrice * fallbackCogs / 100) * item.quantity;
+                    } else {
+                      totalCogs += fallbackCogs * item.quantity;
+                    }
+                  }
+                }
+                
+                const orderToSave = {
+                  ...transformedOrder,
+                  cogs: totalCogs.toFixed(2),
+                  shippingCost: fixedShippingCost.toFixed(2),
+                  adCost: adSpendPerOrder.toFixed(2),
+                  profit: calculateOrderProfit(
+                    parseFloat(transformedOrder.sellingPrice),
+                    totalCogs,
+                    fixedShippingCost,
+                    adSpendPerOrder,
+                    transformedOrder.status
+                  ).toFixed(2),
+                };
+                
+                const existing = await storage.getOrderByOrderId(storeId, orderToSave.orderId);
+                if (existing) {
+                  if (existing.statusFromCsv === 'true') {
+                    orderToSave.status = existing.status;
+                    orderToSave.statusFromCsv = 'true';
+                  }
+                  await storage.updateOrder(existing.id, orderToSave);
+                } else {
+                  await storage.createOrder(orderToSave);
+                }
+              }
+
+              // Recalculate ad attribution
+              const ninetyDaysAgo = new Date();
+              ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
+              await storage.recalculateDailyAdAttribution(storeId, ninetyDaysAgo, new Date());
+            }
+
+            // Update last synced timestamp
+            await storage.updateStore(storeId, { shopifyLastSyncedAt: new Date() });
+            activeSyncs.set(storeId, { status: 'completed', startedAt: new Date() });
+            
+            console.log(`Admin sync completed for store ${storeId}: ${shopifyOrders.length} orders`);
+          } catch (err) {
+            console.error(`Admin sync error for store ${storeId}:`, err);
+            activeSyncs.set(storeId, { status: 'error', startedAt: new Date(), progress: String(err) });
+          }
+        })();
+      } catch (error) {
+        console.error("Admin store sync error:", error);
+        res.status(500).json({ error: "Failed to start sync" });
+      }
+    });
+  });
+
   // ========== REFRESH SHOPIFY STORE NAMES ==========
   
   // Admin - Refresh store names from Shopify API for all connected stores
