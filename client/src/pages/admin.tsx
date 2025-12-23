@@ -680,6 +680,9 @@ export default function Admin() {
   const [syncingStoreIds, setSyncingStoreIds] = useState<number[]>([]);
   const [syncTriggered, setSyncTriggered] = useState(false);
   
+  // Individual store sync tracking (manual sync by admin)
+  const [manualSyncingStoreIds, setManualSyncingStoreIds] = useState<Set<number>>(new Set());
+  
   // Calculate date range based on preset - memoized to prevent query key thrashing
   const analyticsDateRange = useMemo((): { startDate: string; endDate: string } | undefined => {
     const now = new Date();
@@ -1023,6 +1026,41 @@ export default function Admin() {
       toast.success(`Month-end complete! Synced: ${data.syncResults.successful}/${data.syncResults.processed}, Reconciled: ${data.billingResults.successful}/${data.billingResults.processed}, Adjustment: ${adjustmentStr}`);
     },
     onError: (e: Error) => toast.error(e.message),
+  });
+
+  const syncSingleStoreMutation = useMutation({
+    mutationFn: async (storeId: number) => {
+      const res = await fetch("/api/admin/marketing-sync-store", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ storeId }),
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Failed to start sync");
+      return res.json();
+    },
+    onMutate: (storeId) => {
+      setManualSyncingStoreIds(prev => new Set([...prev, storeId]));
+    },
+    onSuccess: (_, storeId) => {
+      toast.success("Sync started in background");
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["admin-marketing-analytics"] });
+        setManualSyncingStoreIds(prev => {
+          const next = new Set(prev);
+          next.delete(storeId);
+          return next;
+        });
+      }, 10000);
+    },
+    onError: (e: Error, storeId) => {
+      toast.error(e.message);
+      setManualSyncingStoreIds(prev => {
+        const next = new Set(prev);
+        next.delete(storeId);
+        return next;
+      });
+    },
   });
 
   const updatePlanMutation = useMutation({
@@ -2300,6 +2338,7 @@ export default function Admin() {
                               <th className="text-right py-3 px-3 font-medium">Fees</th>
                               <th className="text-right py-3 px-3 font-medium">Balance</th>
                               <th className="text-center py-3 px-3 font-medium">Start Date</th>
+                              <th className="text-center py-3 px-3 font-medium">Last Sync</th>
                               <th className="text-center py-3 px-3 font-medium">Status</th>
                               <th className="text-center py-3 px-3 font-medium">Actions</th>
                             </tr>
@@ -2392,6 +2431,26 @@ export default function Admin() {
                                   )}
                                 </td>
                                 <td className="text-center py-3 px-3">
+                                  <div className="flex flex-col items-center gap-1">
+                                    <span className="text-xs text-muted-foreground">
+                                      {client.lastSyncedAt 
+                                        ? format(new Date(client.lastSyncedAt), 'dd MMM, HH:mm')
+                                        : 'Never'}
+                                    </span>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      className="h-6 text-xs px-2"
+                                      onClick={() => syncSingleStoreMutation.mutate(client.storeId)}
+                                      disabled={manualSyncingStoreIds.has(client.storeId) || syncingStoreIds.includes(client.storeId)}
+                                      data-testid={`btn-sync-${client.storeId}`}
+                                    >
+                                      <RefreshCw className={`h-3 w-3 mr-1 ${manualSyncingStoreIds.has(client.storeId) || syncingStoreIds.includes(client.storeId) ? 'animate-spin' : ''}`} />
+                                      {manualSyncingStoreIds.has(client.storeId) || syncingStoreIds.includes(client.storeId) ? 'Syncing...' : 'Sync'}
+                                    </Button>
+                                  </div>
+                                </td>
+                                <td className="text-center py-3 px-3">
                                   <Badge variant={client.status === "active" ? "default" : "destructive"}>
                                     {client.status}
                                   </Badge>
@@ -2425,7 +2484,7 @@ export default function Admin() {
                             ))}
                             {sortedClients.length === 0 && (
                               <tr>
-                                <td colSpan={11} className="py-8 text-center text-muted-foreground">
+                                <td colSpan={12} className="py-8 text-center text-muted-foreground">
                                   No marketing clients found
                                 </td>
                               </tr>
