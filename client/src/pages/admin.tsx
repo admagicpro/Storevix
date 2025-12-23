@@ -304,7 +304,7 @@ async function fetchUserSlabOverride(userId: string): Promise<UserSlabOverride> 
 }
 
 async function updateUserSlabOverride(userId: string, customSlabs: Array<{ minRevenue: number; maxRevenue: number | null; feePercent: number }> | null, customMinimumFee: string | null): Promise<void> {
-  const res = await fetch(`/api/admin/marketing/wallet/${userId}/slabs`, {
+  const res = await fetch(`/api/admin/marketing/user/${userId}/slabs`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
