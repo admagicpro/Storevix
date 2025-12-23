@@ -323,6 +323,11 @@ async function disableMarketingService(userId: string): Promise<void> {
   if (!res.ok) throw new Error("Failed to disable service");
 }
 
+async function removeStoreFromMarketing(storeId: number): Promise<void> {
+  const res = await fetch(`/api/admin/marketing/remove-store/${storeId}`, { method: "DELETE", credentials: "include" });
+  if (!res.ok) throw new Error("Failed to remove store from marketing");
+}
+
 async function rechargeWallet(userId: string, amount: number, description: string): Promise<void> {
   const res = await fetch(`/api/admin/marketing/wallet/${userId}/recharge`, {
     method: "POST",
@@ -949,6 +954,15 @@ export default function Admin() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
       toast.success("Marketing service disabled");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const removeStoreMutation = useMutation({
+    mutationFn: removeStoreFromMarketing,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+      toast.success("Store removed from marketing services");
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -2469,29 +2483,45 @@ export default function Admin() {
                                   </Badge>
                                 </td>
                                 <td className="text-center py-3 px-3">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => {
-                                      setSelectedWalletUser({
-                                        id: 0,
-                                        userId: client.userId,
-                                        email: client.email,
-                                        username: client.username,
-                                        isEnabled: true,
-                                        balance: String(client.balance),
-                                        minimumFee: String((client as any).minimumFee || 20000),
-                                        status: client.status,
-                                        createdAt: new Date().toISOString(),
-                                        walletStartDate: null,
-                                      });
-                                      setShowUserSlabsDialog(true);
-                                    }}
-                                    data-testid={`btn-configure-${client.userId}`}
-                                    title="Configure fixed fees & slabs"
-                                  >
-                                    <Settings className="h-4 w-4" />
-                                  </Button>
+                                  <div className="flex items-center justify-center gap-1">
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => {
+                                        setSelectedWalletUser({
+                                          id: 0,
+                                          userId: client.userId,
+                                          email: client.email,
+                                          username: client.username,
+                                          isEnabled: true,
+                                          balance: String(client.balance),
+                                          minimumFee: String((client as any).minimumFee || 20000),
+                                          status: client.status,
+                                          createdAt: new Date().toISOString(),
+                                          walletStartDate: null,
+                                        });
+                                        setShowUserSlabsDialog(true);
+                                      }}
+                                      data-testid={`btn-configure-${client.userId}`}
+                                      title="Configure fixed fees & slabs"
+                                    >
+                                      <Settings className="h-4 w-4" />
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                                      onClick={() => {
+                                        if (confirm(`Remove "${client.storeName || 'this store'}" from marketing services? This will disable billing for this store.`)) {
+                                          removeStoreMutation.mutate(client.storeId);
+                                        }
+                                      }}
+                                      data-testid={`btn-remove-${client.storeId}`}
+                                      title="Remove from marketing"
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                  </div>
                                 </td>
                               </tr>
                             ))}

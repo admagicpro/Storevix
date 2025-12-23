@@ -8226,6 +8226,34 @@ export async function registerRoutes(
     });
   });
 
+  // Remove store from marketing (disable wallet by storeId)
+  app.delete("/api/admin/marketing/remove-store/:storeId", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const storeId = parseInt(req.params.storeId, 10);
+        if (isNaN(storeId) || storeId <= 0) {
+          return res.status(400).json({ error: "Invalid store ID" });
+        }
+        
+        const wallet = await storage.getMarketingWalletByStoreId(storeId);
+        if (!wallet) {
+          return res.status(404).json({ error: "No marketing wallet found for this store" });
+        }
+        
+        const updated = await storage.updateMarketingWallet(wallet.id, {
+          isEnabled: false,
+          status: "disabled",
+        });
+        
+        console.log(`Removed store ${storeId} from marketing services (wallet ${wallet.id})`);
+        res.json({ success: true, wallet: updated });
+      } catch (error) {
+        console.error("Remove store from marketing error:", error);
+        res.status(500).json({ error: "Failed to remove store from marketing" });
+      }
+    });
+  });
+
   // Recharge wallet (add balance)
   app.post("/api/admin/marketing/wallet/:userId/recharge", async (req, res) => {
     await requireAdmin(req, res, async () => {
