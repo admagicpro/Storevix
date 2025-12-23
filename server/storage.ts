@@ -2341,6 +2341,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Marketing Analytics - Fast SQL Aggregation
+  // UPDATED: Now uses same net_revenue calculation as dashboard KPIs for consistency
   async getMarketingAnalyticsAggregated(storeIds: number[], startDate: Date, endDate: Date): Promise<Array<{
     storeId: number;
     revenue: number;
@@ -2350,18 +2351,29 @@ export class DatabaseStorage implements IStorage {
   }>> {
     if (storeIds.length === 0) return [];
 
+    const startDateStr = startDate.toISOString().split('T')[0];
+    const endDateStr = endDate.toISOString().split('T')[0];
+
     // SQL aggregation for orders by store within date range
+    // USES SAME net_revenue FORMULA AS getOrderKPIsSQL for consistency with user dashboard
     const orderStats = await db.select({
       storeId: schema.orders.storeId,
       orderCount: drizzleSql<number>`count(*)::int`,
-      deliveredCount: drizzleSql<number>`count(*) filter (where status = 'Delivered')::int`,
-      revenue: drizzleSql<number>`coalesce(sum(case when status = 'Delivered' then (selling_price::numeric - coalesce(total_refunds::numeric, 0)) else 0 end), 0)::numeric`
+      deliveredCount: drizzleSql<number>`count(*) filter (where LOWER(status) = 'delivered')::int`,
+      revenue: drizzleSql<number>`coalesce(sum(
+        case when LOWER(status) != 'cancelled' then
+          case when coalesce(subtotal_price::numeric, 0) > 0 
+            then coalesce(subtotal_price::numeric, 0) - coalesce(total_refunds::numeric, 0) + coalesce(total_tax::numeric, 0) + coalesce(total_shipping_price::numeric, 0)
+            else coalesce(selling_price::numeric, 0)
+          end
+        else 0 end
+      ), 0)::numeric`
     })
       .from(schema.orders)
       .where(and(
         inArray(schema.orders.storeId, storeIds),
-        gte(schema.orders.orderDate, startDate),
-        lte(schema.orders.orderDate, endDate)
+        drizzleSql`DATE(order_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') >= ${startDateStr}::date`,
+        drizzleSql`DATE(order_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') <= ${endDateStr}::date`
       ))
       .groupBy(schema.orders.storeId);
 
