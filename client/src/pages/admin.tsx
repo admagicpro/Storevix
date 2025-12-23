@@ -298,7 +298,7 @@ interface UserSlabOverride {
 }
 
 async function fetchUserSlabOverride(userId: string): Promise<UserSlabOverride> {
-  const res = await fetch(`/api/admin/marketing/wallet/${userId}/slabs`, { credentials: "include" });
+  const res = await fetch(`/api/admin/marketing/user/${userId}/slabs`, { credentials: "include" });
   if (!res.ok) throw new Error("Failed to fetch user slab override");
   return res.json();
 }
