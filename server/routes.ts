@@ -8789,14 +8789,29 @@ export async function registerRoutes(
             });
           }
           
-          // Calculate fees using pre-fetched slabs
+          // Calculate fees using custom slabs if available, otherwise global slabs
           let applicableFeePercent = 3;
-          for (const slab of slabs) {
-            const min = parseFloat(slab.minRevenue || '0');
-            const max = slab.maxRevenue ? parseFloat(slab.maxRevenue) : Infinity;
-            if (clientRevenue >= min && clientRevenue < max) {
-              applicableFeePercent = parseFloat(slab.feePercent);
-              break;
+          const userSlabs = slabOverride?.customSlabs || null;
+          
+          if (userSlabs && userSlabs.length > 0) {
+            // Use custom slabs for this user
+            for (const slab of userSlabs) {
+              const min = slab.minRevenue || 0;
+              const max = slab.maxRevenue !== null ? slab.maxRevenue : Infinity;
+              if (clientRevenue >= min && clientRevenue < max) {
+                applicableFeePercent = slab.feePercent;
+                break;
+              }
+            }
+          } else {
+            // Use global slabs
+            for (const slab of slabs) {
+              const min = parseFloat(slab.minRevenue || '0');
+              const max = slab.maxRevenue ? parseFloat(slab.maxRevenue) : Infinity;
+              if (clientRevenue >= min && clientRevenue < max) {
+                applicableFeePercent = parseFloat(slab.feePercent);
+                break;
+              }
             }
           }
           const clientFees = clientRevenue * (applicableFeePercent / 100);
