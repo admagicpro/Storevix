@@ -398,3 +398,219 @@ export async function runMonthEndReconciliationForAll(): Promise<{
 
   return { processed, successful, failed, totalAdjustment };
 }
+
+export async function syncAllMarketingClients(): Promise<{
+  processed: number;
+  successful: number;
+  failed: number;
+  results: Array<{
+    userId: string;
+    storeName: string;
+    success: boolean;
+    ordersCount?: number;
+    error?: string;
+  }>;
+}> {
+  const wallets = await storage.getAllMarketingWallets();
+  const enabledWallets = wallets.filter((w) => w.isEnabled);
+
+  const results: Array<{
+    userId: string;
+    storeName: string;
+    success: boolean;
+    ordersCount?: number;
+    error?: string;
+  }> = [];
+
+  let processed = 0;
+  let successful = 0;
+  let failed = 0;
+
+  for (const wallet of enabledWallets) {
+    processed++;
+    
+    try {
+      const store = await storage.getStoreByUserId(wallet.userId);
+      if (!store) {
+        results.push({
+          userId: wallet.userId,
+          storeName: "Unknown",
+          success: false,
+          error: "Store not found",
+        });
+        failed++;
+        continue;
+      }
+
+      if (!store.shopifyUrl || !store.shopifyAccessToken) {
+        results.push({
+          userId: wallet.userId,
+          storeName: store.name,
+          success: false,
+          error: "Shopify not connected",
+        });
+        failed++;
+        continue;
+      }
+
+      const { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, buildProductImageMap, calculateOrderProfit, calculateOrderLoss } = await import("./shopify");
+      
+      console.log(`[billing-sync] Syncing orders for ${store.name} (${wallet.userId})...`);
+      
+      const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
+      const shopifyImageMap = buildProductImageMap(shopifyProducts);
+      
+      const storedProducts = await storage.getProducts(store.id);
+      storedProducts.forEach(p => {
+        if (p.productId && p.imageUrl && !shopifyImageMap.has(p.productId)) {
+          shopifyImageMap.set(p.productId, p.imageUrl);
+        }
+      });
+
+      const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
+      
+      const costSettings = await storage.getCostSettings(store.id);
+      const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+      const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
+      const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+      const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
+      
+      const productCogsMap = new Map<string, number>();
+      storedProducts.forEach(p => {
+        if (p.productId && p.cogs) {
+          productCogsMap.set(p.productId, parseFloat(p.cogs));
+        }
+      });
+      
+      const existingOrders = await storage.getOrders(store.id);
+      const existingOrdersMap = new Map<string, typeof existingOrders[0]>();
+      existingOrders.forEach(order => {
+        if (order.orderId) {
+          existingOrdersMap.set(order.orderId, order);
+        }
+      });
+      
+      let syncedCount = 0;
+      
+      for (const shopifyOrder of shopifyOrders) {
+        const existingOrder = existingOrdersMap.get(shopifyOrder.id.toString());
+        const transformedOrder = transformShopifyOrder(shopifyOrder, store.id, shopifyImageMap);
+        
+        const sellingPrice = parseFloat(transformedOrder.sellingPrice);
+        let totalCogs = 0;
+        if (transformedOrder.items && Array.isArray(transformedOrder.items)) {
+          for (const item of transformedOrder.items) {
+            const productCogs = productCogsMap.get(item.productId);
+            if (productCogs) {
+              totalCogs += productCogs * (item.quantity || 1);
+            } else {
+              if (fallbackCogsType === "fixed") {
+                totalCogs += fallbackCogs * (item.quantity || 1);
+              } else {
+                const itemPrice = (sellingPrice / (transformedOrder.items?.length || 1));
+                totalCogs += (itemPrice * (fallbackCogs / 100));
+              }
+            }
+          }
+        }
+        
+        const adCost = adSpendPerOrder;
+        const profit = calculateOrderProfit(
+          transformedOrder.status,
+          sellingPrice,
+          totalCogs,
+          fixedShippingCost,
+          adCost
+        );
+        const loss = calculateOrderLoss(
+          transformedOrder.status,
+          fixedShippingCost,
+          adCost
+        );
+        
+        const orderData = {
+          ...transformedOrder,
+          cogs: totalCogs.toFixed(2),
+          shippingCost: fixedShippingCost.toFixed(2),
+          adCost: adCost.toFixed(2),
+          profit: profit.toFixed(2),
+          loss: loss.toFixed(2),
+        };
+        
+        if (existingOrder) {
+          const existingSource = existingOrder.statusSource || existingOrder.statusFromCsv || "shopify";
+          const finalStatuses = ["Delivered", "RTO"];
+          const isExistingFinal = finalStatuses.includes(existingOrder.status || "");
+          
+          if (!isExistingFinal || existingSource === "shopify") {
+            await storage.updateOrder(existingOrder.id, {
+              ...orderData,
+              status: orderData.status,
+            });
+          }
+        } else {
+          await storage.createOrder(orderData);
+          syncedCount++;
+        }
+      }
+      
+      await storage.updateStore(store.id, {
+        shopifyLastSyncedAt: new Date(),
+      });
+      
+      console.log(`[billing-sync] Synced ${syncedCount} new orders for ${store.name}`);
+      
+      results.push({
+        userId: wallet.userId,
+        storeName: store.name,
+        success: true,
+        ordersCount: shopifyOrders.length,
+      });
+      successful++;
+    } catch (error: any) {
+      console.error(`[billing-sync] Failed to sync for ${wallet.userId}:`, error);
+      results.push({
+        userId: wallet.userId,
+        storeName: "Unknown",
+        success: false,
+        error: error.message || "Sync failed",
+      });
+      failed++;
+    }
+  }
+
+  return { processed, successful, failed, results };
+}
+
+export async function runMonthEndWithSync(): Promise<{
+  syncResults: {
+    processed: number;
+    successful: number;
+    failed: number;
+  };
+  billingResults: {
+    processed: number;
+    successful: number;
+    failed: number;
+    totalAdjustment: number;
+  };
+}> {
+  console.log("[billing] Starting month-end process with sync...");
+  
+  console.log("[billing] Step 1: Syncing all marketing clients...");
+  const syncResults = await syncAllMarketingClients();
+  console.log(`[billing] Sync complete: ${syncResults.successful}/${syncResults.processed} successful`);
+  
+  console.log("[billing] Step 2: Running reconciliation for all clients...");
+  const billingResults = await runMonthEndReconciliationForAll();
+  console.log(`[billing] Reconciliation complete: ${billingResults.successful}/${billingResults.processed} successful`);
+  
+  return {
+    syncResults: {
+      processed: syncResults.processed,
+      successful: syncResults.successful,
+      failed: syncResults.failed,
+    },
+    billingResults,
+  };
+}

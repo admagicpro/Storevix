@@ -42,7 +42,9 @@ import {
   processDailyBilling, 
   runDailyBillingForAllUsers, 
   runMonthEndReconciliation,
-  runMonthEndReconciliationForAll
+  runMonthEndReconciliationForAll,
+  syncAllMarketingClients,
+  runMonthEndWithSync
 } from "./billing-service";
 import { syncCourierStatuses, syncSingleStore, syncFullMetaHistory, triggerBackgroundSync, getOrdersPendingCourierStatus } from "./sync-service";
 import { createPaygicOrder, checkPaygicOrderStatus, PLAN_PRICES_INR, MIN_WALLET_RECHARGE } from "./paygic";
@@ -8629,6 +8631,36 @@ export async function registerRoutes(
       } catch (error) {
         console.error("Run all reconciliation error:", error);
         res.status(500).json({ error: "Failed to run reconciliation for all users" });
+      }
+    });
+  });
+
+  // Admin - Sync all marketing clients' Shopify orders
+  app.post("/api/admin/marketing/sync-all", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        console.log("[admin] Starting sync for all marketing clients...");
+        const result = await syncAllMarketingClients();
+        console.log(`[admin] Sync complete: ${result.successful}/${result.processed} successful`);
+        res.json(result);
+      } catch (error) {
+        console.error("Sync all marketing clients error:", error);
+        res.status(500).json({ error: "Failed to sync marketing clients" });
+      }
+    });
+  });
+
+  // Admin - Run month-end with sync (syncs all clients first, then runs reconciliation)
+  app.post("/api/admin/marketing/month-end-with-sync", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        console.log("[admin] Starting month-end process with sync...");
+        const result = await runMonthEndWithSync();
+        console.log(`[admin] Month-end complete: Sync ${result.syncResults.successful}/${result.syncResults.processed}, Billing ${result.billingResults.successful}/${result.billingResults.processed}`);
+        res.json(result);
+      } catch (error) {
+        console.error("Month-end with sync error:", error);
+        res.status(500).json({ error: "Failed to run month-end process" });
       }
     });
   });

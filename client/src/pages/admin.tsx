@@ -383,6 +383,32 @@ async function runAllBilling(): Promise<void> {
   if (!res.ok) throw new Error("Failed to run billing for all");
 }
 
+async function syncAllMarketingClients(): Promise<{
+  processed: number;
+  successful: number;
+  failed: number;
+  results: Array<{
+    userId: string;
+    storeName: string;
+    success: boolean;
+    ordersCount?: number;
+    error?: string;
+  }>;
+}> {
+  const res = await fetch("/api/admin/marketing/sync-all", { method: "POST", credentials: "include" });
+  if (!res.ok) throw new Error("Failed to sync marketing clients");
+  return res.json();
+}
+
+async function runMonthEndWithSync(): Promise<{
+  syncResults: { processed: number; successful: number; failed: number };
+  billingResults: { processed: number; successful: number; failed: number; totalAdjustment: number };
+}> {
+  const res = await fetch("/api/admin/marketing/month-end-with-sync", { method: "POST", credentials: "include" });
+  if (!res.ok) throw new Error("Failed to run month-end process");
+  return res.json();
+}
+
 async function fetchAdminCheck(): Promise<{ isAdmin: boolean; email?: string }> {
   const res = await fetch("/api/admin/check", { credentials: "include" });
   return res.json();
@@ -973,6 +999,28 @@ export default function Admin() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
       toast.success("Billing run completed for all users");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const syncAllClientsMutation = useMutation({
+    mutationFn: syncAllMarketingClients,
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-analytics"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+      toast.success(`Sync completed: ${data.successful}/${data.processed} clients synced`);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const monthEndWithSyncMutation = useMutation({
+    mutationFn: runMonthEndWithSync,
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-analytics"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+      const adjustment = data.billingResults.totalAdjustment;
+      const adjustmentStr = adjustment > 0 ? `+₹${adjustment.toFixed(0)}` : adjustment < 0 ? `-₹${Math.abs(adjustment).toFixed(0)}` : "₹0";
+      toast.success(`Month-end complete! Synced: ${data.syncResults.successful}/${data.syncResults.processed}, Reconciled: ${data.billingResults.successful}/${data.billingResults.processed}, Adjustment: ${adjustmentStr}`);
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -1800,6 +1848,35 @@ export default function Admin() {
                       <Play className="h-4 w-4 mr-1" />
                     )}
                     Run All Billing
+                  </Button>
+                  <Button 
+                    variant="outline"
+                    size="sm"
+                    onClick={() => syncAllClientsMutation.mutate()}
+                    disabled={syncAllClientsMutation.isPending}
+                    data-testid="btn-sync-all-clients"
+                  >
+                    {syncAllClientsMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-4 w-4 mr-1" />
+                    )}
+                    Sync All
+                  </Button>
+                  <Button 
+                    variant="default"
+                    size="sm"
+                    onClick={() => monthEndWithSyncMutation.mutate()}
+                    disabled={monthEndWithSyncMutation.isPending}
+                    className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700"
+                    data-testid="btn-month-end-sync"
+                  >
+                    {monthEndWithSyncMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                    ) : (
+                      <Calendar className="h-4 w-4 mr-1" />
+                    )}
+                    Month-End
                   </Button>
                 </div>
               </div>
