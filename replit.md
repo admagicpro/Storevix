@@ -130,8 +130,18 @@ Preferred communication style: Simple, everyday language.
 - **products**: Product catalog with COGS, pricing, and images
 - **orders**: Order records with items, status, and profit calculations
 - **cost_settings**: Per-store configuration for shipping costs, fallback COGS, and ad spend
+- **marketing_wallets**: Per-store wallet for marketing service billing (storeId is unique)
+- **user_slab_overrides**: Per-store custom fee slabs for marketing billing
 - **packing_logs**: Warehouse packing audit trail
 - **csv_mappings**: Saved CSV column mapping configurations
+
+**Per-Store Marketing Billing**:
+- Each store has its own marketing wallet (marketing_wallets.storeId is unique)
+- Users with multiple stores have separate wallets, balances, and billing for each
+- Enable Marketing Wizard requires store selection as the first step
+- Slab overrides can be configured per-store (fallback to user-level if not set)
+- API endpoint `/api/admin/marketing/enable-with-config` requires storeId
+- Admin can view all stores for a user via `/api/admin/users/:userId/stores`
 
 **Migration Strategy**: Drizzle Kit manages schema migrations with `db:push` command
 

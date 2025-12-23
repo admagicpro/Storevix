@@ -7819,6 +7819,35 @@ export async function registerRoutes(
     });
   });
 
+  // Admin - Get ALL stores for a user (for per-store marketing billing)
+  app.get("/api/admin/users/:userId/stores", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { userId } = req.params;
+        const stores = await storage.getStoresByUserId(userId);
+        
+        // Get existing wallets for this user to check which stores already have wallets
+        const wallets = await storage.getMarketingWalletsByUserId(userId);
+        const storeIdsWithWallets = new Set(wallets.filter(w => w.storeId).map(w => w.storeId));
+        
+        res.json({
+          stores: stores.map(store => ({
+            id: store.id,
+            name: store.name !== "My Store" ? store.name : null,
+            shopifyStoreName: store.shopifyStoreName,
+            shopifyUrl: store.shopifyUrl,
+            hasShopify: !!store.shopifyUrl && !!store.shopifyAccessToken,
+            hasWallet: storeIdsWithWallets.has(store.id),
+            lastSyncedAt: store.shopifyLastSyncedAt,
+          }))
+        });
+      } catch (error) {
+        console.error("Get stores error:", error);
+        res.status(500).json({ error: "Failed to get stores" });
+      }
+    });
+  });
+
   // Admin - Coupons
   app.get("/api/admin/coupons", async (req, res) => {
     await requireAdmin(req, res, async () => {
@@ -8045,14 +8074,25 @@ export async function registerRoutes(
   });
 
   // Enable marketing services with full configuration (wizard)
+  // Now supports per-store billing with storeId parameter
   app.post("/api/admin/marketing/enable-with-config", async (req, res) => {
     await requireAdmin(req, res, async () => {
       try {
-        const { userId, walletStartDate, minimumFee, customSlabs } = req.body;
+        const { userId, storeId, walletStartDate, minimumFee, customSlabs } = req.body;
 
         // Validate required fields
         if (!userId) {
           return res.status(400).json({ error: "User ID is required" });
+        }
+
+        // storeId is now required for per-store billing
+        if (!storeId) {
+          return res.status(400).json({ error: "Store ID is required for per-store billing" });
+        }
+
+        const numericStoreId = parseInt(storeId);
+        if (isNaN(numericStoreId) || numericStoreId <= 0) {
+          return res.status(400).json({ error: "Invalid store ID" });
         }
 
         if (!walletStartDate) {
@@ -8081,9 +8121,9 @@ export async function registerRoutes(
 
         const validMinFee = minimumFee || "20000";
 
-        // Get existing wallet and slab override state for potential rollback
-        const existingWallet = await storage.getMarketingWallet(userId);
-        const existingOverride = await storage.getUserSlabOverride(userId);
+        // Per-store billing: lookup by storeId (storeId is now required)
+        let existingWallet = await storage.getMarketingWalletByStoreId(numericStoreId);
+        const existingOverride = await storage.getSlabOverrideByStoreId(numericStoreId);
         const wasNewWallet = !existingWallet;
         const wasEnabled = existingWallet?.isEnabled || false;
         const previousMinFee = existingWallet?.minimumFee;
@@ -8094,10 +8134,11 @@ export async function registerRoutes(
         let walletCreatedInThisCall = false;
         
         try {
-          // Step 1: Create or update wallet
+          // Step 1: Create or update wallet (with storeId for per-store billing)
           if (!wallet) {
             wallet = await storage.createMarketingWallet({
               userId,
+              storeId: numericStoreId,
               balance: "0",
               isEnabled: true,
               minimumFee: validMinFee,
@@ -8115,10 +8156,11 @@ export async function registerRoutes(
           }
 
           // Step 2: Set custom slabs - if this fails, rollback wallet changes
+          // Pass storeId for per-store slab overrides
           if (customSlabs && customSlabs.length > 0) {
-            await storage.setUserSlabOverride(userId, customSlabs, validMinFee);
+            await storage.setUserSlabOverride(userId, customSlabs, validMinFee, numericStoreId || undefined);
           } else {
-            await storage.setUserSlabOverride(userId, null, validMinFee);
+            await storage.setUserSlabOverride(userId, null, validMinFee, numericStoreId || undefined);
           }
 
           res.json({ success: true, wallet });

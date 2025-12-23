@@ -659,9 +659,10 @@ export default function Admin() {
   const [editingStartDate, setEditingStartDate] = useState<{ userId: string; date: string } | null>(null);
   const [showUserSlabsDialog, setShowUserSlabsDialog] = useState(false);
   
-  // Enable Marketing Wizard state
+  // Enable Marketing Wizard state (now with per-store support)
   const [showEnableWizard, setShowEnableWizard] = useState(false);
   const [wizardUser, setWizardUser] = useState<{ id: string; email?: string; username?: string } | null>(null);
+  const [wizardStore, setWizardStore] = useState<{ id: number; name: string; shopifyUrl?: string | null } | null>(null);
   const [wizardStep, setWizardStep] = useState(1);
   const [wizardStartDate, setWizardStartDate] = useState("");
   const [wizardMinFee, setWizardMinFee] = useState("20000");
@@ -800,6 +801,18 @@ export default function Admin() {
       return res.json();
     },
     enabled: isAdmin && (activeSection === "marketing" || activeSection === "marketingAnalytics"),
+  });
+
+  // Fetch user's stores when wizard opens (for per-store billing)
+  const { data: wizardUserStores, isLoading: wizardStoresLoading } = useQuery({
+    queryKey: ["admin-user-stores", wizardUser?.id],
+    queryFn: async () => {
+      if (!wizardUser?.id) return { stores: [] };
+      const res = await fetch(`/api/admin/users/${wizardUser.id}/stores`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch user stores");
+      return res.json();
+    },
+    enabled: isAdmin && showEnableWizard && !!wizardUser?.id,
   });
 
   // Auto-trigger background sync for stale clients when analytics loads
@@ -3441,11 +3454,12 @@ export default function Admin() {
         </DialogContent>
       </Dialog>
 
-      {/* Enable Marketing Wizard Dialog */}
+      {/* Enable Marketing Wizard Dialog (per-store billing) */}
       <Dialog open={showEnableWizard} onOpenChange={(open) => {
         setShowEnableWizard(open);
         if (!open) {
           setWizardUser(null);
+          setWizardStore(null);
           setWizardStep(1);
         }
       }}>
@@ -3460,9 +3474,9 @@ export default function Admin() {
             </DialogDescription>
           </DialogHeader>
           
-          {/* Progress Steps */}
+          {/* Progress Steps (4 steps with store selection) */}
           <div className="flex items-center justify-center gap-2 py-2">
-            {[1, 2, 3].map((step) => (
+            {[1, 2, 3, 4].map((step) => (
               <div key={step} className="flex items-center">
                 <div className={cn(
                   "h-8 w-8 rounded-full flex items-center justify-center text-sm font-medium transition-colors",
@@ -3471,19 +3485,86 @@ export default function Admin() {
                 )}>
                   {wizardStep > step ? <CheckCircle className="h-4 w-4" /> : step}
                 </div>
-                {step < 3 && <div className={cn("w-8 h-0.5 mx-1", wizardStep > step ? "bg-green-500" : "bg-muted")} />}
+                {step < 4 && <div className={cn("w-6 h-0.5 mx-1", wizardStep > step ? "bg-green-500" : "bg-muted")} />}
               </div>
             ))}
           </div>
-          <div className="flex justify-center gap-8 text-xs text-muted-foreground mb-2">
-            <span className={wizardStep === 1 ? "text-purple-500 font-medium" : ""}>Start Date</span>
-            <span className={wizardStep === 2 ? "text-purple-500 font-medium" : ""}>Fees</span>
-            <span className={wizardStep === 3 ? "text-purple-500 font-medium" : ""}>Review</span>
+          <div className="flex justify-center gap-6 text-xs text-muted-foreground mb-2">
+            <span className={wizardStep === 1 ? "text-purple-500 font-medium" : ""}>Store</span>
+            <span className={wizardStep === 2 ? "text-purple-500 font-medium" : ""}>Start Date</span>
+            <span className={wizardStep === 3 ? "text-purple-500 font-medium" : ""}>Fees</span>
+            <span className={wizardStep === 4 ? "text-purple-500 font-medium" : ""}>Review</span>
           </div>
 
           <div className="py-4">
-            {/* Step 1: Start Date */}
+            {/* Step 1: Store Selection */}
             {wizardStep === 1 && (
+              <div className="space-y-4">
+                <div className="p-4 rounded-lg bg-blue-500/10 border border-blue-500/20">
+                  <p className="text-sm text-blue-600 dark:text-blue-400">
+                    <strong>Which store should marketing services be enabled for?</strong><br />
+                    Each store has its own wallet and billing. Select the store to configure.
+                  </p>
+                </div>
+                {wizardStoresLoading ? (
+                  <div className="flex items-center justify-center p-4">
+                    <Loader2 className="h-5 w-5 animate-spin mr-2" />
+                    <span className="text-sm text-muted-foreground">Loading stores...</span>
+                  </div>
+                ) : wizardUserStores?.stores?.length > 0 ? (
+                  <div className="space-y-2">
+                    <Label>Select Store *</Label>
+                    <div className="space-y-2 max-h-48 overflow-y-auto">
+                      {wizardUserStores.stores.map((store: any) => (
+                        <div
+                          key={store.id}
+                          onClick={() => !store.hasWallet && setWizardStore({ id: store.id, name: store.name, shopifyUrl: store.shopifyUrl })}
+                          className={cn(
+                            "p-3 rounded-lg border cursor-pointer transition-colors",
+                            store.hasWallet 
+                              ? "bg-muted/50 border-muted cursor-not-allowed opacity-60"
+                              : wizardStore?.id === store.id 
+                                ? "bg-purple-500/10 border-purple-500" 
+                                : "hover:border-purple-300"
+                          )}
+                          data-testid={`wizard-store-${store.id}`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <p className="font-medium text-sm">{store.name || store.shopifyUrl}</p>
+                              {store.shopifyUrl && (
+                                <p className="text-xs text-muted-foreground">{store.shopifyUrl}</p>
+                              )}
+                            </div>
+                            {store.hasWallet ? (
+                              <span className="text-xs text-green-600 bg-green-100 dark:bg-green-900/30 px-2 py-1 rounded">
+                                Already enabled
+                              </span>
+                            ) : wizardStore?.id === store.id ? (
+                              <CheckCircle className="h-5 w-5 text-purple-500" />
+                            ) : null}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    {wizardUserStores.stores.every((s: any) => s.hasWallet) && (
+                      <p className="text-xs text-amber-600 p-2 bg-amber-100 dark:bg-amber-900/30 rounded">
+                        All stores already have marketing services enabled.
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-center p-4 border border-dashed rounded-lg">
+                    <Store className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+                    <p className="text-sm text-muted-foreground">No stores found for this user.</p>
+                    <p className="text-xs text-muted-foreground mt-1">The user needs to connect a Shopify store first.</p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Step 2: Start Date */}
+            {wizardStep === 2 && (
               <div className="space-y-4">
                 <div className="p-4 rounded-lg bg-blue-500/10 border border-blue-500/20">
                   <p className="text-sm text-blue-600 dark:text-blue-400">
@@ -3491,6 +3572,12 @@ export default function Admin() {
                     Daily fees will begin from this date. Set to today for immediate billing.
                   </p>
                 </div>
+                {wizardStore && (
+                  <div className="flex items-center gap-2 p-2 bg-muted/50 rounded text-sm">
+                    <Store className="h-4 w-4 text-purple-500" />
+                    <span className="font-medium">{wizardStore.name || wizardStore.shopifyUrl}</span>
+                  </div>
+                )}
                 <div className="space-y-2">
                   <Label>Billing Start Date *</Label>
                   <Input
@@ -3504,8 +3591,8 @@ export default function Admin() {
               </div>
             )}
 
-            {/* Step 2: Fees & Slabs */}
-            {wizardStep === 2 && (
+            {/* Step 3: Fees & Slabs */}
+            {wizardStep === 3 && (
               <div className="space-y-4">
                 <div className="space-y-2">
                   <Label>Minimum Monthly Fee (₹)</Label>
@@ -3593,8 +3680,8 @@ export default function Admin() {
               </div>
             )}
 
-            {/* Step 3: Review */}
-            {wizardStep === 3 && (
+            {/* Step 4: Review */}
+            {wizardStep === 4 && (
               <div className="space-y-4">
                 <div className="p-4 rounded-lg bg-green-500/10 border border-green-500/20">
                   <p className="text-sm text-green-600 dark:text-green-400 font-medium mb-2">
@@ -3604,6 +3691,10 @@ export default function Admin() {
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">User:</span>
                       <span className="font-medium">{wizardUser?.email || wizardUser?.username}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Store:</span>
+                      <span className="font-medium">{wizardStore?.name || wizardStore?.shopifyUrl || 'Not selected'}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Start Date:</span>
@@ -3635,10 +3726,13 @@ export default function Admin() {
               <Button variant="outline" onClick={() => setShowEnableWizard(false)}>
                 Cancel
               </Button>
-              {wizardStep < 3 ? (
+              {wizardStep < 4 ? (
                 <Button 
                   onClick={() => setWizardStep(wizardStep + 1)}
-                  disabled={wizardStep === 1 && !wizardStartDate}
+                  disabled={
+                    (wizardStep === 1 && !wizardStore) ||
+                    (wizardStep === 2 && !wizardStartDate)
+                  }
                   className="bg-purple-500 hover:bg-purple-600"
                 >
                   Next
@@ -3646,7 +3740,7 @@ export default function Admin() {
               ) : (
                 <Button
                   onClick={async () => {
-                    if (!wizardUser) return;
+                    if (!wizardUser || !wizardStore) return;
                     try {
                       const res = await fetch("/api/admin/marketing/enable-with-config", {
                         method: "POST",
@@ -3654,6 +3748,7 @@ export default function Admin() {
                         credentials: "include",
                         body: JSON.stringify({
                           userId: wizardUser.id,
+                          storeId: wizardStore.id,
                           walletStartDate: wizardStartDate,
                           minimumFee: wizardMinFee || "20000",
                           customSlabs: wizardCustomSlabs.length > 0 
@@ -3665,13 +3760,18 @@ export default function Admin() {
                             : null,
                         }),
                       });
-                      if (!res.ok) throw new Error("Failed to enable marketing");
-                      toast.success("Marketing services enabled successfully!");
+                      if (!res.ok) {
+                        const errData = await res.json().catch(() => ({}));
+                        throw new Error(errData.error || "Failed to enable marketing");
+                      }
+                      toast.success(`Marketing services enabled for ${wizardStore.name || wizardStore.shopifyUrl}!`);
                       queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
                       queryClient.invalidateQueries({ queryKey: ["admin-marketing-analytics"] });
+                      queryClient.invalidateQueries({ queryKey: ["admin-user-stores", wizardUser.id] });
                       setShowEnableWizard(false);
                       setShowAddUserDialog(false);
                       setAddUserSearch("");
+                      setWizardStore(null);
                     } catch (error: any) {
                       toast.error(error.message || "Failed to enable marketing");
                     }
