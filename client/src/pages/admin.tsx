@@ -2116,13 +2116,13 @@ export default function Admin() {
                     {syncingStoreIds.length > 0 && (
                       <span className="text-sm font-normal text-muted-foreground flex items-center gap-1 bg-blue-50 dark:bg-blue-900/20 px-2 py-1 rounded-full">
                         <Loader2 className="h-3 w-3 animate-spin text-blue-500" />
-                        <span className="text-blue-600 dark:text-blue-400">Syncing {syncingStoreIds.length} stores...</span>
+                        <span className="text-blue-600 dark:text-blue-400">Refreshing {syncingStoreIds.length} stores in background</span>
                       </span>
                     )}
                   </h2>
                   <p className="text-sm text-muted-foreground">
                     Combined metrics for all marketing-enabled clients
-                    {syncingStoreIds.length > 0 && " (auto-updating)"}
+                    {syncingStoreIds.length > 0 && " • Data shown is current"}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
