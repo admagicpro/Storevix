@@ -1040,7 +1040,7 @@ export default function Admin() {
       return res.json();
     },
     onMutate: (storeId) => {
-      setManualSyncingStoreIds(prev => new Set([...prev, storeId]));
+      setManualSyncingStoreIds(prev => new Set(Array.from(prev).concat(storeId)));
     },
     onSuccess: (_, storeId) => {
       toast.success("Sync started in background");
