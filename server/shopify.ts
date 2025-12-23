@@ -713,13 +713,15 @@ export function buildProductImageMap(products: any[]): Map<string, string> {
  * - Other statuses: profit = 0 (excluded from all metrics)
  */
 export function calculateOrderProfit(
-  status: string,
+  status: string | any,
   sellingPrice: number,
   cogs: number,
   shippingCost: number,
   adCost: number
 ): number {
-  const statusLower = status.toLowerCase();
+  // Defensive check: ensure status is a string before calling toLowerCase
+  const statusStr = typeof status === 'string' ? status : 'pending';
+  const statusLower = statusStr.toLowerCase();
   
   if (statusLower === "delivered") {
     return sellingPrice - cogs - shippingCost - adCost;
@@ -736,11 +738,13 @@ export function calculateOrderProfit(
  * - Other statuses: loss = 0
  */
 export function calculateOrderLoss(
-  status: string,
+  status: string | any,
   shippingCost: number,
   adCost: number
 ): number {
-  const statusLower = status.toLowerCase();
+  // Defensive check: ensure status is a string before calling toLowerCase
+  const statusStr = typeof status === 'string' ? status : 'pending';
+  const statusLower = statusStr.toLowerCase();
   
   if (statusLower === "rto") {
     return shippingCost + adCost;

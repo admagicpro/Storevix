@@ -9033,18 +9033,13 @@ export async function registerRoutes(
                   }
                   
                   // Build complete order with costs
+                  // Note: For marketing analytics sync, we only need revenue - profit is optional
+                  // We skip profit calculation here to avoid errors and speed up sync
                   const orderToSave = {
                     ...transformedOrder,
                     cogs: totalCogs.toFixed(2),
                     shippingCost: fixedShippingCost.toFixed(2),
                     adCost: adSpendPerOrder.toFixed(2),
-                    profit: calculateOrderProfit(
-                      parseFloat(transformedOrder.sellingPrice),
-                      totalCogs,
-                      fixedShippingCost,
-                      adSpendPerOrder,
-                      transformedOrder.status
-                    ).toFixed(2),
                   };
                   
                   const existing = await storage.getOrderByOrderId(storeId, orderToSave.orderId);
@@ -9186,18 +9181,12 @@ export async function registerRoutes(
                   }
                 }
                 
+                // Skip profit calculation for marketing sync - only need revenue for ROAS
                 const orderToSave = {
                   ...transformedOrder,
                   cogs: totalCogs.toFixed(2),
                   shippingCost: fixedShippingCost.toFixed(2),
                   adCost: adSpendPerOrder.toFixed(2),
-                  profit: calculateOrderProfit(
-                    parseFloat(transformedOrder.sellingPrice),
-                    totalCogs,
-                    fixedShippingCost,
-                    adSpendPerOrder,
-                    transformedOrder.status
-                  ).toFixed(2),
                 };
                 
                 const existing = await storage.getOrderByOrderId(storeId, orderToSave.orderId);
