@@ -465,9 +465,12 @@ export type InsertUserDiscount = z.infer<typeof insertUserDiscountSchema>;
 export const ADMIN_EMAIL = "osmgrowthfactory@gmail.com";
 
 // Marketing Services Billing System
+// Per-store billing: each store has its own wallet
+// Note: storeId is nullable for backwards compatibility during migration
 export const marketingWallets = pgTable("marketing_wallets", {
   id: serial("id").primaryKey(),
-  userId: varchar("user_id").references(() => users.id).notNull().unique(),
+  userId: varchar("user_id").references(() => users.id).notNull(), // Owner of the store (not unique - user can have multiple stores)
+  storeId: integer("store_id").references(() => stores.id).unique(), // Each store has one wallet (nullable for migration)
   balance: numeric("balance", { precision: 12, scale: 2 }).default("0").notNull(),
   isEnabled: boolean("is_enabled").default(false).notNull(),
   minimumFee: numeric("minimum_fee", { precision: 10, scale: 2 }).default("20000"), // ₹20,000 default
@@ -512,9 +515,12 @@ export const revenueSlabs = pgTable("revenue_slabs", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+// Per-store slab overrides (custom fee slabs per store)
+// Note: storeId is optional for backwards compatibility, userId is used as fallback
 export const userSlabOverrides = pgTable("user_slab_overrides", {
   id: serial("id").primaryKey(),
-  userId: varchar("user_id").references(() => users.id).notNull().unique(),
+  userId: varchar("user_id").references(() => users.id).notNull(), // Owner (still used for lookup)
+  storeId: integer("store_id").references(() => stores.id), // Per-store overrides (optional for backwards compat)
   customSlabs: json("custom_slabs").$type<Array<{
     minRevenue: number;
     maxRevenue: number | null;
