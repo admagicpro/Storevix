@@ -17,11 +17,14 @@ interface FeeCalculationResult {
   errorMessage?: string;
 }
 
-export async function calculateDailyFee(userId: string): Promise<FeeCalculationResult | null> {
-  const wallet = await storage.getMarketingWallet(userId);
+// Per-store fee calculation (new primary method)
+export async function calculateDailyFeeForStore(wallet: MarketingWallet): Promise<FeeCalculationResult | null> {
   if (!wallet || !wallet.isEnabled || wallet.status === "disabled") {
     return null;
   }
+
+  const storeId = wallet.storeId;
+  const userId = wallet.userId;
 
   // IMPORTANT: Require admin to set wallet start date before billing runs
   if (!wallet.walletStartDate) {
@@ -54,9 +57,13 @@ export async function calculateDailyFee(userId: string): Promise<FeeCalculationR
     monthStart = walletStart;
   }
 
-  const mtdRevenue = await storage.getUserMtdRevenue(userId, monthStart, monthEnd);
+  // Use store-specific revenue calculation if storeId is available
+  const mtdRevenue = storeId 
+    ? await storage.getStoreMtdRevenue(storeId, monthStart, monthEnd)
+    : await storage.getUserMtdRevenue(userId, monthStart, monthEnd);
   
-  const applicableSlab = await storage.getApplicableSlab(userId, mtdRevenue);
+  // Get slab with store-specific override support
+  const applicableSlab = await storage.getApplicableSlab(userId, mtdRevenue, storeId ?? undefined);
   if (!applicableSlab) {
     return {
       mtdRevenue,
@@ -79,9 +86,15 @@ export async function calculateDailyFee(userId: string): Promise<FeeCalculationR
   // INCREMENTAL FORMULA: fee_due = revenue_mtd × slab%
   const feeDue = mtdRevenue * (feePercent / 100);
 
-  // Get minimum fee configuration
+  // Get minimum fee configuration - check store-specific override first
   const minimumFee = parseFloat(wallet.minimumFee || "20000");
-  const override = await storage.getUserSlabOverride(userId);
+  let override;
+  if (storeId) {
+    override = await storage.getSlabOverrideByStoreId(storeId);
+  }
+  if (!override) {
+    override = await storage.getUserSlabOverride(userId);
+  }
   const customMinFee = override?.customMinimumFee ? parseFloat(override.customMinimumFee) : null;
   const effectiveMinFee = customMinFee !== null ? customMinFee : minimumFee;
 
@@ -127,13 +140,20 @@ export async function calculateDailyFee(userId: string): Promise<FeeCalculationR
   };
 }
 
-export async function processDailyBilling(userId: string): Promise<DailyBillingLog | null> {
+// Backwards compatible wrapper - finds first wallet for user
+export async function calculateDailyFee(userId: string): Promise<FeeCalculationResult | null> {
   const wallet = await storage.getMarketingWallet(userId);
+  if (!wallet) return null;
+  return calculateDailyFeeForStore(wallet);
+}
+
+// Per-store billing processing (new primary method)
+export async function processDailyBillingForStore(wallet: MarketingWallet): Promise<DailyBillingLog | null> {
   if (!wallet || !wallet.isEnabled || wallet.status === "disabled") {
     return null;
   }
 
-  const calculation = await calculateDailyFee(userId);
+  const calculation = await calculateDailyFeeForStore(wallet);
   if (!calculation) {
     return null;
   }
@@ -192,7 +212,15 @@ export async function processDailyBilling(userId: string): Promise<DailyBillingL
   return log;
 }
 
-export async function runDailyBillingForAllUsers(): Promise<{
+// Backwards compatible wrapper
+export async function processDailyBilling(userId: string): Promise<DailyBillingLog | null> {
+  const wallet = await storage.getMarketingWallet(userId);
+  if (!wallet) return null;
+  return processDailyBillingForStore(wallet);
+}
+
+// Renamed to be clearer - processes ALL store wallets
+export async function runDailyBillingForAllStores(): Promise<{
   processed: number;
   successful: number;
   failed: number;
@@ -206,10 +234,11 @@ export async function runDailyBillingForAllUsers(): Promise<{
   let failed = 0;
   let paused = 0;
 
+  // Process each wallet independently (per-store billing)
   for (const wallet of enabledWallets) {
     processed++;
     
-    const log = await processDailyBilling(wallet.userId);
+    const log = await processDailyBillingForStore(wallet);
     
     if (!log) {
       failed++;
@@ -223,23 +252,34 @@ export async function runDailyBillingForAllUsers(): Promise<{
   return { processed, successful, failed, paused };
 }
 
-export async function runMonthEndReconciliation(userId: string): Promise<{
+// Backwards compatible alias
+export async function runDailyBillingForAllUsers(): Promise<{
+  processed: number;
+  successful: number;
+  failed: number;
+  paused: number;
+}> {
+  return runDailyBillingForAllStores();
+}
+
+// Per-store reconciliation (new primary method)
+export async function runMonthEndReconciliationForStore(wallet: MarketingWallet): Promise<{
   success: boolean;
   adjustment: number;
   adjustmentType: string;
   message: string;
 } | null> {
-  const wallet = await storage.getMarketingWallet(userId);
   if (!wallet || !wallet.isEnabled) {
     return null;
   }
 
+  const storeId = wallet.storeId;
+  const userId = wallet.userId;
+
   const now = new Date();
-  // Canonical first-of-month date for reconciliation key (idempotency)
   const canonicalMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
 
-  // Effective start date for revenue calculation (respects walletStartDate)
   let revenueStartDate = canonicalMonthStart;
   if (wallet.walletStartDate) {
     const walletStart = new Date(wallet.walletStartDate);
@@ -250,43 +290,37 @@ export async function runMonthEndReconciliation(userId: string): Promise<{
     }
   }
 
-  // Use canonical date for reconciliation lookup to ensure idempotency
   const existingReconciliation = await storage.getMonthlyReconciliation(wallet.id, canonicalMonthStart);
   if (existingReconciliation) {
-    return {
-      success: false,
-      adjustment: 0,
-      adjustmentType: "none",
-      message: "Reconciliation already completed for this month",
-    };
+    return { success: false, adjustment: 0, adjustmentType: "none", message: "Reconciliation already completed for this month" };
   }
 
-  // Use effective start date for revenue calculation
-  const totalRevenue = await storage.getUserMtdRevenue(userId, revenueStartDate, monthEnd);
+  const totalRevenue = storeId 
+    ? await storage.getStoreMtdRevenue(storeId, revenueStartDate, monthEnd)
+    : await storage.getUserMtdRevenue(userId, revenueStartDate, monthEnd);
   
-  const applicableSlab = await storage.getApplicableSlab(userId, totalRevenue);
+  const applicableSlab = await storage.getApplicableSlab(userId, totalRevenue, storeId ?? undefined);
   if (!applicableSlab) {
-    return {
-      success: false,
-      adjustment: 0,
-      adjustmentType: "none",
-      message: "No applicable slab found",
-    };
+    return { success: false, adjustment: 0, adjustmentType: "none", message: "No applicable slab found" };
   }
 
   const feePercent = applicableSlab.feePercent;
   const percentageFee = totalRevenue * (feePercent / 100);
 
   const minimumFee = parseFloat(wallet.minimumFee || "20000");
-  const override = await storage.getUserSlabOverride(userId);
+  let override;
+  if (storeId) {
+    override = await storage.getSlabOverrideByStoreId(storeId);
+  }
+  if (!override) {
+    override = await storage.getUserSlabOverride(userId);
+  }
   const customMinFee = override?.customMinimumFee ? parseFloat(override.customMinimumFee) : null;
   const effectiveMinFee = customMinFee !== null ? customMinFee : minimumFee;
 
-  // Check if minimum fee applies
   const isMinimumFeeApplied = percentageFee < effectiveMinFee;
   const calculatedFee = isMinimumFeeApplied ? effectiveMinFee : percentageFee;
 
-  // Use canonical date for billing logs lookup
   const billingLogs = await storage.getDailyBillingLogs(wallet.id, canonicalMonthStart);
   const totalDeducted = billingLogs.reduce(
     (sum, log) => sum + (log.success ? parseFloat(log.dailyDeduction || "0") : 0),
@@ -295,17 +329,10 @@ export async function runMonthEndReconciliation(userId: string): Promise<{
 
   const adjustment = calculatedFee - totalDeducted;
   let adjustmentType = "none";
-  let entryType = "RECONCILIATION";
 
   if (Math.abs(adjustment) > 0.01) {
     if (adjustment > 0) {
-      // Determine if this is a minimum fee adjustment or regular reconciliation
-      entryType = isMinimumFeeApplied ? "MINIMUM_FEE_ADJUSTMENT" : "RECONCILIATION_DEBIT";
       adjustmentType = "debit";
-      
-      const currentBalance = parseFloat(wallet.balance);
-      
-      // Always deduct - allow negative balance
       await storage.updateWalletBalance(
         wallet.id,
         adjustment.toFixed(2),
@@ -315,7 +342,6 @@ export async function runMonthEndReconciliation(userId: string): Promise<{
           : `Month-end reconciliation for ${canonicalMonthStart.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}`
       );
       
-      // Create a billing log entry for MINIMUM_FEE_ADJUSTMENT
       if (isMinimumFeeApplied) {
         await storage.createDailyBillingLog({
           walletId: wallet.id,
@@ -336,7 +362,6 @@ export async function runMonthEndReconciliation(userId: string): Promise<{
       }
     } else {
       adjustmentType = "credit";
-      entryType = "RECONCILIATION_CREDIT";
       await storage.updateWalletBalance(
         wallet.id,
         Math.abs(adjustment).toFixed(2),
@@ -369,7 +394,19 @@ export async function runMonthEndReconciliation(userId: string): Promise<{
   };
 }
 
-export async function runMonthEndReconciliationForAll(): Promise<{
+// Backwards compatible wrapper
+export async function runMonthEndReconciliation(userId: string): Promise<{
+  success: boolean;
+  adjustment: number;
+  adjustmentType: string;
+  message: string;
+} | null> {
+  const wallet = await storage.getMarketingWallet(userId);
+  if (!wallet) return null;
+  return runMonthEndReconciliationForStore(wallet);
+}
+
+export async function runMonthEndReconciliationForAllStores(): Promise<{
   processed: number;
   successful: number;
   failed: number;
@@ -386,7 +423,7 @@ export async function runMonthEndReconciliationForAll(): Promise<{
   for (const wallet of enabledWallets) {
     processed++;
     
-    const result = await runMonthEndReconciliation(wallet.userId);
+    const result = await runMonthEndReconciliationForStore(wallet);
     
     if (!result || !result.success) {
       failed++;
@@ -398,6 +435,9 @@ export async function runMonthEndReconciliationForAll(): Promise<{
 
   return { processed, successful, failed, totalAdjustment };
 }
+
+// Backwards compatible alias
+export const runMonthEndReconciliationForAll = runMonthEndReconciliationForAllStores;
 
 export async function syncAllMarketingClients(): Promise<{
   processed: number;

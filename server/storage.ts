@@ -238,9 +238,11 @@ export interface IStorage {
     monthlyRevenue: Array<{ month: string; revenue: number }>;
   }>;
 
-  // Marketing Wallets
+  // Marketing Wallets (per-store billing)
   getMarketingWallet(userId: string): Promise<MarketingWallet | undefined>;
+  getMarketingWalletByStoreId(storeId: number): Promise<MarketingWallet | undefined>;
   getMarketingWalletById(walletId: number): Promise<MarketingWallet | undefined>;
+  getMarketingWalletsByUserId(userId: string): Promise<MarketingWallet[]>;
   getAllMarketingWallets(): Promise<MarketingWallet[]>;
   createMarketingWallet(data: InsertMarketingWallet): Promise<MarketingWallet>;
   updateMarketingWallet(walletId: number, updates: Partial<InsertMarketingWallet>): Promise<MarketingWallet | undefined>;
@@ -256,10 +258,11 @@ export interface IStorage {
   updateRevenueSlab(id: number, updates: Partial<InsertRevenueSlab>): Promise<RevenueSlab | undefined>;
   deleteRevenueSlab(id: number): Promise<void>;
 
-  // User Slab Overrides
+  // User Slab Overrides (per-store)
   getUserSlabOverride(userId: string): Promise<UserSlabOverride | undefined>;
+  getSlabOverrideByStoreId(storeId: number): Promise<UserSlabOverride | undefined>;
   getAllUserSlabOverrides(): Promise<UserSlabOverride[]>;
-  setUserSlabOverride(userId: string, customSlabs: Array<{ minRevenue: number; maxRevenue: number | null; feePercent: number }> | null, customMinimumFee: string | null): Promise<UserSlabOverride>;
+  setUserSlabOverride(userId: string, customSlabs: Array<{ minRevenue: number; maxRevenue: number | null; feePercent: number }> | null, customMinimumFee: string | null, storeId?: number): Promise<UserSlabOverride>;
 
   // Daily Billing Logs
   createDailyBillingLog(log: InsertDailyBillingLog): Promise<DailyBillingLog>;
@@ -272,7 +275,8 @@ export interface IStorage {
 
   // Billing Helpers
   getUserMtdRevenue(userId: string, monthStart: Date, monthEnd: Date): Promise<number>;
-  getApplicableSlab(userId: string, revenue: number): Promise<{ minRevenue: number; maxRevenue: number | null; feePercent: number } | null>;
+  getStoreMtdRevenue(storeId: number, monthStart: Date, monthEnd: Date): Promise<number>;
+  getApplicableSlab(userId: string, revenue: number, storeId?: number): Promise<{ minRevenue: number; maxRevenue: number | null; feePercent: number } | null>;
 
   // Marketing Analytics - Fast SQL Aggregation
   getMarketingAnalyticsAggregated(storeIds: number[], startDate: Date, endDate: Date): Promise<Array<{
@@ -2057,11 +2061,21 @@ export class DatabaseStorage implements IStorage {
     return { products: result };
   }
 
-  // Marketing Wallets
+  // Marketing Wallets (per-store billing)
   async getMarketingWallet(userId: string): Promise<MarketingWallet | undefined> {
+    // Fallback to first wallet for the user (backwards compat)
     const [wallet] = await db.select()
       .from(schema.marketingWallets)
-      .where(eq(schema.marketingWallets.userId, userId));
+      .where(eq(schema.marketingWallets.userId, userId))
+      .orderBy(schema.marketingWallets.id)
+      .limit(1);
+    return wallet;
+  }
+
+  async getMarketingWalletByStoreId(storeId: number): Promise<MarketingWallet | undefined> {
+    const [wallet] = await db.select()
+      .from(schema.marketingWallets)
+      .where(eq(schema.marketingWallets.storeId, storeId));
     return wallet;
   }
 
@@ -2070,6 +2084,13 @@ export class DatabaseStorage implements IStorage {
       .from(schema.marketingWallets)
       .where(eq(schema.marketingWallets.id, walletId));
     return wallet;
+  }
+
+  async getMarketingWalletsByUserId(userId: string): Promise<MarketingWallet[]> {
+    return db.select()
+      .from(schema.marketingWallets)
+      .where(eq(schema.marketingWallets.userId, userId))
+      .orderBy(schema.marketingWallets.id);
   }
 
   async getAllMarketingWallets(): Promise<MarketingWallet[]> {
@@ -2192,11 +2213,21 @@ export class DatabaseStorage implements IStorage {
       .where(eq(schema.revenueSlabs.id, id));
   }
 
-  // User Slab Overrides
+  // User Slab Overrides (per-store)
   async getUserSlabOverride(userId: string): Promise<UserSlabOverride | undefined> {
+    // Backwards compat: find first override for user
     const [override] = await db.select()
       .from(schema.userSlabOverrides)
-      .where(eq(schema.userSlabOverrides.userId, userId));
+      .where(eq(schema.userSlabOverrides.userId, userId))
+      .orderBy(schema.userSlabOverrides.id)
+      .limit(1);
+    return override;
+  }
+
+  async getSlabOverrideByStoreId(storeId: number): Promise<UserSlabOverride | undefined> {
+    const [override] = await db.select()
+      .from(schema.userSlabOverrides)
+      .where(eq(schema.userSlabOverrides.storeId, storeId));
     return override;
   }
 
@@ -2207,18 +2238,27 @@ export class DatabaseStorage implements IStorage {
   async setUserSlabOverride(
     userId: string,
     customSlabs: Array<{ minRevenue: number; maxRevenue: number | null; feePercent: number }> | null,
-    customMinimumFee: string | null
+    customMinimumFee: string | null,
+    storeId?: number
   ): Promise<UserSlabOverride> {
-    const existing = await this.getUserSlabOverride(userId);
+    // Look up by storeId first if provided, otherwise by userId
+    let existing: UserSlabOverride | undefined;
+    if (storeId) {
+      existing = await this.getSlabOverrideByStoreId(storeId);
+    }
+    if (!existing) {
+      existing = await this.getUserSlabOverride(userId);
+    }
     
     if (existing) {
       const [updated] = await db.update(schema.userSlabOverrides)
         .set({ 
           customSlabs: customSlabs as any,
           customMinimumFee,
+          storeId: storeId ?? existing.storeId,
           updatedAt: new Date()
         })
-        .where(eq(schema.userSlabOverrides.userId, userId))
+        .where(eq(schema.userSlabOverrides.id, existing.id))
         .returning();
       return updated;
     }
@@ -2226,6 +2266,7 @@ export class DatabaseStorage implements IStorage {
     const [created] = await db.insert(schema.userSlabOverrides)
       .values({
         userId,
+        storeId,
         customSlabs: customSlabs as any,
         customMinimumFee,
       })
@@ -2284,37 +2325,51 @@ export class DatabaseStorage implements IStorage {
 
   // Billing Helpers
   async getUserMtdRevenue(userId: string, monthStart: Date, monthEnd: Date): Promise<number> {
-    // Get user's store(s)
+    // Get user's store(s) and sum their revenue
     const stores = await this.getStoresByUserId(userId);
     if (stores.length === 0) return 0;
 
     let totalRevenue = 0;
     for (const store of stores) {
-      // Get all orders in date range
-      const orders = await db.select()
-        .from(schema.orders)
-        .where(and(
-          eq(schema.orders.storeId, store.id),
-          gte(schema.orders.orderDate, monthStart),
-          lte(schema.orders.orderDate, monthEnd)
-        ));
-
-      // Calculate Net Revenue = All orders - Cancelled orders
-      for (const order of orders) {
-        const status = (order.status || '').toLowerCase();
-        // Exclude cancelled orders from revenue calculation
-        if (status !== 'cancelled') {
-          totalRevenue += parseFloat(order.sellingPrice || '0');
-        }
-      }
+      totalRevenue += await this.getStoreMtdRevenue(store.id, monthStart, monthEnd);
     }
-
     return totalRevenue;
   }
 
-  async getApplicableSlab(userId: string, revenue: number): Promise<{ minRevenue: number; maxRevenue: number | null; feePercent: number } | null> {
-    // Check for user-specific overrides first
-    const override = await this.getUserSlabOverride(userId);
+  async getStoreMtdRevenue(storeId: number, monthStart: Date, monthEnd: Date): Promise<number> {
+    // Use same net_revenue formula as dashboard for consistency
+    const result = await db.select({
+      revenue: drizzleSql<number>`coalesce(sum(
+        case when LOWER(status) != 'cancelled' then
+          case when coalesce(subtotal_price::numeric, 0) > 0 
+            then coalesce(subtotal_price::numeric, 0) - coalesce(total_refunds::numeric, 0) + coalesce(total_tax::numeric, 0) + coalesce(total_shipping_price::numeric, 0)
+            else coalesce(selling_price::numeric, 0)
+          end
+        else 0
+        end
+      ), 0)::numeric`
+    })
+    .from(schema.orders)
+    .where(and(
+      eq(schema.orders.storeId, storeId),
+      gte(schema.orders.orderDate, monthStart),
+      lte(schema.orders.orderDate, monthEnd)
+    ));
+
+    return parseFloat(result[0]?.revenue?.toString() || '0');
+  }
+
+  async getApplicableSlab(userId: string, revenue: number, storeId?: number): Promise<{ minRevenue: number; maxRevenue: number | null; feePercent: number } | null> {
+    // Check for store-specific overrides first if storeId provided
+    let override: schema.UserSlabOverride | undefined;
+    if (storeId) {
+      override = await this.getSlabOverrideByStoreId(storeId);
+    }
+    // Fall back to user-level override
+    if (!override) {
+      override = await this.getUserSlabOverride(userId);
+    }
+    
     if (override?.customSlabs && override.customSlabs.length > 0) {
       for (const slab of override.customSlabs) {
         if (revenue >= slab.minRevenue && (slab.maxRevenue === null || revenue < slab.maxRevenue)) {
