@@ -3162,6 +3162,31 @@ export async function registerRoutes(
     res.json(getSyncStatus(storeId));
   });
 
+  // Get Shopify store info (for fetching store name)
+  app.get("/api/shopify/store-info", async (req, res) => {
+    if (!req.session?.userId) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    const storeId = parseInt(req.query.storeId as string);
+    if (!storeId) {
+      return res.status(400).json({ error: "storeId is required" });
+    }
+    try {
+      const store = await storage.getStore(storeId);
+      if (!store || store.userId !== req.session.userId) {
+        return res.status(404).json({ error: "Store not found" });
+      }
+      if (!store.shopifyUrl || !store.shopifyAccessToken) {
+        return res.status(400).json({ error: "Store not connected to Shopify" });
+      }
+      const shopInfo = await fetchShopifyShopInfo(store.shopifyUrl, store.shopifyAccessToken);
+      res.json({ shopName: shopInfo.name, domain: shopInfo.domain });
+    } catch (error) {
+      console.error("Failed to fetch Shopify store info:", error);
+      res.status(500).json({ error: "Failed to fetch store info" });
+    }
+  });
+
   // SSE endpoint for real-time sync updates
   app.get("/api/shopify/sync-stream", async (req, res) => {
     const storeId = parseInt(req.query.storeId as string);

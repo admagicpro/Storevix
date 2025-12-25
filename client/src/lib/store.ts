@@ -130,6 +130,30 @@ export function useStoreId() {
     return result;
   }, []);
 
+  const renameStore = useCallback(async (storeIdToRename: number, newName: string) => {
+    try {
+      const res = await fetch(`/api/stores/${storeIdToRename}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newName }),
+      });
+      
+      if (res.ok) {
+        // Update local state
+        const updatedStores = stores.map(s => 
+          s.id === storeIdToRename ? { ...s, name: newName } : s
+        );
+        globalStores = updatedStores;
+        setStores(updatedStores);
+        return true;
+      }
+      return false;
+    } catch (error) {
+      console.error('Failed to rename store:', error);
+      return false;
+    }
+  }, [stores]);
+
   const currentStore = stores.find(s => s.id === storeId);
 
   return { 
@@ -139,6 +163,7 @@ export function useStoreId() {
     currentStore,
     switchStore, 
     addStore,
+    renameStore,
     refreshStores,
     loading 
   };

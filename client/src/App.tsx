@@ -2,7 +2,7 @@ import { Router, Route, Switch, useLocation, Link } from "wouter";
 import { QueryClientProvider, QueryClient, useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { Toaster, toast } from "sonner";
 import { ThemeProvider, useTheme } from "next-themes";
-import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown, Wallet, Lock, Eye, EyeOff, AlertCircle, Settings as SettingsIcon } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown, Wallet, Lock, Eye, EyeOff, AlertCircle, Settings as SettingsIcon, Pencil, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -95,7 +95,7 @@ function NavLink({ href, icon: Icon, children, onNavigate }: NavLinkProps) {
 }
 
 function StoreDropdown({ user, onLogout }: { user: any; onLogout: () => void }) {
-  const { storeId, stores, currentStore, switchStore, addStore } = useStoreId();
+  const { storeId, stores, currentStore, switchStore, addStore, renameStore } = useStoreId();
   const [showAddStore, setShowAddStore] = useState(false);
   const [newStoreName, setNewStoreName] = useState("");
   const [newStoreUrl, setNewStoreUrl] = useState("");
@@ -106,6 +106,10 @@ function StoreDropdown({ user, onLogout }: { user: any; onLogout: () => void }) 
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [passwordError, setPasswordError] = useState("");
+  const [showRenameDialog, setShowRenameDialog] = useState(false);
+  const [renameStoreName, setRenameStoreName] = useState("");
+  const [storeToRename, setStoreToRename] = useState<{id: number; name: string; shopifyUrl?: string} | null>(null);
+  const [renaming, setRenaming] = useState(false);
   const queryClient = useQueryClient();
 
   const { data: passwordStatus } = useQuery({
@@ -185,6 +189,52 @@ function StoreDropdown({ user, onLogout }: { user: any; onLogout: () => void }) 
     }
   };
 
+  const handleOpenRename = (store: {id: number; name: string; shopifyUrl?: string}) => {
+    setStoreToRename(store);
+    setRenameStoreName(store.name);
+    setShowRenameDialog(true);
+  };
+
+  const handleRenameStore = async () => {
+    if (!storeToRename || !renameStoreName.trim()) {
+      toast.error("Store name required");
+      return;
+    }
+    setRenaming(true);
+    const success = await renameStore(storeToRename.id, renameStoreName.trim());
+    setRenaming(false);
+    if (success) {
+      toast.success("Store renamed successfully");
+      setShowRenameDialog(false);
+      setStoreToRename(null);
+      setRenameStoreName("");
+    } else {
+      toast.error("Failed to rename store");
+    }
+  };
+
+  const handleFetchShopifyName = async () => {
+    if (!storeToRename) return;
+    setRenaming(true);
+    try {
+      const res = await fetch(`/api/shopify/store-info?storeId=${storeToRename.id}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.shopName) {
+          setRenameStoreName(data.shopName);
+          toast.success("Fetched store name from Shopify");
+        } else {
+          toast.error("Could not get store name from Shopify");
+        }
+      } else {
+        toast.error("Not connected to Shopify or failed to fetch");
+      }
+    } catch (error) {
+      toast.error("Failed to fetch from Shopify");
+    }
+    setRenaming(false);
+  };
+
   return (
     <>
       <DropdownMenu>
@@ -221,27 +271,37 @@ function StoreDropdown({ user, onLogout }: { user: any; onLogout: () => void }) 
             </div>
           ) : (
             stores.map((store) => (
-              <DropdownMenuItem 
-                key={store.id} 
-                onClick={() => handleSwitchStore(store.id)}
-                className="flex items-center justify-between cursor-pointer"
-                data-testid={`store-switch-${store.id}`}
-              >
-                <div className="flex items-center gap-2">
+              <div key={store.id} className="flex items-center gap-1 px-2 py-1.5 hover:bg-muted/50 rounded-sm">
+                <div 
+                  className="flex items-center gap-2 flex-1 cursor-pointer"
+                  onClick={() => handleSwitchStore(store.id)}
+                  data-testid={`store-switch-${store.id}`}
+                >
                   <div className="h-6 w-6 rounded bg-primary/10 flex items-center justify-center">
                     <Store className="h-3.5 w-3.5 text-primary" />
                   </div>
-                  <div>
-                    <p className="text-sm font-medium">{store.name}</p>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{store.name}</p>
                     {store.shopifyUrl && (
-                      <p className="text-[10px] text-muted-foreground">{store.shopifyUrl.replace('https://', '').replace('.myshopify.com', '')}</p>
+                      <p className="text-[10px] text-muted-foreground truncate">{store.shopifyUrl.replace('https://', '').replace('.myshopify.com', '')}</p>
                     )}
                   </div>
+                  {store.id === storeId && (
+                    <Check className="h-4 w-4 text-primary flex-shrink-0" />
+                  )}
                 </div>
-                {store.id === storeId && (
-                  <Check className="h-4 w-4 text-primary" />
-                )}
-              </DropdownMenuItem>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenRename(store);
+                  }}
+                  className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground"
+                  data-testid={`store-rename-${store.id}`}
+                  title="Rename store"
+                >
+                  <Pencil className="h-3 w-3" />
+                </button>
+              </div>
             ))
           )}
           <DropdownMenuSeparator />
@@ -309,6 +369,57 @@ function StoreDropdown({ user, onLogout }: { user: any; onLogout: () => void }) 
             </Button>
             <Button onClick={handleAddStore} disabled={adding || !newStoreName.trim()}>
               {adding ? "Adding..." : "Add Store"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showRenameDialog} onOpenChange={setShowRenameDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Rename Store</DialogTitle>
+            <DialogDescription>
+              Update your store name or fetch it from Shopify
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="rename-store">Store Name</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="rename-store"
+                  placeholder="Store name"
+                  value={renameStoreName}
+                  onChange={(e) => setRenameStoreName(e.target.value)}
+                  data-testid="input-rename-store"
+                  className="flex-1"
+                />
+                {storeToRename?.shopifyUrl && (
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={handleFetchShopifyName}
+                    disabled={renaming}
+                    title="Fetch name from Shopify"
+                    data-testid="btn-fetch-shopify-name"
+                  >
+                    <RefreshCw className={cn("h-4 w-4", renaming && "animate-spin")} />
+                  </Button>
+                )}
+              </div>
+              {storeToRename?.shopifyUrl && (
+                <p className="text-xs text-muted-foreground">
+                  Connected to: {storeToRename.shopifyUrl.replace('.myshopify.com', '')}
+                </p>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowRenameDialog(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleRenameStore} disabled={renaming || !renameStoreName.trim()}>
+              {renaming ? "Saving..." : "Save"}
             </Button>
           </DialogFooter>
         </DialogContent>
