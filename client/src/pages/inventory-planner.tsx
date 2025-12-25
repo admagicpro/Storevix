@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Package, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, PackageSearch, ChevronRight, CheckCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { IntelligenceNav } from "@/components/intelligence-nav";
 import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
 import { updateProductCogs } from "@/lib/api";
@@ -169,12 +170,13 @@ export default function InventoryPlanner() {
 
   return (
     <TooltipProvider>
-      <div className="space-y-6 p-1">
-        <div className="flex items-center justify-between">
+      <div className="space-y-4 p-1">
+        <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
-            <h1 className="text-2xl font-bold font-display" data-testid="page-title">Inventory Planner</h1>
-            <p className="text-muted-foreground text-sm">Track product velocity and plan restocking</p>
+            <h1 className="text-2xl font-bold font-display" data-testid="page-title">Intelligent Insights</h1>
+            <p className="text-muted-foreground text-sm">Inventory planning and restocking forecasts</p>
           </div>
+          <IntelligenceNav />
         </div>
 
         <Card>

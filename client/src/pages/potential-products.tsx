@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Package, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, Rocket, TrendingUp, AlertCircle, Zap, Moon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { IntelligenceNav } from "@/components/intelligence-nav";
 import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
 
@@ -135,12 +136,13 @@ export default function PotentialProducts() {
 
   return (
     <TooltipProvider>
-      <div className="space-y-6 p-1">
-        <div className="flex items-center justify-between">
+      <div className="space-y-4 p-1">
+        <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
-            <h1 className="text-2xl font-bold font-display" data-testid="page-title">Potential Products</h1>
-            <p className="text-muted-foreground text-sm">Find products getting organic orders - ready to scale with ads</p>
+            <h1 className="text-2xl font-bold font-display" data-testid="page-title">Intelligent Insights</h1>
+            <p className="text-muted-foreground text-sm">Find products ready to scale with ads</p>
           </div>
+          <IntelligenceNav />
         </div>
 
         {data && !data.metaConnected && (

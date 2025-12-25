@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { MapPin, Package, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
+import { IntelligenceNav } from "@/components/intelligence-nav";
 import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
 
@@ -163,12 +164,13 @@ export default function StatePerformance() {
 
   return (
     <TooltipProvider>
-    <div className="space-y-6 p-1">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 p-1">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold font-display" data-testid="page-title">State Performance</h1>
-          <p className="text-muted-foreground text-sm">Analyze delivery performance by state with product breakdown</p>
+          <h1 className="text-2xl font-bold font-display" data-testid="page-title">Intelligent Insights</h1>
+          <p className="text-muted-foreground text-sm">State-wise delivery performance analysis</p>
         </div>
+        <IntelligenceNav />
       </div>
 
       <Card>
