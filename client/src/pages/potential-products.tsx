@@ -51,6 +51,7 @@ interface PotentialProduct {
   indicatorEmoji: string;
   readyToPromote: boolean;
   adStatus: string;
+  isAdvertised?: boolean;
 }
 
 interface PotentialProductsData {
@@ -275,9 +276,16 @@ export default function PotentialProducts() {
                         </div>
                         
                         <div className="w-24 text-center">
-                          <Badge variant="secondary" className="text-xs bg-purple-500/10 text-purple-600 dark:text-purple-400 border-0">
-                            <Rocket className="h-3 w-3 mr-1" />
-                            {product.adStatus}
+                          <Badge 
+                            variant="secondary" 
+                            className={cn(
+                              "text-xs border-0",
+                              product.isAdvertised 
+                                ? "bg-green-500/10 text-green-600 dark:text-green-400" 
+                                : "bg-red-500/10 text-red-600 dark:text-red-400"
+                            )}
+                          >
+                            {product.isAdvertised ? '✓' : '✗'} {product.adStatus}
                           </Badge>
                         </div>
                       </div>
