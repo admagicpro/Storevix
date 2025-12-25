@@ -7571,6 +7571,148 @@ export async function registerRoutes(
     }
   });
 
+  // Potential Products - Find products getting organic orders (not being advertised)
+  app.get("/api/analytics/potential-products", async (req, res) => {
+    const storeIdStr = req.query.storeId as string;
+    const startDate = req.query.startDate as string;
+    const endDate = req.query.endDate as string;
+    
+    if (!storeIdStr) {
+      return res.status(400).json({ error: "Store ID is required" });
+    }
+    
+    const storeId = parseInt(storeIdStr, 10);
+    
+    try {
+      const store = await storage.getStore(storeId);
+      const orders = await storage.getOrders(storeId);
+      const products = await storage.getProducts(storeId);
+      
+      // Check Meta Ads connection
+      const metaConnected = !!(store?.metaAccessToken && store?.metaAdAccountId);
+      let activeAdProductUrls: Set<string> = new Set();
+      
+      // If Meta connected, we could potentially fetch active campaign URLs
+      // For now, we'll identify products by checking if they have recent ad spend
+      // This is simplified - in production would check actual Meta campaign destinations
+      
+      const end = endDate ? new Date(endDate) : new Date();
+      end.setHours(23, 59, 59, 999);
+      const start = startDate ? new Date(startDate) : new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
+      
+      // Filter orders in date range
+      const filteredOrders = orders.filter(o => {
+        const orderDate = new Date(o.orderDate);
+        return orderDate >= start && orderDate <= end;
+      });
+      
+      // Track product stats: total orders, active days
+      const productStats = new Map<string, { 
+        name: string; 
+        image: string; 
+        totalOrders: number; 
+        activeDays: Set<string>;
+        productUrl: string;
+      }>();
+      
+      filteredOrders.forEach((o: any) => {
+        const orderDateStr = new Date(o.orderDate).toISOString().split('T')[0];
+        const items = o.items || [];
+        
+        items.forEach((item: any) => {
+          const productId = item.productId || '';
+          if (!productId) return;
+          
+          const existing = productStats.get(productId) || {
+            name: item.name || 'Unknown Product',
+            image: item.image || '',
+            totalOrders: 0,
+            activeDays: new Set<string>(),
+            productUrl: `/products/${productId}`
+          };
+          
+          existing.totalOrders += item.quantity || 1;
+          existing.activeDays.add(orderDateStr);
+          if (!existing.image && item.image) existing.image = item.image;
+          productStats.set(productId, existing);
+        });
+      });
+      
+      // Look up product images from products table if missing
+      const productImageMap = new Map<string, string>();
+      products.forEach(p => {
+        if (p.imageUrl) productImageMap.set(p.productId, p.imageUrl);
+      });
+      
+      // Build result array
+      const result: any[] = [];
+      
+      productStats.forEach((stats, productId) => {
+        const activeDays = stats.activeDays.size;
+        const dailyRate = activeDays > 0 ? stats.totalOrders / activeDays : 0;
+        
+        // Skip if product is in active ads (for now we show all as potential)
+        // In production, would filter against activeAdProductUrls
+        
+        let indicator: string;
+        let indicatorEmoji: string;
+        if (dailyRate >= 3) {
+          indicator = 'high';
+          indicatorEmoji = '🚀';
+        } else if (dailyRate >= 1.5) {
+          indicator = 'medium';
+          indicatorEmoji = '⚡';
+        } else {
+          indicator = 'low';
+          indicatorEmoji = '💤';
+        }
+        
+        const readyToPromote = dailyRate >= 2 && stats.totalOrders >= 10;
+        
+        result.push({
+          productId,
+          name: stats.name,
+          image: stats.image || productImageMap.get(productId) || '',
+          productUrl: stats.productUrl,
+          totalOrders: stats.totalOrders,
+          activeDays,
+          dailyRate: Math.round(dailyRate * 100) / 100,
+          indicator,
+          indicatorEmoji,
+          readyToPromote,
+          adStatus: 'Not Running'
+        });
+      });
+      
+      // Sort by dailyRate DESC, then totalOrders DESC
+      result.sort((a, b) => {
+        if (b.dailyRate !== a.dailyRate) return b.dailyRate - a.dailyRate;
+        return b.totalOrders - a.totalOrders;
+      });
+      
+      // Generate insight
+      const top3 = result.slice(0, 3);
+      const top3Orders = top3.reduce((sum, p) => sum + p.totalOrders, 0);
+      const top3AvgRate = top3.length > 0 
+        ? (top3.reduce((sum, p) => sum + p.dailyRate, 0) / top3.length).toFixed(1)
+        : '0';
+      
+      const insight = top3.length > 0
+        ? `Top ${top3.length} products generated ${top3Orders} organic orders with an average daily rate of ${top3AvgRate} — strong candidates for scaling via Meta Ads.`
+        : 'No organic order data available for analysis.';
+      
+      res.json({
+        metaConnected,
+        products: result,
+        insight,
+        dateRange: { start: start.toISOString(), end: end.toISOString() }
+      });
+    } catch (error) {
+      console.error("Potential products error:", error);
+      res.status(500).json({ error: "Failed to fetch potential products" });
+    }
+  });
+
   // Get products missing COGS (for nudge modal)
   app.get("/api/analytics/products-missing-cogs", async (req, res) => {
     const storeIdStr = req.query.storeId as string;

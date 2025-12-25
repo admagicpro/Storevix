@@ -2,7 +2,7 @@ import { Router, Route, Switch, useLocation, Link } from "wouter";
 import { QueryClientProvider, QueryClient, useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { Toaster, toast } from "sonner";
 import { ThemeProvider, useTheme } from "next-themes";
-import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown, Wallet, Lock, Eye, EyeOff, AlertCircle, Settings as SettingsIcon, Pencil, RefreshCw, Brain, MapPin, PackageSearch } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown, Wallet, Lock, Eye, EyeOff, AlertCircle, Settings as SettingsIcon, Pencil, RefreshCw, Brain, MapPin, PackageSearch, Rocket } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -21,6 +21,7 @@ import Intelligence from "@/pages/intelligence";
 import StatePerformance from "@/pages/state-performance";
 import ProductPerformance from "@/pages/product-performance";
 import InventoryPlanner from "@/pages/inventory-planner";
+import PotentialProducts from "@/pages/potential-products";
 import Admin from "@/pages/admin";
 import AdminLogin from "@/pages/admin-login";
 import Marketing from "@/pages/marketing";
@@ -106,6 +107,7 @@ function InsightsDropdown({ collapsed, onNavigate, currentPath }: { collapsed: b
     { href: '/intelligence/state', label: 'State Performance', icon: MapPin },
     { href: '/intelligence/products', label: 'Product Performance', icon: Package },
     { href: '/intelligence/inventory', label: 'Inventory Planner', icon: PackageSearch },
+    { href: '/intelligence/potential', label: 'Potential Products', icon: Rocket },
   ];
 
   if (collapsed) {
@@ -1113,6 +1115,7 @@ function AuthenticatedContent({
               <Route path="/intelligence/state" component={StatePerformance} />
               <Route path="/intelligence/products" component={ProductPerformance} />
               <Route path="/intelligence/inventory" component={InventoryPlanner} />
+              <Route path="/intelligence/potential" component={PotentialProducts} />
               <Route path="/orders" component={Orders} />
               <Route path="/products" component={Products} />
               <Route path="/packing-scanner" component={PackingScanner} />
