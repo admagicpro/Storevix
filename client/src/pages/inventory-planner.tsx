@@ -101,8 +101,11 @@ export default function InventoryPlanner() {
 
   const updateCogsMutation = useMutation({
     mutationFn: async ({ productId, cogs }: { productId: string; cogs: string }) => {
-      const dbProduct = dbProducts?.find((p: any) => p.productId === productId);
-      if (!dbProduct) throw new Error("Product not found in database");
+      const dbProduct = dbProducts?.find((p: any) => String(p.productId) === String(productId));
+      if (!dbProduct) {
+        console.error("Product not found. Looking for:", productId, "Available:", dbProducts?.map((p: any) => p.productId));
+        throw new Error("Product not found in database");
+      }
       return updateProductCogs(dbProduct.id, cogs);
     },
     onSuccess: () => {
