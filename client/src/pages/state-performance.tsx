@@ -211,6 +211,7 @@ export default function StatePerformance() {
                 <span className="w-6"></span>
                 <SortButton field="name" label="State" />
                 <div className="flex-1" />
+                <span className="w-16 text-center">Orders</span>
                 <span className="w-16 text-center"><SortButton field="delivered" label="Del" /></span>
                 <span className="w-16 text-center"><SortButton field="rto" label="RTO" /></span>
                 <span className="w-28 text-center"><SortButton field="deliveryRate" label="Del %" /></span>
@@ -241,6 +242,9 @@ export default function StatePerformance() {
                           <span className="font-medium text-sm">{state.state}</span>
                         </div>
                         <div className="flex-1" />
+                        <div className="w-16 text-sm text-center">
+                          <span className="font-semibold">{state.delivered + state.rto + (state.ndr || 0)}</span>
+                        </div>
                         <div className="w-16 text-sm text-center">
                           <span className="text-green-600 dark:text-green-400 font-semibold">{state.delivered}</span>
                         </div>

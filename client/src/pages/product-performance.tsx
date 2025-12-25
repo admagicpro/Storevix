@@ -260,6 +260,7 @@ export default function ProductPerformance() {
                 <span className="w-6"></span>
                 <SortButton field="name" label="Product" />
                 <div className="flex-1" />
+                <span className="w-16 text-center">Orders</span>
                 <span className="w-14 text-center"><SortButton field="delivered" label="Del" /></span>
                 <span className="w-14 text-center"><SortButton field="rto" label="RTO" /></span>
                 <span className="w-14 text-center">NDR</span>
@@ -307,6 +308,9 @@ export default function ProductPerformance() {
                           </Tooltip>
                         </div>
                         <div className="flex-1" />
+                        <div className="w-16 text-sm text-center">
+                          <span className="font-semibold">{product.delivered + product.rto + product.ndr}</span>
+                        </div>
                         <div className="w-14 text-sm text-center">
                           <span className="text-green-600 dark:text-green-400 font-semibold">{product.delivered}</span>
                         </div>
