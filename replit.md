@@ -56,6 +56,17 @@ When Meta Ads is connected, ad spend is calculated dynamically per order:
 - List webhooks via `/api/shopify/webhooks?storeId=X`
 - Requires APP_URL environment variable for callback URLs
 
+**Order Sync Optimization (Finalized Order Filtering)**:
+Orders that have reached final status (Delivered/RTO) from shipping providers are locked and skipped during sync:
+- Schema columns: `is_final` (boolean), `final_status_source` (text), `last_synced_at` (timestamp)
+- When courier API returns Delivered/RTO → order is marked `is_final=true` and `final_status_source='shipping_api'`
+- All status sources normalized to `shipping_api` (covers shiprocket, delhivery, expressfly, ithink)
+- Finalized orders are skipped in: Shopify sync, courier sync, webhook updates
+- Database index on `(store_id, is_final)` for efficient active order queries
+- Storage functions: `getFinalizedOrderIds(storeId)`, `getActiveOrdersCount(storeId)`
+- Manual sync endpoint: `POST /api/sync/shopify/:storeId` for on-demand store sync
+- Expected performance improvement: 70-80% faster sync (only active orders processed)
+
 The application provides a dashboard for analytics, order management, product COGS management, CSV status imports, packing scanner functionality, and integration settings.
 
 ## User Preferences
