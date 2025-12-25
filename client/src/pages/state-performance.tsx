@@ -207,13 +207,14 @@ export default function StatePerformance() {
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="grid grid-cols-[24px_minmax(120px,180px)_70px_70px_120px_100px] gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground items-center">
-                <span></span>
+              <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
+                <span className="w-6"></span>
                 <SortButton field="name" label="State" />
-                <span className="text-center"><SortButton field="delivered" label="Del" /></span>
-                <span className="text-center"><SortButton field="rto" label="RTO" /></span>
-                <span className="text-center"><SortButton field="deliveryRate" label="Del %" /></span>
-                <span className="text-center"><SortButton field="netProfit" label="Profit" /></span>
+                <div className="flex-1" />
+                <span className="w-16 text-center"><SortButton field="delivered" label="Del" /></span>
+                <span className="w-16 text-center"><SortButton field="rto" label="RTO" /></span>
+                <span className="w-28 text-center"><SortButton field="deliveryRate" label="Del %" /></span>
+                <span className="w-24 text-center"><SortButton field="netProfit" label="Profit" /></span>
               </div>
               <ScrollArea className="h-[500px]">
                 <div className="space-y-1">
@@ -221,13 +222,13 @@ export default function StatePerformance() {
                     <div key={state.state}>
                       <div
                         className={cn(
-                          "grid grid-cols-[24px_minmax(120px,180px)_70px_70px_120px_100px] gap-2 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer items-center",
+                          "flex items-center gap-2 px-3 py-3 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
                           expandedStates.has(state.state) && "bg-muted/30"
                         )}
                         onClick={() => toggleExpanded(state.state)}
                         data-testid={`state-row-${idx}`}
                       >
-                        <div className="flex items-center justify-center">
+                        <div className="w-6 flex items-center justify-center">
                           <ChevronRight 
                             className={cn(
                               "h-4 w-4 text-muted-foreground transition-transform",
@@ -235,20 +236,21 @@ export default function StatePerformance() {
                             )} 
                           />
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 min-w-[120px]">
                           <MapPin className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                          <span className="font-medium text-sm truncate">{state.state}</span>
+                          <span className="font-medium text-sm">{state.state}</span>
                         </div>
-                        <div className="text-sm text-center">
-                          <span className="text-green-600 dark:text-green-400 font-medium">{state.delivered}</span>
+                        <div className="flex-1" />
+                        <div className="w-16 text-sm text-center">
+                          <span className="text-green-600 dark:text-green-400 font-semibold">{state.delivered}</span>
                         </div>
-                        <div className="text-sm text-center">
-                          <span className="text-red-600 dark:text-red-400 font-medium">{state.rto}</span>
+                        <div className="w-16 text-sm text-center">
+                          <span className="text-red-600 dark:text-red-400 font-semibold">{state.rto}</span>
                         </div>
-                        <div className="flex flex-col gap-1">
-                          <div className="flex items-center justify-between text-xs">
+                        <div className="w-28 flex flex-col gap-1">
+                          <div className="flex items-center justify-center text-xs">
                             <span className={cn(
-                              "font-medium",
+                              "font-semibold",
                               state.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
                               state.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
                               "text-red-600 dark:text-red-400"
@@ -266,9 +268,9 @@ export default function StatePerformance() {
                             )}
                           />
                         </div>
-                        <div className="text-sm text-center">
+                        <div className="w-24 text-sm text-center">
                           <span className={cn(
-                            "font-medium",
+                            "font-semibold",
                             state.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                           )}>
                             {formatIndianNumber(state.netProfit)}

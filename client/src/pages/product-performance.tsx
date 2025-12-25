@@ -256,15 +256,16 @@ export default function ProductPerformance() {
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="grid grid-cols-[24px_minmax(140px,180px)_60px_60px_60px_100px_70px_90px] gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground items-center">
-                <span></span>
+              <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
+                <span className="w-6"></span>
                 <SortButton field="name" label="Product" />
-                <span className="text-center"><SortButton field="delivered" label="Del" /></span>
-                <span className="text-center"><SortButton field="rto" label="RTO" /></span>
-                <span className="text-center">NDR</span>
-                <span className="text-center"><SortButton field="deliveryRate" label="Del %" /></span>
-                <span className="text-center">COGS</span>
-                <span className="text-center"><SortButton field="netProfit" label="Profit" /></span>
+                <div className="flex-1" />
+                <span className="w-14 text-center"><SortButton field="delivered" label="Del" /></span>
+                <span className="w-14 text-center"><SortButton field="rto" label="RTO" /></span>
+                <span className="w-14 text-center">NDR</span>
+                <span className="w-28 text-center"><SortButton field="deliveryRate" label="Del %" /></span>
+                <span className="w-20 text-center">COGS</span>
+                <span className="w-24 text-center"><SortButton field="netProfit" label="Profit" /></span>
               </div>
               <ScrollArea className="h-[500px]">
                 <div className="space-y-1">
@@ -272,13 +273,13 @@ export default function ProductPerformance() {
                     <div key={product.productId}>
                       <div
                         className={cn(
-                          "grid grid-cols-[24px_minmax(140px,180px)_60px_60px_60px_100px_70px_90px] gap-2 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer items-center",
+                          "flex items-center gap-2 px-3 py-3 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
                           expandedProducts.has(product.productId) && "bg-muted/30"
                         )}
                         onClick={() => toggleExpanded(product.productId)}
                         data-testid={`product-row-${idx}`}
                       >
-                        <div className="flex items-center justify-center">
+                        <div className="w-6 flex items-center justify-center">
                           <ChevronRight 
                             className={cn(
                               "h-4 w-4 text-muted-foreground transition-transform",
@@ -286,38 +287,39 @@ export default function ProductPerformance() {
                             )} 
                           />
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-3 min-w-[160px]">
                           {product.image ? (
-                            <img src={product.image} alt="" className="h-8 w-8 rounded object-cover flex-shrink-0" />
+                            <img src={product.image} alt="" className="h-10 w-10 rounded-lg object-cover flex-shrink-0" />
                           ) : (
-                            <div className="h-8 w-8 rounded bg-muted flex items-center justify-center flex-shrink-0">
-                              <Package className="h-4 w-4 text-muted-foreground" />
+                            <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
+                              <Package className="h-5 w-5 text-muted-foreground" />
                             </div>
                           )}
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <span className="font-medium text-sm truncate">{truncateText(product.name, 18)}</span>
+                              <span className="font-medium text-sm truncate max-w-[150px]">{truncateText(product.name, 20)}</span>
                             </TooltipTrigger>
-                            {product.name.length > 18 && (
+                            {product.name.length > 20 && (
                               <TooltipContent side="top" className="max-w-[280px]">
                                 <p className="text-xs">{product.name}</p>
                               </TooltipContent>
                             )}
                           </Tooltip>
                         </div>
-                        <div className="text-sm text-center">
-                          <span className="text-green-600 dark:text-green-400 font-medium">{product.delivered}</span>
+                        <div className="flex-1" />
+                        <div className="w-14 text-sm text-center">
+                          <span className="text-green-600 dark:text-green-400 font-semibold">{product.delivered}</span>
                         </div>
-                        <div className="text-sm text-center">
-                          <span className="text-red-600 dark:text-red-400 font-medium">{product.rto}</span>
+                        <div className="w-14 text-sm text-center">
+                          <span className="text-red-600 dark:text-red-400 font-semibold">{product.rto}</span>
                         </div>
-                        <div className="text-sm text-center">
-                          <span className="text-orange-600 dark:text-orange-400 font-medium">{product.ndr}</span>
+                        <div className="w-14 text-sm text-center">
+                          <span className="text-orange-600 dark:text-orange-400 font-semibold">{product.ndr}</span>
                         </div>
-                        <div className="flex flex-col gap-1">
-                          <div className="flex items-center justify-between text-xs">
+                        <div className="w-28 flex flex-col gap-1">
+                          <div className="flex items-center justify-center text-xs">
                             <span className={cn(
-                              "font-medium",
+                              "font-semibold",
                               product.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
                               product.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
                               "text-red-600 dark:text-red-400"
@@ -335,7 +337,7 @@ export default function ProductPerformance() {
                             )}
                           />
                         </div>
-                        <div className="text-center" onClick={(e) => e.stopPropagation()}>
+                        <div className="w-20 text-center" onClick={(e) => e.stopPropagation()}>
                           {editingCogs[product.productId] !== undefined ? (
                             <div className="flex items-center gap-1 justify-center">
                               <Input

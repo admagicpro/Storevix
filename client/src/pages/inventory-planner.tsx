@@ -222,14 +222,15 @@ export default function InventoryPlanner() {
               </div>
             ) : (
               <div className="space-y-2">
-                <div className="grid grid-cols-[24px_minmax(140px,200px)_70px_70px_70px_70px_70px] gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground items-center">
-                  <span></span>
+                <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
+                  <span className="w-6"></span>
                   <SortButton field="name" label="Product" />
-                  <span className="text-center"><SortButton field="ordersInPeriod" label="Orders" /></span>
-                  <span className="text-center"><SortButton field="dailyRate" label="Rate" /></span>
-                  <span className="text-center"><SortButton field="nextWeek" label="7 Days" /></span>
-                  <span className="text-center"><SortButton field="twoWeeks" label="14 Days" /></span>
-                  <span className="text-center">COGS</span>
+                  <div className="flex-1" />
+                  <span className="w-16 text-center"><SortButton field="ordersInPeriod" label="Orders" /></span>
+                  <span className="w-20 text-center"><SortButton field="dailyRate" label="Rate" /></span>
+                  <span className="w-16 text-center"><SortButton field="nextWeek" label="7 Days" /></span>
+                  <span className="w-16 text-center"><SortButton field="twoWeeks" label="14 Days" /></span>
+                  <span className="w-24 text-center">COGS</span>
                 </div>
                 <ScrollArea className="h-[500px]">
                   <div className="space-y-1">
@@ -237,13 +238,13 @@ export default function InventoryPlanner() {
                       <div key={product.productId}>
                         <div
                           className={cn(
-                            "grid grid-cols-[24px_minmax(140px,200px)_70px_70px_70px_70px_70px] gap-2 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors items-center",
+                            "flex items-center gap-2 px-3 py-3 rounded-lg hover:bg-muted/50 transition-colors",
                             product.hasVariants && "cursor-pointer"
                           )}
                           onClick={() => product.hasVariants && toggleExpanded(product.productId)}
                           data-testid={`inventory-row-${idx}`}
                         >
-                          <div className="flex items-center justify-center">
+                          <div className="w-6 flex items-center justify-center">
                             {product.hasVariants ? (
                               <ChevronRight 
                                 className={cn(
@@ -256,22 +257,22 @@ export default function InventoryPlanner() {
                             )}
                           </div>
                           
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-3 min-w-[160px]">
                             {product.image ? (
-                              <img src={product.image} alt="" className="h-8 w-8 rounded object-cover flex-shrink-0" />
+                              <img src={product.image} alt="" className="h-10 w-10 rounded-lg object-cover flex-shrink-0" />
                             ) : (
-                              <div className="h-8 w-8 rounded bg-muted flex items-center justify-center flex-shrink-0">
-                                <Package className="h-4 w-4 text-muted-foreground" />
+                              <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
+                                <Package className="h-5 w-5 text-muted-foreground" />
                               </div>
                             )}
                             <div className="min-w-0 flex-1">
                               <Tooltip>
                                 <TooltipTrigger asChild>
-                                  <span className="font-medium text-sm block truncate">
-                                    {truncateText(product.name, 18)}
+                                  <span className="font-medium text-sm block truncate max-w-[150px]">
+                                    {truncateText(product.name, 20)}
                                   </span>
                                 </TooltipTrigger>
-                                {product.name.length > 18 && (
+                                {product.name.length > 20 && (
                                   <TooltipContent side="top" className="max-w-[300px]">
                                     <p>{product.name}</p>
                                   </TooltipContent>
@@ -285,31 +286,33 @@ export default function InventoryPlanner() {
                             </div>
                           </div>
                           
-                          <div className="text-sm text-center">
+                          <div className="flex-1" />
+                          
+                          <div className="w-16 text-sm text-center">
                             <span className="font-semibold text-primary">{product.ordersInPeriod}</span>
                           </div>
                           
-                          <div className="text-sm text-center">
-                            <span className="font-medium">{product.dailyRate}</span>
+                          <div className="w-20 text-sm text-center">
+                            <span className="font-semibold">{product.dailyRate}</span>
                             <span className="text-xs text-muted-foreground">/d</span>
                           </div>
                           
-                          <div className="text-sm text-center">
-                            <span className="font-medium">{product.nextWeek}</span>
+                          <div className="w-16 text-sm text-center">
+                            <span className="font-semibold">{product.nextWeek}</span>
                           </div>
                           
-                          <div className="text-sm text-center">
-                            <span className="font-medium">{product.twoWeeks}</span>
+                          <div className="w-16 text-sm text-center">
+                            <span className="font-semibold">{product.twoWeeks}</span>
                           </div>
                           
-                          <div className="text-center" onClick={(e) => e.stopPropagation()}>
+                          <div className="w-24 text-center" onClick={(e) => e.stopPropagation()}>
                             {editingCogs[product.productId] !== undefined ? (
                               <div className="flex items-center gap-1 justify-center">
                                 <Input
                                   type="number"
                                   value={editingCogs[product.productId]}
                                   onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
-                                  className="h-7 w-20 text-xs px-2"
+                                  className="h-7 w-16 text-xs px-2"
                                   placeholder="₹"
                                 />
                                 <Button
