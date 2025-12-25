@@ -5997,6 +5997,11 @@ export async function registerRoutes(
                   statusFromCsv: "true",
                   statusSource: "csv_import",
                   statusUpdatedAt: updateTimestamp,
+                  // Mark as final if CSV is setting Delivered or RTO status
+                  ...(isFinalStatusInCsv && { 
+                    isFinal: true, 
+                    finalStatusSource: "csv_import" 
+                  }),
                   ...(courier && { trackingCompany: courier }),
                   ...(awb && { trackingNumber: awb })
                 });
