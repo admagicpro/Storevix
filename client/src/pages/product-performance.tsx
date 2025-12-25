@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { updateProductCogs } from "@/lib/api";
 import { Package, MapPin, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, ChevronRight, CheckCircle, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Progress } from "@/components/ui/progress";
 import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
 
@@ -253,16 +254,15 @@ export default function ProductPerformance() {
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
-                <span className="w-6"></span>
+              <div className="grid grid-cols-[24px_minmax(140px,180px)_60px_60px_60px_100px_70px_90px] gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground items-center">
+                <span></span>
                 <SortButton field="name" label="Product" />
-                <div className="flex-1" />
-                <SortButton field="delivered" label="Delivered" />
-                <SortButton field="rto" label="RTO" />
-                <span className="w-14 text-center">NDR</span>
-                <SortButton field="deliveryRate" label="Del %" />
-                <span className="w-16 text-center">COGS</span>
-                <SortButton field="netProfit" label="Net Profit" />
+                <span className="text-center"><SortButton field="delivered" label="Del" /></span>
+                <span className="text-center"><SortButton field="rto" label="RTO" /></span>
+                <span className="text-center">NDR</span>
+                <span className="text-center"><SortButton field="deliveryRate" label="Del %" /></span>
+                <span className="text-center">COGS</span>
+                <span className="text-center"><SortButton field="netProfit" label="Profit" /></span>
               </div>
               <ScrollArea className="h-[500px]">
                 <div className="space-y-1">
@@ -270,13 +270,13 @@ export default function ProductPerformance() {
                     <div key={product.productId}>
                       <div
                         className={cn(
-                          "flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
+                          "grid grid-cols-[24px_minmax(140px,180px)_60px_60px_60px_100px_70px_90px] gap-2 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer items-center",
                           expandedProducts.has(product.productId) && "bg-muted/30"
                         )}
                         onClick={() => toggleExpanded(product.productId)}
                         data-testid={`product-row-${idx}`}
                       >
-                        <div className="w-6 flex items-center justify-center">
+                        <div className="flex items-center justify-center">
                           <ChevronRight 
                             className={cn(
                               "h-4 w-4 text-muted-foreground transition-transform",
@@ -284,7 +284,7 @@ export default function ProductPerformance() {
                             )} 
                           />
                         </div>
-                        <div className="flex items-center gap-2 min-w-[140px] max-w-[180px]">
+                        <div className="flex items-center gap-2">
                           {product.image ? (
                             <img src={product.image} alt="" className="h-8 w-8 rounded object-cover flex-shrink-0" />
                           ) : (
@@ -294,43 +294,53 @@ export default function ProductPerformance() {
                           )}
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <span className="font-medium text-sm truncate max-w-[120px]">{truncateText(product.name, 22)}</span>
+                              <span className="font-medium text-sm truncate">{truncateText(product.name, 18)}</span>
                             </TooltipTrigger>
-                            {product.name.length > 22 && (
+                            {product.name.length > 18 && (
                               <TooltipContent side="top" className="max-w-[280px]">
                                 <p className="text-xs">{product.name}</p>
                               </TooltipContent>
                             )}
                           </Tooltip>
                         </div>
-                        <div className="flex-1" />
-                        <div className="text-sm text-center w-16">
+                        <div className="text-sm text-center">
                           <span className="text-green-600 dark:text-green-400 font-medium">{product.delivered}</span>
                         </div>
-                        <div className="text-sm text-center w-16">
+                        <div className="text-sm text-center">
                           <span className="text-red-600 dark:text-red-400 font-medium">{product.rto}</span>
                         </div>
-                        <div className="text-sm text-center w-14">
+                        <div className="text-sm text-center">
                           <span className="text-orange-600 dark:text-orange-400 font-medium">{product.ndr}</span>
                         </div>
-                        <div className="text-sm text-center w-16">
-                          <span className={cn(
-                            "font-medium",
-                            product.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
-                            product.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
-                            "text-red-600 dark:text-red-400"
-                          )}>
-                            {product.deliveryRate.toFixed(1)}%
-                          </span>
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className={cn(
+                              "font-medium",
+                              product.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
+                              product.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
+                              "text-red-600 dark:text-red-400"
+                            )}>
+                              {product.deliveryRate.toFixed(1)}%
+                            </span>
+                          </div>
+                          <Progress 
+                            value={product.deliveryRate} 
+                            className={cn(
+                              "h-1.5",
+                              product.deliveryRate >= 70 ? "[&>div]:bg-green-500" :
+                              product.deliveryRate >= 50 ? "[&>div]:bg-yellow-500" :
+                              "[&>div]:bg-red-500"
+                            )}
+                          />
                         </div>
-                        <div className="w-16 text-center" onClick={(e) => e.stopPropagation()}>
+                        <div className="text-center" onClick={(e) => e.stopPropagation()}>
                           {editingCogs[product.productId] !== undefined ? (
-                            <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-1 justify-center">
                               <Input
                                 type="number"
                                 value={editingCogs[product.productId]}
                                 onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
-                                className="h-6 w-14 text-xs px-1"
+                                className="h-6 w-12 text-xs px-1"
                                 placeholder="₹"
                               />
                               <Button
@@ -359,7 +369,7 @@ export default function ProductPerformance() {
                             </button>
                           )}
                         </div>
-                        <div className="text-sm text-right w-24">
+                        <div className="text-sm text-center">
                           <span className={cn(
                             "font-medium",
                             product.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
@@ -382,35 +392,46 @@ export default function ProductPerformance() {
                           
                           {product.states && product.states.length > 0 && (
                             <>
-                              <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
-                                <span className="flex-1">State</span>
-                                <span className="w-14 text-center">Del</span>
-                                <span className="w-14 text-center">RTO</span>
-                                <span className="w-14 text-center">NDR</span>
-                                <span className="w-16 text-center">Del %</span>
-                                <span className="w-20 text-right">Profit</span>
+                              <div className="grid grid-cols-[minmax(100px,140px)_50px_50px_50px_90px_70px] gap-2 px-3 py-1.5 text-xs text-muted-foreground items-center">
+                                <span>State</span>
+                                <span className="text-center">Del</span>
+                                <span className="text-center">RTO</span>
+                                <span className="text-center">NDR</span>
+                                <span className="text-center">Del %</span>
+                                <span className="text-center">Profit</span>
                               </div>
                               {product.states.map((state, sIdx) => (
                                 <div
                                   key={state.state}
-                                  className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm"
+                                  className="grid grid-cols-[minmax(100px,140px)_50px_50px_50px_90px_70px] gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm items-center"
                                   data-testid={`state-row-${idx}-${sIdx}`}
                                 >
-                                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                                  <div className="flex items-center gap-2 min-w-0">
                                     <MapPin className="h-3 w-3 text-muted-foreground flex-shrink-0" />
                                     <span className="truncate text-xs">{state.state}</span>
                                   </div>
-                                  <span className="w-14 text-center text-green-600 dark:text-green-400 text-xs">{state.delivered}</span>
-                                  <span className="w-14 text-center text-red-600 dark:text-red-400 text-xs">{state.rto}</span>
-                                  <span className="w-14 text-center text-orange-600 dark:text-orange-400 text-xs">{state.ndr}</span>
+                                  <span className="text-center text-green-600 dark:text-green-400 text-xs">{state.delivered}</span>
+                                  <span className="text-center text-red-600 dark:text-red-400 text-xs">{state.rto}</span>
+                                  <span className="text-center text-orange-600 dark:text-orange-400 text-xs">{state.ndr}</span>
+                                  <div className="flex flex-col gap-0.5">
+                                    <span className={cn(
+                                      "text-xs font-medium",
+                                      state.deliveryRate >= 70 ? "text-green-600" : state.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
+                                    )}>
+                                      {state.deliveryRate.toFixed(1)}%
+                                    </span>
+                                    <Progress 
+                                      value={state.deliveryRate} 
+                                      className={cn(
+                                        "h-1",
+                                        state.deliveryRate >= 70 ? "[&>div]:bg-green-500" :
+                                        state.deliveryRate >= 50 ? "[&>div]:bg-yellow-500" :
+                                        "[&>div]:bg-red-500"
+                                      )}
+                                    />
+                                  </div>
                                   <span className={cn(
-                                    "w-16 text-center text-xs",
-                                    state.deliveryRate >= 70 ? "text-green-600" : state.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
-                                  )}>
-                                    {state.deliveryRate.toFixed(1)}%
-                                  </span>
-                                  <span className={cn(
-                                    "w-20 text-right text-xs",
+                                    "text-center text-xs font-medium",
                                     state.netProfit >= 0 ? "text-green-600" : "text-red-600"
                                   )}>
                                     {formatIndianNumber(state.netProfit)}

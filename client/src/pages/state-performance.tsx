@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { MapPin, Package, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Progress } from "@/components/ui/progress";
 import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
 
@@ -204,14 +205,13 @@ export default function StatePerformance() {
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
-                <span className="w-6"></span>
+              <div className="grid grid-cols-[24px_minmax(120px,180px)_70px_70px_120px_100px] gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground items-center">
+                <span></span>
                 <SortButton field="name" label="State" />
-                <div className="flex-1" />
-                <SortButton field="delivered" label="Delivered" />
-                <SortButton field="rto" label="RTO" />
-                <SortButton field="deliveryRate" label="Del %" />
-                <SortButton field="netProfit" label="Net Profit" />
+                <span className="text-center"><SortButton field="delivered" label="Del" /></span>
+                <span className="text-center"><SortButton field="rto" label="RTO" /></span>
+                <span className="text-center"><SortButton field="deliveryRate" label="Del %" /></span>
+                <span className="text-center"><SortButton field="netProfit" label="Profit" /></span>
               </div>
               <ScrollArea className="h-[500px]">
                 <div className="space-y-1">
@@ -219,13 +219,13 @@ export default function StatePerformance() {
                     <div key={state.state}>
                       <div
                         className={cn(
-                          "flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
+                          "grid grid-cols-[24px_minmax(120px,180px)_70px_70px_120px_100px] gap-2 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer items-center",
                           expandedStates.has(state.state) && "bg-muted/30"
                         )}
                         onClick={() => toggleExpanded(state.state)}
                         data-testid={`state-row-${idx}`}
                       >
-                        <div className="w-6 flex items-center justify-center">
+                        <div className="flex items-center justify-center">
                           <ChevronRight 
                             className={cn(
                               "h-4 w-4 text-muted-foreground transition-transform",
@@ -233,28 +233,38 @@ export default function StatePerformance() {
                             )} 
                           />
                         </div>
-                        <div className="flex items-center gap-2 min-w-[120px]">
-                          <MapPin className="h-4 w-4 text-muted-foreground" />
+                        <div className="flex items-center gap-2">
+                          <MapPin className="h-4 w-4 text-muted-foreground flex-shrink-0" />
                           <span className="font-medium text-sm truncate">{state.state}</span>
                         </div>
-                        <div className="flex-1" />
-                        <div className="text-sm text-center w-16">
+                        <div className="text-sm text-center">
                           <span className="text-green-600 dark:text-green-400 font-medium">{state.delivered}</span>
                         </div>
-                        <div className="text-sm text-center w-16">
+                        <div className="text-sm text-center">
                           <span className="text-red-600 dark:text-red-400 font-medium">{state.rto}</span>
                         </div>
-                        <div className="text-sm text-center w-16">
-                          <span className={cn(
-                            "font-medium",
-                            state.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
-                            state.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
-                            "text-red-600 dark:text-red-400"
-                          )}>
-                            {state.deliveryRate.toFixed(1)}%
-                          </span>
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className={cn(
+                              "font-medium",
+                              state.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
+                              state.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
+                              "text-red-600 dark:text-red-400"
+                            )}>
+                              {state.deliveryRate.toFixed(1)}%
+                            </span>
+                          </div>
+                          <Progress 
+                            value={state.deliveryRate} 
+                            className={cn(
+                              "h-1.5",
+                              state.deliveryRate >= 70 ? "[&>div]:bg-green-500" :
+                              state.deliveryRate >= 50 ? "[&>div]:bg-yellow-500" :
+                              "[&>div]:bg-red-500"
+                            )}
+                          />
                         </div>
-                        <div className="text-sm text-right w-24">
+                        <div className="text-sm text-center">
                           <span className={cn(
                             "font-medium",
                             state.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
@@ -266,21 +276,21 @@ export default function StatePerformance() {
                       
                       {expandedStates.has(state.state) && state.products && state.products.length > 0 && (
                         <div className="ml-9 mr-3 mb-2 pl-4 border-l-2 border-muted space-y-1">
-                          <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
-                            <span className="flex-1">Product</span>
-                            <span className="w-14 text-center">Del</span>
-                            <span className="w-14 text-center">RTO</span>
-                            <span className="w-14 text-center">NDR</span>
-                            <span className="w-16 text-center">Del %</span>
-                            <span className="w-20 text-right">Profit</span>
+                          <div className="grid grid-cols-[minmax(120px,160px)_50px_50px_50px_90px_70px] gap-2 px-3 py-1.5 text-xs text-muted-foreground items-center">
+                            <span>Product</span>
+                            <span className="text-center">Del</span>
+                            <span className="text-center">RTO</span>
+                            <span className="text-center">NDR</span>
+                            <span className="text-center">Del %</span>
+                            <span className="text-center">Profit</span>
                           </div>
                           {state.products.map((product, pIdx) => (
                             <div
                               key={product.productId}
-                              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm"
+                              className="grid grid-cols-[minmax(120px,160px)_50px_50px_50px_90px_70px] gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm items-center"
                               data-testid={`product-row-${idx}-${pIdx}`}
                             >
-                              <div className="flex items-center gap-2 flex-1 min-w-0 max-w-[180px]">
+                              <div className="flex items-center gap-2 min-w-0">
                                 {product.image ? (
                                   <img src={product.image} alt="" className="h-6 w-6 rounded object-cover flex-shrink-0" />
                                 ) : (
@@ -290,26 +300,37 @@ export default function StatePerformance() {
                                 )}
                                 <Tooltip>
                                   <TooltipTrigger asChild>
-                                    <span className="truncate text-xs max-w-[130px]">{truncateText(product.name, 25)}</span>
+                                    <span className="truncate text-xs">{truncateText(product.name, 18)}</span>
                                   </TooltipTrigger>
-                                  {product.name.length > 25 && (
+                                  {product.name.length > 18 && (
                                     <TooltipContent side="top" className="max-w-[250px]">
                                       <p className="text-xs">{product.name}</p>
                                     </TooltipContent>
                                   )}
                                 </Tooltip>
                               </div>
-                              <span className="w-12 text-center text-green-600 dark:text-green-400 text-xs font-medium">{product.delivered}</span>
-                              <span className="w-12 text-center text-red-600 dark:text-red-400 text-xs font-medium">{product.rto}</span>
-                              <span className="w-12 text-center text-orange-600 dark:text-orange-400 text-xs font-medium">{product.ndr}</span>
+                              <span className="text-center text-green-600 dark:text-green-400 text-xs font-medium">{product.delivered}</span>
+                              <span className="text-center text-red-600 dark:text-red-400 text-xs font-medium">{product.rto}</span>
+                              <span className="text-center text-orange-600 dark:text-orange-400 text-xs font-medium">{product.ndr}</span>
+                              <div className="flex flex-col gap-0.5">
+                                <span className={cn(
+                                  "text-xs font-medium",
+                                  product.deliveryRate >= 70 ? "text-green-600" : product.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
+                                )}>
+                                  {product.deliveryRate.toFixed(1)}%
+                                </span>
+                                <Progress 
+                                  value={product.deliveryRate} 
+                                  className={cn(
+                                    "h-1",
+                                    product.deliveryRate >= 70 ? "[&>div]:bg-green-500" :
+                                    product.deliveryRate >= 50 ? "[&>div]:bg-yellow-500" :
+                                    "[&>div]:bg-red-500"
+                                  )}
+                                />
+                              </div>
                               <span className={cn(
-                                "w-14 text-center text-xs font-medium",
-                                product.deliveryRate >= 70 ? "text-green-600" : product.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
-                              )}>
-                                {product.deliveryRate.toFixed(1)}%
-                              </span>
-                              <span className={cn(
-                                "w-16 text-right text-xs font-medium",
+                                "text-center text-xs font-medium",
                                 product.netProfit >= 0 ? "text-green-600" : "text-red-600"
                               )}>
                                 {formatIndianNumber(product.netProfit)}
