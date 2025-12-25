@@ -26,7 +26,7 @@ const db = drizzle(sql);
 import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
 import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, validateShopifyCredentials, verifyShopifyWebhookSignature, registerShopifyWebhooks, getShopifyWebhooks } from "./shopify";
-import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken, getMetaAdAccountBalance } from "./meta-ads";
+import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken, getMetaAdAccountBalance, getActiveAdsWithUrls } from "./meta-ads";
 import { sendOtpEmail, generateOtp } from "./email";
 import { 
   getWebhookConfig, 
@@ -7590,11 +7590,24 @@ export async function registerRoutes(
       
       // Check Meta Ads connection
       const metaConnected = !!(store?.metaAccessToken && store?.metaAdAccountId);
-      let activeAdProductUrls: Set<string> = new Set();
+      const advertisedProductHandles: Set<string> = new Set();
       
-      // If Meta connected, we could potentially fetch active campaign URLs
-      // For now, we'll identify products by checking if they have recent ad spend
-      // This is simplified - in production would check actual Meta campaign destinations
+      // If Meta connected, fetch active ads and extract product handles from landing URLs
+      if (metaConnected && store?.metaAccessToken && store?.metaAdAccountId) {
+        try {
+          console.log(`[potential-products] Fetching active ads for store ${storeId}...`);
+          const activeAds = await getActiveAdsWithUrls(store.metaAccessToken, store.metaAdAccountId);
+          activeAds.forEach(ad => {
+            if (ad.productHandle) {
+              advertisedProductHandles.add(ad.productHandle);
+            }
+          });
+          console.log(`[potential-products] Found ${advertisedProductHandles.size} products being advertised`);
+        } catch (metaError) {
+          console.error("[potential-products] Error fetching Meta ads:", metaError);
+          // Continue without Meta data
+        }
+      }
       
       const end = endDate ? new Date(endDate) : new Date();
       end.setHours(23, 59, 59, 999);
@@ -7638,10 +7651,14 @@ export async function registerRoutes(
         });
       });
       
-      // Look up product images from products table if missing
+      // Look up product handles and images from products table
       const productImageMap = new Map<string, string>();
+      const productHandleMap = new Map<string, string>(); // productId -> handle
       products.forEach(p => {
         if (p.imageUrl) productImageMap.set(p.productId, p.imageUrl);
+        // Extract handle from product name or use productId
+        const handle = (p.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || p.productId;
+        productHandleMap.set(p.productId, handle);
       });
       
       // Build result array
@@ -7651,8 +7668,9 @@ export async function registerRoutes(
         const activeDays = stats.activeDays.size;
         const dailyRate = activeDays > 0 ? stats.totalOrders / activeDays : 0;
         
-        // Skip if product is in active ads (for now we show all as potential)
-        // In production, would filter against activeAdProductUrls
+        // Check if product is being advertised via Meta Ads
+        const productHandle = productHandleMap.get(productId) || productId.toLowerCase();
+        const isAdvertised = advertisedProductHandles.has(productHandle);
         
         let indicator: string;
         let indicatorEmoji: string;
@@ -7667,7 +7685,7 @@ export async function registerRoutes(
           indicatorEmoji = '💤';
         }
         
-        const readyToPromote = dailyRate >= 2 && stats.totalOrders >= 10;
+        const readyToPromote = dailyRate >= 2 && stats.totalOrders >= 10 && !isAdvertised;
         
         result.push({
           productId,
@@ -7680,7 +7698,8 @@ export async function registerRoutes(
           indicator,
           indicatorEmoji,
           readyToPromote,
-          adStatus: 'Not Running'
+          adStatus: isAdvertised ? 'Running' : 'Not Running',
+          isAdvertised
         });
       });
       

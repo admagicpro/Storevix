@@ -294,6 +294,197 @@ export async function getMetaAdAccountBalance(
   }
 }
 
+// ==================== Active Ads with Landing URLs ====================
+
+export interface MetaAd {
+  id: string;
+  name: string;
+  status: string;
+  effective_status: string;
+  creative?: {
+    id: string;
+  };
+  adset_id: string;
+  campaign_id: string;
+}
+
+export interface MetaAdCreative {
+  id: string;
+  name?: string;
+  object_story_spec?: {
+    link_data?: {
+      link?: string;
+      call_to_action?: {
+        value?: {
+          link?: string;
+        };
+      };
+    };
+    video_data?: {
+      call_to_action?: {
+        value?: {
+          link?: string;
+        };
+      };
+    };
+  };
+  asset_feed_spec?: {
+    link_urls?: Array<{ website_url?: string }>;
+  };
+  link_url?: string;
+}
+
+export interface ActiveAdWithUrl {
+  adId: string;
+  adName: string;
+  campaignId: string;
+  landingUrl: string | null;
+  productHandle: string | null;
+}
+
+export async function getActiveAdsWithUrls(
+  accessToken: string,
+  adAccountId: string
+): Promise<ActiveAdWithUrl[]> {
+  try {
+    const accountId = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
+    
+    // Fetch active ads with their creatives
+    const adsParams = new URLSearchParams({
+      access_token: accessToken,
+      fields: "id,name,status,effective_status,creative{id},adset_id,campaign_id",
+      filtering: JSON.stringify([{ field: "effective_status", operator: "IN", value: ["ACTIVE"] }]),
+      limit: "500",
+    });
+    
+    const adsResponse = await fetch(
+      `${META_GRAPH_API_URL}/${accountId}/ads?${adsParams.toString()}`
+    );
+    
+    if (!adsResponse.ok) {
+      const error = await adsResponse.json();
+      throw new Error(error.error?.message || "Failed to fetch ads");
+    }
+    
+    const adsData = await adsResponse.json();
+    const ads: MetaAd[] = adsData.data || [];
+    
+    console.log(`[meta-ads] Found ${ads.length} active ads`);
+    
+    // Collect creative IDs
+    const creativeIds = ads
+      .map(ad => ad.creative?.id)
+      .filter((id): id is string => !!id);
+    
+    if (creativeIds.length === 0) {
+      return [];
+    }
+    
+    // Fetch creatives with landing URLs in batches
+    const creativeMap = new Map<string, string | null>();
+    const batchSize = 50;
+    
+    for (let i = 0; i < creativeIds.length; i += batchSize) {
+      const batch = creativeIds.slice(i, i + batchSize);
+      
+      // Use batch request to get multiple creatives
+      const creativePromises = batch.map(async (creativeId) => {
+        try {
+          const creativeParams = new URLSearchParams({
+            access_token: accessToken,
+            fields: "id,name,object_story_spec,asset_feed_spec,link_url",
+          });
+          
+          const creativeResponse = await fetch(
+            `${META_GRAPH_API_URL}/${creativeId}?${creativeParams.toString()}`
+          );
+          
+          if (!creativeResponse.ok) {
+            return { id: creativeId, url: null };
+          }
+          
+          const creative: MetaAdCreative = await creativeResponse.json();
+          
+          // Extract landing URL from different possible locations
+          let landingUrl: string | null = null;
+          
+          // Check link_url directly
+          if (creative.link_url) {
+            landingUrl = creative.link_url;
+          }
+          // Check object_story_spec.link_data
+          else if (creative.object_story_spec?.link_data?.link) {
+            landingUrl = creative.object_story_spec.link_data.link;
+          }
+          // Check object_story_spec.link_data.call_to_action
+          else if (creative.object_story_spec?.link_data?.call_to_action?.value?.link) {
+            landingUrl = creative.object_story_spec.link_data.call_to_action.value.link;
+          }
+          // Check video_data call_to_action
+          else if (creative.object_story_spec?.video_data?.call_to_action?.value?.link) {
+            landingUrl = creative.object_story_spec.video_data.call_to_action.value.link;
+          }
+          // Check asset_feed_spec for dynamic ads
+          else if (creative.asset_feed_spec?.link_urls?.[0]?.website_url) {
+            landingUrl = creative.asset_feed_spec.link_urls[0].website_url;
+          }
+          
+          return { id: creativeId, url: landingUrl };
+        } catch (err) {
+          console.error(`Error fetching creative ${creativeId}:`, err);
+          return { id: creativeId, url: null };
+        }
+      });
+      
+      const results = await Promise.all(creativePromises);
+      results.forEach(r => creativeMap.set(r.id, r.url));
+    }
+    
+    // Map ads to their landing URLs and extract product handles
+    const activeAds: ActiveAdWithUrl[] = ads.map(ad => {
+      const landingUrl = creativeMap.get(ad.creative?.id || '') || null;
+      let productHandle: string | null = null;
+      
+      if (landingUrl) {
+        // Extract product handle from URL patterns:
+        // /products/product-handle
+        // /collections/xxx/products/product-handle
+        const productMatch = landingUrl.match(/\/products\/([^/?#]+)/i);
+        if (productMatch) {
+          productHandle = productMatch[1].toLowerCase();
+        }
+      }
+      
+      return {
+        adId: ad.id,
+        adName: ad.name,
+        campaignId: ad.campaign_id,
+        landingUrl,
+        productHandle,
+      };
+    });
+    
+    console.log(`[meta-ads] Extracted ${activeAds.filter(a => a.productHandle).length} product handles from active ads`);
+    
+    return activeAds;
+  } catch (error) {
+    console.error("Error fetching active ads with URLs:", error);
+    throw error;
+  }
+}
+
+export function extractProductHandleFromUrl(url: string): string | null {
+  if (!url) return null;
+  
+  // Match /products/handle pattern
+  const productMatch = url.match(/\/products\/([^/?#]+)/i);
+  if (productMatch) {
+    return productMatch[1].toLowerCase();
+  }
+  
+  return null;
+}
+
 // ==================== ROAS Optimization Engine ====================
 
 export interface MetaCampaign {
