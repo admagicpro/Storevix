@@ -22,6 +22,7 @@ import { formatIndianNumber, formatIndianNumberNoSymbol } from "@/lib/formatters
 import { motion } from "framer-motion";
 import { OnboardingChecklist } from "@/components/onboarding-checklist";
 import { CogsNudgeModal } from "@/components/cogs-nudge-modal";
+import { StoreNameNudgeModal } from "@/components/store-name-nudge-modal";
 import { Link } from "wouter";
 
 type DatePreset = 'bfcm2025' | 'today' | 'yesterday' | 'last30mins' | 'last12hours' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'last12months' | 'lastWeek' | 'lastMonth' | 'lastQuarter' | 'lastYear' | 'weekToDate' | 'monthToDate' | 'quarterToDate' | 'yearToDate' | 'thisMonth' | 'custom' | 'all';
@@ -299,7 +300,7 @@ function ClickableKPICard({ metric, title, value, prefix = '', suffix = '', deci
 }
 
 export default function Dashboard() {
-  const { storeId, loading: storeLoading } = useStoreId();
+  const { storeId, stores, loading: storeLoading } = useStoreId();
   const [datePreset, setDatePreset] = useState<DatePreset>('last30days');
   const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>();
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -631,6 +632,9 @@ export default function Dashboard() {
     <div className="space-y-4 p-1" data-testid="dashboard-container">
       {/* COGS Nudge Modal - randomly prompts user to add COGS for popular products */}
       <CogsNudgeModal />
+      
+      {/* Store Name Nudge Modal - prompts user to name their store if using generic name */}
+      <StoreNameNudgeModal stores={stores} />
       
       {/* Onboarding Checklist */}
       <OnboardingChecklist />
