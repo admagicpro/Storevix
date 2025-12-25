@@ -7146,7 +7146,7 @@ export async function registerRoutes(
     }
   });
 
-  // State Performance Analytics - state-wise profitability
+  // State Performance Analytics - state-wise profitability with product breakdown
   app.get("/api/analytics/state-performance", async (req, res) => {
     const storeIdStr = req.query.storeId as string;
     const startDate = req.query.startDate as string;
@@ -7175,7 +7175,11 @@ export async function registerRoutes(
         ['delivered', 'rto', 'ndr', 'lost'].includes(o.status.toLowerCase())
       );
       
-      const stateMap = new Map<string, { delivered: number; rto: number; ndr: number; lost: number; total: number; profit: number; loss: number }>();
+      // State-level aggregation with nested product breakdown
+      const stateMap = new Map<string, { 
+        delivered: number; rto: number; ndr: number; lost: number; total: number; profit: number; loss: number;
+        products: Map<string, { name: string; image: string; delivered: number; rto: number; ndr: number; total: number; profit: number; loss: number }>;
+      }>();
       
       finalizedOrders.forEach((o: any) => {
         let state = o.customerState || '';
@@ -7186,9 +7190,22 @@ export async function registerRoutes(
         }
         if (state.length < 2) state = 'Unknown';
         
-        const current = stateMap.get(state) || { delivered: 0, rto: 0, ndr: 0, lost: 0, total: 0, profit: 0, loss: 0 };
+        const current = stateMap.get(state) || { delivered: 0, rto: 0, ndr: 0, lost: 0, total: 0, profit: 0, loss: 0, products: new Map() };
         const statusLower = o.status.toLowerCase();
+        const items = o.items || [];
+        const itemCount = items.length || 1;
         
+        const orderProfit = statusLower === 'delivered' 
+          ? (Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost)) / itemCount
+          : 0;
+        let orderLoss = 0;
+        if (statusLower === 'rto') {
+          orderLoss = (Number(o.shippingCost) + Number(o.adCost)) / itemCount;
+        } else if (statusLower === 'lost') {
+          orderLoss = (Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost)) / itemCount;
+        }
+        
+        // Update state-level stats
         if (statusLower === 'delivered') {
           current.delivered += 1;
           current.profit += Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost);
@@ -7202,18 +7219,60 @@ export async function registerRoutes(
           current.loss += Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost);
         }
         current.total += 1;
+        
+        // Update product breakdown within state
+        items.forEach((item: any) => {
+          const productId = item.productId || item.name || 'Unknown';
+          const productName = item.name || 'Unknown Product';
+          const productImage = item.image || '';
+          
+          const prod = current.products.get(productId) || { name: productName, image: productImage, delivered: 0, rto: 0, ndr: 0, total: 0, profit: 0, loss: 0 };
+          
+          if (statusLower === 'delivered') {
+            prod.delivered += 1;
+            prod.profit += orderProfit;
+          } else if (statusLower === 'rto') {
+            prod.rto += 1;
+            prod.loss += orderLoss;
+          } else if (statusLower === 'ndr') {
+            prod.ndr += 1;
+          }
+          prod.total += 1;
+          if (!prod.image && productImage) prod.image = productImage;
+          current.products.set(productId, prod);
+        });
+        
         stateMap.set(state, current);
       });
       
       const result = Array.from(stateMap.entries())
         .map(([state, data]) => ({
           state,
-          ...data,
+          delivered: data.delivered,
+          rto: data.rto,
+          ndr: data.ndr,
+          lost: data.lost,
+          total: data.total,
+          profit: data.profit,
+          loss: data.loss,
           deliveryRate: (data.delivered + data.rto) > 0 ? (data.delivered / (data.delivered + data.rto)) * 100 : 0,
           rtoRate: (data.delivered + data.rto) > 0 ? (data.rto / (data.delivered + data.rto)) * 100 : 0,
           ndrRate: data.total > 0 ? (data.ndr / data.total) * 100 : 0,
           lostRate: data.total > 0 ? (data.lost / data.total) * 100 : 0,
-          netProfit: data.profit - data.loss
+          netProfit: data.profit - data.loss,
+          products: Array.from(data.products.entries())
+            .map(([productId, p]) => ({
+              productId,
+              name: p.name,
+              image: p.image,
+              delivered: p.delivered,
+              rto: p.rto,
+              ndr: p.ndr,
+              total: p.total,
+              deliveryRate: (p.delivered + p.rto) > 0 ? (p.delivered / (p.delivered + p.rto)) * 100 : 0,
+              netProfit: p.profit - p.loss
+            }))
+            .sort((a, b) => b.total - a.total)
         }))
         .sort((a, b) => b.total - a.total);
       
@@ -7224,7 +7283,7 @@ export async function registerRoutes(
     }
   });
 
-  // Product Performance Analytics - product-wise profitability
+  // Product Performance Analytics - product-wise profitability with state breakdown
   app.get("/api/analytics/product-performance", async (req, res) => {
     const storeIdStr = req.query.storeId as string;
     const startDate = req.query.startDate as string;
@@ -7238,6 +7297,11 @@ export async function registerRoutes(
     
     try {
       let orders = await storage.getOrders(storeId);
+      const dbProducts = await storage.getProducts(storeId);
+      const productCogsMap = new Map<string, string>();
+      dbProducts.forEach(p => {
+        if (p.cogs) productCogsMap.set(p.productId, String(p.cogs));
+      });
       
       if (startDate) {
         const start = new Date(startDate);
@@ -7253,12 +7317,24 @@ export async function registerRoutes(
         ['delivered', 'rto', 'ndr', 'lost'].includes(o.status.toLowerCase())
       );
       
-      const productMap = new Map<string, { name: string; image: string; delivered: number; rto: number; ndr: number; lost: number; total: number; profit: number; loss: number }>();
+      // Product-level aggregation with nested state breakdown
+      const productMap = new Map<string, { 
+        name: string; image: string; delivered: number; rto: number; ndr: number; lost: number; total: number; profit: number; loss: number;
+        states: Map<string, { delivered: number; rto: number; ndr: number; total: number; profit: number; loss: number }>;
+      }>();
       
       finalizedOrders.forEach((o: any) => {
         const items = o.items || [];
         const itemCount = items.length || 1;
         const statusLower = o.status.toLowerCase();
+        
+        let state = o.customerState || '';
+        if (!state) {
+          const customer = o.customer || '';
+          const stateMatch = customer.match(/(?:,\s*)([A-Za-z\s]+)(?:\s*-?\s*\d{6})?$/);
+          state = stateMatch ? stateMatch[1].trim() : 'Unknown';
+        }
+        if (state.length < 2) state = 'Unknown';
         
         const orderProfit = statusLower === 'delivered' 
           ? (Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost)) / itemCount
@@ -7275,8 +7351,12 @@ export async function registerRoutes(
           const productName = item.name || 'Unknown Product';
           const productImage = item.image || '';
           
-          const current = productMap.get(productId) || { name: productName, image: productImage, delivered: 0, rto: 0, ndr: 0, lost: 0, total: 0, profit: 0, loss: 0 };
+          const current = productMap.get(productId) || { 
+            name: productName, image: productImage, delivered: 0, rto: 0, ndr: 0, lost: 0, total: 0, profit: 0, loss: 0,
+            states: new Map()
+          };
           
+          // Update product-level stats
           if (statusLower === 'delivered') {
             current.delivered += 1;
             current.profit += orderProfit;
@@ -7291,6 +7371,21 @@ export async function registerRoutes(
           }
           current.total += 1;
           if (!current.image && productImage) current.image = productImage;
+          
+          // Update state breakdown within product
+          const stateData = current.states.get(state) || { delivered: 0, rto: 0, ndr: 0, total: 0, profit: 0, loss: 0 };
+          if (statusLower === 'delivered') {
+            stateData.delivered += 1;
+            stateData.profit += orderProfit;
+          } else if (statusLower === 'rto') {
+            stateData.rto += 1;
+            stateData.loss += orderLoss;
+          } else if (statusLower === 'ndr') {
+            stateData.ndr += 1;
+          }
+          stateData.total += 1;
+          current.states.set(state, stateData);
+          
           productMap.set(productId, current);
         });
       });
@@ -7298,12 +7393,32 @@ export async function registerRoutes(
       const result = Array.from(productMap.entries())
         .map(([productId, data]) => ({
           productId,
-          ...data,
+          name: data.name,
+          image: data.image,
+          cogs: productCogsMap.get(productId) || null,
+          delivered: data.delivered,
+          rto: data.rto,
+          ndr: data.ndr,
+          lost: data.lost,
+          total: data.total,
+          profit: data.profit,
+          loss: data.loss,
           deliveryRate: (data.delivered + data.rto) > 0 ? (data.delivered / (data.delivered + data.rto)) * 100 : 0,
           rtoRate: (data.delivered + data.rto) > 0 ? (data.rto / (data.delivered + data.rto)) * 100 : 0,
           ndrRate: data.total > 0 ? (data.ndr / data.total) * 100 : 0,
           lostRate: data.total > 0 ? (data.lost / data.total) * 100 : 0,
-          netProfit: data.profit - data.loss
+          netProfit: data.profit - data.loss,
+          states: Array.from(data.states.entries())
+            .map(([state, s]) => ({
+              state,
+              delivered: s.delivered,
+              rto: s.rto,
+              ndr: s.ndr,
+              total: s.total,
+              deliveryRate: (s.delivered + s.rto) > 0 ? (s.delivered / (s.delivered + s.rto)) * 100 : 0,
+              netProfit: s.profit - s.loss
+            }))
+            .sort((a, b) => b.total - a.total)
         }))
         .sort((a, b) => b.total - a.total);
       

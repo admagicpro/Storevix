@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Package, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import { updateProductCogs } from "@/lib/api";
+import { Package, MapPin, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, ChevronRight, CheckCircle, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
@@ -51,10 +54,21 @@ const getDateRange = (range: DateRange): { startDate: string | null; endDate: st
   }
 };
 
+interface StateBreakdown {
+  state: string;
+  delivered: number;
+  rto: number;
+  ndr: number;
+  total: number;
+  deliveryRate: number;
+  netProfit: number;
+}
+
 interface ProductData {
   productId: string;
   name: string;
   image: string;
+  cogs: string | null;
   delivered: number;
   rto: number;
   ndr: number;
@@ -67,13 +81,17 @@ interface ProductData {
   profit: number;
   loss: number;
   netProfit: number;
+  states: StateBreakdown[];
 }
 
 export default function ProductPerformance() {
   const { storeId, loading: storeLoading } = useStoreId();
+  const queryClient = useQueryClient();
   const [sort, setSort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'netProfit', direction: 'desc' });
   const [dateRange, setDateRange] = useState<DateRange>('30days');
   const [searchQuery, setSearchQuery] = useState('');
+  const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
+  const [editingCogs, setEditingCogs] = useState<Record<string, string>>({});
   
   const { startDate, endDate } = getDateRange(dateRange);
 
@@ -89,6 +107,34 @@ export default function ProductPerformance() {
       return res.json() as Promise<ProductData[]>;
     },
     enabled: !!storeId,
+  });
+
+  const { data: dbProducts } = useQuery({
+    queryKey: ["/api/products", storeId],
+    queryFn: async () => {
+      if (!storeId) return [];
+      const res = await fetch(`/api/products?storeId=${storeId}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!storeId,
+  });
+
+  const updateCogsMutation = useMutation({
+    mutationFn: async ({ productId, cogs }: { productId: string; cogs: string }) => {
+      const dbProduct = dbProducts?.find((p: any) => p.productId === productId);
+      if (!dbProduct) throw new Error("Product not found in database");
+      return updateProductCogs(dbProduct.id, cogs);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/products", storeId] });
+      toast.success("COGS updated");
+      setEditingCogs({});
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to update COGS");
+    }
   });
 
   const handleSort = (field: SortField) => {
@@ -107,6 +153,16 @@ export default function ProductPerformance() {
       if (typeof aVal === 'string') return aVal.localeCompare(bVal as string) * modifier;
       return ((aVal || 0) - (bVal as number || 0)) * modifier;
     });
+  };
+
+  const toggleExpanded = (productId: string) => {
+    const newExpanded = new Set(expandedProducts);
+    if (newExpanded.has(productId)) {
+      newExpanded.delete(productId);
+    } else {
+      newExpanded.add(productId);
+    }
+    setExpandedProducts(newExpanded);
   };
 
   const SortButton = ({ field, label }: { field: SortField; label: string }) => (
@@ -142,7 +198,7 @@ export default function ProductPerformance() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold font-display" data-testid="page-title">Product Performance</h1>
-          <p className="text-muted-foreground text-sm">Analyze delivery performance by product</p>
+          <p className="text-muted-foreground text-sm">Analyze delivery performance by product with state breakdown</p>
         </div>
       </div>
 
@@ -190,56 +246,164 @@ export default function ProductPerformance() {
           ) : (
             <div className="space-y-2">
               <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
+                <span className="w-6"></span>
                 <SortButton field="name" label="Product" />
                 <div className="flex-1" />
                 <SortButton field="delivered" label="Delivered" />
                 <SortButton field="rto" label="RTO" />
+                <span className="w-14 text-center">NDR</span>
                 <SortButton field="deliveryRate" label="Del %" />
+                <span className="w-16 text-center">COGS</span>
                 <SortButton field="netProfit" label="Net Profit" />
               </div>
               <ScrollArea className="h-[500px]">
                 <div className="space-y-1">
                   {sortData(filteredData).map((product, idx) => (
-                    <div
-                      key={product.productId}
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors"
-                      data-testid={`product-row-${idx}`}
-                    >
-                      <div className="flex items-center gap-2 min-w-[200px] max-w-[300px]">
-                        {product.image ? (
-                          <img src={product.image} alt="" className="h-8 w-8 rounded object-cover" />
-                        ) : (
-                          <div className="h-8 w-8 rounded bg-muted flex items-center justify-center">
-                            <Package className="h-4 w-4 text-muted-foreground" />
-                          </div>
+                    <div key={product.productId}>
+                      <div
+                        className={cn(
+                          "flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
+                          expandedProducts.has(product.productId) && "bg-muted/30"
                         )}
-                        <span className="font-medium text-sm truncate" title={product.name}>{product.name}</span>
+                        onClick={() => toggleExpanded(product.productId)}
+                        data-testid={`product-row-${idx}`}
+                      >
+                        <div className="w-6 flex items-center justify-center">
+                          <ChevronRight 
+                            className={cn(
+                              "h-4 w-4 text-muted-foreground transition-transform",
+                              expandedProducts.has(product.productId) && "rotate-90"
+                            )} 
+                          />
+                        </div>
+                        <div className="flex items-center gap-2 min-w-[180px] max-w-[250px]">
+                          {product.image ? (
+                            <img src={product.image} alt="" className="h-8 w-8 rounded object-cover" />
+                          ) : (
+                            <div className="h-8 w-8 rounded bg-muted flex items-center justify-center">
+                              <Package className="h-4 w-4 text-muted-foreground" />
+                            </div>
+                          )}
+                          <span className="font-medium text-sm truncate" title={product.name}>{product.name}</span>
+                        </div>
+                        <div className="flex-1" />
+                        <div className="text-sm text-center w-16">
+                          <span className="text-green-600 dark:text-green-400 font-medium">{product.delivered}</span>
+                        </div>
+                        <div className="text-sm text-center w-16">
+                          <span className="text-red-600 dark:text-red-400 font-medium">{product.rto}</span>
+                        </div>
+                        <div className="text-sm text-center w-14">
+                          <span className="text-orange-600 dark:text-orange-400 font-medium">{product.ndr}</span>
+                        </div>
+                        <div className="text-sm text-center w-16">
+                          <span className={cn(
+                            "font-medium",
+                            product.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
+                            product.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
+                            "text-red-600 dark:text-red-400"
+                          )}>
+                            {product.deliveryRate.toFixed(1)}%
+                          </span>
+                        </div>
+                        <div className="w-16 text-center" onClick={(e) => e.stopPropagation()}>
+                          {editingCogs[product.productId] !== undefined ? (
+                            <div className="flex items-center gap-1">
+                              <Input
+                                type="number"
+                                value={editingCogs[product.productId]}
+                                onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
+                                className="h-6 w-14 text-xs px-1"
+                                placeholder="₹"
+                              />
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-6 w-6 p-0"
+                                onClick={() => {
+                                  updateCogsMutation.mutate({ productId: product.productId, cogs: editingCogs[product.productId] });
+                                }}
+                              >
+                                <CheckCircle className="h-3 w-3 text-green-500" />
+                              </Button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingCogs({ ...editingCogs, [product.productId]: product.cogs || '' });
+                              }}
+                              className={cn(
+                                "text-xs hover:bg-muted px-2 py-1 rounded",
+                                !product.cogs && "text-muted-foreground"
+                              )}
+                            >
+                              {product.cogs ? `₹${product.cogs}` : 'Set'}
+                            </button>
+                          )}
+                        </div>
+                        <div className="text-sm text-right w-24">
+                          <span className={cn(
+                            "font-medium",
+                            product.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
+                          )}>
+                            {formatIndianNumber(product.netProfit)}
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex-1" />
-                      <div className="text-sm text-center w-16">
-                        <span className="text-green-600 dark:text-green-400 font-medium">{product.delivered}</span>
-                      </div>
-                      <div className="text-sm text-center w-16">
-                        <span className="text-red-600 dark:text-red-400 font-medium">{product.rto}</span>
-                      </div>
-                      <div className="text-sm text-center w-16">
-                        <span className={cn(
-                          "font-medium",
-                          product.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
-                          product.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
-                          "text-red-600 dark:text-red-400"
-                        )}>
-                          {product.deliveryRate.toFixed(1)}%
-                        </span>
-                      </div>
-                      <div className="text-sm text-right w-24">
-                        <span className={cn(
-                          "font-medium",
-                          product.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
-                        )}>
-                          {formatIndianNumber(product.netProfit)}
-                        </span>
-                      </div>
+                      
+                      {expandedProducts.has(product.productId) && (
+                        <div className="ml-9 mr-3 mb-2 pl-4 border-l-2 border-muted space-y-2">
+                          {product.ndr > 0 && (
+                            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-orange-50 dark:bg-orange-900/20">
+                              <AlertTriangle className="h-4 w-4 text-orange-500" />
+                              <span className="text-xs text-orange-700 dark:text-orange-300">
+                                {product.ndr} orders in NDR ({product.ndrRate.toFixed(1)}% of total)
+                              </span>
+                            </div>
+                          )}
+                          
+                          {product.states && product.states.length > 0 && (
+                            <>
+                              <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
+                                <span className="flex-1">State</span>
+                                <span className="w-14 text-center">Del</span>
+                                <span className="w-14 text-center">RTO</span>
+                                <span className="w-14 text-center">NDR</span>
+                                <span className="w-16 text-center">Del %</span>
+                                <span className="w-20 text-right">Profit</span>
+                              </div>
+                              {product.states.map((state, sIdx) => (
+                                <div
+                                  key={state.state}
+                                  className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm"
+                                  data-testid={`state-row-${idx}-${sIdx}`}
+                                >
+                                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                                    <MapPin className="h-3 w-3 text-muted-foreground flex-shrink-0" />
+                                    <span className="truncate text-xs">{state.state}</span>
+                                  </div>
+                                  <span className="w-14 text-center text-green-600 dark:text-green-400 text-xs">{state.delivered}</span>
+                                  <span className="w-14 text-center text-red-600 dark:text-red-400 text-xs">{state.rto}</span>
+                                  <span className="w-14 text-center text-orange-600 dark:text-orange-400 text-xs">{state.ndr}</span>
+                                  <span className={cn(
+                                    "w-16 text-center text-xs",
+                                    state.deliveryRate >= 70 ? "text-green-600" : state.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
+                                  )}>
+                                    {state.deliveryRate.toFixed(1)}%
+                                  </span>
+                                  <span className={cn(
+                                    "w-20 text-right text-xs",
+                                    state.netProfit >= 0 ? "text-green-600" : "text-red-600"
+                                  )}>
+                                    {formatIndianNumber(state.netProfit)}
+                                  </span>
+                                </div>
+                              ))}
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MapPin, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar } from "lucide-react";
+import { MapPin, Package, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
@@ -50,6 +50,18 @@ const getDateRange = (range: DateRange): { startDate: string | null; endDate: st
   }
 };
 
+interface ProductBreakdown {
+  productId: string;
+  name: string;
+  image: string;
+  delivered: number;
+  rto: number;
+  ndr: number;
+  total: number;
+  deliveryRate: number;
+  netProfit: number;
+}
+
 interface StateData {
   state: string;
   delivered: number;
@@ -64,12 +76,14 @@ interface StateData {
   profit: number;
   loss: number;
   netProfit: number;
+  products: ProductBreakdown[];
 }
 
 export default function StatePerformance() {
   const { storeId, loading: storeLoading } = useStoreId();
   const [sort, setSort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'netProfit', direction: 'desc' });
   const [dateRange, setDateRange] = useState<DateRange>('30days');
+  const [expandedStates, setExpandedStates] = useState<Set<string>>(new Set());
   
   const { startDate, endDate } = getDateRange(dateRange);
 
@@ -105,6 +119,16 @@ export default function StatePerformance() {
     });
   };
 
+  const toggleExpanded = (state: string) => {
+    const newExpanded = new Set(expandedStates);
+    if (newExpanded.has(state)) {
+      newExpanded.delete(state);
+    } else {
+      newExpanded.add(state);
+    }
+    setExpandedStates(newExpanded);
+  };
+
   const SortButton = ({ field, label }: { field: SortField; label: string }) => (
     <Button
       variant="ghost"
@@ -134,7 +158,7 @@ export default function StatePerformance() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold font-display" data-testid="page-title">State Performance</h1>
-          <p className="text-muted-foreground text-sm">Analyze delivery performance by state</p>
+          <p className="text-muted-foreground text-sm">Analyze delivery performance by state with product breakdown</p>
         </div>
       </div>
 
@@ -173,6 +197,7 @@ export default function StatePerformance() {
           ) : (
             <div className="space-y-2">
               <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
+                <span className="w-6"></span>
                 <SortButton field="name" label="State" />
                 <div className="flex-1" />
                 <SortButton field="delivered" label="Delivered" />
@@ -183,40 +208,99 @@ export default function StatePerformance() {
               <ScrollArea className="h-[500px]">
                 <div className="space-y-1">
                   {sortData(stateData).map((state, idx) => (
-                    <div
-                      key={state.state}
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors"
-                      data-testid={`state-row-${idx}`}
-                    >
-                      <div className="flex items-center gap-2 min-w-[120px]">
-                        <MapPin className="h-4 w-4 text-muted-foreground" />
-                        <span className="font-medium text-sm truncate">{state.state}</span>
+                    <div key={state.state}>
+                      <div
+                        className={cn(
+                          "flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
+                          expandedStates.has(state.state) && "bg-muted/30"
+                        )}
+                        onClick={() => toggleExpanded(state.state)}
+                        data-testid={`state-row-${idx}`}
+                      >
+                        <div className="w-6 flex items-center justify-center">
+                          <ChevronRight 
+                            className={cn(
+                              "h-4 w-4 text-muted-foreground transition-transform",
+                              expandedStates.has(state.state) && "rotate-90"
+                            )} 
+                          />
+                        </div>
+                        <div className="flex items-center gap-2 min-w-[120px]">
+                          <MapPin className="h-4 w-4 text-muted-foreground" />
+                          <span className="font-medium text-sm truncate">{state.state}</span>
+                        </div>
+                        <div className="flex-1" />
+                        <div className="text-sm text-center w-16">
+                          <span className="text-green-600 dark:text-green-400 font-medium">{state.delivered}</span>
+                        </div>
+                        <div className="text-sm text-center w-16">
+                          <span className="text-red-600 dark:text-red-400 font-medium">{state.rto}</span>
+                        </div>
+                        <div className="text-sm text-center w-16">
+                          <span className={cn(
+                            "font-medium",
+                            state.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
+                            state.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
+                            "text-red-600 dark:text-red-400"
+                          )}>
+                            {state.deliveryRate.toFixed(1)}%
+                          </span>
+                        </div>
+                        <div className="text-sm text-right w-24">
+                          <span className={cn(
+                            "font-medium",
+                            state.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
+                          )}>
+                            {formatIndianNumber(state.netProfit)}
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex-1" />
-                      <div className="text-sm text-center w-16">
-                        <span className="text-green-600 dark:text-green-400 font-medium">{state.delivered}</span>
-                      </div>
-                      <div className="text-sm text-center w-16">
-                        <span className="text-red-600 dark:text-red-400 font-medium">{state.rto}</span>
-                      </div>
-                      <div className="text-sm text-center w-16">
-                        <span className={cn(
-                          "font-medium",
-                          state.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
-                          state.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
-                          "text-red-600 dark:text-red-400"
-                        )}>
-                          {state.deliveryRate.toFixed(1)}%
-                        </span>
-                      </div>
-                      <div className="text-sm text-right w-24">
-                        <span className={cn(
-                          "font-medium",
-                          state.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
-                        )}>
-                          {formatIndianNumber(state.netProfit)}
-                        </span>
-                      </div>
+                      
+                      {expandedStates.has(state.state) && state.products && state.products.length > 0 && (
+                        <div className="ml-9 mr-3 mb-2 pl-4 border-l-2 border-muted space-y-1">
+                          <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
+                            <span className="flex-1">Product</span>
+                            <span className="w-14 text-center">Del</span>
+                            <span className="w-14 text-center">RTO</span>
+                            <span className="w-14 text-center">NDR</span>
+                            <span className="w-16 text-center">Del %</span>
+                            <span className="w-20 text-right">Profit</span>
+                          </div>
+                          {state.products.map((product, pIdx) => (
+                            <div
+                              key={product.productId}
+                              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm"
+                              data-testid={`product-row-${idx}-${pIdx}`}
+                            >
+                              <div className="flex items-center gap-2 flex-1 min-w-0">
+                                {product.image ? (
+                                  <img src={product.image} alt="" className="h-6 w-6 rounded object-cover flex-shrink-0" />
+                                ) : (
+                                  <div className="h-6 w-6 rounded bg-muted flex items-center justify-center flex-shrink-0">
+                                    <Package className="h-3 w-3 text-muted-foreground" />
+                                  </div>
+                                )}
+                                <span className="truncate text-xs">{product.name}</span>
+                              </div>
+                              <span className="w-14 text-center text-green-600 dark:text-green-400 text-xs">{product.delivered}</span>
+                              <span className="w-14 text-center text-red-600 dark:text-red-400 text-xs">{product.rto}</span>
+                              <span className="w-14 text-center text-orange-600 dark:text-orange-400 text-xs">{product.ndr}</span>
+                              <span className={cn(
+                                "w-16 text-center text-xs",
+                                product.deliveryRate >= 70 ? "text-green-600" : product.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
+                              )}>
+                                {product.deliveryRate.toFixed(1)}%
+                              </span>
+                              <span className={cn(
+                                "w-20 text-right text-xs",
+                                product.netProfit >= 0 ? "text-green-600" : "text-red-600"
+                              )}>
+                                {formatIndianNumber(product.netProfit)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
