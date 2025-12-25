@@ -256,17 +256,17 @@ export default function ProductPerformance() {
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
+              <div className="flex items-center gap-3 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
                 <span className="w-6"></span>
-                <SortButton field="name" label="Product" />
+                <span className="min-w-[140px]"><SortButton field="name" label="Product" /></span>
+                <span className="w-16 text-center">COGS</span>
                 <div className="flex-1" />
-                <span className="w-16 text-center">Orders</span>
-                <span className="w-14 text-center"><SortButton field="delivered" label="Del" /></span>
-                <span className="w-14 text-center"><SortButton field="rto" label="RTO" /></span>
-                <span className="w-14 text-center">NDR</span>
-                <span className="w-28 text-center"><SortButton field="deliveryRate" label="Del %" /></span>
-                <span className="w-20 text-center">COGS</span>
-                <span className="w-24 text-center"><SortButton field="netProfit" label="Profit" /></span>
+                <span className="w-14 text-center">Orders</span>
+                <span className="w-12 text-center"><SortButton field="delivered" label="Del" /></span>
+                <span className="w-12 text-center"><SortButton field="rto" label="RTO" /></span>
+                <span className="w-12 text-center">NDR</span>
+                <span className="w-20 text-center"><SortButton field="deliveryRate" label="Del %" /></span>
+                <span className="w-20 text-center"><SortButton field="netProfit" label="Profit" /></span>
               </div>
               <ScrollArea className="h-[500px]">
                 <div className="space-y-1">
@@ -274,7 +274,7 @@ export default function ProductPerformance() {
                     <div key={product.productId}>
                       <div
                         className={cn(
-                          "flex items-center gap-2 px-3 py-3 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
+                          "flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
                           expandedProducts.has(product.productId) && "bg-muted/30"
                         )}
                         onClick={() => toggleExpanded(product.productId)}
@@ -288,7 +288,7 @@ export default function ProductPerformance() {
                             )} 
                           />
                         </div>
-                        <div className="flex items-center gap-3 min-w-[160px]">
+                        <div className="flex items-center gap-3 min-w-[140px]">
                           {product.image ? (
                             <img src={product.image} alt="" className="h-10 w-10 rounded-lg object-cover flex-shrink-0" />
                           ) : (
@@ -298,29 +298,65 @@ export default function ProductPerformance() {
                           )}
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <span className="font-medium text-sm truncate max-w-[150px]">{truncateText(product.name, 20)}</span>
+                              <span className="font-medium text-sm truncate max-w-[90px]">{truncateText(product.name, 14)}</span>
                             </TooltipTrigger>
-                            {product.name.length > 20 && (
+                            {product.name.length > 14 && (
                               <TooltipContent side="top" className="max-w-[280px]">
                                 <p className="text-xs">{product.name}</p>
                               </TooltipContent>
                             )}
                           </Tooltip>
                         </div>
+                        <div className="w-16 text-center" onClick={(e) => e.stopPropagation()}>
+                          {editingCogs[product.productId] !== undefined ? (
+                            <div className="flex items-center gap-1 justify-center">
+                              <Input
+                                type="number"
+                                value={editingCogs[product.productId]}
+                                onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
+                                className="h-6 w-14 text-xs px-1"
+                                placeholder="₹"
+                              />
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-5 w-5 p-0"
+                                onClick={() => {
+                                  updateCogsMutation.mutate({ productId: product.productId, cogs: editingCogs[product.productId] });
+                                }}
+                              >
+                                <CheckCircle className="h-3 w-3 text-green-500" />
+                              </Button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingCogs({ ...editingCogs, [product.productId]: product.cogs || '' });
+                              }}
+                              className={cn(
+                                "text-xs hover:bg-muted px-2 py-0.5 rounded border border-dashed",
+                                product.cogs ? "border-transparent" : "border-muted-foreground/30 text-muted-foreground"
+                              )}
+                            >
+                              {product.cogs ? `₹${product.cogs}` : '+ COGS'}
+                            </button>
+                          )}
+                        </div>
                         <div className="flex-1" />
-                        <div className="w-16 text-sm text-center">
+                        <div className="w-14 text-sm text-center">
                           <span className="font-semibold">{product.delivered + product.rto + product.ndr}</span>
                         </div>
-                        <div className="w-14 text-sm text-center">
+                        <div className="w-12 text-sm text-center">
                           <span className="text-green-600 dark:text-green-400 font-semibold">{product.delivered}</span>
                         </div>
-                        <div className="w-14 text-sm text-center">
+                        <div className="w-12 text-sm text-center">
                           <span className="text-red-600 dark:text-red-400 font-semibold">{product.rto}</span>
                         </div>
-                        <div className="w-14 text-sm text-center">
+                        <div className="w-12 text-sm text-center">
                           <span className="text-orange-600 dark:text-orange-400 font-semibold">{product.ndr}</span>
                         </div>
-                        <div className="w-28 flex flex-col gap-1">
+                        <div className="w-20 flex flex-col gap-1">
                           <div className="flex items-center justify-center text-xs">
                             <span className={cn(
                               "font-semibold",
@@ -341,45 +377,9 @@ export default function ProductPerformance() {
                             )}
                           />
                         </div>
-                        <div className="w-20 text-center" onClick={(e) => e.stopPropagation()}>
-                          {editingCogs[product.productId] !== undefined ? (
-                            <div className="flex items-center gap-1 justify-center">
-                              <Input
-                                type="number"
-                                value={editingCogs[product.productId]}
-                                onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
-                                className="h-6 w-12 text-xs px-1"
-                                placeholder="₹"
-                              />
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-6 w-6 p-0"
-                                onClick={() => {
-                                  updateCogsMutation.mutate({ productId: product.productId, cogs: editingCogs[product.productId] });
-                                }}
-                              >
-                                <CheckCircle className="h-3 w-3 text-green-500" />
-                              </Button>
-                            </div>
-                          ) : (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingCogs({ ...editingCogs, [product.productId]: product.cogs || '' });
-                              }}
-                              className={cn(
-                                "text-xs hover:bg-muted px-2 py-1 rounded",
-                                !product.cogs && "text-muted-foreground"
-                              )}
-                            >
-                              {product.cogs ? `₹${product.cogs}` : 'Set'}
-                            </button>
-                          )}
-                        </div>
-                        <div className="text-sm text-center">
+                        <div className="w-20 text-sm text-center">
                           <span className={cn(
-                            "font-medium",
+                            "font-semibold",
                             product.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
                           )}>
                             {formatIndianNumber(product.netProfit)}
