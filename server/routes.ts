@@ -7314,7 +7314,7 @@ export async function registerRoutes(
     }
   });
 
-  // Inventory Planner - daily order rates and stock recommendations
+  // Inventory Planner - daily order rates and weekly projections with variant breakdown
   app.get("/api/analytics/inventory-planner", async (req, res) => {
     const storeIdStr = req.query.storeId as string;
     const startDate = req.query.startDate as string;
@@ -7325,7 +7325,6 @@ export async function registerRoutes(
     }
     
     const storeId = parseInt(storeIdStr, 10);
-    const LEAD_TIME_DAYS = 7;
     
     try {
       let orders = await storage.getOrders(storeId);
@@ -7343,47 +7342,89 @@ export async function registerRoutes(
       
       const daysInRange = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
       
-      // Count orders per product
+      // Count orders per variant (productId + variant name)
+      const variantOrderCount = new Map<string, number>();
       const productOrderCount = new Map<string, number>();
+      
       orders.forEach((o: any) => {
         const items = o.items || [];
         items.forEach((item: any) => {
           const productId = item.productId || '';
+          const variantName = item.variant || 'Default';
+          const qty = item.quantity || 1;
+          
           if (productId) {
-            productOrderCount.set(productId, (productOrderCount.get(productId) || 0) + 1);
+            const key = `${productId}::${variantName}`;
+            variantOrderCount.set(key, (variantOrderCount.get(key) || 0) + qty);
+            productOrderCount.set(productId, (productOrderCount.get(productId) || 0) + qty);
           }
         });
       });
       
-      // Build inventory data
-      const result = products.map(p => {
-        const ordersInPeriod = productOrderCount.get(p.productId) || 0;
-        const dailyRate = ordersInPeriod / daysInRange;
-        const reorderPoint = Math.ceil(dailyRate * LEAD_TIME_DAYS);
+      // Group products by productId to find variants
+      const productGroups = new Map<string, typeof products>();
+      products.forEach(p => {
+        const existing = productGroups.get(p.productId) || [];
+        existing.push(p);
+        productGroups.set(p.productId, existing);
+      });
+      
+      // Build inventory data with variant breakdown
+      const result: any[] = [];
+      
+      productGroups.forEach((variants, productId) => {
+        const totalOrders = productOrderCount.get(productId) || 0;
+        if (totalOrders === 0) return;
         
-        // Status based on velocity (since we don't have actual stock levels)
-        let status: 'critical' | 'low' | 'ok' | 'overstocked' = 'ok';
-        if (dailyRate >= 5) status = 'critical'; // High velocity - needs attention
-        else if (dailyRate >= 2) status = 'low';
-        else if (dailyRate < 0.5) status = 'overstocked';
+        const mainProduct = variants[0];
+        const productName = mainProduct.title?.includes(' - ') 
+          ? mainProduct.title.split(' - ')[0] 
+          : mainProduct.title;
         
-        return {
-          id: p.id,
-          productId: p.productId,
-          name: p.name,
-          image: p.imageUrl || '',
-          cogs: p.cogs,
-          price: p.price,
-          ordersLast30Days: ordersInPeriod,
-          dailyRate: Math.round(dailyRate * 10) / 10,
-          currentStock: 0, // Shopify doesn't sync inventory by default
-          daysOfStock: 0,
-          reorderPoint,
-          status
-        };
-      })
-      .filter(p => p.ordersLast30Days > 0) // Only show products with orders
-      .sort((a, b) => b.dailyRate - a.dailyRate);
+        // Build variant data from order items
+        const variantMap = new Map<string, { title: string; orders: number }>();
+        orders.forEach((o: any) => {
+          const items = o.items || [];
+          items.forEach((item: any) => {
+            if (item.productId === productId) {
+              const variantName = item.variant || 'Default';
+              const existing = variantMap.get(variantName) || { title: variantName, orders: 0 };
+              existing.orders += item.quantity || 1;
+              variantMap.set(variantName, existing);
+            }
+          });
+        });
+        
+        const variantData = Array.from(variantMap.entries())
+          .map(([title, data]) => {
+            const dailyRate = data.orders / daysInRange;
+            return {
+              title,
+              ordersInPeriod: data.orders,
+              dailyRate: Math.round(dailyRate * 100) / 100,
+              nextWeek: Math.round(dailyRate * 7),
+              twoWeeks: Math.round(dailyRate * 14)
+            };
+          })
+          .sort((a, b) => b.ordersInPeriod - a.ordersInPeriod);
+        
+        const totalDailyRate = totalOrders / daysInRange;
+        
+        result.push({
+          productId,
+          name: productName,
+          image: mainProduct.imageUrl || '',
+          ordersInPeriod: totalOrders,
+          dailyRate: Math.round(totalDailyRate * 100) / 100,
+          nextWeek: Math.round(totalDailyRate * 7),
+          twoWeeks: Math.round(totalDailyRate * 14),
+          hasVariants: variantData.length > 1,
+          variants: variantData.length > 1 ? variantData : []
+        });
+      });
+      
+      // Sort by daily rate descending
+      result.sort((a, b) => b.dailyRate - a.dailyRate);
       
       res.json(result);
     } catch (error) {

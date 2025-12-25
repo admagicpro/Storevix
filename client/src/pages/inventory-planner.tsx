@@ -1,18 +1,16 @@
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
-import { toast } from "sonner";
-import { updateProductCogs } from "@/lib/api";
-import { Package, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, PackageSearch, AlertCircle, AlertTriangle, CheckCircle } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Package, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, PackageSearch, ChevronRight } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
 
-type SortField = 'name' | 'dailyRate' | 'daysLeft';
+type SortField = 'name' | 'dailyRate' | 'nextWeek' | 'twoWeeks';
 type SortDirection = 'asc' | 'desc';
 type DateRange = '7days' | '30days' | 'thisMonth' | 'lastMonth';
 
@@ -33,27 +31,31 @@ const getDateRange = (range: DateRange): { startDate: string | null; endDate: st
   }
 };
 
+interface InventoryVariant {
+  title: string;
+  ordersInPeriod: number;
+  dailyRate: number;
+  nextWeek: number;
+  twoWeeks: number;
+}
+
 interface InventoryProduct {
-  id: number;
   productId: string;
   name: string;
   image: string;
-  cogs: string | null;
-  price: string;
-  ordersLast30Days: number;
+  ordersInPeriod: number;
   dailyRate: number;
-  currentStock: number;
-  daysOfStock: number;
-  reorderPoint: number;
-  status: 'critical' | 'low' | 'ok' | 'overstocked';
+  nextWeek: number;
+  twoWeeks: number;
+  hasVariants: boolean;
+  variants: InventoryVariant[];
 }
 
 export default function InventoryPlanner() {
   const { storeId, loading: storeLoading } = useStoreId();
-  const queryClient = useQueryClient();
   const [sort, setSort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'dailyRate', direction: 'desc' });
   const [dateRange, setDateRange] = useState<DateRange>('30days');
-  const [editingCogs, setEditingCogs] = useState<Record<string, string>>({});
+  const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
   
   const { startDate, endDate } = getDateRange(dateRange);
 
@@ -69,24 +71,6 @@ export default function InventoryPlanner() {
       return res.json() as Promise<InventoryProduct[]>;
     },
     enabled: !!storeId,
-  });
-
-  const updateCogsMutation = useMutation({
-    mutationFn: ({ id, cogs }: { id: number; cogs: string }) => {
-      const numVal = parseFloat(cogs);
-      if (isNaN(numVal) || numVal < 0) {
-        throw new Error("Invalid COGS value");
-      }
-      return updateProductCogs(id, cogs);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
-      toast.success("COGS updated");
-      setEditingCogs({});
-    },
-    onError: (error: Error) => {
-      toast.error(error.message || "Failed to update COGS");
-    }
   });
 
   const handleSort = (field: SortField) => {
@@ -107,17 +91,14 @@ export default function InventoryPlanner() {
     });
   };
 
-  const getStatusBadge = (status: InventoryProduct['status']) => {
-    switch (status) {
-      case 'critical':
-        return <Badge variant="destructive" className="text-xs">Critical</Badge>;
-      case 'low':
-        return <Badge variant="secondary" className="bg-yellow-500/20 text-yellow-600 dark:text-yellow-400 text-xs">Low Stock</Badge>;
-      case 'ok':
-        return <Badge variant="secondary" className="bg-green-500/20 text-green-600 dark:text-green-400 text-xs">OK</Badge>;
-      case 'overstocked':
-        return <Badge variant="secondary" className="bg-blue-500/20 text-blue-600 dark:text-blue-400 text-xs">Overstocked</Badge>;
+  const toggleExpanded = (productId: string) => {
+    const newExpanded = new Set(expandedProducts);
+    if (newExpanded.has(productId)) {
+      newExpanded.delete(productId);
+    } else {
+      newExpanded.add(productId);
     }
+    setExpandedProducts(newExpanded);
   };
 
   const SortButton = ({ field, label }: { field: SortField; label: string }) => (
@@ -159,10 +140,10 @@ export default function InventoryPlanner() {
             <div>
               <CardTitle className="text-lg flex items-center gap-2">
                 <PackageSearch className="h-5 w-5 text-primary" />
-                Inventory Planner
+                Inventory Forecast
               </CardTitle>
               <p className="text-xs text-muted-foreground mt-1">
-                Based on daily order rate. Reorder point = 7 days lead time.
+                Projected inventory needs based on order velocity
               </p>
             </div>
             <Select value={dateRange} onValueChange={(v) => setDateRange(v as DateRange)}>
@@ -193,73 +174,101 @@ export default function InventoryPlanner() {
           ) : (
             <div className="space-y-2">
               <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
-                <span className="min-w-[200px]">Product</span>
-                <div className="flex-1" />
+                <span className="w-8"></span>
+                <span className="min-w-[200px] flex-1">Product</span>
                 <SortButton field="dailyRate" label="Daily Rate" />
-                <span className="w-20 text-center">COGS</span>
-                <span className="w-20 text-center">Status</span>
+                <SortButton field="nextWeek" label="Next Week" />
+                <SortButton field="twoWeeks" label="2 Weeks" />
               </div>
               <ScrollArea className="h-[500px]">
                 <div className="space-y-1">
                   {sortData(inventoryData).map((product, idx) => (
-                    <div
-                      key={product.productId}
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors"
-                      data-testid={`inventory-row-${idx}`}
-                    >
-                      <div className="flex items-center gap-2 min-w-[200px] max-w-[300px]">
-                        {product.image ? (
-                          <img src={product.image} alt="" className="h-8 w-8 rounded object-cover" />
-                        ) : (
-                          <div className="h-8 w-8 rounded bg-muted flex items-center justify-center">
-                            <Package className="h-4 w-4 text-muted-foreground" />
-                          </div>
+                    <div key={product.productId}>
+                      <div
+                        className={cn(
+                          "flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-muted/50 transition-colors",
+                          product.hasVariants && "cursor-pointer"
                         )}
-                        <div className="min-w-0">
-                          <span className="font-medium text-sm truncate block" title={product.name}>{product.name}</span>
-                          <span className="text-xs text-muted-foreground">
-                            {product.ordersLast30Days} orders / 30 days
-                          </span>
+                        onClick={() => product.hasVariants && toggleExpanded(product.productId)}
+                        data-testid={`inventory-row-${idx}`}
+                      >
+                        <div className="w-8 flex items-center justify-center">
+                          {product.hasVariants ? (
+                            <ChevronRight 
+                              className={cn(
+                                "h-4 w-4 text-muted-foreground transition-transform",
+                                expandedProducts.has(product.productId) && "rotate-90"
+                              )} 
+                            />
+                          ) : (
+                            <div className="w-4" />
+                          )}
+                        </div>
+                        
+                        <div className="flex items-center gap-3 min-w-[200px] flex-1">
+                          {product.image ? (
+                            <img src={product.image} alt="" className="h-10 w-10 rounded-lg object-cover" />
+                          ) : (
+                            <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center">
+                              <Package className="h-5 w-5 text-muted-foreground" />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <span className="font-medium text-sm block truncate" title={product.name}>
+                              {product.name}
+                            </span>
+                            {product.hasVariants && (
+                              <span className="text-xs text-muted-foreground">
+                                {product.variants.length} variants
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        
+                        <div className="text-sm text-center w-24">
+                          <span className="font-semibold text-primary">{product.dailyRate}</span>
+                          <span className="text-xs text-muted-foreground ml-1">/day</span>
+                        </div>
+                        
+                        <div className="text-sm text-center w-24">
+                          <span className="font-semibold">{product.nextWeek}</span>
+                          <span className="text-xs text-muted-foreground ml-1">units</span>
+                        </div>
+                        
+                        <div className="text-sm text-center w-24">
+                          <span className="font-semibold">{product.twoWeeks}</span>
+                          <span className="text-xs text-muted-foreground ml-1">units</span>
                         </div>
                       </div>
-                      <div className="flex-1" />
-                      <div className="text-sm text-center w-20">
-                        <span className="font-medium">{product.dailyRate.toFixed(1)}</span>
-                        <span className="text-xs text-muted-foreground">/day</span>
-                      </div>
-                      <div className="w-20">
-                        {editingCogs[product.productId] !== undefined ? (
-                          <div className="flex items-center gap-1">
-                            <Input
-                              type="number"
-                              value={editingCogs[product.productId]}
-                              onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
-                              className="h-7 w-16 text-xs"
-                              placeholder="₹"
-                            />
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 w-7 p-0"
-                              onClick={() => {
-                                updateCogsMutation.mutate({ id: product.id, cogs: editingCogs[product.productId] });
-                              }}
+                      
+                      {product.hasVariants && expandedProducts.has(product.productId) && (
+                        <div className="ml-11 mr-3 mb-2 pl-4 border-l-2 border-muted space-y-1">
+                          {product.variants.map((variant, vIdx) => (
+                            <div
+                              key={vIdx}
+                              className="flex items-center gap-3 px-3 py-2 rounded-lg bg-muted/30 text-sm"
+                              data-testid={`variant-row-${idx}-${vIdx}`}
                             >
-                              <CheckCircle className="h-3.5 w-3.5 text-green-500" />
-                            </Button>
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => setEditingCogs({ ...editingCogs, [product.productId]: product.cogs || '' })}
-                            className="text-sm text-center hover:bg-muted px-2 py-1 rounded"
-                          >
-                            {product.cogs ? `₹${product.cogs}` : <span className="text-muted-foreground">Set</span>}
-                          </button>
-                        )}
-                      </div>
-                      <div className="w-20 text-center">
-                        {getStatusBadge(product.status)}
-                      </div>
+                              <div className="min-w-[200px] flex-1">
+                                <span className="text-muted-foreground">{variant.title}</span>
+                              </div>
+                              
+                              <div className="text-center w-24">
+                                <span className="font-medium">{variant.dailyRate}</span>
+                                <span className="text-xs text-muted-foreground ml-1">/day</span>
+                              </div>
+                              
+                              <div className="text-center w-24">
+                                <span className="font-medium">{variant.nextWeek}</span>
+                              </div>
+                              
+                              <div className="text-center w-24">
+                                <span className="font-medium">{variant.twoWeeks}</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -268,54 +277,6 @@ export default function InventoryPlanner() {
           )}
         </CardContent>
       </Card>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card>
-          <CardContent className="pt-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-red-500/10">
-                <AlertCircle className="h-5 w-5 text-red-500" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">
-                  {inventoryData?.filter(p => p.status === 'critical').length || 0}
-                </p>
-                <p className="text-xs text-muted-foreground">Critical Stock</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-yellow-500/10">
-                <AlertTriangle className="h-5 w-5 text-yellow-500" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">
-                  {inventoryData?.filter(p => p.status === 'low').length || 0}
-                </p>
-                <p className="text-xs text-muted-foreground">Low Stock</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-green-500/10">
-                <CheckCircle className="h-5 w-5 text-green-500" />
-              </div>
-              <div>
-                <p className="text-2xl font-bold">
-                  {inventoryData?.filter(p => p.status === 'ok' || p.status === 'overstocked').length || 0}
-                </p>
-                <p className="text-xs text-muted-foreground">Healthy Stock</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
     </div>
   );
 }

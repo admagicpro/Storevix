@@ -1,0 +1,156 @@
+🔽 New Dropdown Page: Potential Products
+
+Goal:
+Identify products getting organic orders (no ads) → rank them high to low → show daily order rate → highlight promotion-ready products.
+
+1️⃣ Dropdown Name & Placement
+
+Dropdown: Insight Type
+New Option: Potential Products
+
+When selected → load Potential Products Dashboard
+
+2️⃣ Core Logic (Simple + Reliable)
+Step 1: Get All Orders (Daily)
+
+From orders table:
+
+order_id
+
+product_id
+
+product_url
+
+order_date
+
+quantity
+
+Step 2: Check Meta Ads Connection
+
+If Meta Ads NOT connected:
+
+Show note:
+
+“Meta Ads not connected. Showing organic order trends only.”
+
+If Meta Ads connected:
+
+Proceed to ad-validation logic 👇
+
+Step 3: Identify Products Currently Being Advertised
+
+From Meta Ads API:
+
+Get all ACTIVE campaigns
+
+Only consider Sales / Conversion campaigns
+
+Extract:
+
+Ad → Destination URL
+
+Product URL(s)
+
+⚠️ Important:
+
+One ad may have up to 3 product URLs
+
+Normalize URLs (remove UTM, parameters)
+
+👉 Create a list:
+
+Active_Ad_Product_URLs = [url1, url2, url3, ...]
+
+Step 4: Filter “Potential Products”
+
+A product is POTENTIAL if:
+
+✅ Orders are coming
+❌ Product URL NOT present in Active_Ad_Product_URLs
+
+Meaning:
+
+Orders are coming without paid ads
+
+3️⃣ Metrics to Calculate (Per Product)
+
+For each potential product:
+
+🔹 Total Orders (Selected Date Range)
+Total Orders = COUNT(order_id)
+
+🔹 Active Days
+Active Days = Number of days product received ≥1 order
+
+🔹 Daily Order Rate ⭐ (Key Metric)
+Daily Rate = Total Orders / Active Days
+
+
+(round to 2 decimals)
+
+4️⃣ Sorting Logic (High → Low)
+
+Primary sort:
+
+Daily Order Rate (DESC)
+
+
+Secondary sort:
+
+Total Orders (DESC)
+
+
+This ensures:
+
+Fast movers come on top
+
+Consistent performers win over random spikes
+
+5️⃣ Clean Table UI (Recommended)
+📊 Potential Products Table
+Rank	Product Name	Product URL	Total Orders	Active Days	Daily Rate	Ad Status
+1	Anarkali Set	/p/anarkali	42	7	6.00	🚀 Not Running
+2	Kurti Combo	/p/kurti	30	6	5.00	🚀 Not Running
+3	Saree	/p/saree	18	6	3.00	🚀 Not Running
+6️⃣ Visual Indicators (Keep It Clean)
+
+🚀 High Potential → Daily Rate ≥ 3
+
+⚡ Medium → 1.5 – 2.99
+
+💤 Low → < 1.5
+
+Optional badge:
+
+“Ready to Promote” if:
+
+Daily Rate ≥ 2
+
+Orders ≥ 10
+
+7️⃣ Edge Cases (Handled)
+
+✔️ Same product in multiple variants → map via product_id
+✔️ Ad paused today → still treated as NOT ACTIVE
+✔️ Multiple URLs for same product → normalize & merge
+✔️ CSV/manual order updates → allowed (orders source independent)
+
+8️⃣ One-Line Insight (Auto Generated)
+
+Example:
+
+“Top 3 products generated 72 organic orders with an average daily rate of 4.6 — strong candidates for scaling via Meta Ads.”
+
+9️⃣ Why This Is Powerful (Business POV)
+
+Zero guesswork in product selection
+
+Finds winning products before spending money
+
+Perfect for:
+
+New launches
+
+Scaling decisions
+
+Client trust building (data-backed)
