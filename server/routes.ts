@@ -7430,7 +7430,7 @@ export async function registerRoutes(
   });
 
   // Inventory Planner - daily order rates and weekly projections with variant breakdown
-  // Uses actual first order date per product for accurate daily rate calculation
+  // Uses recent order trends within the selected date range for accurate forecasting
   app.get("/api/analytics/inventory-planner", async (req, res) => {
     const storeIdStr = req.query.storeId as string;
     const startDate = req.query.startDate as string;
@@ -7446,20 +7446,25 @@ export async function registerRoutes(
       let orders = await storage.getOrders(storeId);
       const products = await storage.getProducts(storeId);
       
-      // End date is today or specified date
+      // Set date range boundaries
       const end = endDate ? new Date(endDate) : new Date();
       end.setHours(23, 59, 59, 999);
       
-      // Track first order date and total orders per product/variant
-      const productFirstOrder = new Map<string, Date>();
+      // Default to last 7 days if no startDate provided
+      const start = startDate ? new Date(startDate) : new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
+      start.setHours(0, 0, 0, 0);
+      
+      // Calculate the number of days in the selected period
+      const periodDays = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+      
+      // Track orders within the date range per product/variant
       const productOrderCount = new Map<string, number>();
-      const variantFirstOrder = new Map<string, Date>();
       const variantOrderCount = new Map<string, number>();
       
       orders.forEach((o: any) => {
         const orderDate = new Date(o.orderDate);
-        // Skip orders after end date
-        if (orderDate > end) return;
+        // Only count orders within the date range
+        if (orderDate < start || orderDate > end) return;
         
         const items = o.items || [];
         items.forEach((item: any) => {
@@ -7468,19 +7473,9 @@ export async function registerRoutes(
           const qty = item.quantity || 1;
           
           if (productId) {
-            // Track first order date for product
-            const currentFirst = productFirstOrder.get(productId);
-            if (!currentFirst || orderDate < currentFirst) {
-              productFirstOrder.set(productId, orderDate);
-            }
             productOrderCount.set(productId, (productOrderCount.get(productId) || 0) + qty);
             
-            // Track first order date for variant
             const variantKey = `${productId}::${variantName}`;
-            const variantFirst = variantFirstOrder.get(variantKey);
-            if (!variantFirst || orderDate < variantFirst) {
-              variantFirstOrder.set(variantKey, orderDate);
-            }
             variantOrderCount.set(variantKey, (variantOrderCount.get(variantKey) || 0) + qty);
           }
         });
@@ -7501,30 +7496,24 @@ export async function registerRoutes(
         const totalOrders = productOrderCount.get(productId) || 0;
         if (totalOrders === 0) return;
         
-        const firstOrder = productFirstOrder.get(productId);
-        if (!firstOrder) return;
-        
-        // Calculate actual days from first order to end date
-        const daysElapsed = Math.max(1, Math.ceil((end.getTime() - firstOrder.getTime()) / (1000 * 60 * 60 * 24)) + 1);
-        
         const mainProduct = variants[0];
         const productName = mainProduct.title?.includes(' - ') 
           ? mainProduct.title.split(' - ')[0] 
           : mainProduct.title;
         
-        // Build variant data from order items
-        const variantMap = new Map<string, { title: string; orders: number; firstOrder: Date }>();
+        // Build variant data from orders within date range
+        const variantMap = new Map<string, { title: string; orders: number }>();
         orders.forEach((o: any) => {
           const orderDate = new Date(o.orderDate);
-          if (orderDate > end) return;
+          // Only count orders within the date range
+          if (orderDate < start || orderDate > end) return;
           
           const items = o.items || [];
           items.forEach((item: any) => {
             if (item.productId === productId) {
               const variantName = item.variant || 'Default';
-              const existing = variantMap.get(variantName) || { title: variantName, orders: 0, firstOrder: orderDate };
+              const existing = variantMap.get(variantName) || { title: variantName, orders: 0 };
               existing.orders += item.quantity || 1;
-              if (orderDate < existing.firstOrder) existing.firstOrder = orderDate;
               variantMap.set(variantName, existing);
             }
           });
@@ -7532,9 +7521,8 @@ export async function registerRoutes(
         
         const variantData = Array.from(variantMap.entries())
           .map(([title, data]) => {
-            // Calculate days from variant's first order
-            const variantDays = Math.max(1, Math.ceil((end.getTime() - data.firstOrder.getTime()) / (1000 * 60 * 60 * 24)) + 1);
-            const dailyRate = data.orders / variantDays;
+            // Use the period days for daily rate calculation
+            const dailyRate = data.orders / periodDays;
             return {
               title,
               ordersInPeriod: data.orders,
@@ -7545,14 +7533,15 @@ export async function registerRoutes(
           })
           .sort((a, b) => b.ordersInPeriod - a.ordersInPeriod);
         
-        const totalDailyRate = totalOrders / daysElapsed;
+        // Daily rate based on the selected period, not all-time
+        const totalDailyRate = totalOrders / periodDays;
         
         result.push({
           productId,
           name: productName,
           image: mainProduct.imageUrl || '',
           ordersInPeriod: totalOrders,
-          daysActive: daysElapsed,
+          daysInPeriod: periodDays,
           dailyRate: Math.round(totalDailyRate * 100) / 100,
           nextWeek: Math.round(totalDailyRate * 7),
           twoWeeks: Math.round(totalDailyRate * 14),

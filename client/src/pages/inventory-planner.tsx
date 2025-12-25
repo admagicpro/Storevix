@@ -51,7 +51,7 @@ interface InventoryProduct {
   name: string;
   image: string;
   ordersInPeriod: number;
-  daysActive?: number;
+  daysInPeriod?: number;
   dailyRate: number;
   nextWeek: number;
   twoWeeks: number;
@@ -62,7 +62,7 @@ interface InventoryProduct {
 export default function InventoryPlanner() {
   const { storeId, loading: storeLoading } = useStoreId();
   const [sort, setSort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'dailyRate', direction: 'desc' });
-  const [dateRange, setDateRange] = useState<DateRange>('all');
+  const [dateRange, setDateRange] = useState<DateRange>('7days');
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
   
   const { startDate, endDate } = getDateRange(dateRange);
@@ -152,7 +152,7 @@ export default function InventoryPlanner() {
                   Inventory Forecast
                 </CardTitle>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Daily rate based on actual order history per product
+                  Daily rate based on recent {dateRange === '7days' ? '7-day' : dateRange === '30days' ? '30-day' : dateRange === 'thisMonth' ? 'this month' : dateRange === 'lastMonth' ? 'last month' : 'all-time'} order trends
                 </p>
               </div>
               <Select value={dateRange} onValueChange={(v) => setDateRange(v as DateRange)}>
@@ -242,11 +242,9 @@ export default function InventoryPlanner() {
                                     {product.variants.length} variants
                                   </span>
                                 )}
-                                {product.daysActive && (
-                                  <span className="text-xs text-muted-foreground">
-                                    {product.daysActive} days active
-                                  </span>
-                                )}
+                                <span className="text-xs text-muted-foreground">
+                                  {product.ordersInPeriod} orders
+                                </span>
                               </div>
                             </div>
                           </div>
