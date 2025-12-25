@@ -154,6 +154,7 @@ export async function syncFullMetaHistory(
 }
 
 // Helper to apply courier updates to database with statusSource
+// STATUS LOCKING: When status is Delivered/RTO from shipping_api, order is finalized forever
 async function applyCourierUpdates(
   updates: Array<{ orderId: number; status: string; awb?: string }>,
   source: string
@@ -161,11 +162,23 @@ async function applyCourierUpdates(
   let applied = 0;
   for (const update of updates) {
     try {
-      await storage.updateOrder(update.orderId, {
+      const statusLower = update.status.toLowerCase();
+      const isFinalStatus = statusLower === "delivered" || statusLower === "rto";
+      
+      const updateData: any = {
         status: update.status,
-        statusSource: source,
+        statusSource: "shipping_api", // Normalize all courier sources to shipping_api
         trackingNumber: update.awb || undefined,
-      });
+        lastSyncedAt: new Date(),
+      };
+      
+      // Lock order when reaching final status from shipping provider
+      if (isFinalStatus) {
+        updateData.isFinal = true;
+        updateData.finalStatusSource = "shipping_api";
+      }
+      
+      await storage.updateOrder(update.orderId, updateData);
       applied++;
     } catch (error) {
       console.error(`[sync] Failed to apply update for order ${update.orderId}:`, error);
@@ -176,15 +189,19 @@ async function applyCourierUpdates(
 
 // Sync courier delivery statuses for a store (Shiprocket, Delhivery, ExpressFly, iThink)
 // Exported so it can be called from routes after integration connects
+// OPTIMIZATION: Skip finalized orders (is_final=true) - they never need courier updates
 export async function syncCourierStatuses(store: any): Promise<void> {
   try {
     // Get orders with tracking numbers that need status updates
     const ordersWithTracking = await storage.getOrdersWithTrackingNumber(store.id);
     
     // Smart sync: Only sync orders that need updates
+    // - Skip finalized orders (is_final=true) - already have final status
     // - Skip orders with final status (Delivered/RTO) from courier/CSV sources
     // - Always sync orders with Shopify-only status (need courier verification)
     const ordersToSync = ordersWithTracking.filter(o => {
+      // OPTIMIZATION: Skip finalized orders first (fastest check)
+      if ((o as any).isFinal === true) return false;
       return shouldSyncOrder(o.status || "", o.statusSource);
     });
     
@@ -1138,7 +1155,8 @@ async function backgroundSyncStore(storeId: number, syncType: SyncType): Promise
 // Shopify-specific sync helper - uses streaming to avoid memory exhaustion
 // Processes orders page-by-page (250 at a time) instead of loading all into memory
 // OPTIMIZATION: Skips finalized orders (is_final=true) to reduce sync time by 70-80%
-async function syncShopifyForStore(store: any): Promise<void> {
+// Exported for manual sync endpoint
+export async function syncShopifyForStore(store: any): Promise<void> {
   if (!store.shopifyAccessToken || !store.shopifyUrl) return;
 
   try {

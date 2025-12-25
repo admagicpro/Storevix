@@ -1132,6 +1132,12 @@ export async function registerRoutes(
         return res.json({ success: true, message: "Order not found, will sync later" });
       }
 
+      // OPTIMIZATION: Check if order is finalized (is_final=true) - never update finalized orders
+      if ((existingOrder as any).isFinal === true) {
+        console.log(`[webhook] Order ${orderNumber} is finalized (is_final=true), skipping update - logged for debugging`);
+        return res.json({ success: true, message: "Finalized order preserved (read-only)" });
+      }
+
       // Check if order has a final status from courier (Delivered/RTO from shipping integration)
       if (hasFinalCourierStatus(existingOrder)) {
         console.log(`[webhook] Order ${orderNumber} has final courier status (${existingOrder.status}), skipping update`);
@@ -1258,6 +1264,12 @@ export async function registerRoutes(
       if (!existingOrder) {
         console.log(`[webhook] Order ${orderNumber} not found`);
         return res.json({ success: true, message: "Order not found, will sync later" });
+      }
+
+      // OPTIMIZATION: Check if order is finalized (is_final=true) - never update finalized orders
+      if ((existingOrder as any).isFinal === true) {
+        console.log(`[webhook] Order ${orderNumber} is finalized (is_final=true), cannot cancel - logged for debugging`);
+        return res.json({ success: true, message: "Finalized order preserved (read-only)" });
       }
 
       // Check if order has a final status from courier (Delivered/RTO from shipping integration)
@@ -9561,6 +9573,53 @@ export async function registerRoutes(
         res.status(500).json({ error: "Failed to reject request" });
       }
     });
+  });
+
+  // Manual sync for a single store - optimized with finalized order filtering
+  // POST /api/sync/shopify/:storeId - On-demand Shopify sync for a specific store
+  app.post("/api/sync/shopify/:storeId", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const storeId = parseInt(req.params.storeId);
+      if (isNaN(storeId)) {
+        return res.status(400).json({ error: "Invalid store ID" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store || store.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      if (!store.shopifyAccessToken || !store.shopifyUrl) {
+        return res.status(400).json({ error: "Shopify not connected for this store" });
+      }
+
+      // Get order stats before sync
+      const orderStats = await storage.getActiveOrdersCount(storeId);
+      
+      console.log(`[manual-sync] Starting manual sync for store ${storeId} (${store.name})`);
+      console.log(`[manual-sync] Order stats: ${orderStats.finalized} finalized (will skip), ${orderStats.active} active (will sync)`);
+
+      // Import dynamically to avoid circular dependency
+      const { syncShopifyForStore } = await import("./sync-service");
+      await syncShopifyForStore(store);
+
+      res.json({ 
+        success: true, 
+        message: `Sync complete for ${store.name}`,
+        stats: {
+          finalized: orderStats.finalized,
+          active: orderStats.active,
+          total: orderStats.total
+        }
+      });
+    } catch (error) {
+      console.error("Manual sync error:", error);
+      res.status(500).json({ error: "Sync failed" });
+    }
   });
 
   // Sync All - Combined sync for Shopify orders/products and all shipping integrations
