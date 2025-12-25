@@ -4,10 +4,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { MapPin, Package, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
+
+const truncateText = (text: string, maxLength: number): string => {
+  if (!text) return '';
+  if (text.length <= maxLength) return text;
+  return text.substring(0, maxLength - 3) + '...';
+};
 
 const formatIndianNumber = (num: number | undefined | null): string => {
   if (num === undefined || num === null) return "₹0";
@@ -154,6 +161,7 @@ export default function StatePerformance() {
   }
 
   return (
+    <TooltipProvider>
     <div className="space-y-6 p-1">
       <div className="flex items-center justify-between">
         <div>
@@ -272,7 +280,7 @@ export default function StatePerformance() {
                               className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm"
                               data-testid={`product-row-${idx}-${pIdx}`}
                             >
-                              <div className="flex items-center gap-2 flex-1 min-w-0">
+                              <div className="flex items-center gap-2 flex-1 min-w-0 max-w-[180px]">
                                 {product.image ? (
                                   <img src={product.image} alt="" className="h-6 w-6 rounded object-cover flex-shrink-0" />
                                 ) : (
@@ -280,19 +288,28 @@ export default function StatePerformance() {
                                     <Package className="h-3 w-3 text-muted-foreground" />
                                   </div>
                                 )}
-                                <span className="truncate text-xs">{product.name}</span>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <span className="truncate text-xs max-w-[130px]">{truncateText(product.name, 25)}</span>
+                                  </TooltipTrigger>
+                                  {product.name.length > 25 && (
+                                    <TooltipContent side="top" className="max-w-[250px]">
+                                      <p className="text-xs">{product.name}</p>
+                                    </TooltipContent>
+                                  )}
+                                </Tooltip>
                               </div>
-                              <span className="w-14 text-center text-green-600 dark:text-green-400 text-xs">{product.delivered}</span>
-                              <span className="w-14 text-center text-red-600 dark:text-red-400 text-xs">{product.rto}</span>
-                              <span className="w-14 text-center text-orange-600 dark:text-orange-400 text-xs">{product.ndr}</span>
+                              <span className="w-12 text-center text-green-600 dark:text-green-400 text-xs font-medium">{product.delivered}</span>
+                              <span className="w-12 text-center text-red-600 dark:text-red-400 text-xs font-medium">{product.rto}</span>
+                              <span className="w-12 text-center text-orange-600 dark:text-orange-400 text-xs font-medium">{product.ndr}</span>
                               <span className={cn(
-                                "w-16 text-center text-xs",
+                                "w-14 text-center text-xs font-medium",
                                 product.deliveryRate >= 70 ? "text-green-600" : product.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
                               )}>
                                 {product.deliveryRate.toFixed(1)}%
                               </span>
                               <span className={cn(
-                                "w-20 text-right text-xs",
+                                "w-16 text-right text-xs font-medium",
                                 product.netProfit >= 0 ? "text-green-600" : "text-red-600"
                               )}>
                                 {formatIndianNumber(product.netProfit)}
@@ -310,5 +327,6 @@ export default function StatePerformance() {
         </CardContent>
       </Card>
     </div>
+    </TooltipProvider>
   );
 }

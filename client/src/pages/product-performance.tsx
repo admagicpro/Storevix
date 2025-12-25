@@ -6,12 +6,19 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { updateProductCogs } from "@/lib/api";
 import { Package, MapPin, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, ChevronRight, CheckCircle, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
+
+const truncateText = (text: string, maxLength: number): string => {
+  if (!text) return '';
+  if (text.length <= maxLength) return text;
+  return text.substring(0, maxLength - 3) + '...';
+};
 
 const formatIndianNumber = (num: number | undefined | null): string => {
   if (num === undefined || num === null) return "₹0";
@@ -194,6 +201,7 @@ export default function ProductPerformance() {
   ) || [];
 
   return (
+    <TooltipProvider>
     <div className="space-y-6 p-1">
       <div className="flex items-center justify-between">
         <div>
@@ -214,7 +222,7 @@ export default function ProductPerformance() {
                 placeholder="Search products..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-[180px] h-9"
+                className="w-[150px] h-9"
                 data-testid="input-product-search"
               />
               <Select value={dateRange} onValueChange={(v) => setDateRange(v as DateRange)}>
@@ -276,15 +284,24 @@ export default function ProductPerformance() {
                             )} 
                           />
                         </div>
-                        <div className="flex items-center gap-2 min-w-[180px] max-w-[250px]">
+                        <div className="flex items-center gap-2 min-w-[140px] max-w-[180px]">
                           {product.image ? (
-                            <img src={product.image} alt="" className="h-8 w-8 rounded object-cover" />
+                            <img src={product.image} alt="" className="h-8 w-8 rounded object-cover flex-shrink-0" />
                           ) : (
-                            <div className="h-8 w-8 rounded bg-muted flex items-center justify-center">
+                            <div className="h-8 w-8 rounded bg-muted flex items-center justify-center flex-shrink-0">
                               <Package className="h-4 w-4 text-muted-foreground" />
                             </div>
                           )}
-                          <span className="font-medium text-sm truncate" title={product.name}>{product.name}</span>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className="font-medium text-sm truncate max-w-[120px]">{truncateText(product.name, 22)}</span>
+                            </TooltipTrigger>
+                            {product.name.length > 22 && (
+                              <TooltipContent side="top" className="max-w-[280px]">
+                                <p className="text-xs">{product.name}</p>
+                              </TooltipContent>
+                            )}
+                          </Tooltip>
                         </div>
                         <div className="flex-1" />
                         <div className="text-sm text-center w-16">
@@ -413,5 +430,6 @@ export default function ProductPerformance() {
         </CardContent>
       </Card>
     </div>
+    </TooltipProvider>
   );
 }
