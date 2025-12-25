@@ -400,30 +400,32 @@ export default function ProductPerformance() {
                           
                           {product.states && product.states.length > 0 && (
                             <>
-                              <div className="grid grid-cols-[minmax(100px,140px)_50px_50px_50px_90px_70px] gap-2 px-3 py-1.5 text-xs text-muted-foreground items-center">
+                              <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
                                 <span>State</span>
-                                <span className="text-center">Del</span>
-                                <span className="text-center">RTO</span>
-                                <span className="text-center">NDR</span>
-                                <span className="text-center">Del %</span>
-                                <span className="text-center">Profit</span>
+                                <div className="flex-1" />
+                                <span className="w-14 text-center">Del</span>
+                                <span className="w-14 text-center">RTO</span>
+                                <span className="w-14 text-center">NDR</span>
+                                <span className="w-24 text-center">Del %</span>
+                                <span className="w-20 text-center">Profit</span>
                               </div>
                               {product.states.map((state, sIdx) => (
                                 <div
                                   key={state.state}
-                                  className="grid grid-cols-[minmax(100px,140px)_50px_50px_50px_90px_70px] gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm items-center"
+                                  className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm"
                                   data-testid={`state-row-${idx}-${sIdx}`}
                                 >
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <MapPin className="h-3 w-3 text-muted-foreground flex-shrink-0" />
-                                    <span className="truncate text-xs">{state.state}</span>
+                                  <div className="flex items-center gap-2 min-w-[100px]">
+                                    <MapPin className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                                    <span className="truncate text-xs font-medium">{state.state}</span>
                                   </div>
-                                  <span className="text-center text-green-600 dark:text-green-400 text-xs">{state.delivered}</span>
-                                  <span className="text-center text-red-600 dark:text-red-400 text-xs">{state.rto}</span>
-                                  <span className="text-center text-orange-600 dark:text-orange-400 text-xs">{state.ndr}</span>
-                                  <div className="flex flex-col gap-0.5">
+                                  <div className="flex-1" />
+                                  <span className="w-14 text-center text-green-600 dark:text-green-400 text-xs font-medium">{state.delivered}</span>
+                                  <span className="w-14 text-center text-red-600 dark:text-red-400 text-xs font-medium">{state.rto}</span>
+                                  <span className="w-14 text-center text-orange-600 dark:text-orange-400 text-xs font-medium">{state.ndr}</span>
+                                  <div className="w-24 flex flex-col gap-0.5">
                                     <span className={cn(
-                                      "text-xs font-medium",
+                                      "text-xs font-medium text-center",
                                       state.deliveryRate >= 70 ? "text-green-600" : state.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
                                     )}>
                                       {state.deliveryRate.toFixed(1)}%
@@ -439,7 +441,7 @@ export default function ProductPerformance() {
                                     />
                                   </div>
                                   <span className={cn(
-                                    "text-center text-xs font-medium",
+                                    "w-20 text-center text-xs font-medium",
                                     state.netProfit >= 0 ? "text-green-600" : "text-red-600"
                                   )}>
                                     {formatIndianNumber(state.netProfit)}

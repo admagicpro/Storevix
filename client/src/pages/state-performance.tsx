@@ -284,45 +284,47 @@ export default function StatePerformance() {
                       
                       {expandedStates.has(state.state) && state.products && state.products.length > 0 && (
                         <div className="ml-9 mr-3 mb-2 pl-4 border-l-2 border-muted space-y-1">
-                          <div className="grid grid-cols-[minmax(120px,160px)_50px_50px_50px_90px_70px] gap-2 px-3 py-1.5 text-xs text-muted-foreground items-center">
+                          <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
                             <span>Product</span>
-                            <span className="text-center">Del</span>
-                            <span className="text-center">RTO</span>
-                            <span className="text-center">NDR</span>
-                            <span className="text-center">Del %</span>
-                            <span className="text-center">Profit</span>
+                            <div className="flex-1" />
+                            <span className="w-14 text-center">Del</span>
+                            <span className="w-14 text-center">RTO</span>
+                            <span className="w-14 text-center">NDR</span>
+                            <span className="w-24 text-center">Del %</span>
+                            <span className="w-20 text-center">Profit</span>
                           </div>
                           {state.products.map((product, pIdx) => (
                             <div
                               key={product.productId}
-                              className="grid grid-cols-[minmax(120px,160px)_50px_50px_50px_90px_70px] gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm items-center"
+                              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm"
                               data-testid={`product-row-${idx}-${pIdx}`}
                             >
-                              <div className="flex items-center gap-2 min-w-0">
+                              <div className="flex items-center gap-2 min-w-[120px]">
                                 {product.image ? (
-                                  <img src={product.image} alt="" className="h-6 w-6 rounded object-cover flex-shrink-0" />
+                                  <img src={product.image} alt="" className="h-7 w-7 rounded object-cover flex-shrink-0" />
                                 ) : (
-                                  <div className="h-6 w-6 rounded bg-muted flex items-center justify-center flex-shrink-0">
-                                    <Package className="h-3 w-3 text-muted-foreground" />
+                                  <div className="h-7 w-7 rounded bg-muted flex items-center justify-center flex-shrink-0">
+                                    <Package className="h-3.5 w-3.5 text-muted-foreground" />
                                   </div>
                                 )}
                                 <Tooltip>
                                   <TooltipTrigger asChild>
-                                    <span className="truncate text-xs">{truncateText(product.name, 18)}</span>
+                                    <span className="truncate text-xs font-medium">{truncateText(product.name, 16)}</span>
                                   </TooltipTrigger>
-                                  {product.name.length > 18 && (
+                                  {product.name.length > 16 && (
                                     <TooltipContent side="top" className="max-w-[250px]">
                                       <p className="text-xs">{product.name}</p>
                                     </TooltipContent>
                                   )}
                                 </Tooltip>
                               </div>
-                              <span className="text-center text-green-600 dark:text-green-400 text-xs font-medium">{product.delivered}</span>
-                              <span className="text-center text-red-600 dark:text-red-400 text-xs font-medium">{product.rto}</span>
-                              <span className="text-center text-orange-600 dark:text-orange-400 text-xs font-medium">{product.ndr}</span>
-                              <div className="flex flex-col gap-0.5">
+                              <div className="flex-1" />
+                              <span className="w-14 text-center text-green-600 dark:text-green-400 text-xs font-medium">{product.delivered}</span>
+                              <span className="w-14 text-center text-red-600 dark:text-red-400 text-xs font-medium">{product.rto}</span>
+                              <span className="w-14 text-center text-orange-600 dark:text-orange-400 text-xs font-medium">{product.ndr}</span>
+                              <div className="w-24 flex flex-col gap-0.5">
                                 <span className={cn(
-                                  "text-xs font-medium",
+                                  "text-xs font-medium text-center",
                                   product.deliveryRate >= 70 ? "text-green-600" : product.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
                                 )}>
                                   {product.deliveryRate.toFixed(1)}%
@@ -338,7 +340,7 @@ export default function StatePerformance() {
                                 />
                               </div>
                               <span className={cn(
-                                "text-center text-xs font-medium",
+                                "w-20 text-center text-xs font-medium",
                                 product.netProfit >= 0 ? "text-green-600" : "text-red-600"
                               )}>
                                 {formatIndianNumber(product.netProfit)}
