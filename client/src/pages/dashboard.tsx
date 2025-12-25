@@ -25,6 +25,7 @@ import { CogsNudgeModal } from "@/components/cogs-nudge-modal";
 import { StoreNameNudgeModal } from "@/components/store-name-nudge-modal";
 import { PotentialProductNudge } from "@/components/potential-product-nudge";
 import { Link } from "wouter";
+import { SlotMachineNumber } from "@/components/slot-machine-number";
 
 type DatePreset = 'bfcm2025' | 'today' | 'yesterday' | 'last30mins' | 'last12hours' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'last12months' | 'lastWeek' | 'lastMonth' | 'lastQuarter' | 'lastYear' | 'weekToDate' | 'monthToDate' | 'quarterToDate' | 'yearToDate' | 'thisMonth' | 'custom' | 'all';
 type MetricType = 'revenue' | 'netRevenue' | 'profit' | 'orders' | 'aov' | 'rtoLoss' | 'deliveryRate' | 'profitPerOrder';
@@ -244,6 +245,7 @@ interface ClickableKPICardProps {
 }
 
 function ClickableKPICard({ metric, title, value, prefix = '', suffix = '', decimals = 0, change, isSelected, onClick, color, icon: Icon }: ClickableKPICardProps) {
+  const formattedValue = decimals > 0 ? value.toFixed(decimals) : formatIndianNumberNoSymbol(value);
   return (
     <button
       onClick={onClick}
@@ -269,9 +271,10 @@ function ClickableKPICard({ metric, title, value, prefix = '', suffix = '', deci
       <div className="flex items-baseline gap-2">
         <h3 className="text-lg font-bold tracking-tight" style={{ color }}>
           {prefix}
-          <AnimatedNumber 
+          <SlotMachineNumber 
             value={value} 
             formatter={(n) => decimals > 0 ? n.toFixed(decimals) : formatIndianNumberNoSymbol(n)}
+            duration={1800}
           />
           {suffix}
         </h3>
@@ -279,7 +282,7 @@ function ClickableKPICard({ metric, title, value, prefix = '', suffix = '', deci
           <motion.span 
             initial={{ opacity: 0, y: -5 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3, duration: 0.3 }}
+            transition={{ delay: 1.8, duration: 0.3 }}
             className={cn(
               "text-[10px] font-semibold flex items-center gap-0.5",
               change >= 0 ? "text-emerald-600" : "text-rose-600"
