@@ -3,8 +3,8 @@ import { cn } from "@/lib/utils";
 import { MapPin, Package, PackageSearch, Rocket } from "lucide-react";
 
 const navItems = [
-  { href: "/intelligence/state", label: "States", icon: MapPin },
   { href: "/intelligence/products", label: "Products", icon: Package },
+  { href: "/intelligence/state", label: "States", icon: MapPin },
   { href: "/intelligence/inventory", label: "Inventory", icon: PackageSearch },
   { href: "/intelligence/potential", label: "Potential", icon: Rocket },
 ];
