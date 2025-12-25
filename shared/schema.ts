@@ -120,7 +120,11 @@ export const orders = pgTable("orders", {
   trackingCompany: text("tracking_company"), // Courier/carrier name
   trackingUrl: text("tracking_url"), // Tracking URL
   // Status source tracking - where the delivery status came from
-  statusSource: text("status_source").default("shopify"), // shopify, shiprocket, delhivery, expressfly, webhook, csv_import
+  statusSource: text("status_source").default("shopify"), // shipping_api, csv_import, shopify, webhook
+  // Final status locking - once Delivered/RTO from shipping provider, order is locked
+  isFinal: boolean("is_final").default(false), // true = order is finalized (Delivered/RTO), no more updates
+  finalStatusSource: text("final_status_source"), // shipping_api, csv_import, shopify - locked forever when finalized
+  lastSyncedAt: timestamp("last_synced_at"), // last time this order was synced
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (table) => ({
@@ -128,6 +132,7 @@ export const orders = pgTable("orders", {
   storeDateIdx: index("store_date_idx").on(table.storeId, table.orderDate),
   storeStatusIdx: index("store_status_idx").on(table.storeId, table.status),
   orderDateIdx: index("order_date_idx").on(table.orderDate),
+  storeIsFinalIdx: index("store_is_final_idx").on(table.storeId, table.isFinal), // Fast filter for active orders
 }));
 
 export const costSettings = pgTable("cost_settings", {

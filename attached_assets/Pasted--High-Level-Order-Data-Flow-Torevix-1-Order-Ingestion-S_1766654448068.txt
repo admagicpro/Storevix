@@ -1,0 +1,115 @@
+🔁 High-Level Order Data Flow (Torevix)
+1️⃣ Order Ingestion
+
+Source: Shopify Webhook
+
+Action:
+
+Orders are received in real time
+
+Stored in Orders table
+
+✅ This ensures zero order loss even if APIs fail later.
+
+2️⃣ Order Sync (Safety Net)
+
+Frequency: Every 15 minutes
+
+Source: Shopify Orders API
+
+Purpose:
+
+Double-check and fetch any missed orders
+
+Ensures 100% order completeness
+
+🛡️ Webhook = fast
+🧾 API = backup & verification
+
+3️⃣ Order Status & AWB Updates
+
+You fetch:
+
+AWB numbers
+
+Order status updates
+
+From multiple sources, but with a strict priority system.
+
+🥇 Order Status Priority (Most Reliable → Least)
+Priority	Source	Notes
+1️⃣ Highest	Shipping Provider API	Real delivery & RTO confirmation
+2️⃣ Medium	CSV Manual Upload	Ops team corrections
+3️⃣ Lowest	Shopify Order Status	Fallback only
+
+👉 Final status is decided strictly by this order
+
+🧠 Final Status Locking Logic (Very Important)
+✅ Final States:
+
+Delivered
+
+RTO (Return to Origin)
+
+🔒 Once Final Status Is Reached:
+
+❌ Stop fetching updates for that order
+
+❌ Ignore Shopify / API / CSV future updates
+
+🧊 Order is considered closed & immutable
+
+This prevents:
+
+Status flip-flops
+
+Data corruption
+
+Incorrect revenue & ROAS calculations
+
+🧾 Status Display Logic (Frontend / Dashboard)
+
+Even after final status:
+
+You still show:
+
+Status source (Shipping / CSV / Shopify)
+
+AWB number (if available)
+
+Final resolved status
+
+Example:
+
+Delivered (via Delhivery API)
+or
+RTO (CSV Manual Update)
+
+🧩 Pseudo-Logic (Dev Friendly)
+IF order_status IN ('Delivered', 'RTO')
+    STOP all future updates
+    LOCK order
+ELSE
+    IF Shipping Provider status exists
+        USE Shipping status
+    ELSE IF CSV status exists
+        USE CSV status
+    ELSE
+        USE Shopify status
+
+🎯 Why This Workflow Is Solid
+
+✔ Real-time + backup sync
+✔ Clear source hierarchy
+✔ Final-state locking prevents errors
+✔ Reliable for:
+
+Revenue reporting
+
+ROAS calculation
+
+Agency billing
+
+Client trust
+
+This is enterprise-grade order intelligence, not basic syncing.

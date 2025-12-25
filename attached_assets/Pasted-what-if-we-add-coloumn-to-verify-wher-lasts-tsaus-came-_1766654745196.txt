@@ -1,0 +1,118 @@
+what if we add coloumn to verify wher lasts tsaus came from 
+
+This is a very smart next step — and honestly, this one column will save you hours of debugging + client arguments later.
+
+✅ Yes, you SHOULD add a column
+
+And not just one — do it cleanly and future-proof.
+
+🧩 New Column: Status Source / Last Status From
+Column Name (pick one):
+
+Status Source (simple, best for UI)
+
+Last Status From (more explicit)
+
+Status Authority (more technical / SaaS-y)
+
+👉 I recommend: Status Source
+
+🏷️ Allowed Values (Enum)
+
+This should be strict, not free text:
+
+Value	Meaning
+Shipping API	Status came from courier (Delhivery, Shiprocket, etc.)
+CSV Manual	Ops team updated via CSV
+Shopify	Shopify order / fulfillment status
+System Lock	Auto-locked after Delivered/RTO
+🔁 How It Works (Very Important)
+Whenever status changes:
+
+You must update two things together:
+
+current_status
+
+status_source
+
+Example:
+
+Delivered via Delhivery →
+Status: Delivered
+Source: Shipping API
+
+RTO via CSV →
+Status: RTO
+Source: CSV Manual
+
+🔒 After Final Status (Delivered / RTO)
+
+Once order becomes final:
+
+is_final = true
+final_status = Delivered | RTO
+final_status_source = Shipping API | CSV Manual | Shopify
+
+
+👉 From this moment:
+
+❌ No more status updates
+
+❌ No more API sync
+
+✅ Column stays visible forever
+
+This is audit-grade design.
+
+🖥️ UI Placement (Based on Your Screenshot)
+Best UI Option (Clean & Powerful)
+
+Add one small badge under Status:
+
+Delivered
+[Shipping API]
+
+
+or
+
+RTO
+[CSV Manual]
+
+
+Low noise, high clarity.
+
+🧠 Why This Column Is GOLD
+For You (Founder / Ops)
+
+Instantly know who decided the status
+
+Debug wrong data in seconds
+
+For Clients
+
+Zero “your tool is wrong” arguments
+
+You can say:
+
+“This status is confirmed by courier, not Shopify”
+
+For Scaling
+
+Future ML / confidence scoring
+
+Easy to deprecate Shopify later if needed
+
+🧱 Minimal DB Change (Recommended)
+status_source VARCHAR
+final_status_source VARCHAR
+
+
+(Keep both — don’t overwrite history.)
+
+🏆 Verdict
+
+This column turns Torevix from:
+
+Order tracker → Order truth engine
+
+It’s a small change with massive leverage.
