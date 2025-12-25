@@ -8817,32 +8817,33 @@ export async function registerRoutes(
         
         // OPTIMIZED: Batch fetch all users and stores in 2 queries instead of 2N queries
         const userIds = enabledWallets.map(w => w.userId);
+        const storeIds = enabledWallets.map(w => w.storeId).filter((id): id is number => id !== null);
         const [allUsers, allStores, allSlabOverrides] = await Promise.all([
           storage.getUsersByIds(userIds),
-          storage.getStoresByUserIds(userIds),
+          storage.getStoresByIds(storeIds),
           storage.getAllUserSlabOverrides()
         ]);
         
-        // Create lookup maps for O(1) access
+        // Create lookup maps for O(1) access - use storeId for stores, not userId
         const usersMap = new Map(allUsers.map(u => [u.id, u]));
-        const storesMap = new Map(allStores.map(s => [s.userId, s]));
+        const storesMap = new Map(allStores.map(s => [s.id, s])); // Keyed by store.id
         const slabOverridesMap = new Map(allSlabOverrides.map(o => [o.userId, o]));
         
-        // Build wallet data using maps (no async queries in loop)
+        // Build wallet data using maps - use wallet.storeId to find the store
         const validWalletData = enabledWallets
           .map(wallet => ({
             wallet,
             user: usersMap.get(wallet.userId),
-            store: storesMap.get(wallet.userId),
+            store: wallet.storeId ? storesMap.get(wallet.storeId) : undefined,
             slabOverride: slabOverridesMap.get(wallet.userId)
           }))
           .filter(d => d.user && d.store);
         
         // Get all store IDs for SQL aggregation
-        const storeIds = validWalletData.map(d => d.store!.id);
+        const validStoreIds = validWalletData.map(d => d.store!.id);
         
         // Fast SQL aggregation - single query for all stores
-        const aggregatedStats = await storage.getMarketingAnalyticsAggregated(storeIds, filterStart, filterEnd);
+        const aggregatedStats = await storage.getMarketingAnalyticsAggregated(validStoreIds, filterStart, filterEnd);
         const statsMap = new Map(aggregatedStats.map(s => [s.storeId, s]));
         
         // Determine stale clients (not synced in last 6 hours)

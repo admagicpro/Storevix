@@ -136,6 +136,7 @@ export interface IStorage {
   getStoreByUserId(userId: string): Promise<Store | undefined>;
   getStoresByUserIds(userIds: string[]): Promise<Store[]>;
   getStoresByUserId(userId: string): Promise<Store[]>;
+  getStoresByIds(storeIds: number[]): Promise<Store[]>;
   getStores(): Promise<Store[]>;
   createStore(store: InsertStore): Promise<Store>;
   getDefaultStore(): Promise<Store | undefined>;
@@ -562,6 +563,11 @@ export class DatabaseStorage implements IStorage {
 
   async getStoresByUserId(userId: string): Promise<Store[]> {
     return db.select().from(schema.stores).where(eq(schema.stores.userId, userId));
+  }
+
+  async getStoresByIds(storeIds: number[]): Promise<Store[]> {
+    if (storeIds.length === 0) return [];
+    return db.select().from(schema.stores).where(inArray(schema.stores.id, storeIds));
   }
 
   async getStores(): Promise<Store[]> {
