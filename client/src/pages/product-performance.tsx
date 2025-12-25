@@ -325,15 +325,16 @@ export default function ProductPerformance() {
             <div className="space-y-2">
               <div className="flex items-center gap-3 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
                 <span className="w-6"></span>
-                <span className="min-w-[140px]"><SortButton field="name" label="Product" /></span>
-                <span className="w-28 text-center">COGS</span>
+                <span className="min-w-[120px]"><SortButton field="name" label="Product" /></span>
+                <span className="w-24 text-center">COGS</span>
                 <div className="flex-1" />
-                <span className="w-14 text-center">Orders</span>
+                <span className="w-12 text-center">Orders</span>
                 <span className="w-12 text-center"><SortButton field="delivered" label="Del" /></span>
                 <span className="w-12 text-center"><SortButton field="rto" label="RTO" /></span>
-                <span className="w-12 text-center">NDR</span>
-                <span className="w-20 text-center"><SortButton field="deliveryRate" label="Del %" /></span>
-                <span className="w-20 text-center"><SortButton field="netProfit" label="Profit" /></span>
+                <span className="w-14 text-center text-blue-600 dark:text-blue-400">Transit</span>
+                <span className="w-12 text-center text-orange-600 dark:text-orange-400">NDR</span>
+                <span className="w-16 text-center"><SortButton field="deliveryRate" label="Del %" /></span>
+                <span className="w-16 text-center"><SortButton field="netProfit" label="Profit" /></span>
               </div>
               <ScrollArea className="h-[500px]">
                 <div className="space-y-1">
@@ -439,8 +440,8 @@ export default function ProductPerformance() {
                           )}
                         </div>
                         <div className="flex-1" />
-                        <div className="w-14 text-sm text-center">
-                          <span className="font-semibold">{product.delivered + product.rto + product.ndr}</span>
+                        <div className="w-12 text-sm text-center">
+                          <span className="font-semibold">{product.total || (product.delivered + product.rto + product.ndr + (product.lost || 0))}</span>
                         </div>
                         <div className="w-12 text-sm text-center">
                           <span className="text-green-600 dark:text-green-400 font-semibold">{product.delivered}</span>
@@ -448,10 +449,13 @@ export default function ProductPerformance() {
                         <div className="w-12 text-sm text-center">
                           <span className="text-red-600 dark:text-red-400 font-semibold">{product.rto}</span>
                         </div>
+                        <div className="w-14 text-sm text-center">
+                          <span className="text-blue-600 dark:text-blue-400 font-semibold">{product.lost || 0}</span>
+                        </div>
                         <div className="w-12 text-sm text-center">
                           <span className="text-orange-600 dark:text-orange-400 font-semibold">{product.ndr}</span>
                         </div>
-                        <div className="w-20 flex flex-col gap-1">
+                        <div className="w-16 flex flex-col gap-1">
                           <div className="flex items-center justify-center text-xs">
                             <span className={cn(
                               "font-semibold",
@@ -472,7 +476,7 @@ export default function ProductPerformance() {
                             )}
                           />
                         </div>
-                        <div className="w-20 text-sm text-center">
+                        <div className="w-16 text-sm text-center">
                           <span className={cn(
                             "font-semibold",
                             product.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
