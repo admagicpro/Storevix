@@ -3135,6 +3135,25 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Store not found" });
       }
       
+      // Register webhooks for real-time sync (non-blocking)
+      const protocol = req.protocol || 'https';
+      const host = req.get('host');
+      const webhookBaseUrl = process.env.APP_URL || (host ? `${protocol}://${host}` : 'https://localhost:5000');
+      
+      (async () => {
+        try {
+          console.log(`[webhooks] Registering webhooks for store ${storeId}...`);
+          const webhookResult = await registerShopifyWebhooks(cleanUrl, accessToken, webhookBaseUrl);
+          if (webhookResult.success) {
+            console.log(`[webhooks] Registered ${webhookResult.registered.length} webhooks for store ${storeId}`);
+          } else {
+            console.warn(`[webhooks] Some webhooks failed for store ${storeId}:`, webhookResult.errors);
+          }
+        } catch (webhookErr) {
+          console.error("[webhooks] Webhook registration failed:", webhookErr);
+        }
+      })();
+      
       // Trigger full background sync after Shopify connection (non-blocking)
       // This syncs orders, products, courier statuses, and Meta ads
       (async () => {
@@ -7355,6 +7374,56 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Suggestions error:", error);
       res.status(500).json({ error: "Failed to generate suggestions" });
+    }
+  });
+
+  // Admin endpoint to register webhooks for all stores
+  app.post("/api/admin/register-all-webhooks", async (req, res) => {
+    if (!req.session?.isAdmin) {
+      return res.status(403).json({ error: "Admin access required" });
+    }
+    
+    try {
+      const webhookBaseUrl = process.env.APP_URL || 'https://storevix.com';
+      const stores = await storage.getAllStores();
+      const results: { storeId: number; storeName: string; success: boolean; registered: number; errors?: string[] }[] = [];
+      
+      for (const store of stores) {
+        if (!store.shopifyUrl || !store.shopifyAccessToken) {
+          continue; // Skip stores without Shopify connection
+        }
+        
+        try {
+          const result = await registerShopifyWebhooks(
+            store.shopifyUrl,
+            store.shopifyAccessToken,
+            webhookBaseUrl
+          );
+          results.push({
+            storeId: store.id,
+            storeName: store.name,
+            success: result.success,
+            registered: result.registered.length,
+            errors: result.errors.length > 0 ? result.errors : undefined
+          });
+        } catch (err) {
+          results.push({
+            storeId: store.id,
+            storeName: store.name,
+            success: false,
+            registered: 0,
+            errors: [err instanceof Error ? err.message : 'Unknown error']
+          });
+        }
+      }
+      
+      res.json({
+        message: `Processed ${results.length} stores`,
+        results
+      });
+    } catch (error) {
+      console.error("Register all webhooks error:", error);
+      res.status(500).json({ error: "Failed to register webhooks" });
     }
   });
 

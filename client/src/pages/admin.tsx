@@ -16,7 +16,7 @@ import {
   Shield, Store, Calendar, Loader2, ArrowLeft, UserCheck, 
   Eye, EyeOff, Ticket, Settings, BarChart3, TrendingUp,
   Plus, Trash2, Edit, LogIn, ChevronDown, X, AlertTriangle, User,
-  Wallet, CreditCard, RefreshCw, History, Percent, Play, CheckCircle, XCircle, Pause, FileText, ExternalLink, IndianRupee, Check
+  Wallet, CreditCard, RefreshCw, History, Percent, Play, CheckCircle, XCircle, Pause, FileText, ExternalLink, IndianRupee, Check, Zap
 } from "lucide-react";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { format } from "date-fns";
@@ -1043,6 +1043,22 @@ export default function Admin() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const registerAllWebhooksMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/admin/register-all-webhooks", {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Failed to register webhooks");
+      return res.json();
+    },
+    onSuccess: (data) => {
+      const successCount = data.results.filter((r: any) => r.success).length;
+      toast.success(`Webhooks registered for ${successCount}/${data.results.length} stores`);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const monthEndWithSyncMutation = useMutation({
     mutationFn: runMonthEndWithSync,
     onSuccess: (data) => {
@@ -1927,6 +1943,20 @@ export default function Admin() {
                       <RefreshCw className="h-4 w-4 mr-1" />
                     )}
                     Sync All
+                  </Button>
+                  <Button 
+                    variant="outline"
+                    size="sm"
+                    onClick={() => registerAllWebhooksMutation.mutate()}
+                    disabled={registerAllWebhooksMutation.isPending}
+                    data-testid="btn-register-webhooks"
+                  >
+                    {registerAllWebhooksMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                    ) : (
+                      <Zap className="h-4 w-4 mr-1" />
+                    )}
+                    Register Webhooks
                   </Button>
                   <Button 
                     variant="default"
