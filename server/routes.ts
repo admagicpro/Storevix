@@ -5906,12 +5906,27 @@ export async function registerRoutes(
             } else {
               // Update each matching order with CURRENT cost settings
               for (const order of orders) {
-                // PRIORITY CHECK: Skip orders already updated by courier APIs
-                // Courier APIs have highest priority - CSV should NOT override them
-                const courierSources = ["shiprocket", "delhivery", "expressfly", "ithinklogistics", "webhook"];
+                // Check if CSV is marking this as a final status (Delivered/RTO)
+                const isFinalStatusInCsv = ['delivered', 'rto'].includes(normalizedStatus.toLowerCase());
+                
+                // FINALIZED ORDER CHECK: Skip orders that are already finalized (is_final=true)
+                // UNLESS the CSV is marking them as Delivered/RTO (final status can be updated by CSV too)
+                // Handle both camelCase (isFinal) and snake_case (is_final) from storage
+                const isFinalOrder = (order as any).isFinal === true || (order as any).is_final === true;
+                
+                if (isFinalOrder && !isFinalStatusInCsv) {
+                  // Skip this order - it's finalized and CSV isn't marking it as final status
+                  console.log(`[csv-import] Skipping ${order.orderNumber} (AWB: ${awb}) - order is finalized (is_final=true)`);
+                  skippedCourier++;
+                  continue;
+                }
+                
+                // PRIORITY CHECK: Skip orders already updated by courier/shipping APIs
+                // These have highest priority - CSV should NOT override them unless marking final status
+                const courierSources = ["shiprocket", "delhivery", "expressfly", "ithinklogistics", "webhook", "shipping_api"];
                 const existingSource = (order.statusSource || "shopify").toLowerCase();
-                if (courierSources.includes(existingSource)) {
-                  // Skip this order - it was already updated by a courier API
+                if (courierSources.includes(existingSource) && !isFinalStatusInCsv) {
+                  // Skip this order - it was already updated by a courier API and CSV isn't marking final status
                   console.log(`[csv-import] Skipping ${order.orderNumber} (AWB: ${awb}) - already updated by ${existingSource}`);
                   skippedCourier++;
                   continue;

@@ -902,7 +902,17 @@ async function syncAllShopifyOrders() {
   try {
     const stores = await storage.getStores();
     
-    for (const store of stores) {
+    // Sort stores by shopifyLastSyncedAt ascending (stale stores first, null = highest priority)
+    const sortedStores = stores.slice().sort((a, b) => {
+      if (!a.shopifyLastSyncedAt && !b.shopifyLastSyncedAt) return 0;
+      if (!a.shopifyLastSyncedAt) return -1; // a goes first (never synced)
+      if (!b.shopifyLastSyncedAt) return 1;  // b goes first (never synced)
+      return new Date(a.shopifyLastSyncedAt).getTime() - new Date(b.shopifyLastSyncedAt).getTime();
+    });
+    
+    console.log(`[sync:shopify] Store sync order: ${sortedStores.map(s => `${s.name} (last: ${s.shopifyLastSyncedAt || 'never'})`).join(', ')}`);
+    
+    for (const store of sortedStores) {
       if (!store.shopifyAccessToken || !store.shopifyUrl) {
         continue;
       }
