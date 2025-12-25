@@ -822,13 +822,12 @@ export default function Orders() {
                     {getSortIcon('profit')}
                   </div>
                 </TableHead>
-                <TableHead className="font-semibold py-1.5 px-2 hidden lg:table-cell">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredOrders.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="text-center py-6 text-muted-foreground text-xs">
+                  <TableCell colSpan={8} className="text-center py-6 text-muted-foreground text-xs">
                     {searchQuery || statusFilter !== 'all' ? 'No orders match filters' : 'No orders yet'}
                   </TableCell>
                 </TableRow>
@@ -1049,29 +1048,6 @@ export default function Orders() {
                         }
                         return '₹0';
                       })()}
-                    </TableCell>
-                    <TableCell className="py-1.5 px-2 hidden lg:table-cell">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (order.orderId) {
-                            syncSingleMutation.mutate(order.orderId);
-                          } else {
-                            toast.error("Order ID not available");
-                          }
-                        }}
-                        disabled={syncSingleMutation.isPending}
-                        data-testid={`sync-order-${order.id}`}
-                        className="h-6 text-[10px] px-2"
-                      >
-                        {syncSingleMutation.isPending ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                        ) : (
-                          <RefreshCw className="h-3 w-3" />
-                        )}
-                      </Button>
                     </TableCell>
                   </TableRow>
                 );
