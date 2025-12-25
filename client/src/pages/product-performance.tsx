@@ -259,7 +259,7 @@ export default function ProductPerformance() {
               <div className="flex items-center gap-3 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
                 <span className="w-6"></span>
                 <span className="min-w-[140px]"><SortButton field="name" label="Product" /></span>
-                <span className="w-16 text-center">COGS</span>
+                <span className="w-20 text-center">COGS</span>
                 <div className="flex-1" />
                 <span className="w-14 text-center">Orders</span>
                 <span className="w-12 text-center"><SortButton field="delivered" label="Del" /></span>
@@ -307,27 +307,26 @@ export default function ProductPerformance() {
                             )}
                           </Tooltip>
                         </div>
-                        <div className="w-16 text-center" onClick={(e) => e.stopPropagation()}>
+                        <div className="w-20" onClick={(e) => e.stopPropagation()}>
                           {editingCogs[product.productId] !== undefined ? (
-                            <div className="flex items-center gap-1 justify-center">
-                              <Input
-                                type="number"
-                                value={editingCogs[product.productId]}
-                                onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
-                                className="h-6 w-14 text-xs px-1"
-                                placeholder="₹"
-                              />
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-5 w-5 p-0"
-                                onClick={() => {
+                            <Input
+                              type="number"
+                              value={editingCogs[product.productId]}
+                              onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
+                              onBlur={() => {
+                                if (editingCogs[product.productId] !== undefined) {
                                   updateCogsMutation.mutate({ productId: product.productId, cogs: editingCogs[product.productId] });
-                                }}
-                              >
-                                <CheckCircle className="h-3 w-3 text-green-500" />
-                              </Button>
-                            </div>
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  updateCogsMutation.mutate({ productId: product.productId, cogs: editingCogs[product.productId] });
+                                }
+                              }}
+                              className="h-8 w-20 text-sm px-2 text-center"
+                              placeholder="₹ COGS"
+                              autoFocus
+                            />
                           ) : (
                             <button
                               onClick={(e) => {
@@ -335,8 +334,8 @@ export default function ProductPerformance() {
                                 setEditingCogs({ ...editingCogs, [product.productId]: product.cogs || '' });
                               }}
                               className={cn(
-                                "text-xs hover:bg-muted px-2 py-0.5 rounded border border-dashed",
-                                product.cogs ? "border-transparent" : "border-muted-foreground/30 text-muted-foreground"
+                                "text-sm hover:bg-muted px-3 py-1.5 rounded border",
+                                product.cogs ? "border-transparent font-medium" : "border-dashed border-muted-foreground/40 text-muted-foreground"
                               )}
                             >
                               {product.cogs ? `₹${product.cogs}` : '+ COGS'}
