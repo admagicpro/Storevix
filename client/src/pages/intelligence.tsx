@@ -1,0 +1,656 @@
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Progress } from "@/components/ui/progress";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import { updateProductCogs } from "@/lib/api";
+import { 
+  MapPin, 
+  Package,
+  TrendingUp, 
+  TrendingDown,
+  ArrowUpDown,
+  Loader2,
+  ChevronUp,
+  ChevronDown,
+  ChevronRight,
+  AlertTriangle,
+  Calendar,
+  BarChart3,
+  PackageSearch,
+  AlertCircle,
+  CheckCircle
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useStoreId } from "@/lib/store";
+import { format, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
+
+const formatIndianNumber = (num: number | undefined | null): string => {
+  if (num === undefined || num === null) return "₹0";
+  const absNum = Math.abs(num);
+  const sign = num < 0 ? "-" : "";
+  if (absNum >= 10000000) {
+    return sign + "₹" + (absNum / 10000000).toFixed(2) + " Cr";
+  } else if (absNum >= 100000) {
+    return sign + "₹" + (absNum / 100000).toFixed(2) + " L";
+  } else if (absNum >= 1000) {
+    return sign + "₹" + (absNum / 1000).toFixed(2) + "K";
+  }
+  return sign + "₹" + absNum.toFixed(0);
+};
+
+type SortField = 'name' | 'delivered' | 'rto' | 'deliveryRate' | 'netProfit' | 'dailyRate' | 'daysLeft';
+type SortDirection = 'asc' | 'desc';
+type DateRange = 'today' | 'yesterday' | '7days' | '30days' | 'thisMonth' | 'lastMonth' | 'all';
+
+const getDateRange = (range: DateRange): { startDate: string | null; endDate: string | null } => {
+  const today = new Date();
+  switch (range) {
+    case 'today':
+      return { startDate: format(today, 'yyyy-MM-dd'), endDate: format(today, 'yyyy-MM-dd') };
+    case 'yesterday':
+      const yesterday = subDays(today, 1);
+      return { startDate: format(yesterday, 'yyyy-MM-dd'), endDate: format(yesterday, 'yyyy-MM-dd') };
+    case '7days':
+      return { startDate: format(subDays(today, 7), 'yyyy-MM-dd'), endDate: format(today, 'yyyy-MM-dd') };
+    case '30days':
+      return { startDate: format(subDays(today, 30), 'yyyy-MM-dd'), endDate: format(today, 'yyyy-MM-dd') };
+    case 'thisMonth':
+      return { startDate: format(startOfMonth(today), 'yyyy-MM-dd'), endDate: format(endOfMonth(today), 'yyyy-MM-dd') };
+    case 'lastMonth':
+      const lastMonth = subMonths(today, 1);
+      return { startDate: format(startOfMonth(lastMonth), 'yyyy-MM-dd'), endDate: format(endOfMonth(lastMonth), 'yyyy-MM-dd') };
+    case 'all':
+    default:
+      return { startDate: null, endDate: null };
+  }
+};
+
+interface StateData {
+  state: string;
+  delivered: number;
+  rto: number;
+  ndr: number;
+  lost: number;
+  total: number;
+  deliveryRate: number;
+  rtoRate: number;
+  ndrRate: number;
+  lostRate: number;
+  profit: number;
+  loss: number;
+  netProfit: number;
+}
+
+interface ProductData {
+  productId: string;
+  name: string;
+  image: string;
+  delivered: number;
+  rto: number;
+  ndr: number;
+  lost: number;
+  total: number;
+  deliveryRate: number;
+  rtoRate: number;
+  ndrRate: number;
+  lostRate: number;
+  profit: number;
+  loss: number;
+  netProfit: number;
+}
+
+interface InventoryProduct {
+  id: number;
+  productId: string;
+  name: string;
+  image: string;
+  cogs: string | null;
+  price: string;
+  ordersLast30Days: number;
+  dailyRate: number;
+  currentStock: number;
+  daysOfStock: number;
+  reorderPoint: number;
+  status: 'critical' | 'low' | 'ok' | 'overstocked';
+}
+
+export default function Intelligence() {
+  const [activeTab, setActiveTab] = useState("statePerformance");
+  const { storeId, loading: storeLoading } = useStoreId();
+  const queryClient = useQueryClient();
+  
+  const [stateSort, setStateSort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'netProfit', direction: 'desc' });
+  const [productSort, setProductSort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'netProfit', direction: 'desc' });
+  const [inventorySort, setInventorySort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'dailyRate', direction: 'desc' });
+  
+  const [stateDateRange, setStateDateRange] = useState<DateRange>('30days');
+  const [productDateRange, setProductDateRange] = useState<DateRange>('30days');
+  const [inventoryDateRange, setInventoryDateRange] = useState<DateRange>('30days');
+  
+  const [expandedStates, setExpandedStates] = useState<Set<string>>(new Set());
+  const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
+  const [productSearchQuery, setProductSearchQuery] = useState('');
+  
+  const [editingCogs, setEditingCogs] = useState<Record<string, string>>({});
+  
+  const { startDate: stateStartDate, endDate: stateEndDate } = getDateRange(stateDateRange);
+  const { startDate: productStartDate, endDate: productEndDate } = getDateRange(productDateRange);
+  const { startDate: inventoryStartDate, endDate: inventoryEndDate } = getDateRange(inventoryDateRange);
+
+  const { data: stateData, isLoading: stateLoading } = useQuery({
+    queryKey: ["/api/analytics/state-performance", storeId, stateStartDate, stateEndDate],
+    queryFn: async () => {
+      if (!storeId) return [];
+      const params = new URLSearchParams({ storeId: storeId.toString() });
+      if (stateStartDate) params.append('startDate', stateStartDate);
+      if (stateEndDate) params.append('endDate', stateEndDate);
+      const res = await fetch(`/api/analytics/state-performance?${params}`);
+      if (!res.ok) throw new Error("Failed to fetch state performance");
+      return res.json() as Promise<StateData[]>;
+    },
+    enabled: !!storeId && activeTab === "statePerformance",
+  });
+
+  const { data: productData, isLoading: productLoading } = useQuery({
+    queryKey: ["/api/analytics/product-performance", storeId, productStartDate, productEndDate],
+    queryFn: async () => {
+      if (!storeId) return [];
+      const params = new URLSearchParams({ storeId: storeId.toString() });
+      if (productStartDate) params.append('startDate', productStartDate);
+      if (productEndDate) params.append('endDate', productEndDate);
+      const res = await fetch(`/api/analytics/product-performance?${params}`);
+      if (!res.ok) throw new Error("Failed to fetch product performance");
+      return res.json() as Promise<ProductData[]>;
+    },
+    enabled: !!storeId && activeTab === "productPerformance",
+  });
+
+  const { data: inventoryData, isLoading: inventoryLoading } = useQuery({
+    queryKey: ["/api/analytics/inventory-planner", storeId, inventoryStartDate, inventoryEndDate],
+    queryFn: async () => {
+      if (!storeId) return [];
+      const params = new URLSearchParams({ storeId: storeId.toString() });
+      if (inventoryStartDate) params.append('startDate', inventoryStartDate);
+      if (inventoryEndDate) params.append('endDate', inventoryEndDate);
+      const res = await fetch(`/api/analytics/inventory-planner?${params}`);
+      if (!res.ok) throw new Error("Failed to fetch inventory data");
+      return res.json() as Promise<InventoryProduct[]>;
+    },
+    enabled: !!storeId && activeTab === "inventoryPlanner",
+  });
+
+  const updateCogsMutation = useMutation({
+    mutationFn: ({ id, cogs }: { id: number; cogs: string }) => {
+      const numVal = parseFloat(cogs);
+      if (isNaN(numVal) || numVal < 0) {
+        throw new Error("Invalid COGS value");
+      }
+      return updateProductCogs(id, cogs);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
+      toast.success("COGS updated");
+      setEditingCogs({});
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to update COGS");
+    }
+  });
+
+  const handleSort = (field: SortField, currentSort: { field: SortField; direction: SortDirection }, setSort: (sort: { field: SortField; direction: SortDirection }) => void) => {
+    if (currentSort.field === field) {
+      setSort({ field, direction: currentSort.direction === 'asc' ? 'desc' : 'asc' });
+    } else {
+      setSort({ field, direction: 'desc' });
+    }
+  };
+
+  const sortData = <T extends Record<string, any>>(data: T[], sort: { field: SortField; direction: SortDirection }): T[] => {
+    return [...data].sort((a, b) => {
+      const aVal = a[sort.field];
+      const bVal = b[sort.field];
+      const modifier = sort.direction === 'asc' ? 1 : -1;
+      if (typeof aVal === 'string') return aVal.localeCompare(bVal) * modifier;
+      return ((aVal || 0) - (bVal || 0)) * modifier;
+    });
+  };
+
+  const getStatusBadge = (status: InventoryProduct['status']) => {
+    switch (status) {
+      case 'critical':
+        return <Badge variant="destructive" className="text-xs">Critical</Badge>;
+      case 'low':
+        return <Badge variant="secondary" className="bg-yellow-500/20 text-yellow-600 dark:text-yellow-400 text-xs">Low Stock</Badge>;
+      case 'ok':
+        return <Badge variant="secondary" className="bg-green-500/20 text-green-600 dark:text-green-400 text-xs">OK</Badge>;
+      case 'overstocked':
+        return <Badge variant="secondary" className="bg-blue-500/20 text-blue-600 dark:text-blue-400 text-xs">Overstocked</Badge>;
+    }
+  };
+
+  const SortButton = ({ field, label, currentSort, onSort }: { field: SortField; label: string; currentSort: { field: SortField; direction: SortDirection }; onSort: (field: SortField) => void }) => (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="h-8 px-2 text-xs font-medium"
+      onClick={() => onSort(field)}
+    >
+      {label}
+      {currentSort.field === field && (
+        currentSort.direction === 'asc' ? <ChevronUp className="ml-1 h-3 w-3" /> : <ChevronDown className="ml-1 h-3 w-3" />
+      )}
+      {currentSort.field !== field && <ArrowUpDown className="ml-1 h-3 w-3 opacity-50" />}
+    </Button>
+  );
+
+  if (storeLoading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold font-display" data-testid="page-title">Intelligent Insights</h1>
+          <p className="text-muted-foreground text-sm">Data-driven insights for smarter decisions</p>
+        </div>
+      </div>
+
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="statePerformance" className="flex items-center gap-2" data-testid="tab-state-performance">
+            <MapPin className="h-4 w-4" />
+            <span className="hidden sm:inline">State Performance</span>
+            <span className="sm:hidden">States</span>
+          </TabsTrigger>
+          <TabsTrigger value="productPerformance" className="flex items-center gap-2" data-testid="tab-product-performance">
+            <Package className="h-4 w-4" />
+            <span className="hidden sm:inline">Product Performance</span>
+            <span className="sm:hidden">Products</span>
+          </TabsTrigger>
+          <TabsTrigger value="inventoryPlanner" className="flex items-center gap-2" data-testid="tab-inventory-planner">
+            <PackageSearch className="h-4 w-4" />
+            <span className="hidden sm:inline">Inventory Planner</span>
+            <span className="sm:hidden">Inventory</span>
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="statePerformance" className="space-y-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <MapPin className="h-5 w-5 text-primary" />
+                  State-wise Performance
+                </CardTitle>
+                <Select value={stateDateRange} onValueChange={(v) => setStateDateRange(v as DateRange)}>
+                  <SelectTrigger className="w-[140px]" data-testid="select-state-date-range">
+                    <Calendar className="h-4 w-4 mr-2" />
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="7days">Last 7 days</SelectItem>
+                    <SelectItem value="30days">Last 30 days</SelectItem>
+                    <SelectItem value="thisMonth">This month</SelectItem>
+                    <SelectItem value="lastMonth">Last month</SelectItem>
+                    <SelectItem value="all">All time</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {stateLoading ? (
+                <div className="flex items-center justify-center h-40">
+                  <Loader2 className="h-6 w-6 animate-spin" />
+                </div>
+              ) : !stateData || stateData.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <MapPin className="h-12 w-12 mx-auto mb-3 opacity-50" />
+                  <p>No state performance data available</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
+                    <SortButton field="name" label="State" currentSort={stateSort} onSort={(f) => handleSort(f, stateSort, setStateSort)} />
+                    <div className="flex-1" />
+                    <SortButton field="delivered" label="Delivered" currentSort={stateSort} onSort={(f) => handleSort(f, stateSort, setStateSort)} />
+                    <SortButton field="rto" label="RTO" currentSort={stateSort} onSort={(f) => handleSort(f, stateSort, setStateSort)} />
+                    <SortButton field="deliveryRate" label="Del %" currentSort={stateSort} onSort={(f) => handleSort(f, stateSort, setStateSort)} />
+                    <SortButton field="netProfit" label="Net Profit" currentSort={stateSort} onSort={(f) => handleSort(f, stateSort, setStateSort)} />
+                  </div>
+                  <ScrollArea className="h-[500px]">
+                    <div className="space-y-1">
+                      {sortData(stateData, stateSort).map((state) => (
+                        <div
+                          key={state.state}
+                          className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-[120px]">
+                            <MapPin className="h-4 w-4 text-muted-foreground" />
+                            <span className="font-medium text-sm truncate">{state.state}</span>
+                          </div>
+                          <div className="flex-1" />
+                          <div className="text-sm text-center w-16">
+                            <span className="text-green-600 dark:text-green-400 font-medium">{state.delivered}</span>
+                          </div>
+                          <div className="text-sm text-center w-16">
+                            <span className="text-red-600 dark:text-red-400 font-medium">{state.rto}</span>
+                          </div>
+                          <div className="text-sm text-center w-16">
+                            <span className={cn(
+                              "font-medium",
+                              state.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
+                              state.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
+                              "text-red-600 dark:text-red-400"
+                            )}>
+                              {state.deliveryRate.toFixed(1)}%
+                            </span>
+                          </div>
+                          <div className="text-sm text-right w-24">
+                            <span className={cn(
+                              "font-medium",
+                              state.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
+                            )}>
+                              {formatIndianNumber(state.netProfit)}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="productPerformance" className="space-y-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Package className="h-5 w-5 text-primary" />
+                  Product Performance
+                </CardTitle>
+                <div className="flex items-center gap-2">
+                  <Input
+                    placeholder="Search products..."
+                    value={productSearchQuery}
+                    onChange={(e) => setProductSearchQuery(e.target.value)}
+                    className="w-[180px] h-9"
+                    data-testid="input-product-search"
+                  />
+                  <Select value={productDateRange} onValueChange={(v) => setProductDateRange(v as DateRange)}>
+                    <SelectTrigger className="w-[140px]" data-testid="select-product-date-range">
+                      <Calendar className="h-4 w-4 mr-2" />
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="7days">Last 7 days</SelectItem>
+                      <SelectItem value="30days">Last 30 days</SelectItem>
+                      <SelectItem value="thisMonth">This month</SelectItem>
+                      <SelectItem value="lastMonth">Last month</SelectItem>
+                      <SelectItem value="all">All time</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {productLoading ? (
+                <div className="flex items-center justify-center h-40">
+                  <Loader2 className="h-6 w-6 animate-spin" />
+                </div>
+              ) : !productData || productData.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <Package className="h-12 w-12 mx-auto mb-3 opacity-50" />
+                  <p>No product performance data available</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
+                    <SortButton field="name" label="Product" currentSort={productSort} onSort={(f) => handleSort(f, productSort, setProductSort)} />
+                    <div className="flex-1" />
+                    <SortButton field="delivered" label="Delivered" currentSort={productSort} onSort={(f) => handleSort(f, productSort, setProductSort)} />
+                    <SortButton field="rto" label="RTO" currentSort={productSort} onSort={(f) => handleSort(f, productSort, setProductSort)} />
+                    <SortButton field="deliveryRate" label="Del %" currentSort={productSort} onSort={(f) => handleSort(f, productSort, setProductSort)} />
+                    <SortButton field="netProfit" label="Net Profit" currentSort={productSort} onSort={(f) => handleSort(f, productSort, setProductSort)} />
+                  </div>
+                  <ScrollArea className="h-[500px]">
+                    <div className="space-y-1">
+                      {sortData(
+                        productData.filter(p => 
+                          !productSearchQuery || 
+                          p.name.toLowerCase().includes(productSearchQuery.toLowerCase())
+                        ),
+                        productSort
+                      ).map((product) => (
+                        <div
+                          key={product.productId}
+                          className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-[200px] max-w-[300px]">
+                            {product.image ? (
+                              <img src={product.image} alt="" className="h-8 w-8 rounded object-cover" />
+                            ) : (
+                              <div className="h-8 w-8 rounded bg-muted flex items-center justify-center">
+                                <Package className="h-4 w-4 text-muted-foreground" />
+                              </div>
+                            )}
+                            <span className="font-medium text-sm truncate" title={product.name}>{product.name}</span>
+                          </div>
+                          <div className="flex-1" />
+                          <div className="text-sm text-center w-16">
+                            <span className="text-green-600 dark:text-green-400 font-medium">{product.delivered}</span>
+                          </div>
+                          <div className="text-sm text-center w-16">
+                            <span className="text-red-600 dark:text-red-400 font-medium">{product.rto}</span>
+                          </div>
+                          <div className="text-sm text-center w-16">
+                            <span className={cn(
+                              "font-medium",
+                              product.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
+                              product.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
+                              "text-red-600 dark:text-red-400"
+                            )}>
+                              {product.deliveryRate.toFixed(1)}%
+                            </span>
+                          </div>
+                          <div className="text-sm text-right w-24">
+                            <span className={cn(
+                              "font-medium",
+                              product.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
+                            )}>
+                              {formatIndianNumber(product.netProfit)}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="inventoryPlanner" className="space-y-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <CardTitle className="text-lg flex items-center gap-2">
+                    <PackageSearch className="h-5 w-5 text-primary" />
+                    Inventory Planner
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Based on daily order rate. Reorder point = 7 days lead time.
+                  </p>
+                </div>
+                <Select value={inventoryDateRange} onValueChange={(v) => setInventoryDateRange(v as DateRange)}>
+                  <SelectTrigger className="w-[140px]" data-testid="select-inventory-date-range">
+                    <Calendar className="h-4 w-4 mr-2" />
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="7days">Last 7 days</SelectItem>
+                    <SelectItem value="30days">Last 30 days</SelectItem>
+                    <SelectItem value="thisMonth">This month</SelectItem>
+                    <SelectItem value="lastMonth">Last month</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {inventoryLoading ? (
+                <div className="flex items-center justify-center h-40">
+                  <Loader2 className="h-6 w-6 animate-spin" />
+                </div>
+              ) : !inventoryData || inventoryData.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <PackageSearch className="h-12 w-12 mx-auto mb-3 opacity-50" />
+                  <p>No inventory data available</p>
+                  <p className="text-xs mt-1">Start by syncing orders from Shopify</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
+                    <span className="min-w-[200px]">Product</span>
+                    <div className="flex-1" />
+                    <SortButton field="dailyRate" label="Daily Rate" currentSort={inventorySort} onSort={(f) => handleSort(f, inventorySort, setInventorySort)} />
+                    <span className="w-20 text-center">COGS</span>
+                    <span className="w-20 text-center">Status</span>
+                  </div>
+                  <ScrollArea className="h-[500px]">
+                    <div className="space-y-1">
+                      {sortData(inventoryData, inventorySort).map((product) => (
+                        <div
+                          key={product.productId}
+                          className="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-[200px] max-w-[300px]">
+                            {product.image ? (
+                              <img src={product.image} alt="" className="h-8 w-8 rounded object-cover" />
+                            ) : (
+                              <div className="h-8 w-8 rounded bg-muted flex items-center justify-center">
+                                <Package className="h-4 w-4 text-muted-foreground" />
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <span className="font-medium text-sm truncate block" title={product.name}>{product.name}</span>
+                              <span className="text-xs text-muted-foreground">
+                                {product.ordersLast30Days} orders / 30 days
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex-1" />
+                          <div className="text-sm text-center w-20">
+                            <span className="font-medium">{product.dailyRate.toFixed(1)}</span>
+                            <span className="text-xs text-muted-foreground">/day</span>
+                          </div>
+                          <div className="w-20">
+                            {editingCogs[product.productId] !== undefined ? (
+                              <div className="flex items-center gap-1">
+                                <Input
+                                  type="number"
+                                  value={editingCogs[product.productId]}
+                                  onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
+                                  className="h-7 w-16 text-xs"
+                                  placeholder="₹"
+                                />
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 w-7 p-0"
+                                  onClick={() => {
+                                    updateCogsMutation.mutate({ id: product.id, cogs: editingCogs[product.productId] });
+                                  }}
+                                >
+                                  <CheckCircle className="h-3.5 w-3.5 text-green-500" />
+                                </Button>
+                              </div>
+                            ) : (
+                              <button
+                                onClick={() => setEditingCogs({ ...editingCogs, [product.productId]: product.cogs || '' })}
+                                className="text-sm text-center hover:bg-muted px-2 py-1 rounded"
+                              >
+                                {product.cogs ? `₹${product.cogs}` : <span className="text-muted-foreground">Set</span>}
+                              </button>
+                            )}
+                          </div>
+                          <div className="w-20 text-center">
+                            {getStatusBadge(product.status)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </ScrollArea>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <Card>
+              <CardContent className="pt-4">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-red-500/10">
+                    <AlertCircle className="h-5 w-5 text-red-500" />
+                  </div>
+                  <div>
+                    <p className="text-2xl font-bold">
+                      {inventoryData?.filter(p => p.status === 'critical').length || 0}
+                    </p>
+                    <p className="text-xs text-muted-foreground">Critical Stock</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-yellow-500/10">
+                    <AlertTriangle className="h-5 w-5 text-yellow-500" />
+                  </div>
+                  <div>
+                    <p className="text-2xl font-bold">
+                      {inventoryData?.filter(p => p.status === 'low').length || 0}
+                    </p>
+                    <p className="text-xs text-muted-foreground">Low Stock</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-green-500/10">
+                    <CheckCircle className="h-5 w-5 text-green-500" />
+                  </div>
+                  <div>
+                    <p className="text-2xl font-bold">
+                      {inventoryData?.filter(p => p.status === 'ok' || p.status === 'overstocked').length || 0}
+                    </p>
+                    <p className="text-xs text-muted-foreground">Healthy Stock</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

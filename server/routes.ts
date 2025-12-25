@@ -7142,6 +7142,304 @@ export async function registerRoutes(
     }
   });
 
+  // State Performance Analytics - state-wise profitability
+  app.get("/api/analytics/state-performance", async (req, res) => {
+    const storeIdStr = req.query.storeId as string;
+    const startDate = req.query.startDate as string;
+    const endDate = req.query.endDate as string;
+    
+    if (!storeIdStr) {
+      return res.status(400).json({ error: "Store ID is required" });
+    }
+    
+    const storeId = parseInt(storeIdStr, 10);
+    
+    try {
+      let orders = await storage.getOrders(storeId);
+      
+      if (startDate) {
+        const start = new Date(startDate);
+        orders = orders.filter(o => new Date(o.orderDate) >= start);
+      }
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        orders = orders.filter(o => new Date(o.orderDate) <= end);
+      }
+      
+      const finalizedOrders = orders.filter(o => 
+        ['delivered', 'rto', 'ndr', 'lost'].includes(o.status.toLowerCase())
+      );
+      
+      const stateMap = new Map<string, { delivered: number; rto: number; ndr: number; lost: number; total: number; profit: number; loss: number }>();
+      
+      finalizedOrders.forEach((o: any) => {
+        let state = o.customerState || '';
+        if (!state) {
+          const customer = o.customer || '';
+          const stateMatch = customer.match(/(?:,\s*)([A-Za-z\s]+)(?:\s*-?\s*\d{6})?$/);
+          state = stateMatch ? stateMatch[1].trim() : 'Unknown';
+        }
+        if (state.length < 2) state = 'Unknown';
+        
+        const current = stateMap.get(state) || { delivered: 0, rto: 0, ndr: 0, lost: 0, total: 0, profit: 0, loss: 0 };
+        const statusLower = o.status.toLowerCase();
+        
+        if (statusLower === 'delivered') {
+          current.delivered += 1;
+          current.profit += Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost);
+        } else if (statusLower === 'rto') {
+          current.rto += 1;
+          current.loss += Number(o.shippingCost) + Number(o.adCost);
+        } else if (statusLower === 'ndr') {
+          current.ndr += 1;
+        } else if (statusLower === 'lost') {
+          current.lost += 1;
+          current.loss += Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost);
+        }
+        current.total += 1;
+        stateMap.set(state, current);
+      });
+      
+      const result = Array.from(stateMap.entries())
+        .map(([state, data]) => ({
+          state,
+          ...data,
+          deliveryRate: (data.delivered + data.rto) > 0 ? (data.delivered / (data.delivered + data.rto)) * 100 : 0,
+          rtoRate: (data.delivered + data.rto) > 0 ? (data.rto / (data.delivered + data.rto)) * 100 : 0,
+          ndrRate: data.total > 0 ? (data.ndr / data.total) * 100 : 0,
+          lostRate: data.total > 0 ? (data.lost / data.total) * 100 : 0,
+          netProfit: data.profit - data.loss
+        }))
+        .sort((a, b) => b.total - a.total);
+      
+      res.json(result);
+    } catch (error) {
+      console.error("State performance error:", error);
+      res.status(500).json({ error: "Failed to fetch state performance" });
+    }
+  });
+
+  // Product Performance Analytics - product-wise profitability
+  app.get("/api/analytics/product-performance", async (req, res) => {
+    const storeIdStr = req.query.storeId as string;
+    const startDate = req.query.startDate as string;
+    const endDate = req.query.endDate as string;
+    
+    if (!storeIdStr) {
+      return res.status(400).json({ error: "Store ID is required" });
+    }
+    
+    const storeId = parseInt(storeIdStr, 10);
+    
+    try {
+      let orders = await storage.getOrders(storeId);
+      
+      if (startDate) {
+        const start = new Date(startDate);
+        orders = orders.filter(o => new Date(o.orderDate) >= start);
+      }
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        orders = orders.filter(o => new Date(o.orderDate) <= end);
+      }
+      
+      const finalizedOrders = orders.filter(o => 
+        ['delivered', 'rto', 'ndr', 'lost'].includes(o.status.toLowerCase())
+      );
+      
+      const productMap = new Map<string, { name: string; image: string; delivered: number; rto: number; ndr: number; lost: number; total: number; profit: number; loss: number }>();
+      
+      finalizedOrders.forEach((o: any) => {
+        const items = o.items || [];
+        const itemCount = items.length || 1;
+        const statusLower = o.status.toLowerCase();
+        
+        const orderProfit = statusLower === 'delivered' 
+          ? (Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost)) / itemCount
+          : 0;
+        let orderLoss = 0;
+        if (statusLower === 'rto') {
+          orderLoss = (Number(o.shippingCost) + Number(o.adCost)) / itemCount;
+        } else if (statusLower === 'lost') {
+          orderLoss = (Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost)) / itemCount;
+        }
+        
+        items.forEach((item: any) => {
+          const productId = item.productId || item.name || 'Unknown';
+          const productName = item.name || 'Unknown Product';
+          const productImage = item.image || '';
+          
+          const current = productMap.get(productId) || { name: productName, image: productImage, delivered: 0, rto: 0, ndr: 0, lost: 0, total: 0, profit: 0, loss: 0 };
+          
+          if (statusLower === 'delivered') {
+            current.delivered += 1;
+            current.profit += orderProfit;
+          } else if (statusLower === 'rto') {
+            current.rto += 1;
+            current.loss += orderLoss;
+          } else if (statusLower === 'ndr') {
+            current.ndr += 1;
+          } else if (statusLower === 'lost') {
+            current.lost += 1;
+            current.loss += orderLoss;
+          }
+          current.total += 1;
+          if (!current.image && productImage) current.image = productImage;
+          productMap.set(productId, current);
+        });
+      });
+      
+      const result = Array.from(productMap.entries())
+        .map(([productId, data]) => ({
+          productId,
+          ...data,
+          deliveryRate: (data.delivered + data.rto) > 0 ? (data.delivered / (data.delivered + data.rto)) * 100 : 0,
+          rtoRate: (data.delivered + data.rto) > 0 ? (data.rto / (data.delivered + data.rto)) * 100 : 0,
+          ndrRate: data.total > 0 ? (data.ndr / data.total) * 100 : 0,
+          lostRate: data.total > 0 ? (data.lost / data.total) * 100 : 0,
+          netProfit: data.profit - data.loss
+        }))
+        .sort((a, b) => b.total - a.total);
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Product performance error:", error);
+      res.status(500).json({ error: "Failed to fetch product performance" });
+    }
+  });
+
+  // Inventory Planner - daily order rates and stock recommendations
+  app.get("/api/analytics/inventory-planner", async (req, res) => {
+    const storeIdStr = req.query.storeId as string;
+    const startDate = req.query.startDate as string;
+    const endDate = req.query.endDate as string;
+    
+    if (!storeIdStr) {
+      return res.status(400).json({ error: "Store ID is required" });
+    }
+    
+    const storeId = parseInt(storeIdStr, 10);
+    const LEAD_TIME_DAYS = 7;
+    
+    try {
+      let orders = await storage.getOrders(storeId);
+      const products = await storage.getProducts(storeId);
+      
+      // Default to last 30 days if no dates
+      const end = endDate ? new Date(endDate) : new Date();
+      end.setHours(23, 59, 59, 999);
+      const start = startDate ? new Date(startDate) : new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
+      
+      orders = orders.filter(o => {
+        const orderDate = new Date(o.orderDate);
+        return orderDate >= start && orderDate <= end;
+      });
+      
+      const daysInRange = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
+      
+      // Count orders per product
+      const productOrderCount = new Map<string, number>();
+      orders.forEach((o: any) => {
+        const items = o.items || [];
+        items.forEach((item: any) => {
+          const productId = item.productId || '';
+          if (productId) {
+            productOrderCount.set(productId, (productOrderCount.get(productId) || 0) + 1);
+          }
+        });
+      });
+      
+      // Build inventory data
+      const result = products.map(p => {
+        const ordersInPeriod = productOrderCount.get(p.productId) || 0;
+        const dailyRate = ordersInPeriod / daysInRange;
+        const reorderPoint = Math.ceil(dailyRate * LEAD_TIME_DAYS);
+        
+        // Status based on velocity (since we don't have actual stock levels)
+        let status: 'critical' | 'low' | 'ok' | 'overstocked' = 'ok';
+        if (dailyRate >= 5) status = 'critical'; // High velocity - needs attention
+        else if (dailyRate >= 2) status = 'low';
+        else if (dailyRate < 0.5) status = 'overstocked';
+        
+        return {
+          id: p.id,
+          productId: p.productId,
+          name: p.name,
+          image: p.imageUrl || '',
+          cogs: p.cogs,
+          price: p.price,
+          ordersLast30Days: ordersInPeriod,
+          dailyRate: Math.round(dailyRate * 10) / 10,
+          currentStock: 0, // Shopify doesn't sync inventory by default
+          daysOfStock: 0,
+          reorderPoint,
+          status
+        };
+      })
+      .filter(p => p.ordersLast30Days > 0) // Only show products with orders
+      .sort((a, b) => b.dailyRate - a.dailyRate);
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Inventory planner error:", error);
+      res.status(500).json({ error: "Failed to fetch inventory data" });
+    }
+  });
+
+  // Get products missing COGS (for nudge modal)
+  app.get("/api/analytics/products-missing-cogs", async (req, res) => {
+    const storeIdStr = req.query.storeId as string;
+    
+    if (!storeIdStr) {
+      return res.status(400).json({ error: "Store ID is required" });
+    }
+    
+    const storeId = parseInt(storeIdStr, 10);
+    
+    try {
+      const products = await storage.getProducts(storeId);
+      const orders = await storage.getOrders(storeId);
+      
+      // Count orders per product in last 30 days
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+      
+      const recentOrders = orders.filter(o => new Date(o.orderDate) >= thirtyDaysAgo);
+      const productOrderCount = new Map<string, number>();
+      
+      recentOrders.forEach((o: any) => {
+        const items = o.items || [];
+        items.forEach((item: any) => {
+          const productId = item.productId || '';
+          if (productId) {
+            productOrderCount.set(productId, (productOrderCount.get(productId) || 0) + 1);
+          }
+        });
+      });
+      
+      // Find products missing COGS, sorted by order count
+      const missingCogs = products
+        .filter(p => !p.cogs || p.cogs === '0' || p.cogs === '0.00')
+        .map(p => ({
+          id: p.id,
+          productId: p.productId,
+          name: p.name,
+          image: p.imageUrl || '',
+          price: p.price,
+          orderCount: productOrderCount.get(p.productId) || 0
+        }))
+        .filter(p => p.orderCount > 0)
+        .sort((a, b) => b.orderCount - a.orderCount);
+      
+      res.json(missingCogs);
+    } catch (error) {
+      console.error("Products missing COGS error:", error);
+      res.status(500).json({ error: "Failed to fetch products" });
+    }
+  });
+
   // Analytics Suggestions API - actionable ad targeting recommendations
   app.get("/api/analytics/suggestions", async (req, res) => {
     const storeIdStr = req.query.storeId as string;

@@ -2,7 +2,7 @@ import { Router, Route, Switch, useLocation, Link } from "wouter";
 import { QueryClientProvider, QueryClient, useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { Toaster, toast } from "sonner";
 import { ThemeProvider, useTheme } from "next-themes";
-import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown, Wallet, Lock, Eye, EyeOff, AlertCircle, Settings as SettingsIcon, Pencil, RefreshCw } from "lucide-react";
+import { LayoutDashboard, ShoppingCart, Package, IndianRupee, QrCode, Upload, Zap, LogOut, Sun, Moon, Menu, X, TrendingUp, BarChart3, Shield, AlertTriangle, ChevronLeft, ChevronRight, Store, Plus, Check, ChevronDown, Wallet, Lock, Eye, EyeOff, AlertCircle, Settings as SettingsIcon, Pencil, RefreshCw, Brain } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -17,6 +17,7 @@ import PackingScanner from "@/pages/packing-scanner";
 import ImportCSV from "@/pages/import-csv";
 import Integrations from "@/pages/integrations";
 import Analytics from "@/pages/analytics";
+import Intelligence from "@/pages/intelligence";
 import Admin from "@/pages/admin";
 import AdminLogin from "@/pages/admin-login";
 import Marketing from "@/pages/marketing";
@@ -811,7 +812,7 @@ function AuthenticatedContent({
           {/* Navigation */}
           <nav className="flex-1 p-3 space-y-1 overflow-y-auto" role="navigation">
             <NavLink href="/" icon={LayoutDashboard} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Dashboard"}</NavLink>
-            <NavLink href="/analytics" icon={Package} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Product Performance"}</NavLink>
+            <NavLink href="/intelligence" icon={Brain} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Intelligent Insights"}</NavLink>
             <NavLink href="/orders" icon={ShoppingCart} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Orders"}</NavLink>
             <NavLink href="/import-csv" icon={Upload} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Update Status"}</NavLink>
             <NavLink href="/integrations" icon={Zap} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Integrations"}</NavLink>
@@ -1009,6 +1010,7 @@ function AuthenticatedContent({
               <Route path="/" component={Dashboard} />
               <Route path="/dashboard" component={Dashboard} />
               <Route path="/analytics" component={Analytics} />
+              <Route path="/intelligence" component={Intelligence} />
               <Route path="/orders" component={Orders} />
               <Route path="/products" component={Products} />
               <Route path="/packing-scanner" component={PackingScanner} />
