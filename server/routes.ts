@@ -5842,6 +5842,11 @@ export async function registerRoutes(
           return 'In Transit';
         }
         
+        // Lost mappings - complete loss of product
+        if (s === 'lost' || s.includes('lost') || s === 'missing') {
+          return 'Lost';
+        }
+        
         return null;
       };
       
@@ -5906,8 +5911,8 @@ export async function registerRoutes(
             } else {
               // Update each matching order with CURRENT cost settings
               for (const order of orders) {
-                // Check if CSV is marking this as a final status (Delivered/RTO)
-                const isFinalStatusInCsv = ['delivered', 'rto'].includes(normalizedStatus.toLowerCase());
+                // Check if CSV is marking this as a final status (Delivered/RTO/Lost)
+                const isFinalStatusInCsv = ['delivered', 'rto', 'lost'].includes(normalizedStatus.toLowerCase());
                 
                 // FINALIZED ORDER CHECK: Skip orders that are already finalized (is_final=true)
                 // UNLESS the CSV is marking them as Delivered/RTO (final status can be updated by CSV too)

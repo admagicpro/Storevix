@@ -467,6 +467,10 @@ export default function Orders() {
         totalProfit += Number(order.profit);
       } else if (status === 'rto') {
         totalLoss += shippingCost + adCost;
+      } else if (status === 'lost') {
+        // Lost = complete loss (COGS + shipping + ads)
+        const cogs = Number(order.cogs);
+        totalLoss += cogs + shippingCost + adCost;
       } else if (['cancelled', 'in transit', 'ndr', 'created', 'manifested'].includes(status)) {
         unutilizedCosts += shippingCost + adCost;
       }
@@ -481,6 +485,7 @@ export default function Orders() {
     const statusLower = status.toLowerCase();
     if (statusLower === 'delivered') return 'badge-success';
     if (statusLower === 'rto') return 'badge-danger';
+    if (statusLower === 'lost') return 'badge-danger';
     if (statusLower === 'cancelled') return 'badge-warning';
     if (statusLower === 'created') return 'badge-secondary';
     if (statusLower === 'manifested') return 'badge-info';
@@ -513,6 +518,7 @@ export default function Orders() {
       manifested: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'manifested').length,
       delivered: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'delivered').length,
       rto: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'rto').length,
+      lost: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'lost').length,
       ndr: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'ndr').length,
       cancelled: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'cancelled').length,
       inTransit: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'in transit').length,
@@ -643,6 +649,7 @@ export default function Orders() {
             <SelectItem value="in transit" className="text-xs">In Transit</SelectItem>
             <SelectItem value="delivered" className="text-xs">Delivered</SelectItem>
             <SelectItem value="rto" className="text-xs">RTO</SelectItem>
+            <SelectItem value="lost" className="text-xs">Lost</SelectItem>
             <SelectItem value="ndr" className="text-xs">NDR</SelectItem>
             <SelectItem value="cancelled" className="text-xs">Cancelled</SelectItem>
           </SelectContent>
@@ -729,6 +736,12 @@ export default function Orders() {
           <div className="text-[9px] font-medium text-muted-foreground uppercase">RTO</div>
           <div className="text-sm font-bold text-rose-600 dark:text-rose-400">{statusCounts.rto}</div>
         </div>
+        {statusCounts.lost > 0 && (
+          <div className="bg-gradient-to-br from-red-500/10 to-red-500/5 border border-red-200/50 dark:border-red-800/50 rounded p-1.5">
+            <div className="text-[9px] font-medium text-muted-foreground uppercase">Lost</div>
+            <div className="text-sm font-bold text-red-600 dark:text-red-400">{statusCounts.lost}</div>
+          </div>
+        )}
         <div className="bg-gradient-to-br from-orange-500/10 to-orange-500/5 border border-orange-200/50 dark:border-orange-800/50 rounded p-1.5">
           <div className="text-[9px] font-medium text-muted-foreground uppercase">NDR</div>
           <div className="text-sm font-bold text-orange-600 dark:text-orange-400">{statusCounts.ndr}</div>
@@ -884,6 +897,7 @@ export default function Orders() {
                         const statusLower = order.status.toLowerCase();
                         let displayStatus = order.status;
                         if (statusLower === 'rto') displayStatus = 'RTO';
+                        if (statusLower === 'lost') displayStatus = 'Lost';
                         if (statusLower === 'ndr') displayStatus = 'NDR';
                         
                         return (
@@ -1017,7 +1031,7 @@ export default function Orders() {
                             ? "text-emerald-600 dark:text-emerald-400" 
                             : "text-rose-600 dark:text-rose-400";
                         }
-                        if (status === 'rto') {
+                        if (status === 'rto' || status === 'lost') {
                           return "text-rose-600 dark:text-rose-400";
                         }
                         if (['cancelled', 'in transit', 'ndr', 'created', 'manifested'].includes(status)) {
@@ -1037,6 +1051,12 @@ export default function Orders() {
                         }
                         if (status === 'rto') {
                           const loss = shippingCost + adCost;
+                          return `-${formatIndianNumber(loss)}`;
+                        }
+                        if (status === 'lost') {
+                          // Lost = complete loss (COGS + shipping + ads)
+                          const cogs = Number(order.cogs);
+                          const loss = cogs + shippingCost + adCost;
                           return `-${formatIndianNumber(loss)}`;
                         }
                         if (status === 'cancelled') {
