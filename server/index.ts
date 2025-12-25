@@ -5,7 +5,7 @@ import connectPgSimple from "connect-pg-simple";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
-// Background sync removed - now sync on-demand only when user opens dashboard
+import { autoRegisterWebhooksForAllStores } from "./sync-service";
 import pg from "pg";
 
 const app = express();
@@ -148,6 +148,13 @@ app.use((req, res, next) => {
       log(`serving on port ${port}`);
       // Background sync removed - sync happens on-demand when user opens dashboard
       log("Sync service: on-demand only (no background polling)");
+      
+      // Auto-register webhooks for all stores that don't have them (runs in background)
+      setTimeout(() => {
+        autoRegisterWebhooksForAllStores().catch(err => {
+          console.error("[webhooks] Auto-registration failed:", err);
+        });
+      }, 5000); // Wait 5 seconds for server to fully start
     },
   );
 })();

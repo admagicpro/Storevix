@@ -1,5 +1,5 @@
 import { storage } from "./storage";
-import { fetchShopifyOrders, fetchShopifyProducts, transformShopifyOrder, transformShopifyProduct, buildProductImageMap, fetchFulfillmentEvents, getStatusFromFulfillmentEvents } from "./shopify";
+import { fetchShopifyOrders, fetchShopifyProducts, transformShopifyOrder, transformShopifyProduct, buildProductImageMap, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, registerShopifyWebhooks, getShopifyWebhooks } from "./shopify";
 import { getDailyAdSpend } from "./meta-ads";
 import { syncOrdersWithShiprocket } from "./shiprocket";
 import { syncOrdersWithDelhivery } from "./delhivery";
@@ -874,6 +874,61 @@ export function startSyncService() {
   setInterval(() => {
     syncAllStores();
   }, SYNC_INTERVAL);
+}
+
+// Auto-register webhooks for all stores that don't have them
+export async function autoRegisterWebhooksForAllStores(): Promise<void> {
+  const webhookBaseUrl = process.env.APP_URL || 'https://storevix.com';
+  console.log(`[webhooks] Auto-registering webhooks for all stores (base URL: ${webhookBaseUrl})`);
+  
+  try {
+    const stores = await storage.getStores();
+    let registered = 0;
+    let skipped = 0;
+    let failed = 0;
+    
+    for (const store of stores) {
+      // Skip stores without Shopify connection
+      if (!store.shopifyUrl || !store.shopifyAccessToken) {
+        continue;
+      }
+      
+      try {
+        // Check if webhooks already exist
+        const existingWebhooks = await getShopifyWebhooks(store.shopifyUrl, store.shopifyAccessToken);
+        const ourWebhooks = existingWebhooks.filter((w: any) => 
+          w.address.includes("/api/webhooks/shopify/")
+        );
+        
+        // Only register if no webhooks exist
+        if (ourWebhooks.length === 0) {
+          console.log(`[webhooks] Registering webhooks for store ${store.id}: ${store.name}`);
+          const result = await registerShopifyWebhooks(
+            store.shopifyUrl,
+            store.shopifyAccessToken,
+            webhookBaseUrl
+          );
+          
+          if (result.success) {
+            registered++;
+            console.log(`[webhooks] ✓ Registered ${result.registered.length} webhooks for store ${store.id}`);
+          } else {
+            failed++;
+            console.warn(`[webhooks] ✗ Failed to register some webhooks for store ${store.id}:`, result.errors);
+          }
+        } else {
+          skipped++;
+        }
+      } catch (err) {
+        failed++;
+        console.error(`[webhooks] Error processing store ${store.id}:`, err);
+      }
+    }
+    
+    console.log(`[webhooks] Auto-registration complete: ${registered} registered, ${skipped} already had webhooks, ${failed} failed`);
+  } catch (error) {
+    console.error("[webhooks] Error in auto-register:", error);
+  }
 }
 
 // ============================================

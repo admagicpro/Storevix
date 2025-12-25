@@ -7385,7 +7385,7 @@ export async function registerRoutes(
     
     try {
       const webhookBaseUrl = process.env.APP_URL || 'https://storevix.com';
-      const stores = await storage.getAllStores();
+      const stores = await storage.getStores();
       const results: { storeId: number; storeName: string; success: boolean; registered: number; errors?: string[] }[] = [];
       
       for (const store of stores) {

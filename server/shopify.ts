@@ -1059,18 +1059,13 @@ export async function registerShopifyWebhooks(
   const errors: string[] = [];
   
   // Webhook topics we want to register
-  // Includes order/fulfillment webhooks AND mandatory GDPR compliance webhooks
+  // Order & Fulfillment webhooks only (GDPR webhooks only work with public Shopify apps)
   const webhookTopics = [
-    // Order & Fulfillment webhooks (for real-time sync)
     { topic: "orders/create", address: `${webhookBaseUrl}/api/webhooks/shopify/orders/create` },
     { topic: "orders/updated", address: `${webhookBaseUrl}/api/webhooks/shopify/orders/updated` },
     { topic: "orders/cancelled", address: `${webhookBaseUrl}/api/webhooks/shopify/orders/cancelled` },
     { topic: "fulfillments/create", address: `${webhookBaseUrl}/api/webhooks/shopify/fulfillments` },
     { topic: "fulfillments/update", address: `${webhookBaseUrl}/api/webhooks/shopify/fulfillments` },
-    // GDPR Compliance webhooks (mandatory for Shopify App Store)
-    { topic: "customers/data_request", address: `${webhookBaseUrl}/api/webhooks/shopify/customers/data_request` },
-    { topic: "customers/redact", address: `${webhookBaseUrl}/api/webhooks/shopify/customers/redact` },
-    { topic: "shop/redact", address: `${webhookBaseUrl}/api/webhooks/shopify/shop/redact` },
   ];
   
   // First, get existing webhooks
