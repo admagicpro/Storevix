@@ -6997,6 +6997,10 @@ export async function registerRoutes(
       manifested,
       activeOrders, // non-cancelled orders
       
+      // Finalized vs Incomplete order counts
+      finalized: delivered + rto + lost, // Orders with final delivery outcome
+      incomplete: inTransit + ndr + created + manifested, // Orders still in process
+      
       // Profit metrics (Storevix logic)
       profit,
       loss,

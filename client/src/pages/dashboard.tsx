@@ -1241,6 +1241,24 @@ export default function Dashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-1.5 px-3 pb-3">
+            {/* Finalized vs Incomplete Summary */}
+            <div className="grid grid-cols-2 gap-2 mb-2">
+              <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800">
+                <div className="flex items-center gap-1 mb-0.5">
+                  <CheckCircle className="h-3 w-3 text-emerald-500" />
+                  <span className="text-[10px] text-emerald-700 dark:text-emerald-300">Finalized</span>
+                </div>
+                <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{kpiData.finalized || 0}</p>
+              </div>
+              <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+                <div className="flex items-center gap-1 mb-0.5">
+                  <Clock className="h-3 w-3 text-amber-500" />
+                  <span className="text-[10px] text-amber-700 dark:text-amber-300">Incomplete</span>
+                </div>
+                <p className="text-lg font-bold text-amber-600 dark:text-amber-400">{kpiData.incomplete || 0}</p>
+              </div>
+            </div>
+            
             <div className="flex items-center justify-between p-2 rounded bg-slate-50 dark:bg-slate-700/50">
               <div className="flex items-center gap-1.5">
                 <div className="w-1.5 h-1.5 rounded-full bg-slate-400" />
