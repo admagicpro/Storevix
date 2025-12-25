@@ -7546,7 +7546,8 @@ export async function registerRoutes(
           nextWeek: Math.round(totalDailyRate * 7),
           twoWeeks: Math.round(totalDailyRate * 14),
           hasVariants: variantData.length > 1,
-          variants: variantData.length > 1 ? variantData : []
+          variants: variantData.length > 1 ? variantData : [],
+          cogs: mainProduct.cogs || null
         });
       });
       

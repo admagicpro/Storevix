@@ -1,16 +1,19 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Package, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, PackageSearch, ChevronRight } from "lucide-react";
+import { Package, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, PackageSearch, ChevronRight, CheckCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
+import { updateProductCogs } from "@/lib/api";
+import { toast } from "sonner";
 
-type SortField = 'name' | 'dailyRate' | 'nextWeek' | 'twoWeeks';
+type SortField = 'name' | 'ordersInPeriod' | 'dailyRate' | 'nextWeek' | 'twoWeeks';
 type SortDirection = 'asc' | 'desc';
 type DateRange = '7days' | '30days' | 'thisMonth' | 'lastMonth' | 'all';
 
@@ -57,13 +60,16 @@ interface InventoryProduct {
   twoWeeks: number;
   hasVariants: boolean;
   variants: InventoryVariant[];
+  cogs?: string | null;
 }
 
 export default function InventoryPlanner() {
   const { storeId, loading: storeLoading } = useStoreId();
+  const queryClient = useQueryClient();
   const [sort, setSort] = useState<{ field: SortField; direction: SortDirection }>({ field: 'dailyRate', direction: 'desc' });
   const [dateRange, setDateRange] = useState<DateRange>('7days');
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
+  const [editingCogs, setEditingCogs] = useState<Record<string, string>>({});
   
   const { startDate, endDate } = getDateRange(dateRange);
 
@@ -79,6 +85,34 @@ export default function InventoryPlanner() {
       return res.json() as Promise<InventoryProduct[]>;
     },
     enabled: !!storeId,
+  });
+
+  const { data: dbProducts } = useQuery({
+    queryKey: ["/api/products", storeId],
+    queryFn: async () => {
+      if (!storeId) return [];
+      const res = await fetch(`/api/products?storeId=${storeId}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!storeId,
+  });
+
+  const updateCogsMutation = useMutation({
+    mutationFn: async ({ productId, cogs }: { productId: string; cogs: string }) => {
+      const dbProduct = dbProducts?.find((p: any) => p.productId === productId);
+      if (!dbProduct) throw new Error("Product not found in database");
+      return updateProductCogs(dbProduct.id, cogs);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/products", storeId] });
+      toast.success("COGS updated");
+      setEditingCogs({});
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || "Failed to update COGS");
+    }
   });
 
   const handleSort = (field: SortField) => {
@@ -183,12 +217,14 @@ export default function InventoryPlanner() {
               </div>
             ) : (
               <div className="space-y-2">
-                <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
-                  <span className="w-8"></span>
-                  <span className="min-w-[180px] flex-1">Product</span>
-                  <SortButton field="dailyRate" label="Daily Rate" />
-                  <SortButton field="nextWeek" label="Next Week" />
-                  <SortButton field="twoWeeks" label="2 Weeks" />
+                <div className="grid grid-cols-[24px_minmax(140px,200px)_70px_70px_70px_70px_70px] gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground items-center">
+                  <span></span>
+                  <SortButton field="name" label="Product" />
+                  <span className="text-center"><SortButton field="ordersInPeriod" label="Orders" /></span>
+                  <span className="text-center"><SortButton field="dailyRate" label="Rate" /></span>
+                  <span className="text-center"><SortButton field="nextWeek" label="7 Days" /></span>
+                  <span className="text-center"><SortButton field="twoWeeks" label="14 Days" /></span>
+                  <span className="text-center">COGS</span>
                 </div>
                 <ScrollArea className="h-[500px]">
                   <div className="space-y-1">
@@ -196,13 +232,13 @@ export default function InventoryPlanner() {
                       <div key={product.productId}>
                         <div
                           className={cn(
-                            "flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-muted/50 transition-colors",
+                            "grid grid-cols-[24px_minmax(140px,200px)_70px_70px_70px_70px_70px] gap-2 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors items-center",
                             product.hasVariants && "cursor-pointer"
                           )}
                           onClick={() => product.hasVariants && toggleExpanded(product.productId)}
                           data-testid={`inventory-row-${idx}`}
                         >
-                          <div className="w-8 flex items-center justify-center">
+                          <div className="flex items-center justify-center">
                             {product.hasVariants ? (
                               <ChevronRight 
                                 className={cn(
@@ -215,72 +251,113 @@ export default function InventoryPlanner() {
                             )}
                           </div>
                           
-                          <div className="flex items-center gap-3 min-w-[180px] flex-1">
+                          <div className="flex items-center gap-2">
                             {product.image ? (
-                              <img src={product.image} alt="" className="h-10 w-10 rounded-lg object-cover flex-shrink-0" />
+                              <img src={product.image} alt="" className="h-8 w-8 rounded object-cover flex-shrink-0" />
                             ) : (
-                              <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
-                                <Package className="h-5 w-5 text-muted-foreground" />
+                              <div className="h-8 w-8 rounded bg-muted flex items-center justify-center flex-shrink-0">
+                                <Package className="h-4 w-4 text-muted-foreground" />
                               </div>
                             )}
                             <div className="min-w-0 flex-1">
                               <Tooltip>
                                 <TooltipTrigger asChild>
-                                  <span className="font-medium text-sm block truncate max-w-[200px]">
-                                    {truncateText(product.name, 30)}
+                                  <span className="font-medium text-sm block truncate">
+                                    {truncateText(product.name, 18)}
                                   </span>
                                 </TooltipTrigger>
-                                {product.name.length > 30 && (
+                                {product.name.length > 18 && (
                                   <TooltipContent side="top" className="max-w-[300px]">
                                     <p>{product.name}</p>
                                   </TooltipContent>
                                 )}
                               </Tooltip>
-                              <div className="flex items-center gap-2">
-                                {product.hasVariants && (
-                                  <span className="text-xs text-muted-foreground">
-                                    {product.variants.length} variants
-                                  </span>
-                                )}
+                              {product.hasVariants && (
                                 <span className="text-xs text-muted-foreground">
-                                  {product.ordersInPeriod} orders
+                                  {product.variants.length} variants
                                 </span>
-                              </div>
+                              )}
                             </div>
                           </div>
                           
-                          <div className="text-sm text-center w-24">
-                            <span className="font-semibold text-primary">{product.dailyRate}</span>
-                            <span className="text-xs text-muted-foreground ml-1">/day</span>
+                          <div className="text-sm text-center">
+                            <span className="font-semibold text-primary">{product.ordersInPeriod}</span>
                           </div>
                           
-                          <div className="text-sm text-center w-24">
-                            <span className="font-semibold">{product.nextWeek}</span>
-                            <span className="text-xs text-muted-foreground ml-1">units</span>
+                          <div className="text-sm text-center">
+                            <span className="font-medium">{product.dailyRate}</span>
+                            <span className="text-xs text-muted-foreground">/d</span>
                           </div>
                           
-                          <div className="text-sm text-center w-24">
-                            <span className="font-semibold">{product.twoWeeks}</span>
-                            <span className="text-xs text-muted-foreground ml-1">units</span>
+                          <div className="text-sm text-center">
+                            <span className="font-medium">{product.nextWeek}</span>
+                          </div>
+                          
+                          <div className="text-sm text-center">
+                            <span className="font-medium">{product.twoWeeks}</span>
+                          </div>
+                          
+                          <div className="text-center" onClick={(e) => e.stopPropagation()}>
+                            {editingCogs[product.productId] !== undefined ? (
+                              <div className="flex items-center gap-1 justify-center">
+                                <Input
+                                  type="number"
+                                  value={editingCogs[product.productId]}
+                                  onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
+                                  className="h-6 w-12 text-xs px-1"
+                                  placeholder="₹"
+                                />
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-6 w-6 p-0"
+                                  onClick={() => {
+                                    updateCogsMutation.mutate({ productId: product.productId, cogs: editingCogs[product.productId] });
+                                  }}
+                                >
+                                  <CheckCircle className="h-3 w-3 text-green-500" />
+                                </Button>
+                              </div>
+                            ) : (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingCogs({ ...editingCogs, [product.productId]: product.cogs || '' });
+                                }}
+                                className={cn(
+                                  "text-xs hover:bg-muted px-2 py-1 rounded",
+                                  !product.cogs && "text-muted-foreground"
+                                )}
+                              >
+                                {product.cogs ? `₹${product.cogs}` : 'Set'}
+                              </button>
+                            )}
                           </div>
                         </div>
                         
                         {product.hasVariants && expandedProducts.has(product.productId) && (
-                          <div className="ml-11 mr-3 mb-2 pl-4 border-l-2 border-muted space-y-1">
+                          <div className="ml-9 mr-3 mb-2 pl-4 border-l-2 border-muted space-y-1">
+                            <div className="grid grid-cols-[minmax(120px,180px)_60px_60px_60px_60px] gap-2 px-3 py-1.5 text-xs text-muted-foreground items-center">
+                              <span>Variant</span>
+                              <span className="text-center">Orders</span>
+                              <span className="text-center">Rate</span>
+                              <span className="text-center">7 Days</span>
+                              <span className="text-center">14 Days</span>
+                            </div>
                             {product.variants.map((variant, vIdx) => (
                               <div
                                 key={vIdx}
-                                className="flex items-center gap-3 px-3 py-2 rounded-lg bg-muted/30 text-sm"
+                                className="grid grid-cols-[minmax(120px,180px)_60px_60px_60px_60px] gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm items-center"
                                 data-testid={`variant-row-${idx}-${vIdx}`}
                               >
-                                <div className="min-w-[180px] flex-1">
+                                <div className="min-w-0">
                                   <Tooltip>
                                     <TooltipTrigger asChild>
-                                      <span className="text-muted-foreground truncate block max-w-[180px]">
-                                        {truncateText(variant.title, 25)}
+                                      <span className="text-muted-foreground truncate block text-xs">
+                                        {truncateText(variant.title, 20)}
                                       </span>
                                     </TooltipTrigger>
-                                    {variant.title.length > 25 && (
+                                    {variant.title.length > 20 && (
                                       <TooltipContent side="top">
                                         <p>{variant.title}</p>
                                       </TooltipContent>
@@ -288,16 +365,19 @@ export default function InventoryPlanner() {
                                   </Tooltip>
                                 </div>
                                 
-                                <div className="text-center w-24">
-                                  <span className="font-medium">{variant.dailyRate}</span>
-                                  <span className="text-xs text-muted-foreground ml-1">/day</span>
+                                <div className="text-center text-xs">
+                                  <span className="font-medium">{variant.ordersInPeriod}</span>
                                 </div>
                                 
-                                <div className="text-center w-24">
+                                <div className="text-center text-xs">
+                                  <span className="font-medium">{variant.dailyRate}</span>
+                                </div>
+                                
+                                <div className="text-center text-xs">
                                   <span className="font-medium">{variant.nextWeek}</span>
                                 </div>
                                 
-                                <div className="text-center w-24">
+                                <div className="text-center text-xs">
                                   <span className="font-medium">{variant.twoWeeks}</span>
                                 </div>
                               </div>
