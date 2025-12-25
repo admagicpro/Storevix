@@ -1,5 +1,5 @@
 import { storage } from "./storage";
-import { fetchShopifyOrders, fetchShopifyProducts, transformShopifyOrder, transformShopifyProduct, buildProductImageMap, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, registerShopifyWebhooks, getShopifyWebhooks } from "./shopify";
+import { fetchShopifyOrders, fetchShopifyOrdersRESTStreaming, fetchShopifyProducts, transformShopifyOrder, transformShopifyProduct, buildProductImageMap, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, registerShopifyWebhooks, getShopifyWebhooks } from "./shopify";
 import { getDailyAdSpend } from "./meta-ads";
 import { syncOrdersWithShiprocket } from "./shiprocket";
 import { syncOrdersWithDelhivery } from "./delhivery";
@@ -1135,7 +1135,8 @@ async function backgroundSyncStore(storeId: number, syncType: SyncType): Promise
   }
 }
 
-// Shopify-specific sync helper - delegates to existing sync logic
+// Shopify-specific sync helper - uses streaming to avoid memory exhaustion
+// Processes orders page-by-page (250 at a time) instead of loading all into memory
 async function syncShopifyForStore(store: any): Promise<void> {
   if (!store.shopifyAccessToken || !store.shopifyUrl) return;
 
@@ -1144,39 +1145,65 @@ async function syncShopifyForStore(store: any): Promise<void> {
     const products = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
     const imageMap = buildProductImageMap(products);
     
-    // Sync products to database
+    // Sync products to database (products are typically <1000, so this is fine)
+    console.log(`[sync:shopify] Syncing ${products.length} products for store ${store.id}`);
     for (const product of products) {
       const transformed = transformShopifyProduct(product, store.id);
       await storage.createProduct({ ...transformed, storeId: store.id });
     }
 
-    // Fetch and sync orders
-    const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
-    const existingOrders = await storage.getOrders(store.id);
-    const existingOrderMap = new Map(existingOrders.map(o => [o.orderId, o]));
+    // Use streaming approach for orders - process each page as it's fetched
+    // This avoids loading all 13k+ orders into memory at once
+    let processedCount = 0;
+    let newOrderCount = 0;
+    let updatedOrderCount = 0;
+    let skippedCount = 0;
 
-    for (const shopifyOrder of shopifyOrders) {
-      const existing = existingOrderMap.get(shopifyOrder.id.toString());
-      
-      // Check if we can update this order (based on status source priority)
-      if (existing && !canShopifyOverrideStatus(existing.statusSource)) {
-        continue; // Skip - has higher priority source
-      }
+    console.log(`[sync:shopify] Starting streaming order sync for store ${store.id}`);
 
-      const transformed = transformShopifyOrder(shopifyOrder, store.id, imageMap);
-      if (existing) {
-        await storage.updateOrder(existing.id, transformed);
-      } else {
-        await storage.createOrder({ ...transformed, storeId: store.id });
+    await fetchShopifyOrdersRESTStreaming(
+      store.shopifyUrl,
+      store.shopifyAccessToken,
+      async (ordersPage, pageNum, totalSoFar) => {
+        // Process this page of orders immediately
+        for (const shopifyOrder of ordersPage) {
+          try {
+            // Query existing order from DB (efficient single lookup)
+            const existing = await storage.getOrderByOrderId(store.id, shopifyOrder.id.toString());
+            
+            // Check if we can update this order (based on status source priority)
+            if (existing && !canShopifyOverrideStatus(existing.statusSource)) {
+              skippedCount++;
+              continue; // Skip - has higher priority source (CSV, courier, etc.)
+            }
+
+            const transformed = transformShopifyOrder(shopifyOrder, store.id, imageMap);
+            if (existing) {
+              await storage.updateOrder(existing.id, transformed);
+              updatedOrderCount++;
+            } else {
+              await storage.createOrder({ ...transformed, storeId: store.id });
+              newOrderCount++;
+            }
+            processedCount++;
+          } catch (orderError) {
+            console.error(`[sync:shopify] Error processing order ${shopifyOrder.name || shopifyOrder.id}:`, orderError);
+          }
+        }
+
+        // Log progress every 5 pages
+        if (pageNum % 5 === 0) {
+          console.log(`[sync:shopify] Page ${pageNum}: ${processedCount} processed, ${newOrderCount} new, ${updatedOrderCount} updated, ${skippedCount} skipped`);
+        }
       }
-    }
+    );
 
     // Update last synced timestamp
     await storage.updateStore(store.id, { shopifyLastSyncedAt: new Date() } as any);
     
-    console.log(`[background-sync] Shopify sync complete for store ${store.id}`);
+    console.log(`[sync:shopify] Sync complete for store ${store.id}: ${processedCount} orders processed (${newOrderCount} new, ${updatedOrderCount} updated, ${skippedCount} skipped)`);
   } catch (error) {
-    console.error(`[background-sync] Shopify sync error for store ${store.id}:`, error);
+    console.error(`[sync:shopify] Shopify sync error for store ${store.id}:`, error);
     throw error;
   }
 }

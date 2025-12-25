@@ -174,6 +174,90 @@ export async function fetchShopifyOrdersREST(storeUrl: string, accessToken: stri
   }
 }
 
+// Streaming REST API method - processes orders page by page to avoid memory exhaustion
+// This is the memory-efficient version that processes each page immediately
+export async function fetchShopifyOrdersRESTStreaming(
+  storeUrl: string, 
+  accessToken: string,
+  onPageFetched: (orders: any[], pageNum: number, totalSoFar: number) => Promise<void>
+): Promise<{ totalOrders: number; totalPages: number }> {
+  let totalOrders = 0;
+  let pageCount = 0;
+  
+  const cleanStoreUrl = normalizeStoreUrl(storeUrl);
+  
+  // Fetch orders from the last 5 years to get full history
+  const fiveYearsAgo = new Date();
+  fiveYearsAgo.setFullYear(fiveYearsAgo.getFullYear() - 5);
+  const createdAtMin = fiveYearsAgo.toISOString();
+  
+  try {
+    let pageInfo: string | null = null;
+    let hasNextPage = true;
+    
+    while (hasNextPage) {
+      let url = `https://${cleanStoreUrl}/admin/api/2024-10/orders.json?status=any&limit=250&created_at_min=${createdAtMin}`;
+      
+      if (pageInfo) {
+        url = pageInfo;
+      }
+      
+      const response = await fetchWithRateLimit(url, {
+        headers: {
+          "X-Shopify-Access-Token": accessToken,
+          "Content-Type": "application/json",
+        },
+      });
+
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          throw new Error(`Shopify API: Access denied - please check your access token has the required permissions (read_orders, read_products)`);
+        }
+        if (response.status === 404) {
+          throw new Error(`Shopify API: Store not found - please verify your store URL is correct`);
+        }
+        throw new Error(`Shopify API error: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      const orders = data.orders || [];
+      totalOrders += orders.length;
+      pageCount++;
+      
+      // Process this page immediately - memory efficient
+      await onPageFetched(orders, pageCount, totalOrders);
+      
+      // Log progress every 10 pages
+      if (pageCount % 10 === 0) {
+        console.log(`[shopify] REST Streaming: Processed ${totalOrders} orders (${pageCount} pages)...`);
+      }
+      
+      // Check for next page using Link header
+      const linkHeader = response.headers.get('Link');
+      if (linkHeader) {
+        const nextMatch = linkHeader.match(/<([^>]+)>;\s*rel="next"/);
+        if (nextMatch) {
+          pageInfo = nextMatch[1];
+        } else {
+          hasNextPage = false;
+        }
+      } else {
+        hasNextPage = false;
+      }
+      
+      if (hasNextPage) {
+        await delay(200);
+      }
+    }
+
+    console.log(`[shopify] REST Streaming: Completed: processed ${totalOrders} total orders in ${pageCount} pages`);
+    return { totalOrders, totalPages: pageCount };
+  } catch (error) {
+    console.error("Failed to fetch orders from Shopify REST API (streaming):", error);
+    throw error;
+  }
+}
+
 // GraphQL API method for fetching orders - required for Shopify app approval
 // Use this only for OAuth-connected stores that require GraphQL
 export async function fetchShopifyOrdersGraphQL(storeUrl: string, accessToken: string) {
