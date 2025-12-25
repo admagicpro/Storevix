@@ -131,9 +131,15 @@ export function shouldSyncOrder(status: string, statusSource: string | null | un
     return true;
   }
   
+  // Always sync if status source is "auto_aged" - these were auto-finalized due to age
+  // and can be updated by courier APIs or CSV
+  if (source === "auto_aged") {
+    return true;
+  }
+  
   // Don't sync if final status came from a reliable source (courier API or CSV)
   if (isFinalStatus(normalizedStatus)) {
-    const reliableSources = ["shiprocket", "delhivery", "expressfly", "ithinklogistics", "csv_import", "csv", "webhook"];
+    const reliableSources = ["shiprocket", "delhivery", "expressfly", "ithinklogistics", "csv_import", "csv", "webhook", "shipping_api"];
     if (reliableSources.includes(source)) {
       return false; // Already have final status from reliable source
     }
@@ -144,15 +150,18 @@ export function shouldSyncOrder(status: string, statusSource: string | null | un
 }
 
 // Status source priority (higher = more authoritative)
+// auto_aged = automatically finalized due to age (60+ days), can be overridden by CSV/shipping
 export const STATUS_SOURCE_PRIORITY: Record<string, number> = {
   "shiprocket": 100,
   "delhivery": 100,
   "expressfly": 100,
   "ithinklogistics": 100,
+  "shipping_api": 100,
   "webhook": 100,
   "csv_import": 80,
   "csv": 80,
   "true": 80,
+  "auto_aged": 20,
   "shopify": 10,
 };
 

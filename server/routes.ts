@@ -5916,12 +5916,15 @@ export async function registerRoutes(
                 
                 // FINALIZED ORDER CHECK: Skip orders that are already finalized (is_final=true)
                 // UNLESS the CSV is marking them as Delivered/RTO (final status can be updated by CSV too)
+                // OR the order was auto_aged (automatically finalized due to age - can be overridden by CSV)
                 // Handle both camelCase (isFinal) and snake_case (is_final) from storage
                 const isFinalOrder = (order as any).isFinal === true || (order as any).is_final === true;
+                const finalSource = ((order as any).finalStatusSource || (order as any).final_status_source || "").toLowerCase();
+                const isAutoAged = finalSource === "auto_aged";
                 
-                if (isFinalOrder && !isFinalStatusInCsv) {
-                  // Skip this order - it's finalized and CSV isn't marking it as final status
-                  console.log(`[csv-import] Skipping ${order.orderNumber} (AWB: ${awb}) - order is finalized (is_final=true)`);
+                if (isFinalOrder && !isFinalStatusInCsv && !isAutoAged) {
+                  // Skip this order - it's finalized by courier/shipping and CSV isn't marking it as final status
+                  console.log(`[csv-import] Skipping ${order.orderNumber} (AWB: ${awb}) - order is finalized by ${finalSource}`);
                   skippedCourier++;
                   continue;
                 }

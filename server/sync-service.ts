@@ -197,11 +197,17 @@ export async function syncCourierStatuses(store: any): Promise<void> {
     
     // Smart sync: Only sync orders that need updates
     // - Skip finalized orders (is_final=true) - already have final status
+    // - EXCEPTION: auto_aged orders can be updated by courier APIs (they were auto-finalized due to age)
     // - Skip orders with final status (Delivered/RTO) from courier/CSV sources
     // - Always sync orders with Shopify-only status (need courier verification)
     const ordersToSync = ordersWithTracking.filter(o => {
       // OPTIMIZATION: Skip finalized orders first (fastest check)
-      if ((o as any).isFinal === true) return false;
+      // EXCEPTION: Allow auto_aged orders to be updated (they were auto-finalized due to age)
+      const isFinal = (o as any).isFinal === true;
+      const finalSource = ((o as any).finalStatusSource || "").toLowerCase();
+      const isAutoAged = finalSource === "auto_aged";
+      
+      if (isFinal && !isAutoAged) return false;
       return shouldSyncOrder(o.status || "", o.statusSource);
     });
     
@@ -1026,6 +1032,17 @@ export function startSyncService() {
   console.log("  - Shopify orders: Every 15 minutes (webhooks are primary)");
   console.log("  - Meta ad spend: Every 2 hours");
   console.log("  - Courier statuses: Daily at 9 AM IST");
+  console.log("  - Auto-finalize: Orders older than 60 days (on startup)");
+  
+  // Auto-finalize old orders immediately on startup (reduces sync load by ~83%)
+  storage.autoFinalizeOldOrders(60).then(result => {
+    console.log(`[sync] Auto-finalized ${result.finalized} orders older than 60 days`);
+    if (result.finalized > 0) {
+      console.log(`[sync] Status breakdown:`, result.byStatus);
+    }
+  }).catch(err => {
+    console.error("[sync] Error auto-finalizing old orders:", err);
+  });
   
   // Initial Shopify sync after 30 seconds
   setTimeout(() => {

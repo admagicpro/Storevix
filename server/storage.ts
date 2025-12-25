@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
-import { eq, desc, and, like, or, gte, lte, sql as drizzleSql, inArray } from "drizzle-orm";
+import { eq, desc, and, like, or, gte, lte, lt, sql as drizzleSql, inArray } from "drizzle-orm";
 import * as schema from "@shared/schema";
 import * as bcrypt from "bcryptjs";
 import type {
@@ -165,6 +165,7 @@ export interface IStorage {
   createOrder(order: InsertOrder): Promise<Order>;
   updateOrder(id: number, order: UpdateOrder): Promise<Order | undefined>;
   bulkUpdateOrderStatus(updates: Array<{ orderId: string; status: string; storeId: number }>): Promise<void>;
+  autoFinalizeOldOrders(ageDays?: number): Promise<{ finalized: number; byStatus: Record<string, number> }>;
   deleteDemoOrders(storeId: number): Promise<number>;
   deleteDemoProducts(storeId: number): Promise<number>;
   getOrderKPIsSQL(storeId: number, startDate?: Date, endDate?: Date): Promise<OrderKPIs>;
@@ -814,6 +815,57 @@ export class DatabaseStorage implements IStorage {
         });
       }
     }
+  }
+
+  async autoFinalizeOldOrders(ageDays: number = 60): Promise<{ finalized: number; byStatus: Record<string, number> }> {
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - ageDays);
+    
+    // First, get status breakdown for reporting
+    const oldOrders = await db.select({
+      status: schema.orders.status,
+      count: drizzleSql<number>`count(*)::int`,
+    })
+      .from(schema.orders)
+      .where(
+        and(
+          eq(schema.orders.isFinal, false),
+          lt(schema.orders.orderDate, cutoffDate)
+        )
+      )
+      .groupBy(schema.orders.status);
+    
+    const byStatus: Record<string, number> = {};
+    let totalToFinalize = 0;
+    for (const row of oldOrders) {
+      const status = row.status || "In Transit";
+      byStatus[status] = row.count;
+      totalToFinalize += row.count;
+    }
+    
+    if (totalToFinalize === 0) {
+      console.log(`[storage] No orders older than ${ageDays} days to auto-finalize`);
+      return { finalized: 0, byStatus };
+    }
+    
+    // Batch update all old orders at once (much faster than one-by-one)
+    console.log(`[storage] Auto-finalizing ${totalToFinalize} orders older than ${ageDays} days...`);
+    
+    await db.update(schema.orders)
+      .set({
+        isFinal: true,
+        finalStatusSource: "auto_aged",
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(schema.orders.isFinal, false),
+          lt(schema.orders.orderDate, cutoffDate)
+        )
+      );
+    
+    console.log(`[storage] Auto-finalized ${totalToFinalize} orders older than ${ageDays} days`);
+    return { finalized: totalToFinalize, byStatus };
   }
 
   async deleteDemoOrders(storeId: number): Promise<number> {
