@@ -443,17 +443,7 @@ export async function getActiveAdsWithUrls(
     // Map ads to their landing URLs and extract product handles
     const activeAds: ActiveAdWithUrl[] = ads.map(ad => {
       const landingUrl = creativeMap.get(ad.creative?.id || '') || null;
-      let productHandle: string | null = null;
-      
-      if (landingUrl) {
-        // Extract product handle from URL patterns:
-        // /products/product-handle
-        // /collections/xxx/products/product-handle
-        const productMatch = landingUrl.match(/\/products\/([^/?#]+)/i);
-        if (productMatch) {
-          productHandle = productMatch[1].toLowerCase();
-        }
-      }
+      const productHandle = extractProductHandleFromUrl(landingUrl || '');
       
       return {
         adId: ad.id,
@@ -464,7 +454,9 @@ export async function getActiveAdsWithUrls(
       };
     });
     
-    console.log(`[meta-ads] Extracted ${activeAds.filter(a => a.productHandle).length} product handles from active ads`);
+    // Dedupe handles and log summary
+    const uniqueHandles = new Set(activeAds.map(a => a.productHandle).filter(Boolean));
+    console.log(`[meta-ads] Extracted ${uniqueHandles.size} unique product handles from ${ads.length} active ads`);
     
     return activeAds;
   } catch (error) {
@@ -476,13 +468,34 @@ export async function getActiveAdsWithUrls(
 export function extractProductHandleFromUrl(url: string): string | null {
   if (!url) return null;
   
-  // Match /products/handle pattern
-  const productMatch = url.match(/\/products\/([^/?#]+)/i);
-  if (productMatch) {
-    return productMatch[1].toLowerCase();
+  try {
+    // Normalize URL - strip query params and hash
+    let cleanUrl = url.split('?')[0].split('#')[0];
+    cleanUrl = cleanUrl.toLowerCase();
+    
+    // Handle various Shopify URL patterns:
+    // /products/product-handle
+    // /product/product-handle (alternate format)
+    // /collections/xxx/products/product-handle
+    // /*/products/product-handle (any prefix)
+    
+    // Pattern 1: /products/handle or /product/handle
+    const productsMatch = cleanUrl.match(/\/products?\/([a-z0-9][a-z0-9\-_]*[a-z0-9]|[a-z0-9])/i);
+    if (productsMatch) {
+      return productsMatch[1].toLowerCase();
+    }
+    
+    // Pattern 2: collections/.../products/handle
+    const collectionsMatch = cleanUrl.match(/\/collections\/[^\/]+\/products?\/([a-z0-9][a-z0-9\-_]*[a-z0-9]|[a-z0-9])/i);
+    if (collectionsMatch) {
+      return collectionsMatch[1].toLowerCase();
+    }
+    
+    return null;
+  } catch (err) {
+    console.error("Error extracting product handle from URL:", url, err);
+    return null;
   }
-  
-  return null;
 }
 
 // ==================== ROAS Optimization Engine ====================

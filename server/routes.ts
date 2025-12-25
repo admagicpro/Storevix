@@ -7653,11 +7653,18 @@ export async function registerRoutes(
       
       // Look up product handles and images from products table
       const productImageMap = new Map<string, string>();
-      const productHandleMap = new Map<string, string>(); // productId -> handle
+      const productHandleMap = new Map<string, string>(); // productId -> normalized handle
       products.forEach(p => {
         if (p.imageUrl) productImageMap.set(p.productId, p.imageUrl);
-        // Extract handle from product name or use productId
-        const handle = (p.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || p.productId;
+        // Extract handle from product name - normalize to match Shopify URL handles
+        // Shopify handles are lowercase, alphanumeric with hyphens
+        const handle = (p.name || '')
+          .toLowerCase()
+          .replace(/[^a-z0-9\s-]/g, '') // Remove special chars except spaces and hyphens
+          .replace(/\s+/g, '-')          // Replace spaces with hyphens
+          .replace(/-+/g, '-')           // Collapse multiple hyphens
+          .replace(/^-|-$/g, '')         // Trim leading/trailing hyphens
+          || p.productId.toLowerCase();
         productHandleMap.set(p.productId, handle);
       });
       
@@ -7668,9 +7675,19 @@ export async function registerRoutes(
         const activeDays = stats.activeDays.size;
         const dailyRate = activeDays > 0 ? stats.totalOrders / activeDays : 0;
         
-        // Check if product is being advertised via Meta Ads
+        // Check if product is being advertised via Meta Ads (case-insensitive)
         const productHandle = productHandleMap.get(productId) || productId.toLowerCase();
-        const isAdvertised = advertisedProductHandles.has(productHandle);
+        // Also check partial matches - ad URL might have truncated handle
+        let isAdvertised = advertisedProductHandles.has(productHandle);
+        if (!isAdvertised) {
+          // Check if any advertised handle starts with or contains this handle
+          for (const adHandle of advertisedProductHandles) {
+            if (adHandle.includes(productHandle) || productHandle.includes(adHandle)) {
+              isAdvertised = true;
+              break;
+            }
+          }
+        }
         
         let indicator: string;
         let indicatorEmoji: string;
