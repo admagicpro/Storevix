@@ -309,7 +309,7 @@ export default function InventoryPlanner() {
                                   type="number"
                                   value={editingCogs[product.productId]}
                                   onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
-                                  className="h-6 w-12 text-xs px-1"
+                                  className="h-7 w-20 text-xs px-2"
                                   placeholder="₹"
                                 />
                                 <Button
