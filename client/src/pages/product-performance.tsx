@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { updateProductCogs } from "@/lib/api";
-import { Package, MapPin, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, ChevronRight, CheckCircle, AlertTriangle } from "lucide-react";
+import { Package, MapPin, Loader2, ChevronUp, ChevronDown, ArrowUpDown, Calendar, ChevronRight, CheckCircle, AlertTriangle, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
 import { IntelligenceNav } from "@/components/intelligence-nav";
@@ -93,6 +93,13 @@ interface ProductData {
   states: StateBreakdown[];
 }
 
+interface CogsEditState {
+  value: string;
+  isSaving: boolean;
+  showSuccess: boolean;
+  lastChange: number;
+}
+
 export default function ProductPerformance() {
   const { storeId, loading: storeLoading } = useStoreId();
   const queryClient = useQueryClient();
@@ -100,7 +107,8 @@ export default function ProductPerformance() {
   const [dateRange, setDateRange] = useState<DateRange>('30days');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
-  const [editingCogs, setEditingCogs] = useState<Record<string, string>>({});
+  const [editingCogs, setEditingCogs] = useState<Record<string, CogsEditState>>({});
+  const saveTimeouts = useRef<Record<string, NodeJS.Timeout>>({});
   
   const { startDate, endDate } = getDateRange(dateRange);
 
@@ -135,16 +143,75 @@ export default function ProductPerformance() {
       if (!dbProduct) throw new Error("Product not found in database");
       return updateProductCogs(dbProduct.id, cogs);
     },
-    onSuccess: () => {
+    onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/products", storeId] });
-      toast.success("COGS updated");
-      setEditingCogs({});
+      setEditingCogs(prev => ({
+        ...prev,
+        [variables.productId]: { ...prev[variables.productId], isSaving: false, showSuccess: true }
+      }));
+      toast.success("COGS saved!", { duration: 2000 });
+      setTimeout(() => {
+        setEditingCogs(prev => {
+          const newState = { ...prev };
+          delete newState[variables.productId];
+          return newState;
+        });
+      }, 800);
     },
-    onError: (error: Error) => {
+    onError: (error: Error, variables) => {
+      setEditingCogs(prev => ({
+        ...prev,
+        [variables.productId]: { ...prev[variables.productId], isSaving: false }
+      }));
       toast.error(error.message || "Failed to update COGS");
     }
   });
+
+  const saveCogs = useCallback((productId: string) => {
+    const editState = editingCogs[productId];
+    if (!editState || editState.isSaving || !editState.value) return;
+    
+    if (saveTimeouts.current[productId]) {
+      clearTimeout(saveTimeouts.current[productId]);
+      delete saveTimeouts.current[productId];
+    }
+    
+    setEditingCogs(prev => ({
+      ...prev,
+      [productId]: { ...prev[productId], isSaving: true }
+    }));
+    
+    updateCogsMutation.mutate({ productId, cogs: editState.value });
+  }, [editingCogs, updateCogsMutation]);
+
+  const handleCogsChange = useCallback((productId: string, value: string) => {
+    if (saveTimeouts.current[productId]) {
+      clearTimeout(saveTimeouts.current[productId]);
+    }
+    
+    setEditingCogs(prev => ({
+      ...prev,
+      [productId]: { value, isSaving: false, showSuccess: false, lastChange: Date.now() }
+    }));
+    
+    saveTimeouts.current[productId] = setTimeout(() => {
+      saveCogs(productId);
+    }, 800);
+  }, [saveCogs]);
+
+  const startEditing = useCallback((productId: string, currentCogs: string | null) => {
+    setEditingCogs(prev => ({
+      ...prev,
+      [productId]: { value: currentCogs || '', isSaving: false, showSuccess: false, lastChange: Date.now() }
+    }));
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      Object.values(saveTimeouts.current).forEach(timeout => clearTimeout(timeout));
+    };
+  }, []);
 
   const handleSort = (field: SortField) => {
     if (sort.field === field) {
@@ -259,7 +326,7 @@ export default function ProductPerformance() {
               <div className="flex items-center gap-3 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
                 <span className="w-6"></span>
                 <span className="min-w-[140px]"><SortButton field="name" label="Product" /></span>
-                <span className="w-20 text-center">COGS</span>
+                <span className="w-28 text-center">COGS</span>
                 <div className="flex-1" />
                 <span className="w-14 text-center">Orders</span>
                 <span className="w-12 text-center"><SortButton field="delivered" label="Del" /></span>
@@ -307,38 +374,67 @@ export default function ProductPerformance() {
                             )}
                           </Tooltip>
                         </div>
-                        <div className="w-20" onClick={(e) => e.stopPropagation()}>
-                          {editingCogs[product.productId] !== undefined ? (
-                            <Input
-                              type="number"
-                              value={editingCogs[product.productId]}
-                              onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
-                              onBlur={() => {
-                                if (editingCogs[product.productId] !== undefined) {
-                                  updateCogsMutation.mutate({ productId: product.productId, cogs: editingCogs[product.productId] });
-                                }
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  updateCogsMutation.mutate({ productId: product.productId, cogs: editingCogs[product.productId] });
-                                }
-                              }}
-                              className="h-8 w-20 text-sm px-2 text-center"
-                              placeholder="₹ COGS"
-                              autoFocus
-                            />
+                        <div className="w-28" onClick={(e) => e.stopPropagation()}>
+                          {editingCogs[product.productId] ? (
+                            <div className={cn(
+                              "flex items-center gap-1 rounded-lg px-1 transition-all duration-300",
+                              editingCogs[product.productId].showSuccess && "bg-green-100 dark:bg-green-900/30"
+                            )}>
+                              {editingCogs[product.productId].showSuccess ? (
+                                <div className="flex items-center gap-2 px-2 py-1.5 text-green-600 dark:text-green-400">
+                                  <Check className="h-4 w-4 animate-pulse" />
+                                  <span className="text-sm font-medium">₹{editingCogs[product.productId].value}</span>
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="relative flex-1">
+                                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">₹</span>
+                                    <Input
+                                      type="number"
+                                      value={editingCogs[product.productId].value}
+                                      onChange={(e) => handleCogsChange(product.productId, e.target.value)}
+                                      onBlur={() => saveCogs(product.productId)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                          saveCogs(product.productId);
+                                        }
+                                      }}
+                                      className="h-9 w-full text-sm pl-6 pr-2"
+                                      placeholder="Enter cost"
+                                      autoFocus
+                                      disabled={editingCogs[product.productId].isSaving}
+                                    />
+                                  </div>
+                                  {editingCogs[product.productId].isSaving ? (
+                                    <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                                  ) : (
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-7 w-7 p-0 hover:bg-green-100 dark:hover:bg-green-900/30"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        saveCogs(product.productId);
+                                      }}
+                                    >
+                                      <Check className="h-4 w-4 text-green-600" />
+                                    </Button>
+                                  )}
+                                </>
+                              )}
+                            </div>
                           ) : (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setEditingCogs({ ...editingCogs, [product.productId]: product.cogs || '' });
+                                startEditing(product.productId, product.cogs);
                               }}
                               className={cn(
-                                "text-sm hover:bg-muted px-3 py-1.5 rounded border",
-                                product.cogs ? "border-transparent font-medium" : "border-dashed border-muted-foreground/40 text-muted-foreground"
+                                "text-sm hover:bg-muted px-3 py-1.5 rounded-lg border transition-colors w-full text-center",
+                                product.cogs ? "border-transparent font-medium bg-muted/50" : "border-dashed border-muted-foreground/40 text-muted-foreground hover:border-primary"
                               )}
                             >
-                              {product.cogs ? `₹${product.cogs}` : '+ COGS'}
+                              {product.cogs ? `₹${product.cogs}` : '+ Add COGS'}
                             </button>
                           )}
                         </div>
