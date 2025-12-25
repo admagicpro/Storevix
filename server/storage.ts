@@ -160,6 +160,8 @@ export interface IStorage {
   getOrderByOrderNumberOrTracking(storeId: number, searchTerm: string): Promise<Order | undefined>;
   getOrdersByPattern(orderNumberPattern: string): Promise<Order[]>;
   getOrdersByAWB(awb: string): Promise<Order[]>;
+  getFinalizedOrderIds(storeId: number): Promise<Set<string>>;
+  getActiveOrdersCount(storeId: number): Promise<{ active: number; finalized: number; total: number }>;
   createOrder(order: InsertOrder): Promise<Order>;
   updateOrder(id: number, order: UpdateOrder): Promise<Order | undefined>;
   bulkUpdateOrderStatus(updates: Array<{ orderId: string; status: string; storeId: number }>): Promise<void>;
@@ -715,6 +717,36 @@ export class DatabaseStorage implements IStorage {
     if (!cleanAWB) return [];
     return db.select().from(schema.orders)
       .where(drizzleSql`LOWER(${schema.orders.trackingNumber}) = LOWER(${cleanAWB})`);
+  }
+
+  async getFinalizedOrderIds(storeId: number): Promise<Set<string>> {
+    // Get all finalized order IDs for efficient lookup during sync
+    // Finalized orders (is_final=true) should not be updated during sync
+    const rows = await db.select({ orderId: schema.orders.orderId })
+      .from(schema.orders)
+      .where(and(
+        eq(schema.orders.storeId, storeId),
+        eq(schema.orders.isFinal, true)
+      ));
+    return new Set(rows.map(r => r.orderId));
+  }
+
+  async getActiveOrdersCount(storeId: number): Promise<{ active: number; finalized: number; total: number }> {
+    // Get count of active vs finalized orders for sync optimization stats
+    const result = await db.execute(drizzleSql`
+      SELECT 
+        COUNT(*) FILTER (WHERE is_final = false OR is_final IS NULL) as active,
+        COUNT(*) FILTER (WHERE is_final = true) as finalized,
+        COUNT(*) as total
+      FROM orders 
+      WHERE store_id = ${storeId}
+    `);
+    const row = result.rows[0] as any;
+    return {
+      active: parseInt(row?.active || '0', 10),
+      finalized: parseInt(row?.finalized || '0', 10),
+      total: parseInt(row?.total || '0', 10)
+    };
   }
 
   async createOrder(order: InsertOrder): Promise<Order> {
