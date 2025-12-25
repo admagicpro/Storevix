@@ -5,7 +5,7 @@ import connectPgSimple from "connect-pg-simple";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
-import { autoRegisterWebhooksForAllStores } from "./sync-service";
+import { autoRegisterWebhooksForAllStores, startSyncService } from "./sync-service";
 import pg from "pg";
 
 const app = express();
@@ -146,8 +146,12 @@ app.use((req, res, next) => {
     },
     () => {
       log(`serving on port ${port}`);
-      // Background sync removed - sync happens on-demand when user opens dashboard
-      log("Sync service: on-demand only (no background polling)");
+      
+      // Start background sync service with separate intervals:
+      // - Shopify orders: every 15 minutes (fallback, webhooks are primary)
+      // - Meta ads: every 2 hours
+      // - Courier sync: daily at 9 AM IST
+      startSyncService();
       
       // Auto-register webhooks for all stores that don't have them (runs in background)
       setTimeout(() => {

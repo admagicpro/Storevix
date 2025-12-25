@@ -8,7 +8,11 @@ import { syncOrdersWithIThink } from "./ithinklogistics";
 import { shouldSyncOrder, isFinalStatus, STATUS_SOURCE_PRIORITY, canOverrideStatus } from "./status-mapper";
 import { broadcastNotification } from "./routes";
 
-const SYNC_INTERVAL = 5 * 60 * 1000; // 5 minutes
+// Separate sync intervals for different data sources
+const SHOPIFY_SYNC_INTERVAL = 15 * 60 * 1000; // 15 minutes (fallback, webhooks are primary)
+const META_SYNC_INTERVAL = 2 * 60 * 60 * 1000; // 2 hours
+const COURIER_CHECK_INTERVAL = 60 * 1000; // Check every minute for 9 AM IST
+const COURIER_SYNC_HOUR_IST = 9; // 9 AM IST
 
 export interface SyncProgress {
   storeId: number;
@@ -862,18 +866,169 @@ export async function syncAllStores() {
   }
 }
 
-export function startSyncService() {
-  console.log(`[sync] Starting automatic sync service (every ${SYNC_INTERVAL / 1000 / 60} minutes)`);
+// Separate sync functions for different data sources
+let shopifySyncInProgress = false;
+let metaSyncInProgress = false;
+let courierSyncInProgress = false;
+let lastCourierSyncDate: string | null = null;
+
+// Sync only Shopify orders for all stores (15 min interval)
+async function syncAllShopifyOrders() {
+  if (shopifySyncInProgress) {
+    console.log("[sync:shopify] Sync already in progress, skipping...");
+    return;
+  }
+
+  shopifySyncInProgress = true;
+  console.log("[sync:shopify] Starting Shopify orders sync (15-min fallback)...");
+
+  try {
+    const stores = await storage.getStores();
+    
+    for (const store of stores) {
+      if (!store.shopifyAccessToken || !store.shopifyUrl) {
+        continue;
+      }
+
+      try {
+        await syncShopifyForStore(store);
+      } catch (error) {
+        console.error(`[sync:shopify] Error syncing store ${store.name}:`, error);
+      }
+    }
+    console.log("[sync:shopify] Shopify orders sync complete");
+  } catch (error) {
+    console.error("[sync:shopify] Error in Shopify sync:", error);
+  } finally {
+    shopifySyncInProgress = false;
+  }
+}
+
+// Sync only Meta ad spend for all stores (2 hour interval)
+async function syncAllMetaAdSpend() {
+  if (metaSyncInProgress) {
+    console.log("[sync:meta] Sync already in progress, skipping...");
+    return;
+  }
+
+  metaSyncInProgress = true;
+  console.log("[sync:meta] Starting Meta ad spend sync (2-hour interval)...");
+
+  try {
+    const stores = await storage.getStores();
+    
+    for (const store of stores) {
+      try {
+        await syncMetaAdSpend(store.id);
+      } catch (error) {
+        console.error(`[sync:meta] Error syncing Meta for store ${store.name}:`, error);
+      }
+    }
+    console.log("[sync:meta] Meta ad spend sync complete");
+  } catch (error) {
+    console.error("[sync:meta] Error in Meta sync:", error);
+  } finally {
+    metaSyncInProgress = false;
+  }
+}
+
+// Sync only courier statuses for all stores (daily at 9 AM IST)
+async function syncAllCourierStatuses() {
+  if (courierSyncInProgress) {
+    console.log("[sync:courier] Sync already in progress, skipping...");
+    return;
+  }
+
+  courierSyncInProgress = true;
+  console.log("[sync:courier] Starting courier status sync (daily 9 AM IST)...");
+
+  try {
+    const stores = await storage.getStores();
+    
+    for (const store of stores) {
+      // Check if store has any courier integrations
+      const hasCourier = store.shiprocketToken || store.delhiveryApiToken || 
+                         store.expressflyToken || (store.ithinkAccessToken && store.ithinkSecretKey);
+      
+      if (hasCourier) {
+        try {
+          console.log(`[sync:courier] Syncing courier statuses for store: ${store.name}`);
+          await syncCourierStatuses(store);
+        } catch (error) {
+          console.error(`[sync:courier] Error syncing courier for store ${store.name}:`, error);
+        }
+      }
+      
+      // Also sync Shopify fulfillment events as fallback
+      if (store.shopifyAccessToken && store.shopifyUrl) {
+        try {
+          await syncShopifyFulfillmentEvents(store);
+        } catch (error) {
+          console.error(`[sync:courier] Error syncing Shopify fulfillment for store ${store.name}:`, error);
+        }
+      }
+    }
+    console.log("[sync:courier] Courier status sync complete");
+  } catch (error) {
+    console.error("[sync:courier] Error in courier sync:", error);
+  } finally {
+    courierSyncInProgress = false;
+  }
+}
+
+// Check if it's 9 AM IST and we haven't synced today
+function checkAndRunCourierSync() {
+  const now = new Date();
+  // Convert to IST (UTC+5:30)
+  const istOffset = 5.5 * 60 * 60 * 1000;
+  const istTime = new Date(now.getTime() + istOffset);
+  const istHour = istTime.getUTCHours();
+  const istMinute = istTime.getUTCMinutes();
+  const todayDate = istTime.toISOString().split('T')[0];
   
-  // Run initial sync after 30 seconds (give server time to start)
+  // Run at 9:00-9:01 AM IST if we haven't run today
+  if (istHour === COURIER_SYNC_HOUR_IST && istMinute < 2 && lastCourierSyncDate !== todayDate) {
+    console.log(`[sync:courier] It's 9 AM IST (${istTime.toISOString()}), starting daily courier sync...`);
+    lastCourierSyncDate = todayDate;
+    syncAllCourierStatuses();
+  }
+}
+
+export function startSyncService() {
+  console.log("[sync] Starting automatic sync service with new schedule:");
+  console.log("  - Shopify orders: Every 15 minutes (webhooks are primary)");
+  console.log("  - Meta ad spend: Every 2 hours");
+  console.log("  - Courier statuses: Daily at 9 AM IST");
+  
+  // Initial Shopify sync after 30 seconds
   setTimeout(() => {
-    syncAllStores();
+    console.log("[sync] Running initial Shopify sync...");
+    syncAllShopifyOrders();
   }, 30000);
   
-  // Then run every 5 minutes
+  // Initial Meta sync after 1 minute
+  setTimeout(() => {
+    console.log("[sync] Running initial Meta sync...");
+    syncAllMetaAdSpend();
+  }, 60000);
+  
+  // Shopify orders every 15 minutes
   setInterval(() => {
-    syncAllStores();
-  }, SYNC_INTERVAL);
+    syncAllShopifyOrders();
+  }, SHOPIFY_SYNC_INTERVAL);
+  
+  // Meta ad spend every 2 hours
+  setInterval(() => {
+    syncAllMetaAdSpend();
+  }, META_SYNC_INTERVAL);
+  
+  // Check for 9 AM IST every minute for courier sync
+  setInterval(() => {
+    checkAndRunCourierSync();
+  }, COURIER_CHECK_INTERVAL);
+  
+  // Also check immediately in case server starts at 9 AM
+  checkAndRunCourierSync();
 }
 
 // Auto-register webhooks for all stores that don't have them
