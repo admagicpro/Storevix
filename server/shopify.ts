@@ -176,27 +176,42 @@ export async function fetchShopifyOrdersREST(storeUrl: string, accessToken: stri
 
 // Streaming REST API method - processes orders page by page to avoid memory exhaustion
 // This is the memory-efficient version that processes each page immediately
+// Orders are fetched NEWEST FIRST for faster revenue visibility
 export async function fetchShopifyOrdersRESTStreaming(
   storeUrl: string, 
   accessToken: string,
-  onPageFetched: (orders: any[], pageNum: number, totalSoFar: number) => Promise<void>
+  onPageFetched: (orders: any[], pageNum: number, totalSoFar: number) => Promise<void>,
+  options?: { newestFirst?: boolean; daysLimit?: number }
 ): Promise<{ totalOrders: number; totalPages: number }> {
   let totalOrders = 0;
   let pageCount = 0;
   
   const cleanStoreUrl = normalizeStoreUrl(storeUrl);
   
-  // Fetch orders from the last 5 years to get full history
-  const fiveYearsAgo = new Date();
-  fiveYearsAgo.setFullYear(fiveYearsAgo.getFullYear() - 5);
-  const createdAtMin = fiveYearsAgo.toISOString();
+  // Default: fetch last 5 years of history, newest first for faster revenue visibility
+  const newestFirst = options?.newestFirst !== false; // Default true
+  const daysLimit = options?.daysLimit;
+  
+  let dateFilter = '';
+  if (daysLimit) {
+    const limitDate = new Date();
+    limitDate.setDate(limitDate.getDate() - daysLimit);
+    dateFilter = `&created_at_min=${limitDate.toISOString()}`;
+  } else {
+    const fiveYearsAgo = new Date();
+    fiveYearsAgo.setFullYear(fiveYearsAgo.getFullYear() - 5);
+    dateFilter = `&created_at_min=${fiveYearsAgo.toISOString()}`;
+  }
+  
+  // Order parameter: newest first for quick revenue visibility
+  const orderParam = newestFirst ? '&order=created_at desc' : '&order=created_at asc';
   
   try {
     let pageInfo: string | null = null;
     let hasNextPage = true;
     
     while (hasNextPage) {
-      let url = `https://${cleanStoreUrl}/admin/api/2024-10/orders.json?status=any&limit=250&created_at_min=${createdAtMin}`;
+      let url = `https://${cleanStoreUrl}/admin/api/2024-10/orders.json?status=any&limit=250${dateFilter}${orderParam}`;
       
       if (pageInfo) {
         url = pageInfo;

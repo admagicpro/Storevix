@@ -3329,6 +3329,204 @@ export async function registerRoutes(
     }
   });
 
+  // Background sync function - runs async after response is sent
+  async function runBackgroundOrderSync(storeId: number, store: any) {
+    try {
+      console.log(`[sync:bg] Starting background sync for store ${storeId} (newest first for fast revenue)`);
+      
+      // First fetch products from Shopify to get images
+      updateSyncStatus(storeId, { message: 'Fetching products...' });
+      const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
+      const shopifyImageMap = buildProductImageMap(shopifyProducts);
+      
+      // Also get our stored products for fallback images and COGS
+      const storedProducts = await storage.getProducts(storeId);
+      storedProducts.forEach(p => {
+        if (p.productId && p.imageUrl && !shopifyImageMap.has(p.productId)) {
+          shopifyImageMap.set(p.productId, p.imageUrl);
+        }
+      });
+      
+      // Build product COGS map for efficient lookup
+      const productCogsMap = new Map<string, number>();
+      storedProducts.forEach(p => {
+        if (p.productId && p.cogs) {
+          productCogsMap.set(p.productId, parseFloat(p.cogs));
+        }
+      });
+      
+      // Get cost settings
+      const costSettings = await storage.getCostSettings(storeId);
+      const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+      const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
+      const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+      const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
+      
+      updateSyncStatus(storeId, { message: 'Syncing orders (newest first)...' });
+      
+      let syncedCount = 0;
+      let updatedCount = 0;
+      let skippedCount = 0;
+      let totalProcessed = 0;
+      
+      // Use streaming API - processes page by page, NEWEST FIRST for fast revenue
+      await fetchShopifyOrdersRESTStreaming(
+        store.shopifyUrl,
+        store.shopifyAccessToken,
+        async (ordersPage, pageNum, totalSoFar) => {
+          // Process each page of orders immediately
+          for (const shopifyOrder of ordersPage) {
+            try {
+              const orderId = shopifyOrder.id.toString();
+              const existingOrder = await storage.getOrderByOrderId(storeId, orderId);
+              
+              // Skip finalized orders
+              if (existingOrder && hasFinalCourierStatus(existingOrder)) {
+                skippedCount++;
+                continue;
+              }
+              
+              const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, shopifyImageMap);
+              
+              // Calculate COGS
+              const sellingPrice = parseFloat(transformedOrder.sellingPrice);
+              let totalCogs = 0;
+              if (transformedOrder.items && Array.isArray(transformedOrder.items)) {
+                for (const item of transformedOrder.items) {
+                  const productCogs = productCogsMap.get(item.productId);
+                  if (productCogs) {
+                    totalCogs += productCogs * (item.quantity || 1);
+                  } else {
+                    if (fallbackCogsType === "fixed") {
+                      totalCogs += fallbackCogs * (item.quantity || 1);
+                    } else {
+                      const itemPrice = (sellingPrice / (transformedOrder.items?.length || 1));
+                      totalCogs += (itemPrice * (fallbackCogs / 100));
+                    }
+                  }
+                }
+              } else {
+                totalCogs = fallbackCogsType === "fixed" ? fallbackCogs : sellingPrice * (fallbackCogs / 100);
+              }
+              transformedOrder.cogs = totalCogs.toFixed(2);
+              
+              // Shipping cost
+              const shippingCost = fixedShippingCost > 0 
+                ? fixedShippingCost 
+                : parseFloat(transformedOrder.shippingCost || "0");
+              transformedOrder.shippingCost = shippingCost.toFixed(2);
+              
+              // Ad cost
+              const orderDate = new Date(transformedOrder.orderDate);
+              const realAdCost = await storage.getAdCostForOrderDate(storeId, orderDate, adSpendPerOrder);
+              transformedOrder.adCost = realAdCost.toFixed(2);
+              
+              // Calculate profit
+              const cogsValue = parseFloat(transformedOrder.cogs || "0");
+              const status = transformedOrder.status.toLowerCase();
+              transformedOrder.profit = status === "delivered" 
+                ? (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2)
+                : "0";
+              
+              if (!existingOrder) {
+                await storage.createOrder(transformedOrder as any);
+                syncedCount++;
+              } else {
+                // Preserve CSV overrides
+                const csvOverride = existingOrder.statusFromCsv === "true";
+                if (csvOverride) {
+                  const existingStatus = existingOrder.status.toLowerCase();
+                  const orderProfit = existingStatus === "delivered" 
+                    ? (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2)
+                    : "0";
+                  await storage.updateOrder(existingOrder.id, {
+                    items: transformedOrder.items,
+                    customerState: transformedOrder.customerState,
+                    shippingCost: transformedOrder.shippingCost,
+                    adCost: transformedOrder.adCost,
+                    cogs: transformedOrder.cogs,
+                    profit: orderProfit,
+                  });
+                } else {
+                  const newStatus = transformedOrder.status;
+                  const orderProfit = newStatus.toLowerCase() === "delivered" 
+                    ? (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2)
+                    : "0";
+                  await storage.updateOrder(existingOrder.id, {
+                    items: transformedOrder.items,
+                    shippingCost: transformedOrder.shippingCost,
+                    adCost: transformedOrder.adCost,
+                    cogs: transformedOrder.cogs,
+                    status: newStatus.charAt(0).toUpperCase() + newStatus.slice(1),
+                    profit: orderProfit,
+                    customerState: transformedOrder.customerState,
+                  });
+                }
+                updatedCount++;
+              }
+              totalProcessed++;
+            } catch (orderError) {
+              console.error(`[sync:bg] Error processing order:`, orderError);
+            }
+          }
+          
+          // Update progress and broadcast after each page
+          updateSyncStatus(storeId, {
+            status: 'syncing',
+            processedOrders: totalProcessed,
+            newOrders: syncedCount,
+            updatedOrders: updatedCount,
+            message: `Syncing... ${totalProcessed} orders processed (${syncedCount} new, ${updatedCount} updated)`
+          });
+          
+          // Invalidate cache periodically so dashboard updates
+          if (pageNum % 5 === 0) {
+            invalidateCache(`orders:${storeId}`);
+            invalidateCache(`kpis:${storeId}`);
+          }
+          
+          // Log progress every 5 pages
+          if (pageNum % 5 === 0) {
+            console.log(`[sync:bg] Page ${pageNum}: ${totalProcessed} processed, ${syncedCount} new, ${updatedCount} updated, ${skippedCount} skipped`);
+          }
+        },
+        { newestFirst: true } // NEWEST FIRST for fast revenue visibility
+      );
+      
+      // Final updates
+      if (store.userId && syncedCount > 0) {
+        await storage.incrementOrderCountBy(store.userId, syncedCount);
+      }
+      
+      await db.update(stores)
+        .set({ shopifyLastSyncedAt: new Date() })
+        .where(eq(stores.id, storeId));
+      
+      updateSyncStatus(storeId, {
+        status: 'completed',
+        processedOrders: totalProcessed,
+        newOrders: syncedCount,
+        updatedOrders: updatedCount,
+        message: `Synced ${syncedCount} new, ${updatedCount} updated orders`,
+        completedAt: new Date(),
+      });
+      
+      invalidateCache(`orders:${storeId}`);
+      invalidateCache(`kpis:${storeId}`);
+      
+      console.log(`[sync:bg] Completed for store ${storeId}: ${syncedCount} new, ${updatedCount} updated, ${skippedCount} skipped`);
+      
+    } catch (error) {
+      console.error(`[sync:bg] Error for store ${storeId}:`, error);
+      updateSyncStatus(storeId, {
+        status: 'error',
+        message: 'Sync failed',
+        error: error instanceof Error ? error.message : 'Unknown error',
+        completedAt: new Date(),
+      });
+    }
+  }
+
   app.post("/api/shopify/sync-orders", async (req, res) => {
     try {
       const { storeId } = req.body;
@@ -3353,10 +3551,6 @@ export async function registerRoutes(
         });
       }
       
-      // NOTE: Order limits do NOT apply to syncing historical orders from Shopify
-      // Syncing is just importing existing data, not creating new orders
-      // The limit only applies to manually created orders or new orders in the current month
-
       // Initialize sync status
       updateSyncStatus(storeId, {
         status: 'fetching',
@@ -3364,245 +3558,26 @@ export async function registerRoutes(
         processedOrders: 0,
         newOrders: 0,
         updatedOrders: 0,
-        message: 'Fetching products from Shopify...',
+        message: 'Starting sync (newest orders first for fast revenue)...',
         startedAt: new Date(),
         completedAt: null,
         error: undefined,
       });
 
-      // First fetch products from Shopify to get images
-      console.log("Fetching products from Shopify for image mapping...");
-      const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
-      const shopifyImageMap = buildProductImageMap(shopifyProducts);
-      console.log(`Built image map with ${shopifyImageMap.size} product images`);
-      
-      // Also get our stored products for fallback images
-      const storedProducts = await storage.getProducts(storeId);
-      storedProducts.forEach(p => {
-        if (p.productId && p.imageUrl && !shopifyImageMap.has(p.productId)) {
-          shopifyImageMap.set(p.productId, p.imageUrl);
-        }
-      });
-
-      updateSyncStatus(storeId, { message: 'Fetching orders from Shopify...' });
-      console.log("Fetching orders from Shopify...");
-      const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
-      console.log(`Fetched ${shopifyOrders.length} orders from Shopify`);
-      
-      updateSyncStatus(storeId, { 
-        status: 'syncing',
-        totalOrders: shopifyOrders.length,
-        message: `Syncing ${shopifyOrders.length} orders...`
-      });
-      
-      // Get cost settings for shipping, COGS fallback, and ad spend per order
-      const costSettings = await storage.getCostSettings(storeId);
-      const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
-      const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
-      const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
-      const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
-      
-      // Build product COGS map for efficient lookup
-      const productCogsMap = new Map<string, number>();
-      storedProducts.forEach(p => {
-        if (p.productId && p.cogs) {
-          productCogsMap.set(p.productId, parseFloat(p.cogs));
-        }
-      });
-      
-      // OPTIMIZATION: Fetch ALL existing orders for this store once, build a lookup map
-      // This avoids N individual database queries for N orders
-      console.log(`[sync] Building existing orders map for store ${storeId}...`);
-      const existingOrders = await storage.getOrders(storeId);
-      const existingOrdersMap = new Map<string, typeof existingOrders[0]>();
-      existingOrders.forEach(order => {
-        if (order.orderId) {
-          existingOrdersMap.set(order.orderId, order);
-        }
-      });
-      console.log(`[sync] Found ${existingOrdersMap.size} existing orders in database`);
-      
-      let syncedCount = 0;
-      let updatedCount = 0;
-      const BATCH_SIZE = 50; // Smaller batch to avoid overwhelming the database
-      
-      for (let i = 0; i < shopifyOrders.length; i += BATCH_SIZE) {
-        const batch = shopifyOrders.slice(i, i + BATCH_SIZE);
-        
-        // Process batch in parallel and collect results to count correctly
-        const results = await Promise.all(batch.map(async (shopifyOrder): Promise<'created' | 'updated'> => {
-          const existingOrder = existingOrdersMap.get(shopifyOrder.id.toString());
-          const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, shopifyImageMap);
-          
-          // Calculate COGS using actual product COGS from Products page
-          const sellingPrice = parseFloat(transformedOrder.sellingPrice);
-          let totalCogs = 0;
-          if (transformedOrder.items && Array.isArray(transformedOrder.items)) {
-            for (const item of transformedOrder.items) {
-              const productCogs = productCogsMap.get(item.productId);
-              if (productCogs) {
-                // Use actual product COGS
-                totalCogs += productCogs * (item.quantity || 1);
-              } else {
-                // Use fallback COGS - either percentage or fixed amount
-                if (fallbackCogsType === "fixed") {
-                  totalCogs += fallbackCogs * (item.quantity || 1);
-                } else {
-                  const itemPrice = (sellingPrice / (transformedOrder.items?.length || 1));
-                  totalCogs += (itemPrice * (fallbackCogs / 100));
-                }
-              }
-            }
-          } else {
-            // Fallback if no items
-            if (fallbackCogsType === "fixed") {
-              totalCogs = fallbackCogs;
-            } else {
-              totalCogs = sellingPrice * (fallbackCogs / 100);
-            }
-          }
-          transformedOrder.cogs = totalCogs.toFixed(2);
-          
-          // Use fixed shipping cost from settings if configured, otherwise keep Shopify's shipping
-          const shippingCost = fixedShippingCost > 0 
-            ? fixedShippingCost 
-            : parseFloat(transformedOrder.shippingCost || "0");
-          transformedOrder.shippingCost = shippingCost.toFixed(2);
-          
-          // Get real ad cost from Meta Ads if connected, otherwise use manual ad spend
-          // getAdCostForOrderDate checks for real Meta Ads data first, then falls back to manual
-          const orderDate = new Date(transformedOrder.orderDate);
-          const realAdCost = await storage.getAdCostForOrderDate(storeId, orderDate, adSpendPerOrder);
-          transformedOrder.adCost = realAdCost.toFixed(2);
-          
-          // COGS value from fallback calculation
-          const cogsValue = parseFloat(transformedOrder.cogs || "0");
-          
-          // Recalculate profit based on status using the correct formula
-          // Delivered: profit = selling_price - cogs - shipping_cost - ad_cost
-          // RTO: profit = 0 (loss = shipping + ad cost, tracked separately)
-          // Other: profit = 0
-          const status = transformedOrder.status.toLowerCase();
-          if (status === "delivered") {
-            transformedOrder.profit = (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2);
-          } else {
-            transformedOrder.profit = "0";
-          }
-          
-          if (!existingOrder) {
-            await storage.createOrder(transformedOrder as any);
-            return 'created';
-          } else {
-            // Skip orders with final courier status (Delivered/RTO from shipping integration)
-            if (hasFinalCourierStatus(existingOrder)) {
-              return 'skipped';
-            }
-            
-            // CSV is the FINAL authority - if CSV has set the status, preserve it
-            const csvOverride = existingOrder.statusFromCsv === "true";
-            
-            if (csvOverride) {
-              // CSV status is final - preserve status but UPDATE COSTS to stay synced
-              const existingStatus = existingOrder.status.toLowerCase();
-              const orderProfit = existingStatus === "delivered" 
-                ? (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2)
-                : "0";
-              
-              await storage.updateOrder(existingOrder.id, {
-                items: transformedOrder.items,
-                customerState: transformedOrder.customerState,
-                shippingCost: transformedOrder.shippingCost,
-                adCost: transformedOrder.adCost,
-                cogs: transformedOrder.cogs,
-                profit: orderProfit,
-              });
-            } else {
-              // No CSV override - use Shopify status
-              const newStatus = transformedOrder.status;
-              
-              // Calculate profit for delivered orders (includes COGS)
-              const orderProfit = newStatus.toLowerCase() === "delivered" 
-                ? (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2)
-                : "0";
-              
-              await storage.updateOrder(existingOrder.id, {
-                items: transformedOrder.items,
-                shippingCost: transformedOrder.shippingCost,
-                adCost: transformedOrder.adCost,
-                cogs: transformedOrder.cogs,
-                status: newStatus.charAt(0).toUpperCase() + newStatus.slice(1),
-                profit: orderProfit,
-                customerState: transformedOrder.customerState,
-              });
-            }
-            return 'updated';
-          }
-        }));
-        
-        // Count results after batch completes (safe, no race condition)
-        const batchCreated = results.filter(r => r === 'created').length;
-        const batchUpdated = results.filter(r => r === 'updated').length;
-        syncedCount += batchCreated;
-        updatedCount += batchUpdated;
-        
-        // Update sync status with progress
-        const processedOrders = Math.min(i + BATCH_SIZE, shopifyOrders.length);
-        updateSyncStatus(storeId, {
-          processedOrders,
-          newOrders: syncedCount,
-          updatedOrders: updatedCount,
-          message: `Syncing ${processedOrders}/${shopifyOrders.length} orders...`
-        });
-        
-        // Log progress every 1000 orders
-        if ((i + BATCH_SIZE) % 1000 === 0 || i + BATCH_SIZE >= shopifyOrders.length) {
-          console.log(`[sync] Processed ${processedOrders}/${shopifyOrders.length} orders (${syncedCount} new, ${updatedCount} updated)...`);
-        }
-      }
-
-      // Increment user's order count ONLY for truly new orders (not updates)
-      if (store.userId && syncedCount > 0) {
-        await storage.incrementOrderCountBy(store.userId, syncedCount);
-      }
-
-      // Update last synced timestamp
-      await db.update(stores)
-        .set({ shopifyLastSyncedAt: new Date() })
-        .where(eq(stores.id, storeId));
-
-      // Mark sync as completed
-      updateSyncStatus(storeId, {
-        status: 'completed',
-        processedOrders: shopifyOrders.length,
-        newOrders: syncedCount,
-        updatedOrders: updatedCount,
-        message: `Synced ${syncedCount} new orders, updated ${updatedCount} existing orders`,
-        completedAt: new Date(),
-      });
-      
-      // Invalidate cache after sync
-      invalidateCache(`orders:${storeId}`);
-      invalidateCache(`kpis:${storeId}`);
-      
-      // Recalculate ad attribution for synced orders using Meta data
-      // Use the date range from synced orders (first order to last order)
-      if (shopifyOrders.length > 0) {
-        const orderDates = shopifyOrders.map(o => new Date(o.created_at));
-        const minDate = new Date(Math.min(...orderDates.map(d => d.getTime())));
-        const maxDate = new Date(Math.max(...orderDates.map(d => d.getTime())));
-        console.log(`[sync] Recalculating ad attribution for orders from ${minDate.toISOString().split('T')[0]} to ${maxDate.toISOString().split('T')[0]}`);
-        const attributionResult = await storage.recalculateDailyAdAttribution(storeId, minDate, maxDate);
-        console.log(`[sync] Ad attribution updated: ${attributionResult.ordersUpdated} orders across ${attributionResult.datesProcessed} days`);
-      }
-
+      // IMMEDIATELY return success - sync runs in background
       res.json({ 
         success: true, 
-        message: `Synced ${syncedCount} new orders, updated ${updatedCount} existing orders from Shopify` 
+        message: "Sync started! Orders are being synced newest-first for fast revenue visibility. Check progress in the Orders page.",
+        background: true
       });
+
+      // Start background sync (doesn't block response)
+      runBackgroundOrderSync(storeId, store).catch(err => {
+        console.error("[sync:bg] Unhandled error:", err);
+      });
+      
     } catch (error) {
       console.error("Shopify sync error:", error);
-      
-      // Mark sync as error
       const storeId = req.body?.storeId;
       if (storeId) {
         updateSyncStatus(storeId, {
@@ -3612,7 +3587,6 @@ export async function registerRoutes(
           completedAt: new Date(),
         });
       }
-      
       res.status(500).json({ error: `Failed to sync orders: ${error instanceof Error ? error.message : 'Unknown error'}` });
     }
   });
