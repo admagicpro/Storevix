@@ -72,6 +72,7 @@ export default function InventoryPlanner() {
   const [dateRange, setDateRange] = useState<DateRange>('7days');
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
   const [editingCogs, setEditingCogs] = useState<Record<string, string>>({});
+  const [zoomedImage, setZoomedImage] = useState<{url: string; name: string} | null>(null);
   
   const { startDate, endDate } = getDateRange(dateRange);
 
@@ -260,7 +261,12 @@ export default function InventoryPlanner() {
                           
                           <div className="flex items-center gap-3 min-w-[160px]">
                             {product.image ? (
-                              <img src={product.image} alt="" className="h-10 w-10 rounded-lg object-cover flex-shrink-0" />
+                              <img 
+                                src={product.image} 
+                                alt="" 
+                                className="h-10 w-10 rounded-lg object-cover flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all" 
+                                onClick={(e) => { e.stopPropagation(); setZoomedImage({ url: product.image, name: product.name }); }}
+                              />
                             ) : (
                               <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
                                 <Package className="h-5 w-5 text-muted-foreground" />
@@ -401,6 +407,34 @@ export default function InventoryPlanner() {
             )}
           </CardContent>
         </Card>
+
+        {/* Image Zoom Dialog */}
+        <Dialog open={!!zoomedImage} onOpenChange={() => setZoomedImage(null)}>
+          <DialogContent className="max-w-lg p-0 overflow-hidden bg-background">
+            <DialogTitle className="sr-only">{zoomedImage?.name || 'Product Image'}</DialogTitle>
+            <DialogDescription className="sr-only">Zoomed view of product image</DialogDescription>
+            <div className="relative">
+              <button
+                onClick={() => setZoomedImage(null)}
+                className="absolute top-2 right-2 z-10 bg-background/80 hover:bg-background rounded-full p-1.5 transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+              {zoomedImage && (
+                <img 
+                  src={zoomedImage.url} 
+                  alt={zoomedImage.name}
+                  className="w-full h-auto max-h-[70vh] object-contain"
+                />
+              )}
+              {zoomedImage && (
+                <div className="p-3 border-t bg-muted/30">
+                  <p className="text-sm font-medium text-center">{zoomedImage.name}</p>
+                </div>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </TooltipProvider>
   );
