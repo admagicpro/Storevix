@@ -1095,16 +1095,24 @@ export default function Integrations() {
                         </div>
                         {syncStatus.status !== 'completed' && (
                           <span className="text-[10px] text-blue-600 dark:text-blue-400">
-                            {syncStatus.processedOrders} / {syncStatus.totalOrders}
+                            {syncStatus.totalOrders > 0 
+                              ? `${syncStatus.processedOrders} / ${syncStatus.totalOrders}`
+                              : `${syncStatus.processedOrders} orders`
+                            }
                           </span>
                         )}
                       </div>
                       
-                      {syncStatus.totalOrders > 0 && (
+                      {syncStatus.totalOrders > 0 ? (
                         <Progress 
                           value={(syncStatus.processedOrders / syncStatus.totalOrders) * 100} 
                           className="h-1.5"
                         />
+                      ) : syncStatus.status === 'syncing' && (
+                        <div className="flex items-center gap-2 text-[10px] text-blue-600 dark:text-blue-400">
+                          <span>{syncStatus.newOrders} new, {syncStatus.updatedOrders} updated</span>
+                          <span className="animate-pulse">• Live</span>
+                        </div>
                       )}
                       
                       {syncStatus.status === 'completed' && (
