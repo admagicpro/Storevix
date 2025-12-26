@@ -6661,47 +6661,52 @@ export async function registerRoutes(
     const created = createdOrders.length;
     const manifested = manifestedOrders.length;
     
-    // REVENUE METRICS:
-    // - Gross Revenue = Total of ALL orders (including cancelled)
-    // - Net Revenue = All orders sales - Cancelled orders sales
+    // REVENUE METRICS (Matching Shopify exactly for Indian GST-inclusive stores):
+    // - Gross Sales = (subtotal + discounts - tax) = Original product price before tax was embedded
+    // - Net Sales = Gross Sales - Cancelled = Active orders' product value
+    // - Total Sales = subtotal - refunds + shipping = Final customer amount (tax already in subtotal)
     //
-    // Total Orders = All non-cancelled orders
+    // NOTE: For Indian stores with "tax included in price", subtotal_price already contains GST.
+    // Shopify's "Gross sales" shows the pre-tax product value (subtotal + discounts - tax)
     
-    // Gross Revenue (Total Revenue) = Sum of ALL orders including cancelled
-    // This represents total order value created
+    // Gross Sales (Shopify formula for tax-inclusive pricing)
+    // = subtotal + discounts - tax (original product price before GST was embedded)
     const grossSales = orders.reduce((acc, o) => {
       const subtotalVal = Number(o.subtotalPrice || 0);
       const sellingVal = Number(o.sellingPrice || 0);
       const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
       const discounts = Number(o.totalDiscounts || 0);
-      return acc + subtotal + discounts;
+      const tax = Number(o.totalTax || 0);
+      // For tax-inclusive pricing: gross = subtotal + discounts - tax
+      return acc + (subtotal + discounts - tax);
     }, 0);
     
-    // Cancelled Revenue (sum of cancelled orders)
+    // Cancelled Gross Sales (same formula)
     const cancelledRevenuCalc = cancelledOrders.reduce((acc, o) => {
       const subtotalVal = Number(o.subtotalPrice || 0);
       const sellingVal = Number(o.sellingPrice || 0);
       const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
       const discounts = Number(o.totalDiscounts || 0);
-      return acc + subtotal + discounts;
+      const tax = Number(o.totalTax || 0);
+      return acc + (subtotal + discounts - tax);
     }, 0);
     
-    // Net Sales = Gross Revenue - Cancelled Revenue
-    // This is actual revenue from active (non-cancelled) orders
+    // Net Sales = Gross Sales - Cancelled Gross Sales
+    // This is the product value from active (non-cancelled) orders
     const netSales = grossSales - cancelledRevenuCalc;
     
-    // Total Sales = Net Sales + Shipping + Taxes
-    // This is the final amount (what customer pays after everything)
+    // Total Sales (Shopify formula) = subtotal - refunds + shipping
+    // Note: We don't add tax because subtotal already includes it for tax-inclusive stores
     const totalSalesShopify = nonCancelledOrders.reduce((acc, o) => {
       const subtotalVal = Number(o.subtotalPrice || 0);
       const sellingVal = Number(o.sellingPrice || 0);
       const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
       const refunds = Number(o.totalRefunds || 0);
-      const tax = Number(o.totalTax || 0);
       const shippingVal = Number(o.totalShippingPrice || 0);
       const shippingCostVal = Number(o.shippingCost || 0);
       const shipping = shippingVal > 0 ? shippingVal : shippingCostVal;
-      return acc + (subtotal - refunds + tax + shipping);
+      // Don't add tax - it's already in subtotal for tax-inclusive pricing
+      return acc + (subtotal - refunds + shipping);
     }, 0);
     
     // Total Orders = All orders (including cancelled) to match Orders page
@@ -6713,11 +6718,12 @@ export async function registerRoutes(
     // Legacy: Total Sales (now using Shopify's formula)
     const totalSales = totalSalesShopify;
     
-    // Cancelled Revenue (for reference)
-    const cancelledRevenue = cancelledOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
+    // Cancelled Revenue (for reference - using gross formula)
+    const cancelledRevenue = cancelledRevenuCalc;
     
-    // Net Revenue = Total Sales (Shopify's final customer amount)
-    const netRevenue = totalSalesShopify;
+    // Net Revenue = Net Sales (Gross sales minus cancelled, matching Shopify's "Gross sales" card)
+    // This is what Shopify shows as "Gross sales" on the dashboard for non-cancelled orders
+    const netRevenue = netSales;
     
     // Delivered Revenue = only delivered orders
     const deliveredRevenue = deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
