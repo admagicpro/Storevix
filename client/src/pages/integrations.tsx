@@ -75,6 +75,22 @@ export default function Integrations() {
   // Automatic Meta auth state
   const [metaAppSecret, setMetaAppSecret] = useState("");
   const [metaAppId, setMetaAppId] = useState("");
+  
+  // Store OAuth data from popup (moved here so it's available before OAuth callback useEffect)
+  const [pendingOAuthData, setPendingOAuthData] = useState<{
+    accessToken: string;
+    tokenExpiry: number;
+    userId: string;
+    userName: string;
+    storeId: number;
+    accounts: Array<{ id: string; name: string }>;
+  } | null>(null);
+  
+  // Multi-select ad accounts
+  const [selectedAdAccounts, setSelectedAdAccounts] = useState<Set<string>>(new Set());
+  
+  // Syncing state with warning
+  const [isSyncingMeta, setIsSyncingMeta] = useState(false);
 
   // Auto-fetch ad accounts when access token is entered (debounced)
   useEffect(() => {
@@ -191,7 +207,7 @@ export default function Integrations() {
     };
   }, []);
 
-  // Handle OAuth callback
+  // Handle OAuth callback - including sessionStorage fallback for non-popup flow
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const metaOAuthSuccess = params.get("meta_oauth_success");
@@ -199,6 +215,23 @@ export default function Integrations() {
     const error = params.get("error");
     
     if (metaOAuthSuccess === "true") {
+      // Try to get OAuth data from sessionStorage (fallback for non-popup flow)
+      const storedData = sessionStorage.getItem('metaOAuthData');
+      if (storedData) {
+        try {
+          const oauthData = JSON.parse(storedData);
+          setPendingOAuthData(oauthData);
+          // Auto-select if only one account
+          if (oauthData.accounts?.length === 1) {
+            setSelectedAdAccounts(new Set([oauthData.accounts[0].id]));
+          }
+          sessionStorage.removeItem('metaOAuthData');
+          toast.success("Facebook connected! Select an ad account to continue.");
+        } catch (e) {
+          console.error("Failed to parse OAuth data from sessionStorage:", e);
+          toast.error("Failed to complete Facebook connection. Please try again.");
+        }
+      }
       setShowAdAccountDialog(true);
       // Clean up URL
       window.history.replaceState({}, "", "/integrations");
@@ -401,22 +434,6 @@ export default function Integrations() {
     }
   };
   
-  // Store OAuth data from popup
-  const [pendingOAuthData, setPendingOAuthData] = useState<{
-    accessToken: string;
-    tokenExpiry: number;
-    userId: string;
-    userName: string;
-    storeId: number;
-    accounts: Array<{ id: string; name: string }>;
-  } | null>(null);
-  
-  // Multi-select ad accounts
-  const [selectedAdAccounts, setSelectedAdAccounts] = useState<Set<string>>(new Set());
-  
-  // Syncing state with warning
-  const [isSyncingMeta, setIsSyncingMeta] = useState(false);
-  
   // Auto-clear syncing state when real connection is confirmed
   useEffect(() => {
     if (isSyncingMeta && metaConnection?.connected) {
@@ -437,12 +454,27 @@ export default function Integrations() {
       if (event.data?.type === 'META_OAUTH_SUCCESS' && event.data?.oauthData) {
         // OAuth complete - store data and open ad account selection dialog
         setIsStartingOAuth(false);
-        setPendingOAuthData(event.data.oauthData);
+        const oauthData = event.data.oauthData;
+        setPendingOAuthData(oauthData);
+        // Auto-select if only one account
+        if (oauthData.accounts?.length === 1) {
+          setSelectedAdAccounts(new Set([oauthData.accounts[0].id]));
+          toast.success("Facebook connected! Click 'Connect Account' to finish.");
+        } else {
+          toast.success("Facebook connected! Select ad account(s) to continue.");
+        }
         setShowAdAccountDialog(true);
-        toast.success("Facebook connected! Now select an ad account.");
       } else if (event.data?.type === 'META_OAUTH_ERROR') {
         setIsStartingOAuth(false);
-        toast.error(event.data.error || "Facebook OAuth failed");
+        const errorMsg = event.data.error || "Facebook connection failed";
+        // Provide more helpful error messages
+        if (errorMsg.includes("access_denied") || errorMsg.includes("user denied")) {
+          toast.error("You cancelled the Facebook login. Please try again.");
+        } else if (errorMsg.includes("No ad accounts")) {
+          toast.error("No ad accounts found. Make sure you have access to a Meta Business Manager with ad accounts.");
+        } else {
+          toast.error(errorMsg);
+        }
       }
     };
     
@@ -1934,7 +1966,25 @@ export default function Integrations() {
           </DialogHeader>
           
           <div className="py-4">
-            {pendingOAuthData?.accounts?.length ? (
+            {!pendingOAuthData ? (
+              <div className="text-center py-8 space-y-3">
+                <AlertCircle className="w-10 h-10 mx-auto text-yellow-500" />
+                <p className="text-sm text-muted-foreground">
+                  OAuth session expired or not found.
+                </p>
+                <Button 
+                  variant="outline" 
+                  onClick={() => {
+                    setShowAdAccountDialog(false);
+                    setTimeout(() => startMetaOAuth(), 100);
+                  }}
+                  className="mt-2"
+                >
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Try Again
+                </Button>
+              </div>
+            ) : pendingOAuthData.accounts?.length ? (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Label className="text-sm">Ad Accounts ({pendingOAuthData.accounts.length})</Label>
@@ -1971,8 +2021,14 @@ export default function Integrations() {
                 </ScrollArea>
               </div>
             ) : (
-              <div className="text-center py-4 text-sm text-muted-foreground">
-                No ad accounts found. Make sure you have access to at least one Meta ad account.
+              <div className="text-center py-8 space-y-3">
+                <AlertCircle className="w-10 h-10 mx-auto text-red-500" />
+                <p className="text-sm text-muted-foreground">
+                  No ad accounts found. Make sure you have access to at least one Meta ad account in Business Manager.
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Need help? <a href="https://business.facebook.com/settings/ad-accounts" target="_blank" rel="noopener" className="text-blue-500 hover:underline">Check your ad accounts here</a>
+                </p>
               </div>
             )}
           </div>
@@ -1986,21 +2042,23 @@ export default function Integrations() {
                 setSelectedAdAccounts(new Set());
               }}
             >
-              Cancel
+              {pendingOAuthData?.accounts?.length ? 'Cancel' : 'Close'}
             </Button>
-            <Button
-              onClick={() => completeOAuthMutation.mutate({
-                selectedIds: Array.from(selectedAdAccounts),
-                oauthData: pendingOAuthData,
-              })}
-              disabled={selectedAdAccounts.size === 0 || completeOAuthMutation.isPending}
-              data-testid="button-complete-oauth"
-            >
-              {completeOAuthMutation.isPending ? (
-                <Loader className="w-4 h-4 animate-spin mr-2" />
-              ) : null}
-              Connect {selectedAdAccounts.size > 1 ? `${selectedAdAccounts.size} Accounts` : 'Account'}
-            </Button>
+            {pendingOAuthData?.accounts?.length ? (
+              <Button
+                onClick={() => completeOAuthMutation.mutate({
+                  selectedIds: Array.from(selectedAdAccounts),
+                  oauthData: pendingOAuthData,
+                })}
+                disabled={selectedAdAccounts.size === 0 || completeOAuthMutation.isPending}
+                data-testid="button-complete-oauth"
+              >
+                {completeOAuthMutation.isPending ? (
+                  <Loader className="w-4 h-4 animate-spin mr-2" />
+                ) : null}
+                Connect {selectedAdAccounts.size > 1 ? `${selectedAdAccounts.size} Accounts` : 'Account'}
+              </Button>
+            ) : null}
           </DialogFooter>
         </DialogContent>
       </Dialog>
