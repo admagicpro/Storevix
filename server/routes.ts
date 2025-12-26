@@ -4255,7 +4255,33 @@ export async function registerRoutes(
     }
   });
 
-  // Meta OAuth Flow
+  // Meta OAuth Flow - Helper to create signed state
+  const createSignedState = (payload: { storeId: number; timestamp: number }) => {
+    const crypto = require('crypto');
+    const secret = process.env.SESSION_SECRET || 'default-session-secret';
+    const data = JSON.stringify(payload);
+    const signature = crypto.createHmac('sha256', secret).update(data).digest('hex');
+    return Buffer.from(JSON.stringify({ data: payload, sig: signature })).toString('base64');
+  };
+
+  const verifySignedState = (state: string): { storeId: number; timestamp: number } | null => {
+    const crypto = require('crypto');
+    const secret = process.env.SESSION_SECRET || 'default-session-secret';
+    try {
+      const parsed = JSON.parse(Buffer.from(state, 'base64').toString());
+      const { data, sig } = parsed;
+      const expectedSig = crypto.createHmac('sha256', secret).update(JSON.stringify(data)).digest('hex');
+      if (sig !== expectedSig) {
+        console.error("[meta/oauth] State signature mismatch");
+        return null;
+      }
+      return data;
+    } catch (e) {
+      console.error("[meta/oauth] State verification failed:", e);
+      return null;
+    }
+  };
+
   app.get("/api/meta/oauth/start", async (req, res) => {
     try {
       const storeId = req.query.storeId as string;
@@ -4265,7 +4291,8 @@ export async function registerRoutes(
 
       const appId = process.env.META_APP_ID;
       if (!appId) {
-        return res.status(500).json({ error: "Meta App ID not configured" });
+        console.error("[meta/oauth/start] META_APP_ID not configured");
+        return res.status(500).json({ error: "Meta App ID not configured. Please contact support." });
       }
 
       // Get the app URL for redirect
@@ -4276,12 +4303,26 @@ export async function registerRoutes(
       // Store storeId in session for callback
       req.session.metaOAuthStoreId = parseInt(storeId);
 
-      // Generate state for CSRF protection
-      const state = Buffer.from(JSON.stringify({ 
-        storeId, 
+      // Generate signed state for CSRF protection - HMAC signed for security
+      const state = createSignedState({ 
+        storeId: parseInt(storeId), 
         timestamp: Date.now() 
-      })).toString('base64');
+      });
       req.session.metaOAuthState = state;
+
+      // Save session explicitly before redirecting
+      await new Promise<void>((resolve, reject) => {
+        req.session.save((err) => {
+          if (err) {
+            console.error("[meta/oauth/start] Session save error:", err);
+            reject(err);
+          } else {
+            resolve();
+          }
+        });
+      });
+
+      console.log("[meta/oauth/start] Starting OAuth for storeId:", storeId, "redirectUri:", redirectUri);
 
       const { getMetaOAuthUrl } = await import("./meta-ads");
       const authUrl = getMetaOAuthUrl(appId, redirectUri, state);
@@ -4297,8 +4338,11 @@ export async function registerRoutes(
     try {
       const { code, state, error: oauthError, error_description } = req.query;
 
+      console.log("[meta/oauth/callback] Received callback with code:", !!code, "state:", !!state, "error:", oauthError);
+
       // Helper to send error via popup or redirect
       const sendPopupError = (errorMsg: string) => {
+        console.error("[meta/oauth/callback] Sending error to popup:", errorMsg);
         return res.send(`
           <!DOCTYPE html>
           <html>
@@ -4319,30 +4363,64 @@ export async function registerRoutes(
       };
 
       if (oauthError) {
-        console.error("Meta OAuth error:", oauthError, error_description);
+        console.error("[meta/oauth/callback] OAuth error from Meta:", oauthError, error_description);
         return sendPopupError(error_description as string || 'OAuth failed');
       }
 
       if (!code || !state) {
-        return sendPopupError("Missing authorization code");
+        console.error("[meta/oauth/callback] Missing code or state");
+        return sendPopupError("Missing authorization code. Please try again.");
       }
 
       // Verify state for CSRF protection
-      if (state !== req.session.metaOAuthState) {
-        return sendPopupError("Invalid state parameter");
+      const sessionState = req.session.metaOAuthState;
+      const sessionStoreId = req.session.metaOAuthStoreId;
+      
+      console.log("[meta/oauth/callback] Session state match:", state === sessionState, "Session storeId:", sessionStoreId);
+
+      // Verify the signed state (cryptographically secure)
+      const verifiedState = verifySignedState(state as string);
+      if (!verifiedState) {
+        console.error("[meta/oauth/callback] State signature verification failed");
+        return sendPopupError("Security verification failed. Please try again.");
       }
 
-      const storeId = req.session.metaOAuthStoreId;
+      // Strict session validation - if session has state, it must match exactly
+      if (sessionState && state !== sessionState) {
+        console.error("[meta/oauth/callback] State mismatch - possible CSRF attack");
+        return sendPopupError("Security verification failed. Please try again.");
+      }
+
+      // Use session storeId if available, otherwise fall back to verified state data
+      let storeId = sessionStoreId;
+      if (!storeId && verifiedState.storeId) {
+        // Session was lost but state is cryptographically verified - check timestamp
+        const stateAge = Date.now() - verifiedState.timestamp;
+        const maxAge = 10 * 60 * 1000; // 10 minutes max age
+        
+        if (stateAge > maxAge) {
+          console.error("[meta/oauth/callback] State too old:", stateAge, "ms");
+          return sendPopupError("Authorization expired. Please try again.");
+        }
+        
+        console.log("[meta/oauth/callback] Using storeId from verified state (session missing, age:", stateAge, "ms):", verifiedState.storeId);
+        storeId = verifiedState.storeId;
+      }
+
       if (!storeId) {
-        return sendPopupError("Session expired, please try again");
+        console.error("[meta/oauth/callback] No storeId found in session or state");
+        return sendPopupError("Session expired. Please close this window and try again.");
       }
 
       const appId = process.env.META_APP_ID;
       const appSecret = process.env.META_APP_SECRET;
 
       if (!appId || !appSecret) {
-        return sendPopupError("Meta App not configured");
+        console.error("[meta/oauth/callback] Meta App credentials not configured");
+        return sendPopupError("Meta App not configured. Please contact support.");
       }
+
+      console.log("[meta/oauth/callback] Exchanging code for token...");
 
       const protocol = req.headers['x-forwarded-proto'] || 'https';
       const host = req.headers['host'];
@@ -4351,28 +4429,59 @@ export async function registerRoutes(
       const { exchangeCodeForToken, getLongLivedToken, getMetaAdAccounts } = await import("./meta-ads");
 
       // Exchange code for short-lived token
-      const shortLivedResult = await exchangeCodeForToken(
-        code as string,
-        appId,
-        appSecret,
-        redirectUri
-      );
+      let shortLivedResult;
+      try {
+        shortLivedResult = await exchangeCodeForToken(
+          code as string,
+          appId,
+          appSecret,
+          redirectUri
+        );
+        console.log("[meta/oauth/callback] Short-lived token obtained");
+      } catch (tokenError: any) {
+        console.error("[meta/oauth/callback] Token exchange failed:", tokenError.message);
+        return sendPopupError(`Token exchange failed: ${tokenError.message}`);
+      }
 
       // Exchange for long-lived token (60 days)
-      const longLivedResult = await getLongLivedToken(
-        shortLivedResult.accessToken,
-        appId,
-        appSecret
-      );
+      let longLivedResult;
+      try {
+        longLivedResult = await getLongLivedToken(
+          shortLivedResult.accessToken,
+          appId,
+          appSecret
+        );
+        console.log("[meta/oauth/callback] Long-lived token obtained");
+      } catch (tokenError: any) {
+        console.error("[meta/oauth/callback] Long-lived token exchange failed:", tokenError.message);
+        return sendPopupError(`Token refresh failed: ${tokenError.message}`);
+      }
 
       // Get user info
-      const userInfoResponse = await fetch(
-        `https://graph.facebook.com/v18.0/me?access_token=${longLivedResult.accessToken}`
-      );
-      const userInfo = await userInfoResponse.json();
+      let userInfo;
+      try {
+        const userInfoResponse = await fetch(
+          `https://graph.facebook.com/v18.0/me?access_token=${longLivedResult.accessToken}`
+        );
+        userInfo = await userInfoResponse.json();
+        if (userInfo.error) {
+          throw new Error(userInfo.error.message || "Failed to get user info");
+        }
+        console.log("[meta/oauth/callback] User info retrieved:", userInfo.name);
+      } catch (userError: any) {
+        console.error("[meta/oauth/callback] User info failed:", userError.message);
+        return sendPopupError(`Failed to get account info: ${userError.message}`);
+      }
 
       // Get available ad accounts for selection
-      const adAccounts = await getMetaAdAccounts(longLivedResult.accessToken);
+      let adAccounts;
+      try {
+        adAccounts = await getMetaAdAccounts(longLivedResult.accessToken);
+        console.log("[meta/oauth/callback] Found", adAccounts.length, "ad accounts");
+      } catch (accountsError: any) {
+        console.error("[meta/oauth/callback] Failed to get ad accounts:", accountsError.message);
+        return sendPopupError(`Failed to retrieve ad accounts: ${accountsError.message}`);
+      }
 
       // Store token temporarily in session for ad account selection
       req.session.metaTempToken = longLivedResult.accessToken;
