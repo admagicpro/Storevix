@@ -96,79 +96,86 @@ export function PotentialProductNudge() {
     <Dialog open={isOpen} onOpenChange={(open) => {
       if (!open) handleRemindLater();
     }}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Rocket className="h-5 w-5 text-green-500" />
-            Potential Winner Found!
-          </DialogTitle>
-          <DialogDescription>
-            This product is getting organic orders without any ads. Consider promoting it to scale sales.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="sm:max-w-lg p-0 overflow-hidden">
+        <div className="bg-gradient-to-br from-green-500/10 via-emerald-500/5 to-transparent p-6 pb-4">
+          <DialogHeader className="space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 rounded-full bg-green-500/20 flex items-center justify-center">
+                <Rocket className="h-5 w-5 text-green-500" />
+              </div>
+              <DialogTitle className="text-xl">
+                Potential Winner Found!
+              </DialogTitle>
+            </div>
+            <DialogDescription className="text-sm">
+              This product is getting organic orders without any ads. Consider promoting it to scale sales.
+            </DialogDescription>
+          </DialogHeader>
+        </div>
         
-        <div className="py-4">
-          <div className="flex items-center gap-4 p-4 rounded-lg bg-gradient-to-r from-green-500/10 to-emerald-500/10 border border-green-500/20">
+        <div className="px-6 pb-6">
+          <div className="flex gap-4 p-4 rounded-xl bg-card border shadow-sm">
             {selectedProduct.image ? (
               <img 
                 src={selectedProduct.image} 
                 alt={selectedProduct.name}
-                className="h-16 w-16 rounded-lg object-cover shadow-sm"
+                className="h-20 w-20 rounded-lg object-cover shadow-sm flex-shrink-0"
               />
             ) : (
-              <div className="h-16 w-16 rounded-lg bg-muted flex items-center justify-center">
-                <Package className="h-8 w-8 text-muted-foreground" />
+              <div className="h-20 w-20 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
+                <Package className="h-10 w-10 text-muted-foreground" />
               </div>
             )}
-            <div className="flex-1 min-w-0">
-              <p className="font-medium text-sm truncate" title={selectedProduct.name}>
+            <div className="flex-1 min-w-0 flex flex-col justify-center">
+              <p className="font-semibold text-sm leading-tight line-clamp-2" title={selectedProduct.name}>
                 {selectedProduct.name}
               </p>
-              <div className="flex items-center gap-2 mt-2">
-                <Badge variant="outline" className="text-xs bg-green-500/10 text-green-600 border-green-500/30">
+              <div className="flex items-center gap-2 mt-3 flex-wrap">
+                <Badge className="text-xs bg-green-500 hover:bg-green-600 text-white">
                   <TrendingUp className="h-3 w-3 mr-1" />
                   {selectedProduct.dailyRate}/day
                 </Badge>
-                <Badge variant="outline" className="text-xs">
+                <Badge variant="secondary" className="text-xs">
                   {selectedProduct.totalOrders} orders
                 </Badge>
               </div>
             </div>
           </div>
 
-          <div className="mt-4 p-3 rounded-lg bg-muted/50 text-sm">
-            <p className="text-muted-foreground">
-              <span className="font-medium text-foreground">💡 Tip:</span> Products with organic traction often perform well with paid ads. Consider creating a dedicated campaign or informing your marketing agency about this opportunity.
+          <div className="mt-4 p-4 rounded-lg bg-amber-500/10 border border-amber-500/20">
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              <span className="font-semibold text-amber-600 dark:text-amber-400">💡 Tip:</span>{" "}
+              Products with organic traction often perform well with paid ads. Consider creating a dedicated campaign.
             </p>
           </div>
-        </div>
 
-        <DialogFooter className="flex-col sm:flex-row gap-2">
-          <Button 
-            variant="ghost" 
-            onClick={handleDismiss}
-            className="sm:order-1 text-muted-foreground"
-            data-testid="button-dismiss-potential"
-          >
-            Don't show again
-          </Button>
-          <Button 
-            variant="outline"
-            onClick={handleRemindLater}
-            className="sm:order-2"
-            data-testid="button-remind-potential"
-          >
-            Remind Later
-          </Button>
-          <Button 
-            onClick={handleViewDetails}
-            className="sm:order-3 bg-green-600 hover:bg-green-700"
-            data-testid="button-view-potential"
-          >
-            View All Potential
-            <ArrowRight className="h-4 w-4 ml-1" />
-          </Button>
-        </DialogFooter>
+          <div className="flex flex-col-reverse sm:flex-row gap-2 mt-6">
+            <Button 
+              variant="ghost" 
+              onClick={handleDismiss}
+              className="text-muted-foreground hover:text-foreground"
+              data-testid="button-dismiss-potential"
+            >
+              Don't show again
+            </Button>
+            <Button 
+              variant="outline"
+              onClick={handleRemindLater}
+              className="flex-1 sm:flex-none"
+              data-testid="button-remind-potential"
+            >
+              Remind Later
+            </Button>
+            <Button 
+              onClick={handleViewDetails}
+              className="flex-1 sm:flex-none bg-green-600 hover:bg-green-700"
+              data-testid="button-view-potential"
+            >
+              View All Potential
+              <ArrowRight className="h-4 w-4 ml-1" />
+            </Button>
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
   );
