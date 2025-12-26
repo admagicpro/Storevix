@@ -49,8 +49,24 @@ import {
 import { syncCourierStatuses, syncSingleStore, syncFullMetaHistory, triggerBackgroundSync, getOrdersPendingCourierStatus } from "./sync-service";
 import { createPaygicOrder, checkPaygicOrderStatus, PLAN_PRICES_INR, MIN_WALLET_RECHARGE } from "./paygic";
 
-// WebSocket clients for real-time notifications
-const wsClients = new Set<WebSocket>();
+// WebSocket clients for real-time notifications with user/store filtering
+interface WsClient {
+  ws: WebSocket;
+  userId?: string;
+  storeIds: number[];
+}
+const wsClients = new Map<WebSocket, WsClient>();
+
+// Helper to update client's store list
+async function updateClientStores(client: WsClient) {
+  if (!client.userId) return;
+  try {
+    const stores = await storage.getUserStores(client.userId);
+    client.storeIds = stores.map(s => s.id);
+  } catch (error) {
+    console.error("[ws] Error fetching user stores:", error);
+  }
+}
 
 // Simple in-memory cache to reduce database queries and outbound data
 interface CacheEntry<T> {
@@ -83,12 +99,20 @@ function invalidateCache(pattern: string): void {
   }
 }
 
-// Broadcast notification to all connected clients
-export function broadcastNotification(type: string, data: any) {
+// Broadcast notification to connected clients (filtered by store if storeId provided)
+export function broadcastNotification(type: string, data: any, storeId?: number) {
   const message = JSON.stringify({ type, data, timestamp: Date.now() });
-  wsClients.forEach(client => {
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(message);
+  wsClients.forEach((client) => {
+    if (client.ws.readyState === WebSocket.OPEN) {
+      // If storeId is provided, only send to users who have access to that store
+      if (storeId !== undefined) {
+        if (client.storeIds.includes(storeId)) {
+          client.ws.send(message);
+        }
+      } else {
+        // No store filter - send to all (for system-wide messages)
+        client.ws.send(message);
+      }
     }
   });
 }
@@ -281,7 +305,23 @@ export async function registerRoutes(
   
   wss.on("connection", (ws) => {
     console.log("[ws] Client connected");
-    wsClients.add(ws);
+    const client: WsClient = { ws, storeIds: [] };
+    wsClients.set(ws, client);
+    
+    ws.on("message", async (message) => {
+      try {
+        const data = JSON.parse(message.toString());
+        // Client sends their user ID to register for store-specific notifications
+        if (data.type === "register" && data.userId) {
+          client.userId = data.userId;
+          await updateClientStores(client);
+          console.log(`[ws] Client registered for user ${data.userId} with ${client.storeIds.length} stores`);
+          ws.send(JSON.stringify({ type: "registered", storeCount: client.storeIds.length }));
+        }
+      } catch (error) {
+        // Ignore malformed messages
+      }
+    });
     
     ws.on("close", () => {
       console.log("[ws] Client disconnected");
