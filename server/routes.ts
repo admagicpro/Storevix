@@ -8758,9 +8758,14 @@ export async function registerRoutes(
         const { userId } = req.params;
         const stores = await storage.getStoresByUserId(userId);
         
-        // Get existing wallets for this user to check which stores already have wallets
+        // Get existing ACTIVE wallets for this user to check which stores have active marketing
         const wallets = await storage.getMarketingWalletsByUserId(userId);
-        const storeIdsWithWallets = new Set(wallets.filter(w => w.storeId).map(w => w.storeId));
+        // Only consider wallets that are actually enabled (not disabled ones)
+        const storeIdsWithActiveWallets = new Set(
+          wallets
+            .filter(w => w.storeId && w.isEnabled && w.status !== 'disabled')
+            .map(w => w.storeId)
+        );
         
         res.json({
           stores: stores.map(store => ({
@@ -8769,7 +8774,7 @@ export async function registerRoutes(
             shopifyStoreName: store.shopifyStoreName,
             shopifyUrl: store.shopifyUrl,
             hasShopify: !!store.shopifyUrl && !!store.shopifyAccessToken,
-            hasWallet: storeIdsWithWallets.has(store.id),
+            hasWallet: storeIdsWithActiveWallets.has(store.id),
             lastSyncedAt: store.shopifyLastSyncedAt,
           }))
         });
