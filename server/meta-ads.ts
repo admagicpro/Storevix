@@ -23,7 +23,7 @@ export interface MetaAdAccount {
 export async function getMetaAdAccounts(accessToken: string): Promise<MetaAdAccount[]> {
   try {
     const response = await fetch(
-      `${META_GRAPH_API_URL}/me/adaccounts?fields=id,name,currency,account_status&access_token=${accessToken}`
+      `${META_GRAPH_API_URL}/me/adaccounts?fields=id,name,currency,account_status&limit=500&access_token=${accessToken}`
     );
     
     if (!response.ok) {
