@@ -188,6 +188,7 @@ export default function Orders() {
     },
     enabled: !!storeId,
     staleTime: 30000,
+    refetchInterval: 60000, // Auto-refresh every minute to show latest sync time
   });
 
   // Fetch pending courier status count
