@@ -6721,9 +6721,10 @@ export async function registerRoutes(
     // Cancelled Revenue (for reference - using gross formula)
     const cancelledRevenue = cancelledRevenuCalc;
     
-    // Net Revenue = Net Sales (Gross sales minus cancelled, matching Shopify's "Gross sales" card)
-    // This is what Shopify shows as "Gross sales" on the dashboard for non-cancelled orders
-    const netRevenue = netSales;
+    // Net Revenue = Total Sales (matching Shopify's "Total sales" card)
+    // Total Sales = subtotal - refunds + shipping (tax already in subtotal for tax-inclusive stores)
+    // This is what customers actually pay for their orders
+    const netRevenue = totalSalesShopify;
     
     // Delivered Revenue = only delivered orders
     const deliveredRevenue = deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
