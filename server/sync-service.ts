@@ -1204,6 +1204,14 @@ export async function syncShopifyForStore(store: any): Promise<void> {
     const orderStats = await storage.getActiveOrdersCount(store.id);
     console.log(`[sync:shopify] Order optimization: ${orderStats.finalized} finalized (skipped), ${orderStats.active} active (syncing), ${orderStats.total} total`);
 
+    // Get cost settings to apply to orders
+    const costSettings = await storage.getCostSettings(store.id);
+    const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+    const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
+    const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+    const manualAdSpend = parseFloat(costSettings?.manualAdSpend || "0");
+    console.log(`[sync:shopify] Cost settings: COGS=${fallbackCogs} (${fallbackCogsType}), Shipping=${fixedShippingCost}, AdSpend=${manualAdSpend}`);
+
     // Use streaming approach for orders - process each page as it's fetched
     // This avoids loading all 13k+ orders into memory at once
     let processedCount = 0;
@@ -1239,6 +1247,32 @@ export async function syncShopifyForStore(store: any): Promise<void> {
             }
 
             const transformed = transformShopifyOrder(shopifyOrder, store.id, imageMap);
+            
+            // Apply cost settings to the order
+            const sellingPrice = parseFloat(transformed.sellingPrice);
+            const calculatedCogs = fallbackCogsType === "fixed" 
+              ? fallbackCogs 
+              : (sellingPrice * (fallbackCogs / 100));
+            transformed.cogs = calculatedCogs.toFixed(2);
+            
+            const shippingCost = fixedShippingCost > 0 
+              ? fixedShippingCost 
+              : parseFloat(transformed.shippingCost || "0");
+            transformed.shippingCost = shippingCost.toFixed(2);
+            
+            // Get real ad cost from Meta Ads if connected, otherwise use manual ad spend
+            const orderDate = new Date(transformed.orderDate);
+            const realAdCost = await storage.getAdCostForOrderDate(store.id, orderDate, manualAdSpend);
+            transformed.adCost = realAdCost.toFixed(2);
+            
+            // Calculate profit based on status
+            const status = transformed.status.toLowerCase();
+            if (status === "delivered") {
+              transformed.profit = (sellingPrice - calculatedCogs - shippingCost - realAdCost).toFixed(2);
+            } else {
+              transformed.profit = "0";
+            }
+            
             if (existing) {
               await storage.updateOrder(existing.id, { ...transformed, lastSyncedAt: new Date() });
               updatedOrderCount++;
