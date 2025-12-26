@@ -962,7 +962,32 @@ function AuthenticatedContent({
           {/* Desktop Header with Avatar */}
           <div className="hidden lg:flex items-center justify-end gap-3 px-6 py-3 border-b border-border bg-background/50 backdrop-blur-sm sticky top-0 z-10">
             <TooltipProvider>
-              {metaBalance?.connected && typeof metaBalance?.balance === 'number' && !isNaN(metaBalance.balance) && (
+              {/* Meta Token Expired Warning */}
+              {metaBalance?.tokenExpired && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Link href="/integrations">
+                      <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border bg-red-500/10 border-red-500/30 animate-pulse cursor-pointer hover:bg-red-500/20 transition-colors">
+                        <svg className="h-4 w-4 text-red-500" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M12 2C6.477 2 2 6.477 2 12c0 5.013 3.693 9.153 8.505 9.876V14.65H8.031v-2.629h2.474v-1.749c0-2.896 1.411-4.167 3.818-4.167 1.153 0 1.762.085 2.051.124v2.294h-1.642c-1.022 0-1.379.969-1.379 2.061v1.437h2.995l-.406 2.629h-2.588v7.247C18.235 21.236 22 17.062 22 12c0-5.523-4.477-10-10-10z"/>
+                        </svg>
+                        <span className="text-sm font-medium text-red-500">Reconnect</span>
+                        <AlertTriangle className="h-3.5 w-3.5 text-red-500" />
+                      </div>
+                    </Link>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-xs">
+                    <div className="space-y-1">
+                      <p className="font-medium text-red-400">Meta Token Expired!</p>
+                      <p className="text-xs">Your Meta access token has expired. Click to reconnect and restore ad spend tracking.</p>
+                      {metaBalance.expiredAccounts?.length > 0 && (
+                        <p className="text-xs text-muted-foreground">Affected: {metaBalance.expiredAccounts.join(", ")}</p>
+                      )}
+                    </div>
+                  </TooltipContent>
+                </Tooltip>
+              )}
+              {metaBalance?.connected && typeof metaBalance?.balance === 'number' && !isNaN(metaBalance.balance) && !metaBalance?.tokenExpired && (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <div className={cn(

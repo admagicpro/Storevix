@@ -4009,6 +4009,8 @@ export async function registerRoutes(
       let currency = "INR";
       const accountNames: string[] = [];
       let successCount = 0;
+      let tokenExpired = false;
+      const expiredAccounts: string[] = [];
 
       for (const connection of validConnections) {
         try {
@@ -4026,9 +4028,29 @@ export async function registerRoutes(
             }
             successCount++;
           }
-        } catch (err) {
+        } catch (err: any) {
+          const errorMessage = err?.message || '';
+          // Check for token expiration errors
+          if (errorMessage.includes('Session has expired') || 
+              errorMessage.includes('Error validating access token') ||
+              errorMessage.includes('access token') && errorMessage.includes('expired')) {
+            tokenExpired = true;
+            if (connection.adAccountName) {
+              expiredAccounts.push(connection.adAccountName);
+            }
+          }
           console.error(`Failed to fetch balance for account ${connection.adAccountId}:`, err);
         }
+      }
+
+      if (successCount === 0 && tokenExpired) {
+        return res.json({ 
+          connected: true, 
+          balance: null, 
+          tokenExpired: true,
+          expiredAccounts,
+          error: "Meta access token has expired. Please reconnect your Meta account." 
+        });
       }
 
       if (successCount === 0) {
@@ -4042,6 +4064,8 @@ export async function registerRoutes(
         amountSpent: totalSpent,
         accountCount: successCount,
         accountNames: accountNames.length > 0 ? accountNames.join(", ") : null,
+        tokenExpired: tokenExpired ? true : undefined,
+        expiredAccounts: expiredAccounts.length > 0 ? expiredAccounts : undefined,
       });
     } catch (error) {
       console.error("Meta balance error:", error);
