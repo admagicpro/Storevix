@@ -19,6 +19,7 @@ interface OrderNotification {
 export function useWebSocketNotifications() {
   const [notifications, setNotifications] = useState<OrderNotification[]>([]);
   const [isConnected, setIsConnected] = useState(false);
+  const [isRegistered, setIsRegistered] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const queryClient = useQueryClient();
@@ -32,9 +33,23 @@ export function useWebSocketNotifications() {
     try {
       const ws = new WebSocket(wsUrl);
 
-      ws.onopen = () => {
+      ws.onopen = async () => {
         console.log("[ws] Connected to notification server");
         setIsConnected(true);
+        
+        // Fetch user info and register for store-specific notifications
+        try {
+          const res = await fetch("/api/auth/me");
+          if (res.ok) {
+            const user = await res.json();
+            if (user?.id) {
+              ws.send(JSON.stringify({ type: "register", userId: user.id }));
+              console.log("[ws] Registering for user:", user.id);
+            }
+          }
+        } catch (error) {
+          console.error("[ws] Failed to fetch user for registration:", error);
+        }
       };
 
       ws.onmessage = (event) => {
@@ -43,6 +58,12 @@ export function useWebSocketNotifications() {
           
           if (data.type === "connected") {
             console.log("[ws] Server confirmed connection");
+            return;
+          }
+          
+          if (data.type === "registered") {
+            console.log(`[ws] Registered for ${data.storeCount} stores`);
+            setIsRegistered(true);
             return;
           }
 
@@ -116,6 +137,7 @@ export function useWebSocketNotifications() {
   return {
     notifications,
     isConnected,
+    isRegistered,
     dismissNotification,
     clearAllNotifications,
   };

@@ -291,8 +291,8 @@ function updateCsvImportStatus(storeId: number, updates: Partial<CsvImportStatus
   const current = getCsvImportStatus(storeId);
   const newStatus = { ...current, ...updates };
   csvImportStatusMap.set(storeId, newStatus);
-  // Broadcast progress to all connected clients
-  broadcastNotification('csv_import_progress', newStatus);
+  // Broadcast progress only to users who own this store
+  broadcastNotification('csv_import_progress', newStatus, storeId);
 }
 
 export async function registerRoutes(
@@ -1111,7 +1111,7 @@ export async function registerRoutes(
       await storage.createOrder(transformedOrder as any);
       console.log(`[webhook] Created order ${orderNumber} for store ${matchedStore.name}`);
 
-      // Broadcast new order notification to all connected clients
+      // Broadcast new order notification to users who own this store
       broadcastNotification("new_order", {
         orderNumber,
         orderId,
@@ -1121,7 +1121,7 @@ export async function registerRoutes(
         status: transformedOrder.status,
         customerName: shopifyOrder.customer?.first_name || "Customer",
         items: transformedOrder.items?.length || 1,
-      });
+      }, matchedStore.id);
 
       res.json({ success: true, message: "Order created" });
     } catch (error) {
@@ -1242,7 +1242,7 @@ export async function registerRoutes(
 
       console.log(`[webhook] Updated order ${orderNumber} to status ${transformedOrder.status}`);
       
-      // Broadcast order update notification (especially useful for status changes like Delivered)
+      // Broadcast order update notification to users who own this store
       if (transformedOrder.status === "Delivered") {
         broadcastNotification("order_delivered", {
           orderNumber,
@@ -1250,14 +1250,14 @@ export async function registerRoutes(
           storeId: matchedStore.id,
           amount: sellingPrice,
           profit: orderProfit,
-        });
+        }, matchedStore.id);
       } else {
         broadcastNotification("order_updated", {
           orderNumber,
           orderId,
           storeId: matchedStore.id,
           status: transformedOrder.status,
-        });
+        }, matchedStore.id);
       }
       
       res.json({ success: true, message: "Order updated" });
@@ -1334,12 +1334,12 @@ export async function registerRoutes(
 
       console.log(`[webhook] Cancelled order ${orderNumber}`);
       
-      // Broadcast cancellation notification
+      // Broadcast cancellation notification to users who own this store
       broadcastNotification("order_cancelled", {
         orderNumber,
         orderId,
         storeId: existingOrder.storeId,
-      });
+      }, existingOrder.storeId);
       
       res.json({ success: true, message: "Order cancelled" });
     } catch (error) {
