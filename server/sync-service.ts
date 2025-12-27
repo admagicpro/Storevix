@@ -1231,45 +1231,57 @@ export async function syncShopifyForStore(store: any): Promise<void> {
           try {
             const orderId = shopifyOrder.id.toString();
             
-            // For finalized orders: still update refund data (from current_total_price) but skip full processing
-            // Refunds happen AFTER delivery, so finalized orders may have new refund data
+            // For finalized orders: update refund data AND cost settings, but skip status changes
+            // This ensures cost settings are applied to all orders, even previously finalized ones
             if (finalizedOrderIds.has(orderId)) {
-              // Check if this order has refunds we need to update
-              const currentTotalPrice = parseFloat(shopifyOrder.current_total_price || "0");
-              const totalPrice = parseFloat(shopifyOrder.total_price || "0");
-              let hasRefunds = false;
-              
-              // Calculate refund from price difference
-              if (currentTotalPrice > 0 && totalPrice > currentTotalPrice) {
-                hasRefunds = true;
-              }
-              // Also check refunds array
-              if (shopifyOrder.refunds && Array.isArray(shopifyOrder.refunds) && shopifyOrder.refunds.length > 0) {
-                hasRefunds = true;
-              }
-              
-              // If order has refunds, update just the refund field
-              if (hasRefunds) {
-                const existing = await storage.getOrderByOrderId(store.id, orderId);
-                if (existing) {
-                  // Use the transform function to get proper refund calculation
-                  const transformed = transformShopifyOrder(shopifyOrder, store.id, imageMap);
-                  const newRefunds = parseFloat(transformed.totalRefunds || "0");
-                  const existingRefunds = parseFloat(existing.totalRefunds || "0");
-                  
-                  // Only update if refund amount changed
-                  if (Math.abs(newRefunds - existingRefunds) > 0.01) {
-                    await storage.updateOrder(existing.id, { 
-                      totalRefunds: transformed.totalRefunds
-                    });
-                    updatedOrderCount++;
-                    console.log(`[sync:shopify] Updated refunds for finalized order ${shopifyOrder.name}: ₹${existingRefunds} → ₹${newRefunds}`);
-                  }
+              const existing = await storage.getOrderByOrderId(store.id, orderId);
+              if (existing) {
+                const transformed = transformShopifyOrder(shopifyOrder, store.id, imageMap);
+                
+                // Calculate costs using current settings
+                const sellingPrice = parseFloat(transformed.sellingPrice);
+                const calculatedCogs = fallbackCogsType === "fixed" 
+                  ? fallbackCogs 
+                  : (sellingPrice * (fallbackCogs / 100));
+                const shippingCost = fixedShippingCost > 0 
+                  ? fixedShippingCost 
+                  : parseFloat(transformed.shippingCost || "0");
+                const orderDate = new Date(transformed.orderDate);
+                const adCost = await storage.getAdCostForOrderDate(store.id, orderDate, manualAdSpend);
+                
+                // Calculate profit (for Delivered orders)
+                const status = existing.status?.toLowerCase() || "";
+                const profit = status === "delivered" 
+                  ? (sellingPrice - calculatedCogs - shippingCost - adCost).toFixed(2)
+                  : "0";
+                
+                // Check if any cost values changed
+                const existingCogs = parseFloat(existing.cogs || "0");
+                const existingShipping = parseFloat(existing.shippingCost || "0");
+                const existingAd = parseFloat(existing.adCost || "0");
+                const existingRefunds = parseFloat(existing.totalRefunds || "0");
+                const newRefunds = parseFloat(transformed.totalRefunds || "0");
+                
+                const needsUpdate = 
+                  Math.abs(calculatedCogs - existingCogs) > 0.01 ||
+                  Math.abs(shippingCost - existingShipping) > 0.01 ||
+                  Math.abs(adCost - existingAd) > 0.01 ||
+                  Math.abs(newRefunds - existingRefunds) > 0.01;
+                
+                if (needsUpdate) {
+                  await storage.updateOrder(existing.id, { 
+                    cogs: calculatedCogs.toFixed(2),
+                    shippingCost: shippingCost.toFixed(2),
+                    adCost: adCost.toFixed(2),
+                    profit: profit,
+                    totalRefunds: transformed.totalRefunds
+                  });
+                  updatedOrderCount++;
                 }
               }
               
               finalizedSkipCount++;
-              continue; // Skip full processing - order status is finalized
+              continue; // Skip status updates - order status is finalized
             }
             
             // Query existing order from DB (efficient single lookup)
