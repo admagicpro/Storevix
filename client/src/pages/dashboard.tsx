@@ -1126,19 +1126,43 @@ export default function Dashboard() {
                 </span>
               </div>
 
-              {/* Cancelled Revenue */}
+              {/* Discounts */}
               <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-default">Cancelled</span>
+                <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-default">Discounts</span>
                 <span className="text-sm text-slate-900 dark:text-slate-100">
-                  -₹<AnimatedNumber value={Number(kpiData.cancelledRevenue || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+                  -₹<AnimatedNumber value={Number(kpiData.totalDiscounts || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
                 </span>
               </div>
 
-              {/* Net Revenue */}
-              <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800 bg-blue-50/50 dark:bg-blue-900/10 -mx-4 px-4">
-                <span className="text-sm font-medium text-blue-700 dark:text-blue-300">Net sales</span>
-                <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">
+              {/* Returns/Refunds */}
+              <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
+                <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-default">Returns</span>
+                <span className="text-sm text-slate-900 dark:text-slate-100">
+                  -₹<AnimatedNumber value={Number(kpiData.totalReturns || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+                </span>
+              </div>
+
+              {/* Net sales (from backend - Gross - Discounts - Returns) */}
+              <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
+                <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-default">Net sales</span>
+                <span className="text-sm text-slate-900 dark:text-slate-100">
                   ₹<AnimatedNumber value={Number(kpiData.netSales || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+                </span>
+              </div>
+
+              {/* Taxes */}
+              <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
+                <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-default">Taxes</span>
+                <span className="text-sm text-slate-900 dark:text-slate-100">
+                  ₹<AnimatedNumber value={Number(kpiData.totalTax || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+                </span>
+              </div>
+
+              {/* Total sales (matching Shopify: Net Sales + Taxes) - highlighted */}
+              <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800 bg-blue-50/50 dark:bg-blue-900/10 -mx-4 px-4">
+                <span className="text-sm font-medium text-blue-700 dark:text-blue-300">Total sales</span>
+                <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">
+                  ₹<AnimatedNumber value={Number(kpiData.netRevenue || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
                 </span>
               </div>
 

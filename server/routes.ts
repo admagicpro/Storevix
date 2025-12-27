@@ -6686,51 +6686,60 @@ export async function registerRoutes(
     const manifested = manifestedOrders.length;
     
     // REVENUE METRICS (Matching Shopify exactly for Indian GST-inclusive stores):
-    // - Gross Sales = (subtotal + discounts - tax) = Original product price before tax was embedded
-    // - Net Sales = Gross Sales - Cancelled = Active orders' product value
-    // - Total Sales = subtotal - refunds + shipping = Final customer amount (tax already in subtotal)
+    // All metrics from NON-CANCELLED orders only to match Shopify analytics
     //
-    // NOTE: For Indian stores with "tax included in price", subtotal_price already contains GST.
-    // Shopify's "Gross sales" shows the pre-tax product value (subtotal + discounts - tax)
+    // Shopify's fields (for tax-inclusive stores):
+    // - subtotal_price: Line items total AFTER discounts, includes embedded GST
+    // - total_discounts: Discount amount applied to order
+    // - total_refunds: Total refunded amount
+    // - total_tax: Tax amount
+    //
+    // Shopify's formulas:
+    // - Gross sales = subtotal + discounts - tax (pre-tax product value before discounts)
+    // - Discounts = discounts applied
+    // - Returns = refunds
+    // - Net sales = Gross - Discounts - Returns = (subtotal + discounts - tax) - discounts - returns = subtotal - tax - returns
+    // - Taxes = tax
+    // - Total sales = Net sales + Taxes = subtotal - returns
     
-    // Gross Sales (Shopify formula for tax-inclusive pricing)
-    // = subtotal + discounts - tax (original product price before GST was embedded)
-    const grossSales = orders.reduce((acc, o) => {
+    // Calculate all components from non-cancelled orders
+    const totalDiscounts = nonCancelledOrders.reduce((acc, o) => acc + Number(o.totalDiscounts || 0), 0);
+    const totalReturns = nonCancelledOrders.reduce((acc, o) => acc + Number(o.totalRefunds || 0), 0);
+    const totalTax = nonCancelledOrders.reduce((acc, o) => acc + Number(o.totalTax || 0), 0);
+    
+    // Gross Sales = subtotal + discounts - tax (pre-tax value before discounts)
+    const grossSales = nonCancelledOrders.reduce((acc, o) => {
       const subtotalVal = Number(o.subtotalPrice || 0);
       const sellingVal = Number(o.sellingPrice || 0);
       const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
       const discounts = Number(o.totalDiscounts || 0);
       const tax = Number(o.totalTax || 0);
-      // For tax-inclusive pricing: gross = subtotal + discounts - tax
-      return acc + (subtotal + discounts - tax);
+      return acc + subtotal + discounts - tax;
     }, 0);
     
-    // Cancelled Gross Sales (same formula)
+    // Net Sales = subtotal - tax - returns (same as Gross - Discounts - Returns)
+    // Simplified: (subtotal + discounts - tax) - discounts - returns = subtotal - tax - returns
+    const netSales = nonCancelledOrders.reduce((acc, o) => {
+      const subtotalVal = Number(o.subtotalPrice || 0);
+      const sellingVal = Number(o.sellingPrice || 0);
+      const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
+      const tax = Number(o.totalTax || 0);
+      const refunds = Number(o.totalRefunds || 0);
+      return acc + subtotal - tax - refunds;
+    }, 0);
+    
+    // Total Sales = Net Sales + Taxes = subtotal - returns
+    // This is Shopify's "Total sales" card value
+    const totalSalesShopify = netSales + totalTax;
+    
+    // Cancelled Revenue (for reference - using same gross formula)
     const cancelledRevenuCalc = cancelledOrders.reduce((acc, o) => {
       const subtotalVal = Number(o.subtotalPrice || 0);
       const sellingVal = Number(o.sellingPrice || 0);
       const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
       const discounts = Number(o.totalDiscounts || 0);
       const tax = Number(o.totalTax || 0);
-      return acc + (subtotal + discounts - tax);
-    }, 0);
-    
-    // Net Sales = Gross Sales - Cancelled Gross Sales
-    // This is the product value from active (non-cancelled) orders
-    const netSales = grossSales - cancelledRevenuCalc;
-    
-    // Total Sales (Shopify formula) = subtotal - refunds + shipping
-    // Note: We don't add tax because subtotal already includes it for tax-inclusive stores
-    const totalSalesShopify = nonCancelledOrders.reduce((acc, o) => {
-      const subtotalVal = Number(o.subtotalPrice || 0);
-      const sellingVal = Number(o.sellingPrice || 0);
-      const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
-      const refunds = Number(o.totalRefunds || 0);
-      const shippingVal = Number(o.totalShippingPrice || 0);
-      const shippingCostVal = Number(o.shippingCost || 0);
-      const shipping = shippingVal > 0 ? shippingVal : shippingCostVal;
-      // Don't add tax - it's already in subtotal for tax-inclusive pricing
-      return acc + (subtotal - refunds + shipping);
+      return acc + subtotal + discounts - tax;
     }, 0);
     
     // Total Orders = All orders (including cancelled) to match Orders page
@@ -7171,6 +7180,9 @@ export async function registerRoutes(
       profitPerOrder,
       totalCogs,
       totalShipping,
+      totalDiscounts,
+      totalReturns,
+      totalTax,
       inventoryStuckInCycle,
       
       // Analytics breakdowns
