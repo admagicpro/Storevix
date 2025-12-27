@@ -918,41 +918,47 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     sum + parseFloat(line.price || "0"), 0) || 0;
   
   // Calculate total refunds using multiple methods for accuracy
-  // Method 1: Use current_total_price vs total_price (most reliable for partial refunds)
-  // Method 2: Sum up refund transactions if available
-  // Method 3: Use refunds array totals if transactions not available
+  // The Shopify Orders API returns current_total_price which reflects the current amount after refunds
+  // Also check refunds array for detailed refund information
   let totalRefunds = 0;
   
-  // Method 1: Calculate from total_price - current_total_price
-  // current_total_price reflects the current amount after refunds
+  // Method 1: Calculate from total_price - current_total_price (most reliable)
+  // current_total_price is the current amount owed on the order after refunds
   const currentTotalPrice = parseFloat(order.current_total_price || "0");
   const totalPrice = parseFloat(order.total_price || "0");
+  
+  // Debug logging for orders with potential refunds
+  if (order.refunds && order.refunds.length > 0) {
+    console.log(`[shopify:refund] Order ${order.name}: refunds array has ${order.refunds.length} entries`);
+  }
   if (currentTotalPrice > 0 && totalPrice > currentTotalPrice) {
     totalRefunds = totalPrice - currentTotalPrice;
+    console.log(`[shopify:refund] Order ${order.name}: Refund detected via price diff: ₹${totalPrice} - ₹${currentTotalPrice} = ₹${totalRefunds}`);
   }
   
-  // Method 2: If refunds array exists with transactions, use that (overrides method 1)
+  // Method 2: If refunds array exists, calculate from refund details
   if (order.refunds && Array.isArray(order.refunds) && order.refunds.length > 0) {
-    let refundFromTransactions = 0;
+    let refundFromDetails = 0;
     for (const refund of order.refunds) {
       // Try transactions first (most accurate)
       if (refund.transactions && Array.isArray(refund.transactions)) {
         for (const transaction of refund.transactions) {
           if (transaction.kind === "refund") {
-            refundFromTransactions += parseFloat(transaction.amount || "0");
+            refundFromDetails += parseFloat(transaction.amount || "0");
           }
         }
       }
       // Also check refund_line_items for item-level refunds
-      else if (refund.refund_line_items && Array.isArray(refund.refund_line_items)) {
+      if (refund.refund_line_items && Array.isArray(refund.refund_line_items)) {
         for (const item of refund.refund_line_items) {
-          refundFromTransactions += parseFloat(item.subtotal || "0");
+          refundFromDetails += parseFloat(item.subtotal || "0");
         }
       }
     }
-    // Use transaction-based refunds if we found any
-    if (refundFromTransactions > 0) {
-      totalRefunds = refundFromTransactions;
+    // Use refund details if found
+    if (refundFromDetails > 0) {
+      totalRefunds = refundFromDetails;
+      console.log(`[shopify:refund] Order ${order.name}: Refund from refund details: ₹${refundFromDetails}`);
     }
   }
   
