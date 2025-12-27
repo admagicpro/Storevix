@@ -917,17 +917,42 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
   const totalShippingPrice = order.shipping_lines?.reduce((sum: number, line: any) => 
     sum + parseFloat(line.price || "0"), 0) || 0;
   
-  // Calculate total refunds from refunds array
+  // Calculate total refunds using multiple methods for accuracy
+  // Method 1: Use current_total_price vs total_price (most reliable for partial refunds)
+  // Method 2: Sum up refund transactions if available
+  // Method 3: Use refunds array totals if transactions not available
   let totalRefunds = 0;
-  if (order.refunds && Array.isArray(order.refunds)) {
+  
+  // Method 1: Calculate from total_price - current_total_price
+  // current_total_price reflects the current amount after refunds
+  const currentTotalPrice = parseFloat(order.current_total_price || "0");
+  const totalPrice = parseFloat(order.total_price || "0");
+  if (currentTotalPrice > 0 && totalPrice > currentTotalPrice) {
+    totalRefunds = totalPrice - currentTotalPrice;
+  }
+  
+  // Method 2: If refunds array exists with transactions, use that (overrides method 1)
+  if (order.refunds && Array.isArray(order.refunds) && order.refunds.length > 0) {
+    let refundFromTransactions = 0;
     for (const refund of order.refunds) {
+      // Try transactions first (most accurate)
       if (refund.transactions && Array.isArray(refund.transactions)) {
         for (const transaction of refund.transactions) {
           if (transaction.kind === "refund") {
-            totalRefunds += parseFloat(transaction.amount || "0");
+            refundFromTransactions += parseFloat(transaction.amount || "0");
           }
         }
       }
+      // Also check refund_line_items for item-level refunds
+      else if (refund.refund_line_items && Array.isArray(refund.refund_line_items)) {
+        for (const item of refund.refund_line_items) {
+          refundFromTransactions += parseFloat(item.subtotal || "0");
+        }
+      }
+    }
+    // Use transaction-based refunds if we found any
+    if (refundFromTransactions > 0) {
+      totalRefunds = refundFromTransactions;
     }
   }
   
