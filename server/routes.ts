@@ -10501,8 +10501,9 @@ export async function registerRoutes(
       } = { errors: [] };
 
       // 1. Sync Shopify Orders
-      if (store.shopifyUrl && store.shopifyToken) {
+      if (store.shopifyUrl && store.shopifyAccessToken) {
         try {
+          console.log(`[sync-all] Starting Shopify sync for store ${storeId} (${store.name})`);
           const costSettings = await storage.getCostSettings(storeId);
           const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
           const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
@@ -10518,7 +10519,7 @@ export async function registerRoutes(
             }
           });
 
-          const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyToken);
+          const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
           let syncedCount = 0;
           let updatedCount = 0;
 
@@ -10576,7 +10577,7 @@ export async function registerRoutes(
 
         // 2. Sync Shopify Products
         try {
-          const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyToken);
+          const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
           let productCount = 0;
 
           for (const product of shopifyProducts) {
