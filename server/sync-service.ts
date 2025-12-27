@@ -1231,10 +1231,45 @@ export async function syncShopifyForStore(store: any): Promise<void> {
           try {
             const orderId = shopifyOrder.id.toString();
             
-            // OPTIMIZATION: Skip finalized orders immediately (no DB lookup needed)
+            // For finalized orders: still update refund data (from current_total_price) but skip full processing
+            // Refunds happen AFTER delivery, so finalized orders may have new refund data
             if (finalizedOrderIds.has(orderId)) {
+              // Check if this order has refunds we need to update
+              const currentTotalPrice = parseFloat(shopifyOrder.current_total_price || "0");
+              const totalPrice = parseFloat(shopifyOrder.total_price || "0");
+              let hasRefunds = false;
+              
+              // Calculate refund from price difference
+              if (currentTotalPrice > 0 && totalPrice > currentTotalPrice) {
+                hasRefunds = true;
+              }
+              // Also check refunds array
+              if (shopifyOrder.refunds && Array.isArray(shopifyOrder.refunds) && shopifyOrder.refunds.length > 0) {
+                hasRefunds = true;
+              }
+              
+              // If order has refunds, update just the refund field
+              if (hasRefunds) {
+                const existing = await storage.getOrderByOrderId(store.id, orderId);
+                if (existing) {
+                  // Use the transform function to get proper refund calculation
+                  const transformed = transformShopifyOrder(shopifyOrder, store.id, imageMap);
+                  const newRefunds = parseFloat(transformed.totalRefunds || "0");
+                  const existingRefunds = parseFloat(existing.totalRefunds || "0");
+                  
+                  // Only update if refund amount changed
+                  if (Math.abs(newRefunds - existingRefunds) > 0.01) {
+                    await storage.updateOrder(existing.id, { 
+                      totalRefunds: transformed.totalRefunds
+                    });
+                    updatedOrderCount++;
+                    console.log(`[sync:shopify] Updated refunds for finalized order ${shopifyOrder.name}: ₹${existingRefunds} → ₹${newRefunds}`);
+                  }
+                }
+              }
+              
               finalizedSkipCount++;
-              continue; // Skip - order is finalized (Delivered/RTO from shipping provider)
+              continue; // Skip full processing - order status is finalized
             }
             
             // Query existing order from DB (efficient single lookup)
