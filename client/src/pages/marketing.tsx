@@ -406,7 +406,7 @@ export default function Marketing() {
                         ? parseFloat(log.adjustmentAmount || "0") 
                         : 0;
                       const rechargeAmount = isRecharge 
-                        ? parseFloat(log.rechargeAmount || log.amount || "0") 
+                        ? parseFloat(log.rechargeAmount || log.expectedMonthlyFee || log.amount || "0") 
                         : 0;
                       
                       // For adjustments/recharges, don't show revenue (use dash); for fees, show mtdRevenue
