@@ -1428,6 +1428,18 @@ export async function syncShopifyForStore(store: any, options?: { fullSync?: boo
     await storage.updateStore(store.id, { shopifyLastSyncedAt: new Date() } as any);
     
     console.log(`[sync:shopify] Sync complete for store ${store.id}: ${processedCount} orders processed (${newOrderCount} new, ${updatedOrderCount} updated, ${skippedCount} priority-skipped, ${finalizedSkipCount} finalized-skipped)`);
+    
+    // Broadcast notification if any orders were synced (new or updated)
+    // This triggers auto-refresh on the Orders page via WebSocket
+    if (newOrderCount > 0 || updatedOrderCount > 0) {
+      broadcastNotification('orders_synced', {
+        storeId: store.id,
+        storeName: store.name,
+        newOrders: newOrderCount,
+        updatedOrders: updatedOrderCount,
+        totalProcessed: processedCount
+      });
+    }
   } catch (error) {
     console.error(`[sync:shopify] Shopify sync error for store ${store.id}:`, error);
     throw error;

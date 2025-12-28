@@ -1,12 +1,12 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ShoppingBag, PartyPopper, DollarSign, X, Bell, CheckCircle } from "lucide-react";
+import { ShoppingBag, PartyPopper, DollarSign, X, Bell, CheckCircle, RefreshCw } from "lucide-react";
 import { formatIndianNumber } from "@/lib/formatters";
 import { useQueryClient } from "@tanstack/react-query";
 
 interface OrderNotification {
   id: string;
-  type: "new_order" | "order_delivered" | "order_updated" | "order_cancelled";
+  type: "new_order" | "order_delivered" | "order_updated" | "order_cancelled" | "orders_synced";
   orderNumber: string;
   amount?: number;
   profit?: string;
@@ -14,6 +14,10 @@ interface OrderNotification {
   storeName?: string;
   items?: number;
   timestamp: number;
+  // For orders_synced type
+  newOrders?: number;
+  updatedOrders?: number;
+  storeId?: number;
 }
 
 export function useWebSocketNotifications() {
@@ -87,6 +91,34 @@ export function useWebSocketNotifications() {
             queryClient.invalidateQueries({ queryKey: ["orders"] });
             queryClient.invalidateQueries({ queryKey: ["kpis"] });
           }
+          
+          // Handle orders_synced notification - auto-refresh orders list
+          if (data.type === "orders_synced") {
+            const { storeId, storeName, newOrders, updatedOrders } = data.data;
+            
+            console.log(`[ws] Orders synced for ${storeName}: ${newOrders} new, ${updatedOrders} updated`);
+            
+            // Only show notification if there are new orders (not just updates)
+            if (newOrders > 0) {
+              const notification: OrderNotification = {
+                id: `orders_synced-${storeId}-${Date.now()}`,
+                type: "orders_synced",
+                orderNumber: `${newOrders} new`,
+                storeName: storeName,
+                newOrders: newOrders,
+                updatedOrders: updatedOrders,
+                storeId: storeId,
+                timestamp: Date.now(),
+              };
+              setNotifications((prev) => [notification, ...prev].slice(0, 10));
+            }
+            
+            // Auto-refresh: Invalidate orders query for this specific store
+            queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+            queryClient.invalidateQueries({ queryKey: ["orders"] }); // Also invalidate general orders query
+            queryClient.invalidateQueries({ queryKey: ["/api/dashboard/kpis"] });
+            queryClient.invalidateQueries({ queryKey: ["kpis"] });
+          }
         } catch (error) {
           console.error("[ws] Error parsing message:", error);
         }
@@ -152,6 +184,8 @@ function NotificationCard({ notification, onDismiss }: { notification: OrderNoti
         return <CheckCircle className="h-6 w-6 text-blue-500" />;
       case "order_cancelled":
         return <X className="h-6 w-6 text-red-500" />;
+      case "orders_synced":
+        return <RefreshCw className="h-6 w-6 text-emerald-500" />;
       default:
         return <Bell className="h-6 w-6 text-yellow-500" />;
     }
@@ -190,6 +224,18 @@ function NotificationCard({ notification, onDismiss }: { notification: OrderNoti
           <div>
             <p className="font-bold text-red-600 dark:text-red-400">Order Cancelled</p>
             <p className="text-sm text-muted-foreground">Order {notification.orderNumber}</p>
+          </div>
+        );
+      case "orders_synced":
+        return (
+          <div>
+            <p className="font-bold text-emerald-600 dark:text-emerald-400">Orders Synced!</p>
+            <p className="text-sm text-muted-foreground">
+              {notification.newOrders} new order{notification.newOrders !== 1 ? 's' : ''} from {notification.storeName || 'store'}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              List refreshed automatically
+            </p>
           </div>
         );
       default:
