@@ -204,11 +204,12 @@ export async function fetchShopifyOrdersRESTStreaming(
   // Note: updatedAtMin is already validated in caller, just check it exists
   if (updatedAtMin && !isNaN(updatedAtMin.getTime())) {
     // Use updated_at_min to get orders that changed since last sync
-    // Add 1 second buffer to avoid missing orders updated at exact same second
-    const bufferDate = new Date(updatedAtMin.getTime() - 1000);
+    // Add 5 minute buffer to catch orders that arrive during sync window
+    // (1 second was too short - orders arriving during sync were being missed)
+    const bufferDate = new Date(updatedAtMin.getTime() - 5 * 60 * 1000);
     dateFilter = `&updated_at_min=${bufferDate.toISOString()}`;
     isIncrementalSync = true;
-    console.log(`[shopify] Incremental sync: fetching orders updated since ${bufferDate.toISOString()}`);
+    console.log(`[shopify] Incremental sync: fetching orders updated since ${bufferDate.toISOString()} (5-min buffer)`);
   } else if (daysLimit) {
     const limitDate = new Date();
     limitDate.setDate(limitDate.getDate() - daysLimit);

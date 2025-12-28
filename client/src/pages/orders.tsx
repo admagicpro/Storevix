@@ -17,9 +17,20 @@ import { fetchOrders, fetchProducts } from "@/lib/api";
 import { useStoreId } from "@/lib/store";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMonth, formatDistanceToNow } from "date-fns";
+import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMonth, formatDistanceToNow, isToday, isYesterday } from "date-fns";
 import { DateRange } from "react-day-picker";
 import { formatIndianNumber } from "@/lib/formatters";
+
+function formatShopifyDate(date: Date): string {
+  const timeStr = format(date, 'h:mm a').toLowerCase();
+  if (isToday(date)) {
+    return `Today at ${timeStr}`;
+  }
+  if (isYesterday(date)) {
+    return `Yesterday at ${timeStr}`;
+  }
+  return `${format(date, 'd MMM')} at ${timeStr}`;
+}
 
 type DatePreset = 'bfcm2025' | 'today' | 'yesterday' | 'last30mins' | 'last12hours' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'last12months' | 'lastWeek' | 'lastMonth' | 'lastQuarter' | 'lastYear' | 'weekToDate' | 'monthToDate' | 'quarterToDate' | 'yearToDate' | 'thisMonth' | 'custom' | 'all';
 
@@ -887,11 +898,8 @@ export default function Orders() {
                           )}
                         </div>
                       </TableCell>
-                    <TableCell className="text-muted-foreground py-1.5 px-2 text-[10px] hidden sm:table-cell">
-                      {new Date(order.orderDate).toLocaleDateString('en-IN', {
-                        day: 'numeric',
-                        month: 'short'
-                      })}
+                    <TableCell className="text-muted-foreground py-1.5 px-2 text-[10px] hidden sm:table-cell whitespace-nowrap">
+                      {formatShopifyDate(new Date(order.orderDate))}
                     </TableCell>
                     <TableCell className="py-1.5 px-2">
                       {(() => {

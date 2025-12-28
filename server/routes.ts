@@ -10428,6 +10428,7 @@ export async function registerRoutes(
 
   // Manual sync for a single store - optimized with finalized order filtering
   // POST /api/sync/shopify/:storeId - On-demand Shopify sync for a specific store
+  // Query param: ?full=true - Reset last sync timestamp to force a full sync (backfill missing orders)
   app.post("/api/sync/shopify/:storeId", async (req, res) => {
     try {
       if (!req.session.userId) {
@@ -10439,7 +10440,7 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Invalid store ID" });
       }
 
-      const store = await storage.getStore(storeId);
+      let store = await storage.getStore(storeId);
       if (!store || store.userId !== req.session.userId) {
         return res.status(403).json({ error: "Access denied" });
       }
@@ -10448,19 +10449,28 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Shopify not connected for this store" });
       }
 
+      // If ?full=true, reset the last sync timestamp to force a full sync
+      const forceFullSync = req.query.full === 'true';
+      if (forceFullSync) {
+        console.log(`[manual-sync] Forcing full sync for store ${storeId} - resetting shopifyLastSyncedAt`);
+        await storage.updateStore(storeId, { shopifyLastSyncedAt: null });
+        store = await storage.getStore(storeId);
+      }
+
       // Get order stats before sync
       const orderStats = await storage.getActiveOrdersCount(storeId);
       
-      console.log(`[manual-sync] Starting manual sync for store ${storeId} (${store.name})`);
+      console.log(`[manual-sync] Starting ${forceFullSync ? 'FULL' : 'incremental'} sync for store ${storeId} (${store!.name})`);
       console.log(`[manual-sync] Order stats: ${orderStats.finalized} finalized (will skip), ${orderStats.active} active (will sync)`);
 
       // Import dynamically to avoid circular dependency
       const { syncShopifyForStore } = await import("./sync-service");
-      await syncShopifyForStore(store);
+      await syncShopifyForStore(store!);
 
       res.json({ 
         success: true, 
-        message: `Sync complete for ${store.name}`,
+        message: `${forceFullSync ? 'Full sync' : 'Sync'} complete for ${store!.name}`,
+        fullSync: forceFullSync,
         stats: {
           finalized: orderStats.finalized,
           active: orderStats.active,
