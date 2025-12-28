@@ -177,11 +177,12 @@ export async function fetchShopifyOrdersREST(storeUrl: string, accessToken: stri
 // Streaming REST API method - processes orders page by page to avoid memory exhaustion
 // This is the memory-efficient version that processes each page immediately
 // Orders are fetched NEWEST FIRST for faster revenue visibility
+// Supports incremental sync via updatedAtMin option
 export async function fetchShopifyOrdersRESTStreaming(
   storeUrl: string, 
   accessToken: string,
   onPageFetched: (orders: any[], pageNum: number, totalSoFar: number) => Promise<void>,
-  options?: { newestFirst?: boolean; daysLimit?: number }
+  options?: { newestFirst?: boolean; daysLimit?: number; updatedAtMin?: Date }
 ): Promise<{ totalOrders: number; totalPages: number }> {
   let totalOrders = 0;
   let pageCount = 0;
@@ -191,9 +192,24 @@ export async function fetchShopifyOrdersRESTStreaming(
   // Default: fetch last 5 years of history, newest first for faster revenue visibility
   const newestFirst = options?.newestFirst !== false; // Default true
   const daysLimit = options?.daysLimit;
+  const updatedAtMin = options?.updatedAtMin;
   
   let dateFilter = '';
-  if (daysLimit) {
+  
+  // Flag to track if we're doing incremental sync
+  let isIncrementalSync = false;
+  
+  // INCREMENTAL SYNC: If updatedAtMin provided and valid, only fetch orders updated since then
+  // This dramatically reduces data transfer on subsequent syncs
+  // Note: updatedAtMin is already validated in caller, just check it exists
+  if (updatedAtMin && !isNaN(updatedAtMin.getTime())) {
+    // Use updated_at_min to get orders that changed since last sync
+    // Add 1 second buffer to avoid missing orders updated at exact same second
+    const bufferDate = new Date(updatedAtMin.getTime() - 1000);
+    dateFilter = `&updated_at_min=${bufferDate.toISOString()}`;
+    isIncrementalSync = true;
+    console.log(`[shopify] Incremental sync: fetching orders updated since ${bufferDate.toISOString()}`);
+  } else if (daysLimit) {
     const limitDate = new Date();
     limitDate.setDate(limitDate.getDate() - daysLimit);
     dateFilter = `&created_at_min=${limitDate.toISOString()}`;
@@ -203,8 +219,11 @@ export async function fetchShopifyOrdersRESTStreaming(
     dateFilter = `&created_at_min=${fiveYearsAgo.toISOString()}`;
   }
   
-  // Order parameter: newest first for quick revenue visibility
-  const orderParam = newestFirst ? '&order=created_at desc' : '&order=created_at asc';
+  // Order parameter: use updated_at for incremental sync, created_at for full sync
+  // This ensures consistent pagination with the filter used
+  const orderParam = isIncrementalSync 
+    ? '&order=updated_at desc' 
+    : (newestFirst ? '&order=created_at desc' : '&order=created_at asc');
   
   try {
     let pageInfo: string | null = null;

@@ -10,9 +10,28 @@ import { broadcastNotification } from "./routes";
 
 // Separate sync intervals for different data sources
 const SHOPIFY_SYNC_INTERVAL = 15 * 60 * 1000; // 15 minutes (fallback, webhooks are primary)
-const META_SYNC_INTERVAL = 2 * 60 * 60 * 1000; // 2 hours
+const META_SYNC_INTERVAL = 30 * 60 * 1000; // 30 minutes (as per user requirements)
 const COURIER_CHECK_INTERVAL = 60 * 1000; // Check every minute for 9 AM IST
 const COURIER_SYNC_HOUR_IST = 9; // 9 AM IST
+const MAX_CONCURRENT_STORES = 5; // Limit parallel store syncs to prevent DB connection exhaustion
+
+// Simple concurrency limiter - processes items in batches to prevent overwhelming resources
+async function runWithConcurrencyLimit<T, R>(
+  items: T[],
+  limit: number,
+  processor: (item: T) => Promise<R>
+): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = [];
+  
+  // Process in batches of 'limit' size
+  for (let i = 0; i < items.length; i += limit) {
+    const batch = items.slice(i, i + limit);
+    const batchResults = await Promise.allSettled(batch.map(processor));
+    results.push(...batchResults);
+  }
+  
+  return results;
+}
 
 export interface SyncProgress {
   storeId: number;
@@ -896,6 +915,7 @@ let courierSyncInProgress = false;
 let lastCourierSyncDate: string | null = null;
 
 // Sync only Shopify orders for all stores (15 min interval)
+// OPTIMIZED: All stores sync in PARALLEL using Promise.allSettled
 async function syncAllShopifyOrders() {
   if (shopifySyncInProgress) {
     console.log("[sync:shopify] Sync already in progress, skipping...");
@@ -903,33 +923,48 @@ async function syncAllShopifyOrders() {
   }
 
   shopifySyncInProgress = true;
-  console.log("[sync:shopify] Starting Shopify orders sync (15-min fallback)...");
+  const startTime = Date.now();
+  console.log("[sync:shopify] Starting PARALLEL Shopify orders sync for ALL stores...");
 
   try {
     const stores = await storage.getStores();
     
-    // Sort stores by shopifyLastSyncedAt ascending (stale stores first, null = highest priority)
-    const sortedStores = stores.slice().sort((a, b) => {
+    // Filter to stores with Shopify connection
+    const shopifyStores = stores.filter(s => s.shopifyAccessToken && s.shopifyUrl);
+    
+    // Sort stores: never-synced stores first (null = highest priority), then by oldest sync timestamp
+    // This ensures new stores get their first sync without waiting behind fully-synced stores
+    const sortedStores = shopifyStores.slice().sort((a, b) => {
       if (!a.shopifyLastSyncedAt && !b.shopifyLastSyncedAt) return 0;
       if (!a.shopifyLastSyncedAt) return -1; // a goes first (never synced)
       if (!b.shopifyLastSyncedAt) return 1;  // b goes first (never synced)
       return new Date(a.shopifyLastSyncedAt).getTime() - new Date(b.shopifyLastSyncedAt).getTime();
     });
     
-    console.log(`[sync:shopify] Store sync order: ${sortedStores.map(s => `${s.name} (last: ${s.shopifyLastSyncedAt || 'never'})`).join(', ')}`);
+    console.log(`[sync:shopify] Syncing ${sortedStores.length} stores in PARALLEL (5 at a time, sorted by staleness)`);
     
-    for (const store of sortedStores) {
-      if (!store.shopifyAccessToken || !store.shopifyUrl) {
-        continue;
+    // PARALLEL SYNC: Sync stores in parallel with concurrency limit to prevent DB exhaustion
+    // Each store has its own Shopify API rate limits, so no conflict
+    const results = await runWithConcurrencyLimit(
+      sortedStores,
+      MAX_CONCURRENT_STORES,
+      async (store) => {
+        try {
+          await syncShopifyForStore(store);
+          return { store: store.name, success: true };
+        } catch (error) {
+          console.error(`[sync:shopify] Error syncing store ${store.name}:`, error);
+          return { store: store.name, success: false, error };
+        }
       }
-
-      try {
-        await syncShopifyForStore(store);
-      } catch (error) {
-        console.error(`[sync:shopify] Error syncing store ${store.name}:`, error);
-      }
-    }
-    console.log("[sync:shopify] Shopify orders sync complete");
+    );
+    
+    // Log results summary
+    const successful = results.filter(r => r.status === 'fulfilled' && (r.value as any).success).length;
+    const failed = results.filter(r => r.status === 'rejected' || (r.status === 'fulfilled' && !(r.value as any).success)).length;
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+    
+    console.log(`[sync:shopify] PARALLEL sync complete: ${successful}/${shopifyStores.length} stores succeeded, ${failed} failed, took ${elapsed}s`);
   } catch (error) {
     console.error("[sync:shopify] Error in Shopify sync:", error);
   } finally {
@@ -937,7 +972,8 @@ async function syncAllShopifyOrders() {
   }
 }
 
-// Sync only Meta ad spend for all stores (2 hour interval)
+// Sync only Meta ad spend for all stores (30 min interval)
+// OPTIMIZED: All stores sync in PARALLEL using Promise.allSettled
 async function syncAllMetaAdSpend() {
   if (metaSyncInProgress) {
     console.log("[sync:meta] Sync already in progress, skipping...");
@@ -945,19 +981,34 @@ async function syncAllMetaAdSpend() {
   }
 
   metaSyncInProgress = true;
-  console.log("[sync:meta] Starting Meta ad spend sync (2-hour interval)...");
+  const startTime = Date.now();
+  console.log("[sync:meta] Starting PARALLEL Meta ad spend sync for ALL stores...");
 
   try {
     const stores = await storage.getStores();
     
-    for (const store of stores) {
-      try {
-        await syncMetaAdSpend(store.id);
-      } catch (error) {
-        console.error(`[sync:meta] Error syncing Meta for store ${store.name}:`, error);
+    // PARALLEL SYNC: Sync stores in parallel with concurrency limit to prevent DB exhaustion
+    // Each store has its own Meta API credentials, so no conflict
+    const results = await runWithConcurrencyLimit(
+      stores,
+      MAX_CONCURRENT_STORES,
+      async (store) => {
+        try {
+          await syncMetaAdSpend(store.id);
+          return { store: store.name, success: true };
+        } catch (error) {
+          console.error(`[sync:meta] Error syncing Meta for store ${store.name}:`, error);
+          return { store: store.name, success: false, error };
+        }
       }
-    }
-    console.log("[sync:meta] Meta ad spend sync complete");
+    );
+    
+    // Log results summary
+    const successful = results.filter(r => r.status === 'fulfilled' && (r.value as any).success).length;
+    const failed = results.filter(r => r.status === 'rejected' || (r.status === 'fulfilled' && !(r.value as any).success)).length;
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+    
+    console.log(`[sync:meta] PARALLEL sync complete: ${successful}/${stores.length} stores, ${failed} failed, took ${elapsed}s`);
   } catch (error) {
     console.error("[sync:meta] Error in Meta sync:", error);
   } finally {
@@ -966,6 +1017,7 @@ async function syncAllMetaAdSpend() {
 }
 
 // Sync only courier statuses for all stores (daily at 9 AM IST)
+// OPTIMIZED: All stores sync in PARALLEL using Promise.allSettled
 async function syncAllCourierStatuses() {
   if (courierSyncInProgress) {
     console.log("[sync:courier] Sync already in progress, skipping...");
@@ -973,35 +1025,47 @@ async function syncAllCourierStatuses() {
   }
 
   courierSyncInProgress = true;
-  console.log("[sync:courier] Starting courier status sync (daily 9 AM IST)...");
+  const startTime = Date.now();
+  console.log("[sync:courier] Starting PARALLEL courier status sync for ALL stores (daily 9 AM IST)...");
 
   try {
     const stores = await storage.getStores();
     
-    for (const store of stores) {
-      // Check if store has any courier integrations
-      const hasCourier = store.shiprocketToken || store.delhiveryApiToken || 
-                         store.expressflyToken || (store.ithinkAccessToken && store.ithinkSecretKey);
-      
-      if (hasCourier) {
+    // PARALLEL SYNC: Sync stores in parallel with concurrency limit to prevent DB exhaustion
+    // Each store has its own courier API credentials, so no conflict
+    const results = await runWithConcurrencyLimit(
+      stores,
+      MAX_CONCURRENT_STORES,
+      async (store) => {
         try {
-          console.log(`[sync:courier] Syncing courier statuses for store: ${store.name}`);
-          await syncCourierStatuses(store);
+          // Check if store has any courier integrations
+          const hasCourier = store.shiprocketToken || store.delhiveryApiToken || 
+                             store.expressflyToken || (store.ithinkAccessToken && store.ithinkSecretKey);
+          
+          if (hasCourier) {
+            console.log(`[sync:courier] Syncing courier statuses for store: ${store.name}`);
+            await syncCourierStatuses(store);
+          }
+          
+          // Also sync Shopify fulfillment events as fallback
+          if (store.shopifyAccessToken && store.shopifyUrl) {
+            await syncShopifyFulfillmentEvents(store);
+          }
+          
+          return { store: store.name, success: true };
         } catch (error) {
           console.error(`[sync:courier] Error syncing courier for store ${store.name}:`, error);
+          return { store: store.name, success: false, error };
         }
       }
-      
-      // Also sync Shopify fulfillment events as fallback
-      if (store.shopifyAccessToken && store.shopifyUrl) {
-        try {
-          await syncShopifyFulfillmentEvents(store);
-        } catch (error) {
-          console.error(`[sync:courier] Error syncing Shopify fulfillment for store ${store.name}:`, error);
-        }
-      }
-    }
-    console.log("[sync:courier] Courier status sync complete");
+    );
+    
+    // Log results summary
+    const successful = results.filter(r => r.status === 'fulfilled' && (r.value as any).success).length;
+    const failed = results.filter(r => r.status === 'rejected' || (r.status === 'fulfilled' && !(r.value as any).success)).length;
+    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+    
+    console.log(`[sync:courier] PARALLEL sync complete: ${successful}/${stores.length} stores, ${failed} failed, took ${elapsed}s`);
   } catch (error) {
     console.error("[sync:courier] Error in courier sync:", error);
   } finally {
@@ -1030,7 +1094,7 @@ function checkAndRunCourierSync() {
 export function startSyncService() {
   console.log("[sync] Starting automatic sync service with new schedule:");
   console.log("  - Shopify orders: Every 15 minutes (webhooks are primary)");
-  console.log("  - Meta ad spend: Every 2 hours");
+  console.log("  - Meta ad spend: Every 30 minutes");
   console.log("  - Courier statuses: Daily at 9 AM IST");
   console.log("  - Auto-finalize: Orders older than 60 days (on startup)");
   
@@ -1182,8 +1246,9 @@ async function backgroundSyncStore(storeId: number, syncType: SyncType): Promise
 // Shopify-specific sync helper - uses streaming to avoid memory exhaustion
 // Processes orders page-by-page (250 at a time) instead of loading all into memory
 // OPTIMIZATION: Skips finalized orders (is_final=true) to reduce sync time by 70-80%
+// OPTIMIZATION: Uses incremental sync via updatedAtMin to only fetch changed orders
 // Exported for manual sync endpoint
-export async function syncShopifyForStore(store: any): Promise<void> {
+export async function syncShopifyForStore(store: any, options?: { fullSync?: boolean }): Promise<void> {
   if (!store.shopifyAccessToken || !store.shopifyUrl) return;
 
   try {
@@ -1220,7 +1285,25 @@ export async function syncShopifyForStore(store: any): Promise<void> {
     let skippedCount = 0;
     let finalizedSkipCount = 0;
 
-    console.log(`[sync:shopify] Starting streaming order sync for store ${store.id}`);
+    // INCREMENTAL SYNC: Only fetch orders updated since last sync
+    // First sync (no lastSyncedAt) will do full sync
+    // Note: shopifyLastSyncedAt from storage is a string, convert to Date
+    let updatedAtMin: Date | undefined = undefined;
+    const useIncrementalSync = !options?.fullSync && store.shopifyLastSyncedAt;
+    if (useIncrementalSync) {
+      const parsed = new Date(store.shopifyLastSyncedAt);
+      if (!isNaN(parsed.getTime())) {
+        updatedAtMin = parsed;
+      }
+    }
+    
+    if (updatedAtMin) {
+      console.log(`[sync:shopify] INCREMENTAL sync for store ${store.id}: fetching orders updated since ${updatedAtMin.toISOString()}`);
+    } else if (store.shopifyLastSyncedAt) {
+      console.log(`[sync:shopify] FULL sync for store ${store.id}: lastSyncedAt exists but couldn't parse date`);
+    } else {
+      console.log(`[sync:shopify] FULL sync for store ${store.id}: ${options?.fullSync ? 'forced' : 'first sync'}`);
+    }
 
     await fetchShopifyOrdersRESTStreaming(
       store.shopifyUrl,
@@ -1337,7 +1420,8 @@ export async function syncShopifyForStore(store: any): Promise<void> {
         if (pageNum % 5 === 0) {
           console.log(`[sync:shopify] Page ${pageNum}: ${processedCount} processed, ${newOrderCount} new, ${updatedOrderCount} updated, ${skippedCount} priority-skipped, ${finalizedSkipCount} finalized-skipped`);
         }
-      }
+      },
+      { newestFirst: true, updatedAtMin }
     );
 
     // Update last synced timestamp
