@@ -162,6 +162,7 @@ export interface IStorage {
   getOrdersByAWB(awb: string): Promise<Order[]>;
   getFinalizedOrderIds(storeId: number): Promise<Set<string>>;
   getActiveOrdersCount(storeId: number): Promise<{ active: number; finalized: number; total: number }>;
+  getLatestOrderTimestamp(storeId: number): Promise<Date | null>;
   createOrder(order: InsertOrder): Promise<Order>;
   updateOrder(id: number, order: UpdateOrder): Promise<Order | undefined>;
   bulkUpdateOrderStatus(updates: Array<{ orderId: string; status: string; storeId: number }>): Promise<void>;
@@ -748,6 +749,19 @@ export class DatabaseStorage implements IStorage {
       finalized: parseInt(row?.finalized || '0', 10),
       total: parseInt(row?.total || '0', 10)
     };
+  }
+
+  async getLatestOrderTimestamp(storeId: number): Promise<Date | null> {
+    // Get the most recent order's orderDate for hybrid sync approach
+    // This ensures we never miss orders that were created before last sync time
+    const result = await db.execute(drizzleSql`
+      SELECT MAX(order_date) as latest_order_date
+      FROM orders 
+      WHERE store_id = ${storeId}
+    `);
+    const row = result.rows[0] as any;
+    if (!row?.latest_order_date) return null;
+    return new Date(row.latest_order_date);
   }
 
   async createOrder(order: InsertOrder): Promise<Order> {
