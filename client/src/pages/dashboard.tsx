@@ -1115,6 +1115,16 @@ export default function Dashboard() {
               <div className="flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
                 <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Gross Revenue</span>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Info className="h-3 w-3 text-slate-400 hover:text-slate-600 cursor-help" />
+                    </TooltipTrigger>
+                    <TooltipContent side="top" className="max-w-[250px] text-center">
+                      <p className="text-xs">Includes ₹{formatIndianNumberNoSymbol(Number(kpiData.totalTax || 0))} taxes ({((Number(kpiData.totalTax || 0) / Number(kpiData.grossSales || 1)) * 100).toFixed(1)}% of revenue)</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
               </div>
               <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
                 ₹<AnimatedNumber value={Number(kpiData.grossSales || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
