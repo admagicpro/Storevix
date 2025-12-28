@@ -859,9 +859,9 @@ export default function Dashboard() {
         <ClickableKPICard
           metric="netRevenue"
           title="Gross Revenue"
-          value={Number(kpiData.netSales || kpiData.netRevenue || 0)}
+          value={Number(kpiData.grossSales || 0)}
           prefix="₹"
-          change={kpiData.comparisons?.netSalesChange}
+          change={kpiData.comparisons?.grossSalesChange}
           isSelected={selectedMetric === 'netRevenue'}
           onClick={() => setSelectedMetric('netRevenue')}
           color="#6366f1"
