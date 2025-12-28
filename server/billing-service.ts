@@ -666,21 +666,41 @@ export async function backfillBillingEntries(wallet: MarketingWallet, targetMont
   let skipped = 0;
   let errors = 0;
 
-  // Iterate through each day from billing start to today (or month end if past month)
-  const endDate = now < targetMonthEnd ? now : targetMonthEnd;
+  // Iterate through each day from billing start to YESTERDAY (skip today for live billing)
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  yesterday.setHours(23, 59, 59, 999);
+  const endDate = yesterday < targetMonthEnd ? yesterday : targetMonthEnd;
+  
+  // If start date is after end date (e.g., first day of month), nothing to backfill
+  if (billingStartDate > endDate) {
+    return { created: 0, skipped: 0, errors: 0 };
+  }
+  
   const currentDate = new Date(billingStartDate);
+  let simulatedCumulativeDeductions = 0;
+  let previousDayFeeDue = 0;
   
   while (currentDate <= endDate) {
     // Use UTC to match the existing dates check
     const dateKey = `${currentDate.getUTCFullYear()}-${String(currentDate.getUTCMonth() + 1).padStart(2, '0')}-${String(currentDate.getUTCDate()).padStart(2, '0')}`;
     
     if (existingDates.has(dateKey)) {
+      // Get the existing log to track cumulative deductions
+      const existingLog = existingLogs.find(log => {
+        const d = new Date(log.billingDate);
+        const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+        return key === dateKey;
+      });
+      if (existingLog) {
+        simulatedCumulativeDeductions = parseFloat(existingLog.cumulativeDeductions || existingLog.totalFeeDeductedMtd || "0");
+        previousDayFeeDue = parseFloat(existingLog.feeDue || "0");
+      }
       skipped++;
     } else {
       try {
         // Calculate revenue and fee for this specific date
         const dateMonthStart = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
-        const dateMonthEnd = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0, 23, 59, 59);
         
         let revenueStart = dateMonthStart;
         if (walletStart.getFullYear() === currentDate.getFullYear() && 
@@ -710,7 +730,11 @@ export async function backfillBillingEntries(wallet: MarketingWallet, targetMont
         const minimumFee = parseFloat(wallet.minimumFee || "20000");
         const expectedMonthlyFee = Math.max(feeDue, minimumFee);
         
-        // For backfill, we create info-only entries (no actual deductions)
+        // Calculate simulated daily deduction (fee increase from previous day)
+        const dailyDeduction = Math.max(0, feeDue - previousDayFeeDue);
+        simulatedCumulativeDeductions += dailyDeduction;
+        previousDayFeeDue = feeDue;
+        
         const slabLabel = applicableSlab.maxRevenue
           ? `₹${(applicableSlab.minRevenue / 100000).toFixed(1)}L - ₹${(applicableSlab.maxRevenue / 100000).toFixed(1)}L @ ${feePercent}%`
           : `₹${(applicableSlab.minRevenue / 100000).toFixed(1)}L+ @ ${feePercent}%`;
@@ -718,17 +742,17 @@ export async function backfillBillingEntries(wallet: MarketingWallet, targetMont
         await storage.createDailyBillingLog({
           walletId: wallet.id,
           billingDate: new Date(currentDate),
-          entryType: "DAILY_FEE",
+          entryType: "BACKFILL", // Mark as backfill entry
           mtdRevenue: mtdRevenue.toFixed(2),
           applicableSlab: slabLabel,
           feePercent: feePercent.toFixed(2),
           feeDue: feeDue.toFixed(2),
-          totalFeeDeductedMtd: "0", // Backfilled entries don't have actual deductions
+          totalFeeDeductedMtd: simulatedCumulativeDeductions.toFixed(2),
           expectedMonthlyFee: expectedMonthlyFee.toFixed(2),
-          dailyDeduction: "0", // No actual deduction for backfill
-          cumulativeDeductions: "0",
-          note: "Backfilled entry - informational only",
-          success: true,
+          dailyDeduction: dailyDeduction.toFixed(2),
+          cumulativeDeductions: simulatedCumulativeDeductions.toFixed(2),
+          note: "Simulated - no wallet deduction",
+          success: false, // Mark as not actually processed
           errorMessage: null,
         });
         created++;
