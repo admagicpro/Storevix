@@ -318,6 +318,17 @@ export default function Marketing() {
             <div className="text-2xl font-bold">
               ₹{balance.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
             </div>
+            {feePreview?.enabled && (
+              (() => {
+                const remainingFee = (feePreview.finalFee || 0) - (feePreview.cumulativeDeductions || 0);
+                const projectedBalance = balance - remainingFee;
+                return projectedBalance < 0 ? (
+                  <p className="text-xs text-red-500 mt-1 font-medium">
+                    After fees: -₹{Math.abs(projectedBalance).toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                  </p>
+                ) : null;
+              })()
+            )}
             <Badge className={cn("mt-2", getStatusColor(wallet.status))}>
               {getStatusIcon(wallet.status)}
               <span className="ml-1 capitalize">{wallet.status}</span>
