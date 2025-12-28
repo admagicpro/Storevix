@@ -985,12 +985,12 @@ export class DatabaseStorage implements IStorage {
           ELSE 0 END
         ), 0) as cancelled_revenue,
         
-        -- Net Revenue (Shopify Total Sales): subtotal - refunds + tax (NO shipping to match Shopify's formula)
+        -- Gross Revenue: subtotal + discounts (non-cancelled orders only)
         COALESCE(SUM(
           CASE WHEN LOWER(status) != 'cancelled' THEN
             CASE WHEN COALESCE(subtotal_price::numeric, 0) > 0 
-              THEN COALESCE(subtotal_price::numeric, 0) - COALESCE(total_refunds::numeric, 0) + COALESCE(total_tax::numeric, 0)
-              ELSE COALESCE(selling_price::numeric, 0)
+              THEN COALESCE(subtotal_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
+              ELSE COALESCE(selling_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
             END
           ELSE 0 END
         ), 0) as net_revenue,
@@ -2458,9 +2458,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getStoreMtdRevenue(storeId: number, monthStart: Date, monthEnd: Date): Promise<number> {
-    // Match Shopify's "Total sales" exactly:
-    // Total sales = Net sales + Taxes = (Gross - Discounts - Returns) + Taxes
-    // Since subtotal_price = Gross - Discounts, formula is: subtotal_price - total_refunds + total_tax
+    // Gross Revenue: subtotal + discounts (non-cancelled orders only)
+    // This matches Shopify's Gross Sales metric
     const startDateStr = monthStart.toISOString().split('T')[0];
     const endDateStr = monthEnd.toISOString().split('T')[0];
     
@@ -2468,8 +2467,8 @@ export class DatabaseStorage implements IStorage {
       revenue: drizzleSql<number>`coalesce(sum(
         case when LOWER(status) != 'cancelled' then
           case when coalesce(subtotal_price::numeric, 0) > 0 
-            then coalesce(subtotal_price::numeric, 0) - coalesce(total_refunds::numeric, 0) + coalesce(total_tax::numeric, 0)
-            else coalesce(selling_price::numeric, 0)
+            then coalesce(subtotal_price::numeric, 0) + coalesce(total_discounts::numeric, 0)
+            else coalesce(selling_price::numeric, 0) + coalesce(total_discounts::numeric, 0)
           end
         else 0
         end
@@ -2536,7 +2535,7 @@ export class DatabaseStorage implements IStorage {
     const endDateStr = endDate.toISOString().split('T')[0];
 
     // SQL aggregation for orders by store within date range
-    // USES SAME net_revenue FORMULA AS getOrderKPIsSQL and billing (Shopify Total Sales: subtotal - refunds + tax, NO shipping)
+    // USES SAME Gross Revenue FORMULA AS getOrderKPIsSQL and billing (subtotal + discounts for non-cancelled)
     const orderStats = await db.select({
       storeId: schema.orders.storeId,
       orderCount: drizzleSql<number>`count(*)::int`,
@@ -2544,8 +2543,8 @@ export class DatabaseStorage implements IStorage {
       revenue: drizzleSql<number>`coalesce(sum(
         case when LOWER(status) != 'cancelled' then
           case when coalesce(subtotal_price::numeric, 0) > 0 
-            then coalesce(subtotal_price::numeric, 0) - coalesce(total_refunds::numeric, 0) + coalesce(total_tax::numeric, 0)
-            else coalesce(selling_price::numeric, 0)
+            then coalesce(subtotal_price::numeric, 0) + coalesce(total_discounts::numeric, 0)
+            else coalesce(selling_price::numeric, 0) + coalesce(total_discounts::numeric, 0)
           end
         else 0 end
       ), 0)::numeric`
