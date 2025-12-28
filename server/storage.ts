@@ -985,11 +985,11 @@ export class DatabaseStorage implements IStorage {
           ELSE 0 END
         ), 0) as cancelled_revenue,
         
-        -- Net Revenue (Shopify Total Sales): non-cancelled orders (subtotal - refunds + tax + shipping)
+        -- Net Revenue (Shopify Total Sales): subtotal - refunds + tax (NO shipping to match Shopify's formula)
         COALESCE(SUM(
           CASE WHEN LOWER(status) != 'cancelled' THEN
             CASE WHEN COALESCE(subtotal_price::numeric, 0) > 0 
-              THEN COALESCE(subtotal_price::numeric, 0) - COALESCE(total_refunds::numeric, 0) + COALESCE(total_tax::numeric, 0) + COALESCE(total_shipping_price::numeric, 0)
+              THEN COALESCE(subtotal_price::numeric, 0) - COALESCE(total_refunds::numeric, 0) + COALESCE(total_tax::numeric, 0)
               ELSE COALESCE(selling_price::numeric, 0)
             END
           ELSE 0 END
@@ -2536,7 +2536,7 @@ export class DatabaseStorage implements IStorage {
     const endDateStr = endDate.toISOString().split('T')[0];
 
     // SQL aggregation for orders by store within date range
-    // USES SAME net_revenue FORMULA AS getOrderKPIsSQL for consistency with user dashboard
+    // USES SAME net_revenue FORMULA AS getOrderKPIsSQL and billing (Shopify Total Sales: subtotal - refunds + tax, NO shipping)
     const orderStats = await db.select({
       storeId: schema.orders.storeId,
       orderCount: drizzleSql<number>`count(*)::int`,
@@ -2544,7 +2544,7 @@ export class DatabaseStorage implements IStorage {
       revenue: drizzleSql<number>`coalesce(sum(
         case when LOWER(status) != 'cancelled' then
           case when coalesce(subtotal_price::numeric, 0) > 0 
-            then coalesce(subtotal_price::numeric, 0) - coalesce(total_refunds::numeric, 0) + coalesce(total_tax::numeric, 0) + coalesce(total_shipping_price::numeric, 0)
+            then coalesce(subtotal_price::numeric, 0) - coalesce(total_refunds::numeric, 0) + coalesce(total_tax::numeric, 0)
             else coalesce(selling_price::numeric, 0)
           end
         else 0 end
