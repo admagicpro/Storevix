@@ -285,29 +285,6 @@ export default function Orders() {
     },
   });
 
-  const fullSyncMutation = useMutation({
-    mutationFn: async () => {
-      const res = await fetch(`/api/sync/shopify/${storeId}?full=true`, {
-        method: "POST",
-      });
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || "Failed to full sync");
-      }
-      return res.json();
-    },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
-      toast.success(data.message || "Full sync complete - all orders fetched");
-    },
-    onError: (error: any) => {
-      toast.error(error.message || "Failed to full sync");
-    },
-  });
-
   const syncSingleMutation = useMutation({
     mutationFn: async (shopifyOrderId: string) => {
       const res = await fetch("/api/shopify/sync-order-single", {
@@ -733,7 +710,7 @@ export default function Orders() {
             <TooltipTrigger asChild>
               <Button
                 onClick={() => syncMutation.mutate()}
-                disabled={syncMutation.isPending || fullSyncMutation.isPending}
+                disabled={syncMutation.isPending}
                 variant="outline"
                 size="sm"
                 className="gap-1 h-7 text-xs px-2"
@@ -754,31 +731,6 @@ export default function Orders() {
               <div className="flex flex-col gap-0.5">
                 <span className="text-muted-foreground">Last synced: {dataUpdatedAt ? format(new Date(dataUpdatedAt), 'HH:mm:ss') : 'Never'}</span>
                 <span className="text-green-500 text-[10px]">Auto-refresh every 5 min + Live webhooks</span>
-              </div>
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                onClick={() => fullSyncMutation.mutate()}
-                disabled={syncMutation.isPending || fullSyncMutation.isPending}
-                variant="outline"
-                size="sm"
-                className="gap-1 h-7 text-xs px-2 text-amber-600 border-amber-300 hover:bg-amber-50 dark:text-amber-400 dark:border-amber-700 dark:hover:bg-amber-900/20"
-                data-testid="button-full-sync-orders"
-              >
-                <RefreshCw className={cn("h-3 w-3", fullSyncMutation.isPending && "animate-spin")} />
-                <span className="hidden sm:inline">
-                  {fullSyncMutation.isPending ? "Full Syncing..." : "Full Sync"}
-                </span>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" className="text-xs max-w-[200px]">
-              <div className="flex flex-col gap-0.5">
-                <span className="font-medium">Fetch ALL orders from Shopify</span>
-                <span className="text-muted-foreground text-[10px]">Use this to backfill missing orders. Takes longer but ensures complete data.</span>
               </div>
             </TooltipContent>
           </Tooltip>
