@@ -2458,12 +2458,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getStoreMtdRevenue(storeId: number, monthStart: Date, monthEnd: Date): Promise<number> {
-    // Use same net_revenue formula as dashboard for consistency
+    // Use same net_sales formula as dashboard (gross - discounts - refunds, BEFORE tax)
+    // This matches what the dashboard displays as "Net Revenue" card
+    const startDateStr = monthStart.toISOString().split('T')[0];
+    const endDateStr = monthEnd.toISOString().split('T')[0];
+    
+    // Net Sales = (subtotal + discounts + shipping) - discounts - refunds = subtotal + shipping - refunds
+    // This is the dashboard's net_sales formula (before adding tax)
     const result = await db.select({
       revenue: drizzleSql<number>`coalesce(sum(
         case when LOWER(status) != 'cancelled' then
           case when coalesce(subtotal_price::numeric, 0) > 0 
-            then coalesce(subtotal_price::numeric, 0) - coalesce(total_refunds::numeric, 0) + coalesce(total_tax::numeric, 0) + coalesce(total_shipping_price::numeric, 0)
+            then coalesce(subtotal_price::numeric, 0) + coalesce(total_shipping_price::numeric, 0) - coalesce(total_refunds::numeric, 0)
             else coalesce(selling_price::numeric, 0)
           end
         else 0
@@ -2473,8 +2479,8 @@ export class DatabaseStorage implements IStorage {
     .from(schema.orders)
     .where(and(
       eq(schema.orders.storeId, storeId),
-      gte(schema.orders.orderDate, monthStart),
-      lte(schema.orders.orderDate, monthEnd)
+      drizzleSql`DATE(order_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') >= ${startDateStr}::date`,
+      drizzleSql`DATE(order_date AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') <= ${endDateStr}::date`
     ));
 
     return parseFloat(result[0]?.revenue?.toString() || '0');
