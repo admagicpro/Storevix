@@ -746,10 +746,10 @@ export async function backfillBillingEntries(wallet: MarketingWallet, targetMont
         const minimumFee = parseFloat(wallet.minimumFee || "20000");
         const expectedMonthlyFee = Math.max(feeDue, minimumFee);
         
-        // Calculate simulated daily deduction (fee increase from previous day)
-        const dailyDeduction = Math.max(0, feeDue - previousDayFeeDue);
+        // Calculate simulated daily deduction: only charge if feeDue > what's already deducted
+        // This handles slab changes where fee % drops and feeDue decreases
+        const dailyDeduction = Math.max(0, feeDue - simulatedCumulativeDeductions);
         simulatedCumulativeDeductions += dailyDeduction;
-        previousDayFeeDue = feeDue;
         
         const slabLabel = applicableSlab.maxRevenue
           ? `₹${(applicableSlab.minRevenue / 100000).toFixed(1)}L - ₹${(applicableSlab.maxRevenue / 100000).toFixed(1)}L @ ${feePercent}%`
