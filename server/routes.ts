@@ -9460,7 +9460,7 @@ export async function registerRoutes(
     });
   });
 
-  // Get billing logs for a wallet
+  // Get billing logs for a wallet (with auto-backfill)
   app.get("/api/admin/marketing/wallet/:userId/billing-logs", async (req, res) => {
     await requireAdmin(req, res, async () => {
       try {
@@ -9473,6 +9473,13 @@ export async function registerRoutes(
         }
 
         const monthStart = month ? new Date(month as string) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+        
+        // Auto-backfill missing entries from wallet start date
+        if (wallet.walletStartDate) {
+          const { backfillBillingEntries } = await import("./billing-service");
+          await backfillBillingEntries(wallet, monthStart);
+        }
+        
         const logs = await storage.getDailyBillingLogs(wallet.id, monthStart);
         res.json(logs);
       } catch (error) {
@@ -9551,7 +9558,7 @@ export async function registerRoutes(
     }
   });
 
-  // User endpoint to get billing logs
+  // User endpoint to get billing logs (with auto-backfill)
   app.get("/api/marketing/my-billing-logs", async (req, res) => {
     if (!req.session.userId) {
       return res.status(401).json({ error: "Not authenticated" });
@@ -9565,6 +9572,13 @@ export async function registerRoutes(
 
       const { month } = req.query;
       const monthStart = month ? new Date(month as string) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+      
+      // Auto-backfill missing entries from wallet start date
+      if (wallet.walletStartDate) {
+        const { backfillBillingEntries } = await import("./billing-service");
+        await backfillBillingEntries(wallet, monthStart);
+      }
+      
       const logs = await storage.getDailyBillingLogs(wallet.id, monthStart);
       res.json({
         enabled: true,

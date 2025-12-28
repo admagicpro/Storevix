@@ -622,6 +622,126 @@ export async function syncAllMarketingClients(): Promise<{
   return { processed, successful, failed, results };
 }
 
+// Backfill missing billing entries from walletStartDate to today
+export async function backfillBillingEntries(wallet: MarketingWallet, targetMonth?: Date): Promise<{
+  created: number;
+  skipped: number;
+  errors: number;
+}> {
+  if (!wallet || !wallet.isEnabled || !wallet.walletStartDate) {
+    return { created: 0, skipped: 0, errors: 0 };
+  }
+
+  const now = new Date();
+  const targetMonthStart = targetMonth 
+    ? new Date(targetMonth.getFullYear(), targetMonth.getMonth(), 1)
+    : new Date(now.getFullYear(), now.getMonth(), 1);
+  const targetMonthEnd = new Date(targetMonthStart.getFullYear(), targetMonthStart.getMonth() + 1, 0);
+  
+  // Determine the start date for this month
+  const walletStart = new Date(wallet.walletStartDate);
+  let billingStartDate: Date;
+  
+  if (walletStart.getFullYear() === targetMonthStart.getFullYear() && 
+      walletStart.getMonth() === targetMonthStart.getMonth()) {
+    // Wallet started in this month, use wallet start date
+    billingStartDate = walletStart;
+  } else if (walletStart < targetMonthStart) {
+    // Wallet started before this month, use month start
+    billingStartDate = targetMonthStart;
+  } else {
+    // Wallet starts in future month, nothing to backfill
+    return { created: 0, skipped: 0, errors: 0 };
+  }
+
+  // Get existing billing logs for this month
+  const existingLogs = await storage.getDailyBillingLogs(wallet.id, targetMonthStart);
+  const existingDates = new Set(existingLogs.map(log => {
+    const d = new Date(log.billingDate);
+    return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  }));
+
+  let created = 0;
+  let skipped = 0;
+  let errors = 0;
+
+  // Iterate through each day from billing start to today (or month end if past month)
+  const endDate = now < targetMonthEnd ? now : targetMonthEnd;
+  const currentDate = new Date(billingStartDate);
+  
+  while (currentDate <= endDate) {
+    const dateKey = `${currentDate.getFullYear()}-${currentDate.getMonth()}-${currentDate.getDate()}`;
+    
+    if (existingDates.has(dateKey)) {
+      skipped++;
+    } else {
+      try {
+        // Calculate revenue and fee for this specific date
+        const dateMonthStart = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
+        const dateMonthEnd = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0, 23, 59, 59);
+        
+        let revenueStart = dateMonthStart;
+        if (walletStart.getFullYear() === currentDate.getFullYear() && 
+            walletStart.getMonth() === currentDate.getMonth() && 
+            walletStart > dateMonthStart) {
+          revenueStart = walletStart;
+        }
+        
+        // Get cumulative revenue up to this date
+        const dayEnd = new Date(currentDate);
+        dayEnd.setHours(23, 59, 59, 999);
+        
+        const mtdRevenue = wallet.storeId 
+          ? await storage.getStoreMtdRevenue(wallet.storeId, revenueStart, dayEnd)
+          : await storage.getUserMtdRevenue(wallet.userId, revenueStart, dayEnd);
+        
+        const applicableSlab = await storage.getApplicableSlab(wallet.userId, mtdRevenue, wallet.storeId ?? undefined);
+        
+        if (!applicableSlab) {
+          errors++;
+          currentDate.setDate(currentDate.getDate() + 1);
+          continue;
+        }
+        
+        const feePercent = applicableSlab.feePercent;
+        const feeDue = mtdRevenue * (feePercent / 100);
+        const minimumFee = parseFloat(wallet.minimumFee || "20000");
+        const expectedMonthlyFee = Math.max(feeDue, minimumFee);
+        
+        // For backfill, we create info-only entries (no actual deductions)
+        const slabLabel = applicableSlab.maxRevenue
+          ? `₹${(applicableSlab.minRevenue / 100000).toFixed(1)}L - ₹${(applicableSlab.maxRevenue / 100000).toFixed(1)}L @ ${feePercent}%`
+          : `₹${(applicableSlab.minRevenue / 100000).toFixed(1)}L+ @ ${feePercent}%`;
+        
+        await storage.createDailyBillingLog({
+          walletId: wallet.id,
+          billingDate: new Date(currentDate),
+          entryType: "DAILY_FEE",
+          mtdRevenue: mtdRevenue.toFixed(2),
+          applicableSlab: slabLabel,
+          feePercent: feePercent.toFixed(2),
+          feeDue: feeDue.toFixed(2),
+          totalFeeDeductedMtd: "0", // Backfilled entries don't have actual deductions
+          expectedMonthlyFee: expectedMonthlyFee.toFixed(2),
+          dailyDeduction: "0", // No actual deduction for backfill
+          cumulativeDeductions: "0",
+          note: "Backfilled entry - informational only",
+          success: true,
+          errorMessage: null,
+        });
+        created++;
+      } catch (error) {
+        console.error(`[billing] Error backfilling for ${currentDate.toISOString()}:`, error);
+        errors++;
+      }
+    }
+    
+    currentDate.setDate(currentDate.getDate() + 1);
+  }
+
+  return { created, skipped, errors };
+}
+
 export async function runMonthEndWithSync(): Promise<{
   syncResults: {
     processed: number;
