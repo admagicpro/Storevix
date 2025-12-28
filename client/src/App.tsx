@@ -987,38 +987,6 @@ function AuthenticatedContent({
                   </TooltipContent>
                 </Tooltip>
               )}
-              {metaBalance?.connected && typeof metaBalance?.balance === 'number' && !isNaN(metaBalance.balance) && !metaBalance?.tokenExpired && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <div className={cn(
-                      "flex items-center gap-2 px-3 py-1.5 rounded-lg border",
-                      metaBalance.balance < 2000 
-                        ? "bg-red-500/10 border-red-500/30 animate-pulse" 
-                        : "bg-gradient-to-r from-blue-500/10 to-purple-500/10 border-blue-500/20"
-                    )}>
-                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M12 2C6.477 2 2 6.477 2 12c0 5.013 3.693 9.153 8.505 9.876V14.65H8.031v-2.629h2.474v-1.749c0-2.896 1.411-4.167 3.818-4.167 1.153 0 1.762.085 2.051.124v2.294h-1.642c-1.022 0-1.379.969-1.379 2.061v1.437h2.995l-.406 2.629h-2.588v7.247C18.235 21.236 22 17.062 22 12c0-5.523-4.477-10-10-10z" className={metaBalance.balance < 2000 ? "text-red-500" : "text-blue-500"}/>
-                      </svg>
-                      <span className={cn("text-sm font-medium", metaBalance.balance < 2000 && "text-red-500")}>
-                        ₹{metaBalance.balance.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
-                      </span>
-                      {metaBalance.balance < 2000 && (
-                        <AlertTriangle className="h-3.5 w-3.5 text-red-500" />
-                      )}
-                    </div>
-                  </TooltipTrigger>
-                  <TooltipContent className="max-w-xs">
-                    {metaBalance.balance < 2000 ? (
-                      <div className="space-y-1">
-                        <p className="font-medium text-red-400">Low Balance Warning!</p>
-                        <p className="text-xs">Add funds to avoid algorithm disruption. Low balance affects ad delivery and performance.</p>
-                      </div>
-                    ) : (
-                      <p>Meta Ads Balance{metaBalance.accountCount > 1 ? ` (${metaBalance.accountCount} accounts)` : metaBalance.accountNames ? ` (${metaBalance.accountNames})` : ''}</p>
-                    )}
-                  </TooltipContent>
-                </Tooltip>
-              )}
               {hasMarketing && marketingWallet?.wallet && (
                 <Tooltip>
                   <TooltipTrigger asChild>
