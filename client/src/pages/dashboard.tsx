@@ -187,7 +187,7 @@ const metricConfig: Record<MetricType, { label: string; color: string; gradientI
     format: (v) => `₹${v.toLocaleString('en-IN')}`
   },
   netRevenue: { 
-    label: 'Net Revenue', 
+    label: 'Gross Revenue', 
     color: '#6366f1', 
     gradientId: 'colorNetRevenue',
     format: (v) => `₹${v.toLocaleString('en-IN')}`
@@ -570,18 +570,14 @@ export default function Dashboard() {
         return acc + subtotal + discounts;
       }, 0);
       
-      // Net Revenue (Total Sales) = subtotal_price + tax + shipping - refunds
-      // This is the final customer payment amount with fallback for old orders
+      // Gross Revenue = subtotal_price + discounts (non-cancelled orders only)
+      // Matches Shopify's Gross Sales formula and server-side getOrderKPIsSQL
       const dayNetRevenue = nonCancelledOrders.reduce((acc: number, o: any) => {
         const subtotalVal = Number(o.subtotalPrice || 0);
         const sellingVal = Number(o.sellingPrice || 0);
         const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
-        const refunds = Number(o.totalRefunds || 0);
-        const tax = Number(o.totalTax || 0);
-        const shippingVal = Number(o.totalShippingPrice || 0);
-        const shippingCostVal = Number(o.shippingCost || 0);
-        const shipping = shippingVal > 0 ? shippingVal : shippingCostVal;
-        return acc + (subtotal - refunds + tax + shipping);
+        const discounts = Number(o.totalDiscounts || 0);
+        return acc + subtotal + discounts;
       }, 0);
       
       // Orders count = non-cancelled only (matches Shopify)
@@ -862,7 +858,7 @@ export default function Dashboard() {
       <div className="grid gap-2 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <ClickableKPICard
           metric="netRevenue"
-          title="Net Revenue"
+          title="Gross Revenue"
           value={Number(kpiData.netSales || kpiData.netRevenue || 0)}
           prefix="₹"
           change={kpiData.comparisons?.netSalesChange}
