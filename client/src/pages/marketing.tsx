@@ -393,134 +393,188 @@ export default function Marketing() {
                     </tr>
                   </thead>
                   <tbody>
-                    {(invoiceBillingLogs?.logs || []).map((log: any, index: number) => {
-                      const entryType = log.entryType || "DAILY_FEE";
-                      const isAdjustment = entryType === "ADJUSTMENT" || entryType === "REVENUE_ADJUSTMENT";
-                      const isRecharge = entryType === "RECHARGE";
+                    {(() => {
+                      // Group logs by date - merge recharge with fee entries on same row
+                      const logs = invoiceBillingLogs?.logs || [];
+                      const groupedByDate: Record<string, { feeLog: any; rechargeTotal: number; adjustmentLog: any }> = {};
                       
-                      // For adjustments, use adjustmentAmount; for fees, use dailyDeduction
-                      const dailyDeduction = isAdjustment || isRecharge
-                        ? 0 
-                        : parseFloat(log.dailyDeduction || log.feeAmount || "0");
-                      const adjustmentAmount = isAdjustment 
-                        ? parseFloat(log.adjustmentAmount || "0") 
-                        : 0;
-                      const rechargeAmount = isRecharge 
-                        ? parseFloat(log.rechargeAmount || log.expectedMonthlyFee || log.amount || "0") 
-                        : 0;
+                      logs.forEach((log: any) => {
+                        const d = new Date(log.billingDate);
+                        const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                        
+                        if (!groupedByDate[dateKey]) {
+                          groupedByDate[dateKey] = { feeLog: null, rechargeTotal: 0, adjustmentLog: null };
+                        }
+                        
+                        const entryType = log.entryType || "DAILY_FEE";
+                        if (entryType === "RECHARGE") {
+                          groupedByDate[dateKey].rechargeTotal += parseFloat(log.expectedMonthlyFee || log.rechargeAmount || "0");
+                        } else if (entryType === "ADJUSTMENT" || entryType === "REVENUE_ADJUSTMENT") {
+                          groupedByDate[dateKey].adjustmentLog = log;
+                        } else {
+                          // DAILY_FEE or BACKFILL
+                          groupedByDate[dateKey].feeLog = log;
+                        }
+                      });
                       
-                      // For adjustments/recharges, don't show revenue (use dash); for fees, show mtdRevenue
-                      const mtdRevenue = (isAdjustment || isRecharge)
-                        ? null 
-                        : parseFloat(log.mtdRevenue || log.dailyRevenue || "0");
-                      const feeDue = (isAdjustment || isRecharge)
-                        ? null 
-                        : parseFloat(log.feeDue || log.expectedMonthlyFee || "0");
-                      const totalDeducted = parseFloat(log.cumulativeDeductions || log.totalFeeDeductedMtd || "0");
-                      const isPause = !isAdjustment && !isRecharge && dailyDeduction === 0 && log.note;
+                      // Sort dates descending and render
+                      const sortedDates = Object.keys(groupedByDate).sort((a, b) => b.localeCompare(a));
                       
-                      return (
-                        <tr 
-                          key={log.id} 
-                          className={cn(
-                            "border-b hover:bg-muted/20",
-                            isPause && "bg-yellow-500/5",
-                            isAdjustment && "bg-purple-500/5",
-                            isRecharge && "bg-green-500/5"
-                          )}
-                          data-testid={`statement-row-${log.id}`}
-                        >
-                          <td className="p-2">
-                            <div className="flex items-center gap-1.5">
-                              <Calendar className="h-3 w-3 text-muted-foreground" />
-                              {format(new Date(log.billingDate), "d MMM")}
-                            </div>
-                          </td>
-                          <td className="p-2 text-right font-mono">
-                            {(isAdjustment || isRecharge) ? (
-                              <span className="text-muted-foreground">—</span>
-                            ) : (
-                              `₹${(mtdRevenue || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`
+                      return sortedDates.map((dateKey) => {
+                        const { feeLog, rechargeTotal, adjustmentLog } = groupedByDate[dateKey];
+                        const log = feeLog || adjustmentLog; // Use fee log if available, else adjustment
+                        
+                        if (!log && rechargeTotal === 0) return null;
+                        
+                        const entryType = log?.entryType || "DAILY_FEE";
+                        const isAdjustment = entryType === "ADJUSTMENT" || entryType === "REVENUE_ADJUSTMENT";
+                        const hasFeeLog = !!feeLog;
+                        
+                        // For fee logs, use their values; for recharge-only rows, show dashes
+                        const dailyDeduction = hasFeeLog 
+                          ? parseFloat(feeLog.dailyDeduction || feeLog.feeAmount || "0")
+                          : 0;
+                        const adjustmentAmount = isAdjustment 
+                          ? parseFloat(adjustmentLog?.adjustmentAmount || "0") 
+                          : 0;
+                        
+                        const mtdRevenue = hasFeeLog
+                          ? parseFloat(feeLog.mtdRevenue || feeLog.dailyRevenue || "0")
+                          : null;
+                        const feeDue = hasFeeLog
+                          ? parseFloat(feeLog.feeDue || feeLog.expectedMonthlyFee || "0")
+                          : null;
+                        const totalDeducted = hasFeeLog 
+                          ? parseFloat(feeLog.cumulativeDeductions || feeLog.totalFeeDeductedMtd || "0")
+                          : 0;
+                        const isPause = hasFeeLog && dailyDeduction === 0 && feeLog.note;
+                        const hasRecharge = rechargeTotal > 0;
+                        const isRechargeOnly = !hasFeeLog && !adjustmentLog && hasRecharge;
+                        
+                        // Parse date from dateKey for display
+                        const [year, month, day] = dateKey.split('-').map(Number);
+                        const displayDate = new Date(year, month - 1, day);
+                      
+                        return (
+                          <tr 
+                            key={dateKey} 
+                            className={cn(
+                              "border-b hover:bg-muted/20",
+                              isPause && "bg-yellow-500/5",
+                              isAdjustment && "bg-purple-500/5",
+                              hasRecharge && "bg-green-500/5"
                             )}
-                          </td>
-                          <td className="p-2 text-center">
-                            {(isAdjustment || isRecharge) ? (
-                              <span className="text-muted-foreground">—</span>
-                            ) : (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted">
-                                {log.feePercent || "3"}%
-                              </span>
-                            )}
-                          </td>
-                          <td className="p-2 text-right font-mono">
-                            {(isAdjustment || isRecharge) ? (
-                              <span className="text-muted-foreground">—</span>
-                            ) : (
-                              `₹${(feeDue || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`
-                            )}
-                          </td>
-                          <td className={cn(
-                            "p-2 text-right font-mono font-medium",
-                            isAdjustment 
-                              ? (adjustmentAmount > 0 ? "text-green-600" : "text-red-600")
-                              : (dailyDeduction > 0 ? "text-red-600" : "text-muted-foreground")
-                          )}>
-                            {isAdjustment 
-                              ? (adjustmentAmount > 0 
-                                  ? `+₹${adjustmentAmount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` 
-                                  : `-₹${Math.abs(adjustmentAmount).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`)
-                              : isRecharge
-                                ? "—"
-                                : (dailyDeduction > 0 
-                                    ? `-₹${dailyDeduction.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` 
-                                    : "₹0")}
-                          </td>
-                          <td className={cn(
-                            "p-2 text-right font-mono font-medium",
-                            rechargeAmount > 0 ? "text-green-600" : "text-muted-foreground"
-                          )}>
-                            {isRecharge && rechargeAmount > 0 
-                              ? `+₹${rechargeAmount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`
-                              : "—"}
-                          </td>
-                          <td className="p-2 text-right font-mono">
-                            ₹{totalDeducted.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
-                          </td>
-                          <td className="p-2 text-center">
-                            <TooltipProvider>
-                              <Tooltip>
-                                <TooltipTrigger>
-                                  <Badge 
-                                    variant={
-                                      isAdjustment ? "secondary" :
-                                      isPause ? "outline" : 
-                                      entryType === "MINIMUM_FEE_ADJUSTMENT" ? "destructive" : 
-                                      "default"
-                                    }
-                                    className={cn(
-                                      "text-[10px] cursor-help px-1.5 py-0",
-                                      isPause && "border-yellow-500 text-yellow-600",
-                                      isAdjustment && "bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300"
-                                    )}
-                                  >
-                                    {isAdjustment ? "Adjust" :
-                                     entryType === "DAILY_FEE" ? (isPause ? "Pause" : "Fee") : 
-                                     entryType === "MINIMUM_FEE_ADJUSTMENT" ? "Min Fee" :
-                                     entryType === "RECHARGE" ? "Recharge" : 
-                                     entryType === "BACKFILL" ? "Backfill" : entryType}
-                                  </Badge>
-                                </TooltipTrigger>
-                                {(log.note || log.adjustmentReason) && (
-                                  <TooltipContent className="max-w-xs">
-                                    <p className="text-xs">{log.note || log.adjustmentReason}</p>
-                                  </TooltipContent>
+                            data-testid={`statement-row-${dateKey}`}
+                          >
+                            <td className="p-2">
+                              <div className="flex items-center gap-1.5">
+                                <Calendar className="h-3 w-3 text-muted-foreground" />
+                                {format(displayDate, "d MMM")}
+                              </div>
+                            </td>
+                            <td className="p-2 text-right font-mono">
+                              {(isAdjustment || isRechargeOnly) ? (
+                                <span className="text-muted-foreground">—</span>
+                              ) : hasFeeLog ? (
+                                `₹${(mtdRevenue || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
+                            </td>
+                            <td className="p-2 text-center">
+                              {(isAdjustment || isRechargeOnly) ? (
+                                <span className="text-muted-foreground">—</span>
+                              ) : hasFeeLog ? (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted">
+                                  {feeLog.feePercent || "3"}%
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
+                            </td>
+                            <td className="p-2 text-right font-mono">
+                              {(isAdjustment || isRechargeOnly) ? (
+                                <span className="text-muted-foreground">—</span>
+                              ) : hasFeeLog ? (
+                                `₹${(feeDue || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
+                            </td>
+                            <td className={cn(
+                              "p-2 text-right font-mono font-medium",
+                              isAdjustment 
+                                ? (adjustmentAmount > 0 ? "text-green-600" : "text-red-600")
+                                : (dailyDeduction > 0 ? "text-red-600" : "text-muted-foreground")
+                            )}>
+                              {isAdjustment 
+                                ? (adjustmentAmount > 0 
+                                    ? `+₹${adjustmentAmount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` 
+                                    : `-₹${Math.abs(adjustmentAmount).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`)
+                                : isRechargeOnly
+                                  ? "—"
+                                  : (dailyDeduction > 0 
+                                      ? `-₹${dailyDeduction.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` 
+                                      : "₹0")}
+                            </td>
+                            <td className={cn(
+                              "p-2 text-right font-mono font-medium",
+                              hasRecharge ? "text-green-600" : "text-muted-foreground"
+                            )}>
+                              {hasRecharge 
+                                ? `+₹${rechargeTotal.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`
+                                : "—"}
+                            </td>
+                            <td className="p-2 text-right font-mono">
+                              {hasFeeLog ? `₹${totalDeducted.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` : "—"}
+                            </td>
+                            <td className="p-2 text-center">
+                              <div className="flex gap-1 justify-center">
+                                {hasFeeLog && (
+                                  <TooltipProvider>
+                                    <Tooltip>
+                                      <TooltipTrigger>
+                                        <Badge 
+                                          variant={isPause ? "outline" : "default"}
+                                          className={cn(
+                                            "text-[10px] cursor-help px-1.5 py-0",
+                                            isPause && "border-yellow-500 text-yellow-600"
+                                          )}
+                                        >
+                                          {feeLog.entryType === "DAILY_FEE" ? (isPause ? "Pause" : "Fee") : 
+                                           feeLog.entryType === "BACKFILL" ? "Backfill" : feeLog.entryType}
+                                        </Badge>
+                                      </TooltipTrigger>
+                                      {feeLog.note && (
+                                        <TooltipContent className="max-w-xs">
+                                          <p className="text-xs">{feeLog.note}</p>
+                                        </TooltipContent>
+                                      )}
+                                    </Tooltip>
+                                  </TooltipProvider>
                                 )}
-                              </Tooltip>
-                            </TooltipProvider>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                                {hasRecharge && (
+                                  <Badge 
+                                    variant="default"
+                                    className="text-[10px] px-1.5 py-0 bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300"
+                                  >
+                                    Recharge
+                                  </Badge>
+                                )}
+                                {isAdjustment && (
+                                  <Badge 
+                                    variant="secondary"
+                                    className="text-[10px] px-1.5 py-0 bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300"
+                                  >
+                                    Adjust
+                                  </Badge>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      });
+                    })()}
                   </tbody>
                 </table>
               </div>
