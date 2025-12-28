@@ -153,6 +153,24 @@ export async function processDailyBillingForStore(wallet: MarketingWallet): Prom
     return null;
   }
 
+  // Check if billing log already exists for today (prevent duplicates)
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  
+  const existingLogs = await storage.getDailyBillingLogs(wallet.id, monthStart);
+  const todayLog = existingLogs.find(log => {
+    if (log.entryType !== "DAILY_FEE") return false;
+    const d = new Date(log.billingDate);
+    const logKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return logKey === todayKey;
+  });
+  
+  if (todayLog) {
+    // Already billed for today, return existing log
+    return todayLog;
+  }
+
   const calculation = await calculateDailyFeeForStore(wallet);
   if (!calculation) {
     return null;
@@ -165,8 +183,6 @@ export async function processDailyBillingForStore(wallet: MarketingWallet): Prom
 
   const currentBalance = parseFloat(wallet.balance);
   const willGoNegative = calculation.dailyDeduction > currentBalance;
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
   // Only deduct from wallet if there's a pending fee (not in pause period)
   if (calculation.dailyDeduction > 0) {
