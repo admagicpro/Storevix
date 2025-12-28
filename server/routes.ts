@@ -10638,6 +10638,84 @@ export async function registerRoutes(
     }
   });
 
+  // POST /api/sync/refunds/:storeId - Sync refunds for all orders (including finalized)
+  // This updates total_refunds for ALL orders by fetching latest data from Shopify
+  app.post("/api/sync/refunds/:storeId", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const storeId = parseInt(req.params.storeId);
+      if (isNaN(storeId)) {
+        return res.status(400).json({ error: "Invalid store ID" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store || store.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      if (!store.shopifyAccessToken || !store.shopifyUrl) {
+        return res.status(400).json({ error: "Shopify not connected" });
+      }
+
+      console.log(`[refund-sync] Starting refund sync for store ${storeId} (${store.name})`);
+
+      // Fetch orders from Shopify with refund data
+      const { fetchShopifyOrders, transformShopifyOrder } = await import("./shopify");
+      const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
+      
+      let updatedCount = 0;
+      let totalRefundsFound = 0;
+
+      // Log first few orders to debug refund data
+      let debugCount = 0;
+      
+      for (const order of shopifyOrders) {
+        const transformed = transformShopifyOrder(order, storeId);
+        const totalRefunds = parseFloat(transformed.totalRefunds || "0");
+        
+        // Debug: log first 3 orders with refunds in raw data
+        if (debugCount < 3 && (order.total_refunded || order.current_total_price)) {
+          console.log(`[refund-sync] Debug order ${order.name}: total_refunded=${order.total_refunded}, current_total_price=${order.current_total_price}, transformed.totalRefunds=${transformed.totalRefunds}`);
+          debugCount++;
+        }
+        
+        if (totalRefunds > 0) {
+          totalRefundsFound++;
+          // Find and update the order in our database
+          const existingOrder = await storage.getOrderByOrderId(storeId, transformed.orderId);
+          if (existingOrder) {
+            const currentRefunds = parseFloat(existingOrder.totalRefunds || "0");
+            if (currentRefunds !== totalRefunds) {
+              await storage.updateOrder(existingOrder.id, { 
+                totalRefunds: totalRefunds.toString() 
+              });
+              updatedCount++;
+              console.log(`[refund-sync] Updated ${transformed.orderNumber}: ₹${currentRefunds} → ₹${totalRefunds}`);
+            }
+          }
+        }
+      }
+
+      console.log(`[refund-sync] Complete: Found ${totalRefundsFound} orders with refunds, updated ${updatedCount}`);
+
+      res.json({ 
+        success: true, 
+        message: `Refund sync complete`,
+        stats: {
+          ordersProcessed: shopifyOrders.length,
+          refundsFound: totalRefundsFound,
+          updated: updatedCount
+        }
+      });
+    } catch (error) {
+      console.error("Refund sync error:", error);
+      res.status(500).json({ error: "Refund sync failed" });
+    }
+  });
+
   // Sync All - Combined sync for Shopify orders/products and all shipping integrations
   app.post("/api/sync-all", async (req, res) => {
     try {
