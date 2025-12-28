@@ -242,9 +242,10 @@ interface ClickableKPICardProps {
   onClick: () => void;
   color: string;
   icon: LucideIcon;
+  subtitle?: string;
 }
 
-function ClickableKPICard({ metric, title, value, prefix = '', suffix = '', decimals = 0, change, isSelected, onClick, color, icon: Icon }: ClickableKPICardProps) {
+function ClickableKPICard({ metric, title, value, prefix = '', suffix = '', decimals = 0, change, isSelected, onClick, color, icon: Icon, subtitle }: ClickableKPICardProps) {
   const formattedValue = decimals > 0 ? value.toFixed(decimals) : formatIndianNumberNoSymbol(value);
   return (
     <button
@@ -293,6 +294,9 @@ function ClickableKPICard({ metric, title, value, prefix = '', suffix = '', deci
           </motion.span>
         )}
       </div>
+      {subtitle && (
+        <p className="text-[10px] text-muted-foreground mt-0.5">{subtitle}</p>
+      )}
       {isSelected && (
         <div 
           className="absolute bottom-0 left-1/2 -translate-x-1/2 w-6 h-0.5 rounded-t-full"
@@ -859,13 +863,14 @@ export default function Dashboard() {
         <ClickableKPICard
           metric="netRevenue"
           title="Gross Revenue"
-          value={Number(kpiData.grossSales || 0)}
+          value={Number(kpiData.grossSales || 0) - Number(kpiData.totalTax || 0)}
           prefix="₹"
           change={kpiData.comparisons?.grossSalesChange}
           isSelected={selectedMetric === 'netRevenue'}
           onClick={() => setSelectedMetric('netRevenue')}
           color="#6366f1"
           icon={TrendingUp}
+          subtitle={Number(kpiData.totalTax || 0) > 0 ? `+₹${formatIndianNumberNoSymbol(Number(kpiData.totalTax || 0))} taxes` : undefined}
         />
         <ClickableKPICard
           metric="profit"
@@ -1110,24 +1115,25 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="space-y-1.5 pb-3">
-            {/* Gross Sales */}
+            {/* Gross Sales (excluding taxes to match Shopify) */}
             <div className="flex items-center justify-between py-1.5 border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
                 <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Gross Revenue</span>
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Info className="h-3 w-3 text-slate-400 hover:text-slate-600 cursor-help" />
-                    </TooltipTrigger>
-                    <TooltipContent side="top" className="max-w-[250px] text-center">
-                      <p className="text-xs">Includes ₹{formatIndianNumberNoSymbol(Number(kpiData.totalTax || 0))} taxes ({((Number(kpiData.totalTax || 0) / Number(kpiData.grossSales || 1)) * 100).toFixed(1)}% of revenue)</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
               </div>
               <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                ₹<AnimatedNumber value={Number(kpiData.grossSales || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+                ₹<AnimatedNumber value={Number(kpiData.grossSales || 0) - Number(kpiData.totalTax || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+              </span>
+            </div>
+
+            {/* Plus Taxes */}
+            <div className="flex items-center justify-between py-1.5 pl-3 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-2">
+                <span className="text-emerald-600 dark:text-emerald-400 font-bold text-xs">+</span>
+                <span className="text-xs text-slate-600 dark:text-slate-400">Taxes Collected</span>
+              </div>
+              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                ₹<AnimatedNumber value={Number(kpiData.totalTax || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
               </span>
             </div>
 
