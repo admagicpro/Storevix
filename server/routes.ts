@@ -6685,6 +6685,20 @@ export async function registerRoutes(
     const created = createdOrders.length;
     const manifested = manifestedOrders.length;
     
+    // COD/Prepaid breakdown (using non-cancelled orders to match other metrics)
+    const codOrders = nonCancelledOrders.filter(o => {
+      const pm = (o.paymentMethod || '').toLowerCase();
+      return pm.includes('cod') || pm.includes('cash');
+    });
+    const prepaidOrders = nonCancelledOrders.filter(o => {
+      const pm = (o.paymentMethod || '').toLowerCase();
+      return !pm.includes('cod') && !pm.includes('cash');
+    });
+    const codCount = codOrders.length;
+    const prepaidCount = prepaidOrders.length;
+    const codPercent = nonCancelledOrders.length > 0 ? Math.round((codCount / nonCancelledOrders.length) * 100) : 0;
+    const prepaidPercent = nonCancelledOrders.length > 0 ? Math.round((prepaidCount / nonCancelledOrders.length) * 100) : 0;
+    
     // REVENUE METRICS (Matching Shopify Analytics exactly):
     // All metrics from NON-CANCELLED orders only to match Shopify analytics
     //
@@ -6886,7 +6900,13 @@ export async function registerRoutes(
     // Total COGS from delivered orders only
     const totalCogs = deliveredOrders.reduce((acc, o) => acc + Number(o.cogs), 0);
     
-    // Total Shipping Cost from all orders
+    // Delivered orders shipping cost (for profit breakdown waterfall)
+    const deliveredShipping = deliveredOrders.reduce((acc, o) => acc + Number(o.shippingCost), 0);
+    
+    // Delivered orders ad cost (for profit breakdown waterfall)
+    const deliveredAdCost = deliveredOrders.reduce((acc, o) => acc + Number(o.adCost), 0);
+    
+    // Total Shipping Cost from all orders (for reference)
     const totalShipping = orders.reduce((acc, o) => acc + Number(o.shippingCost), 0);
     
     // Inventory Stuck in Cycle: COGS of shipped but incomplete orders (Manifested, In Transit, NDR)
@@ -7157,6 +7177,12 @@ export async function registerRoutes(
       manifested,
       activeOrders, // non-cancelled orders
       
+      // COD/Prepaid breakdown
+      codCount,
+      prepaidCount,
+      codPercent,
+      prepaidPercent,
+      
       // Finalized vs Incomplete order counts
       finalized: delivered + rto + lost, // Orders with final delivery outcome
       incomplete: inTransit + ndr + created + manifested, // Orders still in process
@@ -7177,6 +7203,8 @@ export async function registerRoutes(
       profitPerOrder,
       totalCogs,
       totalShipping,
+      deliveredShipping,
+      deliveredAdCost,
       totalShippingRevenue,
       totalDiscounts,
       totalReturns,

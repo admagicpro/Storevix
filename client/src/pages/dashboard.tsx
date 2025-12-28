@@ -1115,11 +1115,11 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent className="px-4 pb-4 pt-0">
             <div className="space-y-0">
-              {/* Net Revenue - Starting point (highlighted blue) */}
+              {/* Delivered Revenue - Starting point (highlighted blue) */}
               <div className="flex items-center justify-between py-2.5 bg-blue-50/50 dark:bg-blue-900/10 -mx-4 px-4 border-b border-blue-200 dark:border-blue-800">
-                <span className="text-sm font-medium text-blue-700 dark:text-blue-300">Net Revenue</span>
+                <span className="text-sm font-medium text-blue-700 dark:text-blue-300">Delivered Revenue</span>
                 <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">
-                  ₹<AnimatedNumber value={Number(kpiData.netRevenue || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+                  ₹<AnimatedNumber value={Number(kpiData.deliveredRevenue || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
                 </span>
               </div>
 
@@ -1131,19 +1131,19 @@ export default function Dashboard() {
                 </span>
               </div>
 
-              {/* Shipping Cost */}
+              {/* Shipping Cost (Delivered) */}
               <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-slate-600 dark:text-slate-400">Shipping Cost</span>
+                <span className="text-sm text-slate-600 dark:text-slate-400">Shipping (Delivered)</span>
                 <span className="text-sm text-red-600 dark:text-red-400">
-                  -₹<AnimatedNumber value={Number(kpiData.totalShipping || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+                  -₹<AnimatedNumber value={Number(kpiData.deliveredShipping || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
                 </span>
               </div>
 
-              {/* Ad Spend */}
+              {/* Ad Spend (Delivered) */}
               <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-slate-600 dark:text-slate-400">Ad Spend</span>
+                <span className="text-sm text-slate-600 dark:text-slate-400">Ads (Delivered)</span>
                 <span className="text-sm text-red-600 dark:text-red-400">
-                  -₹<AnimatedNumber value={Number(kpiData.totalAdSpend || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+                  -₹<AnimatedNumber value={Number(kpiData.deliveredAdCost || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
                 </span>
               </div>
 
@@ -1227,7 +1227,7 @@ export default function Dashboard() {
       </div>
 
       {/* Bottom Section - Order Status & Quick Stats */}
-      <div className="grid gap-3 grid-cols-1 lg:grid-cols-3">
+      <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         {/* Order Status Card */}
         <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
           <CardHeader className="pb-1 pt-3 px-3">
@@ -1415,6 +1415,57 @@ export default function Dashboard() {
                     {kpiData.comparisons.dailySalesRunRateChange >= 0 ? '+' : ''}{kpiData.comparisons.dailySalesRunRateChange.toFixed(0)}%
                   </span>
                 )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Payment Methods Card */}
+        <Card className="bg-white dark:bg-slate-800 border-0 shadow-md">
+          <CardHeader className="pb-1 pt-3 px-3">
+            <CardTitle className="text-xs font-semibold flex items-center gap-1.5">
+              <CreditCard className="h-3 w-3 text-indigo-500" />
+              Payment Methods
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1.5 px-3 pb-3">
+            {/* COD */}
+            <div className="flex items-center justify-between p-2 rounded bg-orange-50 dark:bg-orange-900/20">
+              <div className="flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+                <span className="text-xs">COD</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground">{kpiData.codCount || 0}</span>
+                <span className="text-xs font-bold text-orange-600 dark:text-orange-400">{kpiData.codPercent || 0}%</span>
+              </div>
+            </div>
+            {/* Prepaid */}
+            <div className="flex items-center justify-between p-2 rounded bg-emerald-50 dark:bg-emerald-900/20">
+              <div className="flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span className="text-xs">Prepaid</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground">{kpiData.prepaidCount || 0}</span>
+                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{kpiData.prepaidPercent || 0}%</span>
+              </div>
+            </div>
+            {/* Visual Progress Bar */}
+            <div className="pt-1.5 border-t">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] text-muted-foreground">Prepaid Rate</span>
+                <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{kpiData.prepaidPercent || 0}%</span>
+              </div>
+              <div className="h-2 bg-orange-200 dark:bg-orange-900/40 rounded-full overflow-hidden">
+                <div 
+                  className="h-full bg-gradient-to-r from-emerald-400 to-emerald-600 rounded-full transition-all duration-500"
+                  style={{ width: `${Math.min(Number(kpiData.prepaidPercent) || 0, 100)}%` }}
+                />
+              </div>
+              <div className="flex justify-between mt-1 text-[9px] text-muted-foreground">
+                <span>Prepaid</span>
+                <span>COD</span>
               </div>
             </div>
           </CardContent>
