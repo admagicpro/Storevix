@@ -2458,18 +2458,17 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getStoreMtdRevenue(storeId: number, monthStart: Date, monthEnd: Date): Promise<number> {
-    // Use same net_sales formula as dashboard (gross - discounts - refunds, BEFORE tax)
-    // This matches what the dashboard displays as "Net Revenue" card
+    // Match Shopify's "Total sales" exactly:
+    // Total sales = Net sales + Taxes = (Gross - Discounts - Returns) + Taxes
+    // Since subtotal_price = Gross - Discounts, formula is: subtotal_price - total_refunds + total_tax
     const startDateStr = monthStart.toISOString().split('T')[0];
     const endDateStr = monthEnd.toISOString().split('T')[0];
     
-    // Net Sales = (subtotal + discounts + shipping) - discounts - refunds = subtotal + shipping - refunds
-    // This is the dashboard's net_sales formula (before adding tax)
     const result = await db.select({
       revenue: drizzleSql<number>`coalesce(sum(
         case when LOWER(status) != 'cancelled' then
           case when coalesce(subtotal_price::numeric, 0) > 0 
-            then coalesce(subtotal_price::numeric, 0) + coalesce(total_shipping_price::numeric, 0) - coalesce(total_refunds::numeric, 0)
+            then coalesce(subtotal_price::numeric, 0) - coalesce(total_refunds::numeric, 0) + coalesce(total_tax::numeric, 0)
             else coalesce(selling_price::numeric, 0)
           end
         else 0
