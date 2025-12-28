@@ -10510,77 +10510,13 @@ export async function registerRoutes(
         errors: string[];
       } = { errors: [] };
 
-      // 1. Sync Shopify Orders
+      // 1. Sync Shopify Orders (using hybrid incremental sync)
       if (store.shopifyUrl && store.shopifyAccessToken) {
         try {
           console.log(`[sync-all] Starting Shopify sync for store ${storeId} (${store.name})`);
-          const costSettings = await storage.getCostSettings(storeId);
-          const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
-          const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
-          const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
-          const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
-
-          const storedProducts = await storage.getProducts(storeId);
-          const productImageMap = buildProductImageMap(storedProducts);
-          const productCogsMap = new Map<string, number>();
-          storedProducts.forEach(p => {
-            if (p.productId && p.cogs !== null && p.cogs !== undefined) {
-              productCogsMap.set(p.productId, parseFloat(p.cogs));
-            }
-          });
-
-          const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
-          let syncedCount = 0;
-          let updatedCount = 0;
-
-          for (const shopifyOrder of shopifyOrders) {
-            const existing = await storage.getOrderByOrderId(storeId, shopifyOrder.id.toString());
-            const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, productImageMap);
-
-            const sellingPrice = parseFloat(transformedOrder.sellingPrice);
-            let orderCogs = 0;
-            transformedOrder.items.forEach((item: any) => {
-              const productCogs = productCogsMap.get(item.productId);
-              if (productCogs !== undefined) {
-                orderCogs += productCogs * item.quantity;
-              } else if (fallbackCogsType === "percentage") {
-                orderCogs += (sellingPrice * fallbackCogs / 100);
-              } else {
-                orderCogs += fallbackCogs;
-              }
-            });
-
-            const orderData = {
-              ...transformedOrder,
-              cogs: orderCogs.toString(),
-              shippingCost: transformedOrder.status.toLowerCase() !== 'cancelled' ? fixedShippingCost.toString() : "0",
-              adCost: adSpendPerOrder.toString(),
-              statusSource: "shopify"
-            };
-
-            if (transformedOrder.status.toLowerCase() === 'delivered') {
-              orderData.profit = calculateOrderProfit(sellingPrice, orderCogs, fixedShippingCost, adSpendPerOrder);
-              orderData.loss = "0";
-            } else if (transformedOrder.status.toLowerCase() === 'rto') {
-              orderData.profit = "0";
-              orderData.loss = calculateOrderLoss(fixedShippingCost, adSpendPerOrder);
-            } else {
-              orderData.profit = "0";
-              orderData.loss = "0";
-            }
-
-            if (existing) {
-              const existingSource = existing.statusSource || (existing as any).statusFromCsv || "shopify";
-              if (canOverrideStatus(existingSource, "shopify")) {
-                await storage.updateOrder(existing.id, orderData);
-                updatedCount++;
-              }
-            } else {
-              await storage.createOrder(orderData as any);
-              syncedCount++;
-            }
-          }
-          results.shopifyOrders = { synced: syncedCount + updatedCount, message: `Synced ${syncedCount} new, updated ${updatedCount}` };
+          const { syncShopifyForStore } = await import("./sync-service");
+          await syncShopifyForStore(store);
+          results.shopifyOrders = { synced: 0, message: `Sync completed (hybrid incremental)` };
         } catch (error: any) {
           results.errors.push(`Shopify orders: ${error.message}`);
         }
