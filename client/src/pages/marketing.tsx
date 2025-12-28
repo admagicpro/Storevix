@@ -541,8 +541,7 @@ export default function Marketing() {
                                             isPause && "border-yellow-500 text-yellow-600"
                                           )}
                                         >
-                                          {feeLog.entryType === "DAILY_FEE" ? (isPause ? "Pause" : "Fee") : 
-                                           feeLog.entryType === "BACKFILL" ? "Backfill" : feeLog.entryType}
+                                          {isPause ? "Pause" : "Daily Fee"}
                                         </Badge>
                                       </TooltipTrigger>
                                       {feeLog.note && (
