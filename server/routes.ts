@@ -1172,25 +1172,9 @@ export async function registerRoutes(
         return res.json({ success: true, message: "Order not found, will sync later" });
       }
 
-      // OPTIMIZATION: Check if order is finalized (is_final=true) - never update finalized orders
-      if ((existingOrder as any).isFinal === true) {
-        console.log(`[webhook] Order ${orderNumber} is finalized (is_final=true), skipping update - logged for debugging`);
-        return res.json({ success: true, message: "Finalized order preserved (read-only)" });
-      }
-
-      // Check if order has a final status from courier (Delivered/RTO from shipping integration)
-      if (hasFinalCourierStatus(existingOrder)) {
-        console.log(`[webhook] Order ${orderNumber} has final courier status (${existingOrder.status}), skipping update`);
-        return res.json({ success: true, message: "Final courier status preserved" });
-      }
-
-      // Check if Shopify can override the existing status (respect priority: CSV > Shipping > Shopify)
-      const existingSource = existingOrder.statusSource || existingOrder.statusFromCsv || "shopify";
-      if (!canOverrideStatus(existingSource, "shopify")) {
-        console.log(`[webhook] Order ${orderNumber} has higher priority source (${existingSource}), preserving status`);
-        return res.json({ success: true, message: "Higher priority source preserved" });
-      }
-
+      // Check if order is finalized - allow financial field updates but block status changes
+      const isFinalized = (existingOrder as any).isFinal === true || hasFinalCourierStatus(existingOrder);
+      
       // Get products for image mapping
       const storedProducts = await storage.getProducts(matchedStore.id);
       const productImageMap = new Map<string, string>();
@@ -1223,6 +1207,34 @@ export async function registerRoutes(
       const orderDate = new Date(transformedOrder.orderDate);
       const realAdCost = await storage.getAdCostForOrderDate(matchedStore.id, orderDate, adSpendPerOrder);
       
+      // For finalized orders: ONLY update financial fields (refunds, subtotal, tax)
+      if (isFinalized) {
+        const financialUpdates: any = {
+          subtotalPrice: transformedOrder.subtotalPrice,
+          totalDiscounts: transformedOrder.totalDiscounts,
+          totalTax: transformedOrder.totalTax,
+          totalRefunds: transformedOrder.totalRefunds,
+          totalShippingPrice: transformedOrder.totalShippingPrice,
+        };
+        const newRefunds = parseFloat(transformedOrder.totalRefunds || "0");
+        const existingRefunds = parseFloat((existingOrder as any).totalRefunds || "0");
+        if (newRefunds > existingRefunds) {
+          await storage.updateOrder(existingOrder.id, financialUpdates);
+          console.log(`[webhook] Updated financial fields for finalized order ${orderNumber}: refunds ₹${existingRefunds} -> ₹${newRefunds}`);
+          return res.json({ success: true, message: "Financial fields updated for finalized order" });
+        } else {
+          console.log(`[webhook] Order ${orderNumber} is finalized, no new refunds - skipping`);
+          return res.json({ success: true, message: "Finalized order preserved" });
+        }
+      }
+      
+      // Check if Shopify can override the existing status (respect priority: CSV > Shipping > Shopify)
+      const existingSource = existingOrder.statusSource || existingOrder.statusFromCsv || "shopify";
+      if (!canOverrideStatus(existingSource, "shopify")) {
+        console.log(`[webhook] Order ${orderNumber} has higher priority source (${existingSource}), preserving status`);
+        return res.json({ success: true, message: "Higher priority source preserved" });
+      }
+
       // Calculate profit
       const status = transformedOrder.status.toLowerCase();
       const orderProfit = status === "delivered" 
@@ -1238,6 +1250,11 @@ export async function registerRoutes(
         adCost: realAdCost.toFixed(2),
         profit: orderProfit,
         customerState: transformedOrder.customerState,
+        subtotalPrice: transformedOrder.subtotalPrice,
+        totalDiscounts: transformedOrder.totalDiscounts,
+        totalTax: transformedOrder.totalTax,
+        totalRefunds: transformedOrder.totalRefunds,
+        totalShippingPrice: transformedOrder.totalShippingPrice,
       });
 
       console.log(`[webhook] Updated order ${orderNumber} to status ${transformedOrder.status}`);
@@ -3380,13 +3397,34 @@ export async function registerRoutes(
               const orderId = shopifyOrder.id.toString();
               const existingOrder = await storage.getOrderByOrderId(storeId, orderId);
               
-              // Skip finalized orders
-              if (existingOrder && hasFinalCourierStatus(existingOrder)) {
-                skippedCount++;
-                continue;
-              }
+              // Check if this is a finalized order (Delivered/RTO from courier)
+              const isFinalized = existingOrder && hasFinalCourierStatus(existingOrder);
               
               const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, shopifyImageMap);
+              
+              // For finalized orders: ONLY update financial fields (refunds, subtotal, tax)
+              // This allows refunds to sync even after delivery
+              if (isFinalized) {
+                const financialUpdates: any = {
+                  subtotalPrice: transformedOrder.subtotalPrice,
+                  totalDiscounts: transformedOrder.totalDiscounts,
+                  totalTax: transformedOrder.totalTax,
+                  totalRefunds: transformedOrder.totalRefunds,
+                  totalShippingPrice: transformedOrder.totalShippingPrice,
+                };
+                // Only update if there are actual refunds (optimization)
+                const newRefunds = parseFloat(transformedOrder.totalRefunds || "0");
+                const existingRefunds = parseFloat((existingOrder as any).totalRefunds || "0");
+                if (newRefunds > existingRefunds) {
+                  await storage.updateOrder(existingOrder.id, financialUpdates);
+                  console.log(`[sync] Updated financial fields for finalized order ${transformedOrder.orderNumber}: refunds ₹${existingRefunds} -> ₹${newRefunds}`);
+                  updatedCount++;
+                } else {
+                  skippedCount++;
+                }
+                totalProcessed++;
+                continue;
+              }
               
               // Calculate COGS
               const sellingPrice = parseFloat(transformedOrder.sellingPrice);
