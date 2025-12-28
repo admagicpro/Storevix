@@ -359,6 +359,18 @@ export async function fetchShopifyOrdersGraphQL(storeUrl: string, accessToken: s
                 currencyCode
               }
             }
+            currentTotalPriceSet {
+              shopMoney {
+                amount
+                currencyCode
+              }
+            }
+            totalRefundedSet {
+              shopMoney {
+                amount
+                currencyCode
+              }
+            }
             lineItems(first: 50) {
               edges {
                 node {
@@ -495,6 +507,8 @@ export async function fetchShopifyOrdersGraphQL(storeUrl: string, accessToken: s
           },
           total_discounts: node.totalDiscountsSet?.shopMoney?.amount,
           total_tax: node.totalTaxSet?.shopMoney?.amount,
+          current_total_price: node.currentTotalPriceSet?.shopMoney?.amount,
+          total_refunded: node.totalRefundedSet?.shopMoney?.amount,
           currency: node.totalPriceSet?.shopMoney?.currencyCode,
           // Customer and address data now fetched from courier shipping gateways
           customer: null,
@@ -938,47 +952,22 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     sum + parseFloat(line.price || "0"), 0) || 0;
   
   // Calculate total refunds using multiple methods for accuracy
-  // The Shopify Orders API returns current_total_price which reflects the current amount after refunds
-  // Also check refunds array for detailed refund information
   let totalRefunds = 0;
   
-  // Method 1: Calculate from total_price - current_total_price (most reliable)
-  // current_total_price is the current amount owed on the order after refunds
-  const currentTotalPrice = parseFloat(order.current_total_price || "0");
-  const totalPrice = parseFloat(order.total_price || "0");
-  
-  // Debug logging for orders with potential refunds
-  if (order.refunds && order.refunds.length > 0) {
-    console.log(`[shopify:refund] Order ${order.name}: refunds array has ${order.refunds.length} entries`);
-  }
-  if (currentTotalPrice > 0 && totalPrice > currentTotalPrice) {
-    totalRefunds = totalPrice - currentTotalPrice;
-    console.log(`[shopify:refund] Order ${order.name}: Refund detected via price diff: ₹${totalPrice} - ₹${currentTotalPrice} = ₹${totalRefunds}`);
+  // Method 1: Use totalRefundedSet from GraphQL (most reliable - direct from Shopify)
+  const totalRefundedFromApi = parseFloat(order.total_refunded || "0");
+  if (totalRefundedFromApi > 0) {
+    totalRefunds = totalRefundedFromApi;
+    console.log(`[shopify:refund] Order ${order.name}: Refund from totalRefundedSet: ₹${totalRefunds}`);
   }
   
-  // Method 2: If refunds array exists, calculate from refund details
-  if (order.refunds && Array.isArray(order.refunds) && order.refunds.length > 0) {
-    let refundFromDetails = 0;
-    for (const refund of order.refunds) {
-      // Try transactions first (most accurate)
-      if (refund.transactions && Array.isArray(refund.transactions)) {
-        for (const transaction of refund.transactions) {
-          if (transaction.kind === "refund") {
-            refundFromDetails += parseFloat(transaction.amount || "0");
-          }
-        }
-      }
-      // Also check refund_line_items for item-level refunds
-      if (refund.refund_line_items && Array.isArray(refund.refund_line_items)) {
-        for (const item of refund.refund_line_items) {
-          refundFromDetails += parseFloat(item.subtotal || "0");
-        }
-      }
-    }
-    // Use refund details if found
-    if (refundFromDetails > 0) {
-      totalRefunds = refundFromDetails;
-      console.log(`[shopify:refund] Order ${order.name}: Refund from refund details: ₹${refundFromDetails}`);
+  // Method 2: Calculate from total_price - current_total_price (fallback)
+  if (totalRefunds === 0) {
+    const currentTotalPrice = parseFloat(order.current_total_price || "0");
+    const totalPrice = parseFloat(order.total_price || "0");
+    if (currentTotalPrice > 0 && totalPrice > currentTotalPrice) {
+      totalRefunds = totalPrice - currentTotalPrice;
+      console.log(`[shopify:refund] Order ${order.name}: Refund via price diff: ₹${totalPrice} - ₹${currentTotalPrice} = ₹${totalRefunds}`);
     }
   }
   
