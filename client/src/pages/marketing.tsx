@@ -387,6 +387,7 @@ export default function Marketing() {
                       <th className="text-center p-2 font-medium text-xs">Slab</th>
                       <th className="text-right p-2 font-medium text-xs">Fee Due</th>
                       <th className="text-right p-2 font-medium text-xs">Today's Deduction</th>
+                      <th className="text-right p-2 font-medium text-xs">Recharge</th>
                       <th className="text-right p-2 font-medium text-xs">Total Deducted</th>
                       <th className="text-center p-2 font-medium text-xs">Entry</th>
                     </tr>
@@ -395,24 +396,28 @@ export default function Marketing() {
                     {(invoiceBillingLogs?.logs || []).map((log: any, index: number) => {
                       const entryType = log.entryType || "DAILY_FEE";
                       const isAdjustment = entryType === "ADJUSTMENT" || entryType === "REVENUE_ADJUSTMENT";
+                      const isRecharge = entryType === "RECHARGE";
                       
                       // For adjustments, use adjustmentAmount; for fees, use dailyDeduction
-                      const dailyDeduction = isAdjustment 
+                      const dailyDeduction = isAdjustment || isRecharge
                         ? 0 
                         : parseFloat(log.dailyDeduction || log.feeAmount || "0");
                       const adjustmentAmount = isAdjustment 
                         ? parseFloat(log.adjustmentAmount || "0") 
                         : 0;
+                      const rechargeAmount = isRecharge 
+                        ? parseFloat(log.rechargeAmount || log.amount || "0") 
+                        : 0;
                       
-                      // For adjustments, don't show revenue (use dash); for fees, show mtdRevenue
-                      const mtdRevenue = isAdjustment 
+                      // For adjustments/recharges, don't show revenue (use dash); for fees, show mtdRevenue
+                      const mtdRevenue = (isAdjustment || isRecharge)
                         ? null 
                         : parseFloat(log.mtdRevenue || log.dailyRevenue || "0");
-                      const feeDue = isAdjustment 
+                      const feeDue = (isAdjustment || isRecharge)
                         ? null 
                         : parseFloat(log.feeDue || log.expectedMonthlyFee || "0");
                       const totalDeducted = parseFloat(log.cumulativeDeductions || log.totalFeeDeductedMtd || "0");
-                      const isPause = !isAdjustment && dailyDeduction === 0 && log.note;
+                      const isPause = !isAdjustment && !isRecharge && dailyDeduction === 0 && log.note;
                       
                       return (
                         <tr 
@@ -420,7 +425,8 @@ export default function Marketing() {
                           className={cn(
                             "border-b hover:bg-muted/20",
                             isPause && "bg-yellow-500/5",
-                            isAdjustment && "bg-purple-500/5"
+                            isAdjustment && "bg-purple-500/5",
+                            isRecharge && "bg-green-500/5"
                           )}
                           data-testid={`statement-row-${log.id}`}
                         >
@@ -431,14 +437,14 @@ export default function Marketing() {
                             </div>
                           </td>
                           <td className="p-2 text-right font-mono">
-                            {isAdjustment ? (
+                            {(isAdjustment || isRecharge) ? (
                               <span className="text-muted-foreground">—</span>
                             ) : (
                               `₹${(mtdRevenue || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`
                             )}
                           </td>
                           <td className="p-2 text-center">
-                            {isAdjustment ? (
+                            {(isAdjustment || isRecharge) ? (
                               <span className="text-muted-foreground">—</span>
                             ) : (
                               <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted">
@@ -447,7 +453,7 @@ export default function Marketing() {
                             )}
                           </td>
                           <td className="p-2 text-right font-mono">
-                            {isAdjustment ? (
+                            {(isAdjustment || isRecharge) ? (
                               <span className="text-muted-foreground">—</span>
                             ) : (
                               `₹${(feeDue || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`
@@ -463,9 +469,19 @@ export default function Marketing() {
                               ? (adjustmentAmount > 0 
                                   ? `+₹${adjustmentAmount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` 
                                   : `-₹${Math.abs(adjustmentAmount).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`)
-                              : (dailyDeduction > 0 
-                                  ? `-₹${dailyDeduction.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` 
-                                  : "₹0")}
+                              : isRecharge
+                                ? "—"
+                                : (dailyDeduction > 0 
+                                    ? `-₹${dailyDeduction.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` 
+                                    : "₹0")}
+                          </td>
+                          <td className={cn(
+                            "p-2 text-right font-mono font-medium",
+                            rechargeAmount > 0 ? "text-green-600" : "text-muted-foreground"
+                          )}>
+                            {isRecharge && rechargeAmount > 0 
+                              ? `+₹${rechargeAmount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`
+                              : "—"}
                           </td>
                           <td className="p-2 text-right font-mono">
                             ₹{totalDeducted.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
