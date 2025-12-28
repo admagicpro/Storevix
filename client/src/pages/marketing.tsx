@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Wallet, TrendingUp, Receipt, Calendar, IndianRupee, AlertCircle, Clock, CheckCircle2, ArrowDown, ArrowUp, FileText, HelpCircle, Plus, Loader2, Link } from "lucide-react";
+import { Wallet, TrendingUp, Receipt, Calendar, IndianRupee, AlertCircle, Clock, CheckCircle2, FileText, HelpCircle, Plus, Loader2, Link } from "lucide-react";
 import { format, startOfMonth, subMonths } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useState, useMemo } from "react";
@@ -35,24 +35,6 @@ export default function Marketing() {
     queryKey: ["my-fee-preview"],
     queryFn: async () => {
       const res = await fetch("/api/marketing/my-fee-preview", { credentials: "include" });
-      return res.json();
-    },
-    enabled: walletData?.enabled,
-  });
-
-  const { data: transactionsData } = useQuery({
-    queryKey: ["my-transactions"],
-    queryFn: async () => {
-      const res = await fetch("/api/marketing/my-transactions", { credentials: "include" });
-      return res.json();
-    },
-    enabled: walletData?.enabled,
-  });
-
-  const { data: billingLogsData } = useQuery({
-    queryKey: ["my-billing-logs"],
-    queryFn: async () => {
-      const res = await fetch("/api/marketing/my-billing-logs", { credentials: "include" });
       return res.json();
     },
     enabled: walletData?.enabled,
@@ -131,19 +113,46 @@ export default function Marketing() {
     const logs = invoiceBillingLogs?.logs || [];
     if (logs.length === 0) return null;
     
-    // Get final MTD revenue from the last log entry
-    const lastLog = logs[logs.length - 1];
+    // Filter to only daily fee entries (ignore adjustments) for accurate rate calculation
+    const dailyFeeLogs = logs.filter((log: any) => 
+      log.entryType === "DAILY_FEE" || log.entryType === "BACKFILL"
+    );
+    
+    // Deduplicate logs by date to get unique billing days
+    const uniqueDates = new Set(dailyFeeLogs.map((log: any) => {
+      const d = new Date(log.billingDate);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }));
+    
+    // Sort by billingDate ascending to get chronologically last log (most recent date)
+    const sortedLogs = [...dailyFeeLogs].sort((a: any, b: any) => {
+      const dateA = new Date(a.billingDate);
+      const dateB = new Date(b.billingDate);
+      return (dateA?.getTime() || 0) - (dateB?.getTime() || 0);
+    });
+    
+    const lastLog = sortedLogs[sortedLogs.length - 1];
+    if (!lastLog) return null;
+    
     const totalRevenue = parseFloat(lastLog?.mtdRevenue || lastLog?.dailyRevenue || "0");
     
-    // Sum all daily deductions
-    const totalFees = logs.reduce((sum: number, log: any) => 
-      sum + parseFloat(log.dailyDeduction || log.feeAmount || "0"), 0);
+    // Get the fee percentage from the most recent daily log (the effective slab rate)
+    // Fallback to 2.5% if feePercent is missing (default slab)
+    const effectiveFeePercent = parseFloat(lastLog?.feePercent || "2.5");
     
-    const avgFeePercent = totalRevenue > 0 
-      ? (totalFees / totalRevenue) * 100 
-      : 0;
+    // Fee due = revenue × slab rate
+    const feeDue = totalRevenue * (effectiveFeePercent / 100);
     
-    return { totalRevenue, totalFees, avgFeePercent, billingDays: logs.length };
+    // Total fees already deducted (from cumulative deductions)
+    const totalDeducted = parseFloat(lastLog?.cumulativeDeductions || lastLog?.totalFeeDeductedMtd || "0");
+    
+    return { 
+      totalRevenue, 
+      totalFees: totalDeducted, 
+      feeDue,
+      avgFeePercent: effectiveFeePercent, 
+      billingDays: uniqueDates.size 
+    };
   }, [invoiceBillingLogs]);
 
   const monthOptions = useMemo(() => {
@@ -182,8 +191,6 @@ export default function Marketing() {
   const wallet = walletData.wallet;
   const balance = parseFloat(wallet.balance || "0");
   const minimumFee = parseFloat(wallet.minimumFee || "20000");
-  const transactions = transactionsData?.transactions || [];
-  const billingLogs = billingLogsData?.logs || [];
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -306,97 +313,6 @@ export default function Marketing() {
         </Card>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card data-testid="transactions-card">
-          <CardHeader>
-            <CardTitle className="text-lg">Recent Transactions</CardTitle>
-            <CardDescription>Your wallet transaction history</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {transactions.length === 0 ? (
-              <p className="text-muted-foreground text-center py-8">No transactions yet</p>
-            ) : (
-              <div className="space-y-3 max-h-[400px] overflow-y-auto">
-                {transactions.slice(0, 20).map((tx: any) => (
-                  <div
-                    key={tx.id}
-                    className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
-                    data-testid={`transaction-${tx.id}`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className={cn(
-                        "h-8 w-8 rounded-full flex items-center justify-center",
-                        tx.type === "credit" ? "bg-green-500/10" : "bg-red-500/10"
-                      )}>
-                        {tx.type === "credit" ? (
-                          <ArrowDown className="h-4 w-4 text-green-500" />
-                        ) : (
-                          <ArrowUp className="h-4 w-4 text-red-500" />
-                        )}
-                      </div>
-                      <div>
-                        <p className="font-medium text-sm">{tx.reason || (tx.type === "credit" ? "Recharge" : "Deduction")}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {format(new Date(tx.createdAt), "MMM d, yyyy h:mm a")}
-                        </p>
-                      </div>
-                    </div>
-                    <div className={cn(
-                      "font-semibold",
-                      tx.type === "credit" ? "text-green-600" : "text-red-600"
-                    )}>
-                      {tx.type === "credit" ? "+" : "-"}₹{parseFloat(tx.amount).toLocaleString("en-IN", { maximumFractionDigits: 0 })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card data-testid="billing-logs-card">
-          <CardHeader>
-            <CardTitle className="text-lg">Daily Billing Logs</CardTitle>
-            <CardDescription>Daily fee deductions this month</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {billingLogs.length === 0 ? (
-              <p className="text-muted-foreground text-center py-8">No billing logs yet</p>
-            ) : (
-              <div className="space-y-2 max-h-[400px] overflow-y-auto">
-                {billingLogs.map((log: any) => (
-                  <div
-                    key={log.id}
-                    className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
-                    data-testid={`billing-log-${log.id}`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Calendar className="h-4 w-4 text-muted-foreground" />
-                      <div>
-                        <p className="font-medium text-sm">
-                          {format(new Date(log.billingDate), "MMM d, yyyy")}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          Revenue: ₹{parseFloat(log.dailyRevenue || "0").toLocaleString("en-IN", { maximumFractionDigits: 0 })}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-semibold text-red-600">
-                        -₹{parseFloat(log.feeAmount).toLocaleString("en-IN", { maximumFractionDigits: 0 })}
-                      </p>
-                      <Badge variant={log.status === "success" ? "default" : "destructive"} className="text-xs">
-                        {log.status}
-                      </Badge>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
       <Card data-testid="billing-statement-card">
         <CardHeader>
           <div className="flex items-center justify-between flex-wrap gap-4">
@@ -463,16 +379,16 @@ export default function Marketing() {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-sm" data-testid="billing-statement-table">
+                <table className="w-full text-xs" data-testid="billing-statement-table">
                   <thead>
                     <tr className="border-b bg-muted/30">
-                      <th className="text-left p-3 font-medium">Date</th>
-                      <th className="text-right p-3 font-medium">Revenue MTD</th>
-                      <th className="text-center p-3 font-medium">Slab</th>
-                      <th className="text-right p-3 font-medium">Fee Due</th>
-                      <th className="text-right p-3 font-medium">Today's Deduction</th>
-                      <th className="text-right p-3 font-medium">Total Deducted</th>
-                      <th className="text-center p-3 font-medium">Entry</th>
+                      <th className="text-left p-2 font-medium text-xs">Date</th>
+                      <th className="text-right p-2 font-medium text-xs">Revenue MTD</th>
+                      <th className="text-center p-2 font-medium text-xs">Slab</th>
+                      <th className="text-right p-2 font-medium text-xs">Fee Due</th>
+                      <th className="text-right p-2 font-medium text-xs">Today's Deduction</th>
+                      <th className="text-right p-2 font-medium text-xs">Total Deducted</th>
+                      <th className="text-center p-2 font-medium text-xs">Entry</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -493,40 +409,40 @@ export default function Marketing() {
                           )}
                           data-testid={`statement-row-${log.id}`}
                         >
-                          <td className="p-3">
-                            <div className="flex items-center gap-2">
+                          <td className="p-2">
+                            <div className="flex items-center gap-1.5">
                               <Calendar className="h-3 w-3 text-muted-foreground" />
                               {format(new Date(log.billingDate), "d MMM")}
                             </div>
                           </td>
-                          <td className="p-3 text-right font-mono">
+                          <td className="p-2 text-right font-mono">
                             ₹{mtdRevenue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
                           </td>
-                          <td className="p-3 text-center">
-                            <span className="text-xs px-2 py-1 rounded bg-muted">
+                          <td className="p-2 text-center">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted">
                               {log.feePercent || "3"}%
                             </span>
                           </td>
-                          <td className="p-3 text-right font-mono">
+                          <td className="p-2 text-right font-mono">
                             ₹{feeDue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
                           </td>
                           <td className={cn(
-                            "p-3 text-right font-mono font-medium",
+                            "p-2 text-right font-mono font-medium",
                             dailyDeduction > 0 ? "text-red-600" : "text-muted-foreground"
                           )}>
                             {dailyDeduction > 0 ? `-₹${dailyDeduction.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` : "₹0"}
                           </td>
-                          <td className="p-3 text-right font-mono">
+                          <td className="p-2 text-right font-mono">
                             ₹{totalDeducted.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
                           </td>
-                          <td className="p-3 text-center">
+                          <td className="p-2 text-center">
                             <TooltipProvider>
                               <Tooltip>
                                 <TooltipTrigger>
                                   <Badge 
                                     variant={isPause ? "outline" : entryType === "MINIMUM_FEE_ADJUSTMENT" ? "destructive" : "default"}
                                     className={cn(
-                                      "text-xs cursor-help",
+                                      "text-[10px] cursor-help px-1.5 py-0",
                                       isPause && "border-yellow-500 text-yellow-600"
                                     )}
                                   >

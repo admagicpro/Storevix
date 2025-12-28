@@ -1,7 +1,7 @@
 import { ReactNode, useRef, useState } from "react";
 import { AppSidebar } from "./AppSidebar";
 import { Button } from "@/components/ui/button";
-import { Upload, Lock, Eye, EyeOff } from "lucide-react";
+import { Upload, Lock, Eye, EyeOff, Wallet, Plus, Loader2 } from "lucide-react";
 import { useLocation } from "wouter";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -24,7 +24,69 @@ export function MainLayout({ children }: MainLayoutProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
+  const [showRechargeDialog, setShowRechargeDialog] = useState(false);
+  const [rechargeAmount, setRechargeAmount] = useState("");
+  const [screenshotUrl, setScreenshotUrl] = useState("");
   const queryClient = useQueryClient();
+
+  const { data: walletData, isLoading: walletLoading, isError: walletError } = useQuery({
+    queryKey: ["my-wallet"],
+    queryFn: async () => {
+      const res = await fetch("/api/marketing/my-wallet", { credentials: "include" });
+      return res.json();
+    },
+  });
+
+  const submitRechargeMutation = useMutation({
+    mutationFn: async (data: { amount: number; screenshotUrl?: string }) => {
+      const res = await fetch("/api/recharge-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to submit recharge request");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      toast.success("Recharge request submitted successfully");
+      queryClient.invalidateQueries({ queryKey: ["my-recharge-requests"] });
+      queryClient.invalidateQueries({ queryKey: ["my-wallet"] });
+      setShowRechargeDialog(false);
+      setRechargeAmount("");
+      setScreenshotUrl("");
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to submit request");
+    },
+  });
+
+  const handleSubmitRecharge = () => {
+    const amount = parseFloat(rechargeAmount);
+    if (!amount || amount <= 0) {
+      toast.error("Please enter a valid amount");
+      return;
+    }
+    let validatedUrl: string | undefined;
+    const trimmedUrl = screenshotUrl.trim();
+    if (trimmedUrl) {
+      try {
+        const url = new URL(trimmedUrl);
+        if (!["http:", "https:"].includes(url.protocol)) {
+          toast.error("Please enter a valid http/https URL for screenshot");
+          return;
+        }
+        validatedUrl = trimmedUrl;
+      } catch {
+        toast.error("Please enter a valid URL for the screenshot");
+        return;
+      }
+    }
+    submitRechargeMutation.mutate({ amount, screenshotUrl: validatedUrl });
+  };
 
   const handleQuickUpload = () => {
     setLocation('/import-csv');
@@ -90,6 +152,18 @@ export function MainLayout({ children }: MainLayoutProps) {
         <div className="h-16 border-b bg-card flex items-center justify-between px-8">
           <h1 className="font-display font-semibold text-lg">Dashboard</h1>
           <div className="flex items-center gap-4">
+             {!walletLoading && !walletError && walletData?.enabled && (
+               <Button 
+                 variant="default" 
+                 size="sm" 
+                 className="gap-2 bg-green-600 hover:bg-green-700"
+                 onClick={() => setShowRechargeDialog(true)}
+                 data-testid="header-recharge-now"
+               >
+                 <Plus className="w-4 h-4" />
+                 Recharge Now
+               </Button>
+             )}
              <Button 
                variant="outline" 
                size="sm" 
@@ -218,6 +292,62 @@ export function MainLayout({ children }: MainLayoutProps) {
               data-testid="dialog-button-save-password"
             >
               {passwordMutation.isPending ? "Saving..." : "Save Password"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showRechargeDialog} onOpenChange={setShowRechargeDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Wallet className="w-5 h-5 text-green-600" />
+              Recharge Wallet
+            </DialogTitle>
+            <DialogDescription>
+              Submit a recharge request to add funds to your marketing wallet
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="header-recharge-amount">Amount (₹)</Label>
+              <Input
+                id="header-recharge-amount"
+                type="number"
+                placeholder="Enter amount"
+                value={rechargeAmount}
+                onChange={(e) => setRechargeAmount(e.target.value)}
+                data-testid="header-input-recharge-amount"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="header-screenshot-url">Payment Screenshot URL (Optional)</Label>
+              <Input
+                id="header-screenshot-url"
+                type="url"
+                placeholder="Paste image URL (e.g., from Google Drive)"
+                value={screenshotUrl}
+                onChange={(e) => setScreenshotUrl(e.target.value)}
+                data-testid="header-input-screenshot-url"
+              />
+              <p className="text-xs text-muted-foreground">
+                Upload your screenshot and paste the link here
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowRechargeDialog(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleSubmitRecharge}
+              disabled={submitRechargeMutation.isPending || !rechargeAmount}
+              data-testid="header-button-submit-recharge"
+            >
+              {submitRechargeMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : null}
+              Submit Request
             </Button>
           </DialogFooter>
         </DialogContent>

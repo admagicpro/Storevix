@@ -658,8 +658,8 @@ export async function backfillBillingEntries(wallet: MarketingWallet, targetMont
   const existingLogs = await storage.getDailyBillingLogs(wallet.id, targetMonthStart);
   const existingDates = new Set(existingLogs.map(log => {
     const d = new Date(log.billingDate);
-    // Use UTC to avoid timezone issues
-    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+    // Use local date to match how we generate dateKey (avoid timezone mismatch)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }));
 
   let created = 0;
@@ -682,14 +682,14 @@ export async function backfillBillingEntries(wallet: MarketingWallet, targetMont
   let previousDayFeeDue = 0;
   
   while (currentDate <= endDate) {
-    // Use UTC to match the existing dates check
-    const dateKey = `${currentDate.getUTCFullYear()}-${String(currentDate.getUTCMonth() + 1).padStart(2, '0')}-${String(currentDate.getUTCDate()).padStart(2, '0')}`;
+    // Use local date to match the existing dates check
+    const dateKey = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
     
     if (existingDates.has(dateKey)) {
       // Get the existing log to track cumulative deductions
       const existingLog = existingLogs.find(log => {
         const d = new Date(log.billingDate);
-        const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         return key === dateKey;
       });
       if (existingLog) {
