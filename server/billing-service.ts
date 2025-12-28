@@ -658,7 +658,8 @@ export async function backfillBillingEntries(wallet: MarketingWallet, targetMont
   const existingLogs = await storage.getDailyBillingLogs(wallet.id, targetMonthStart);
   const existingDates = new Set(existingLogs.map(log => {
     const d = new Date(log.billingDate);
-    return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+    // Use UTC to avoid timezone issues
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
   }));
 
   let created = 0;
@@ -670,7 +671,8 @@ export async function backfillBillingEntries(wallet: MarketingWallet, targetMont
   const currentDate = new Date(billingStartDate);
   
   while (currentDate <= endDate) {
-    const dateKey = `${currentDate.getFullYear()}-${currentDate.getMonth()}-${currentDate.getDate()}`;
+    // Use UTC to match the existing dates check
+    const dateKey = `${currentDate.getUTCFullYear()}-${String(currentDate.getUTCMonth() + 1).padStart(2, '0')}-${String(currentDate.getUTCDate()).padStart(2, '0')}`;
     
     if (existingDates.has(dateKey)) {
       skipped++;
