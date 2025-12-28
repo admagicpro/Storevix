@@ -1431,6 +1431,7 @@ export async function syncShopifyForStore(store: any, options?: { fullSync?: boo
     
     // Broadcast notification if any orders were synced (new or updated)
     // This triggers auto-refresh on the Orders page via WebSocket
+    // Pass store.id as third param to only notify users who own this store
     if (newOrderCount > 0 || updatedOrderCount > 0) {
       broadcastNotification('orders_synced', {
         storeId: store.id,
@@ -1438,7 +1439,7 @@ export async function syncShopifyForStore(store: any, options?: { fullSync?: boo
         newOrders: newOrderCount,
         updatedOrders: updatedOrderCount,
         totalProcessed: processedCount
-      });
+      }, store.id);
     }
   } catch (error) {
     console.error(`[sync:shopify] Shopify sync error for store ${store.id}:`, error);
