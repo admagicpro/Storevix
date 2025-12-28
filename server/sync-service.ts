@@ -1407,8 +1407,13 @@ export async function syncShopifyForStore(store: any, options?: { fullSync?: boo
               await storage.updateOrder(existing.id, { ...transformed, lastSyncedAt: new Date() });
               updatedOrderCount++;
             } else {
-              await storage.createOrder({ ...transformed, storeId: store.id, lastSyncedAt: new Date() } as any);
+              const newOrder = await storage.createOrder({ ...transformed, storeId: store.id, lastSyncedAt: new Date() } as any);
               newOrderCount++;
+              // Broadcast new order immediately for real-time UI update
+              broadcastNotification('new_order_row', {
+                storeId: store.id,
+                order: newOrder
+              }, store.id);
             }
             processedCount++;
           } catch (orderError) {

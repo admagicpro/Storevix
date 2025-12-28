@@ -92,7 +92,30 @@ export function useWebSocketNotifications() {
             queryClient.invalidateQueries({ queryKey: ["kpis"] });
           }
           
-          // Handle orders_synced notification - auto-refresh orders list
+          // Handle new_order_row - real-time add individual order to the list
+          if (data.type === "new_order_row") {
+            const { storeId, order } = data.data;
+            console.log(`[ws] New order row: ${order.orderNumber} for store ${storeId}`);
+            
+            // Add the new order to the cached orders list (at the top)
+            queryClient.setQueryData(["orders", storeId], (oldData: any[] | undefined) => {
+              if (!oldData) return [order];
+              // Check if order already exists to avoid duplicates
+              const exists = oldData.some((o: any) => o.id === order.id || o.shopifyOrderId === order.shopifyOrderId);
+              if (exists) return oldData;
+              return [order, ...oldData];
+            });
+            
+            // Also update general orders query
+            queryClient.setQueryData(["orders"], (oldData: any[] | undefined) => {
+              if (!oldData) return [order];
+              const exists = oldData.some((o: any) => o.id === order.id || o.shopifyOrderId === order.shopifyOrderId);
+              if (exists) return oldData;
+              return [order, ...oldData];
+            });
+          }
+          
+          // Handle orders_synced notification - final summary after sync completes
           if (data.type === "orders_synced") {
             const { storeId, storeName, newOrders, updatedOrders } = data.data;
             
@@ -113,9 +136,9 @@ export function useWebSocketNotifications() {
               setNotifications((prev) => [notification, ...prev].slice(0, 10));
             }
             
-            // Auto-refresh: Invalidate orders query for this specific store
+            // Final refresh to ensure everything is in sync (handles updates)
             queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
-            queryClient.invalidateQueries({ queryKey: ["orders"] }); // Also invalidate general orders query
+            queryClient.invalidateQueries({ queryKey: ["orders"] });
             queryClient.invalidateQueries({ queryKey: ["/api/dashboard/kpis"] });
             queryClient.invalidateQueries({ queryKey: ["kpis"] });
           }
