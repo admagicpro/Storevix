@@ -677,6 +677,11 @@ export default function Admin() {
   const [showRechargeRequestsDialog, setShowRechargeRequestsDialog] = useState(false);
   const [refreshingStoreNames, setRefreshingStoreNames] = useState(false);
   
+  // Revenue adjustment state
+  const [editingBillingLog, setEditingBillingLog] = useState<BillingLog | null>(null);
+  const [adjustedRevenue, setAdjustedRevenue] = useState("");
+  const [adjustmentReason, setAdjustmentReason] = useState("");
+  
   // Marketing Analytics date filter and sort
   const [analyticsDatePreset, setAnalyticsDatePreset] = useState<string>("thisMonth");
   const [analyticsSortBy, setAnalyticsSortBy] = useState<string>("revenue");
@@ -954,6 +959,32 @@ export default function Admin() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
       toast.success("Marketing service disabled");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const adjustRevenueMutation = useMutation({
+    mutationFn: async ({ logId, newRevenue, reason }: { logId: number; newRevenue: number; reason: string }) => {
+      const res = await fetch(`/api/admin/marketing/billing-log/${logId}/adjust-revenue`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ newRevenue, reason }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || "Failed to adjust revenue");
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["admin-billing-logs", selectedWalletUser?.userId] });
+      queryClient.invalidateQueries({ queryKey: ["admin-marketing-wallets"] });
+      const adjustment = data.walletAdjustment;
+      toast.success(
+        `Revenue adjusted. Fee changed: ₹${parseFloat(data.oldFee).toLocaleString()} → ₹${parseFloat(data.newFee).toLocaleString()}. ` +
+        `Wallet ${adjustment.type === 'credit' ? 'credited' : 'debited'}: ₹${parseFloat(adjustment.amount).toLocaleString()}`
+      );
+      setEditingBillingLog(null);
+      setAdjustedRevenue("");
+      setAdjustmentReason("");
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -3052,6 +3083,11 @@ export default function Admin() {
                       <div>
                         <p className="text-sm font-medium">
                           {format(new Date(log.billingDate), "MMM d, yyyy")}
+                          {(log as any).entryType === "BACKFILL" && (
+                            <Badge variant="outline" className="ml-2 text-[10px] bg-amber-500/10 text-amber-500 border-amber-500/20">
+                              Backfill
+                            </Badge>
+                          )}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {log.applicableSlab} • MTD: ₹{parseFloat(log.mtdRevenue).toLocaleString()}
@@ -3061,13 +3097,28 @@ export default function Admin() {
                         )}
                       </div>
                     </div>
-                    <div className="text-right">
-                      <p className={`font-semibold ${log.success ? 'text-red-500' : 'text-muted-foreground'}`}>
-                        {log.success ? `-₹${parseFloat(log.dailyDeduction).toLocaleString()}` : '₹0'}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Fee: ₹{parseFloat(log.expectedMonthlyFee).toLocaleString()} • Paid: ₹{parseFloat(log.cumulativeDeductions).toLocaleString()}
-                      </p>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <p className={`font-semibold ${log.success ? 'text-red-500' : 'text-muted-foreground'}`}>
+                          {log.success ? `-₹${parseFloat(log.dailyDeduction).toLocaleString()}` : '₹0'}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Fee: ₹{parseFloat(log.expectedMonthlyFee).toLocaleString()} • Paid: ₹{parseFloat(log.cumulativeDeductions).toLocaleString()}
+                        </p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setEditingBillingLog(log);
+                          setAdjustedRevenue(log.mtdRevenue);
+                          setAdjustmentReason("");
+                        }}
+                        title="Adjust Revenue"
+                        data-testid={`btn-adjust-revenue-${log.id}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5 text-muted-foreground hover:text-foreground" />
+                      </Button>
                     </div>
                   </div>
                 ))}

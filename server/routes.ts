@@ -9511,6 +9511,86 @@ export async function registerRoutes(
     });
   });
 
+  // Admin endpoint to adjust billing log revenue (for reconciliation)
+  app.post("/api/admin/marketing/billing-log/:logId/adjust", async (req, res) => {
+    await requireAdmin(req, res, async () => {
+      try {
+        const { logId } = req.params;
+        const { adjustedRevenue, reason } = req.body;
+
+        if (typeof adjustedRevenue !== 'number' || adjustedRevenue < 0) {
+          return res.status(400).json({ error: "Valid adjusted revenue amount is required" });
+        }
+
+        // Get the billing log
+        const log = await storage.getDailyBillingLogById(parseInt(logId));
+        if (!log) {
+          return res.status(404).json({ error: "Billing log not found" });
+        }
+
+        const wallet = await storage.getMarketingWalletById(log.walletId);
+        if (!wallet) {
+          return res.status(404).json({ error: "Wallet not found" });
+        }
+
+        // Calculate old and new fees
+        const oldRevenue = parseFloat(log.mtdRevenue || "0");
+        const feePercent = parseFloat(log.feePercent || "0");
+        const oldFee = oldRevenue * (feePercent / 100);
+        const newFee = adjustedRevenue * (feePercent / 100);
+        const feeDifference = newFee - oldFee;
+        const oldDeduction = parseFloat(log.dailyDeduction || "0");
+
+        // Update the billing log with adjusted revenue
+        await storage.updateDailyBillingLog(log.id, {
+          mtdRevenue: adjustedRevenue.toFixed(2),
+          feeDue: newFee.toFixed(2),
+          note: `Adjusted by admin from ₹${oldRevenue.toLocaleString('en-IN')} to ₹${adjustedRevenue.toLocaleString('en-IN')}${reason ? ': ' + reason : ''}`,
+        });
+
+        // If there's a fee difference and the original had a deduction, adjust the wallet
+        let walletAdjustment = 0;
+        if (oldDeduction > 0 && feeDifference !== 0) {
+          if (feeDifference < 0) {
+            // New fee is less - credit back to wallet
+            walletAdjustment = Math.abs(feeDifference);
+            await storage.updateWalletBalance(
+              wallet.id,
+              walletAdjustment.toFixed(2),
+              "adjustment_credit",
+              `Revenue adjustment credit: ${reason || 'Admin correction'}`
+            );
+          } else {
+            // New fee is more - debit from wallet
+            walletAdjustment = -feeDifference;
+            await storage.updateWalletBalance(
+              wallet.id,
+              feeDifference.toFixed(2),
+              "adjustment_debit",
+              `Revenue adjustment debit: ${reason || 'Admin correction'}`
+            );
+          }
+        }
+
+        res.json({
+          success: true,
+          oldRevenue,
+          newRevenue: adjustedRevenue,
+          oldFee,
+          newFee,
+          feeDifference,
+          walletAdjustment,
+          message: walletAdjustment !== 0 
+            ? `Wallet ${walletAdjustment > 0 ? 'credited' : 'debited'} ₹${Math.abs(walletAdjustment).toLocaleString('en-IN')}`
+            : 'Revenue updated, no wallet adjustment needed',
+        });
+      } catch (error) {
+        console.error("Adjust billing log error:", error);
+        res.status(500).json({ error: "Failed to adjust billing log" });
+      }
+    });
+  });
+
   // User endpoint to view their own wallet (if enabled)
   app.get("/api/marketing/my-wallet", async (req, res) => {
     if (!req.session.userId) {

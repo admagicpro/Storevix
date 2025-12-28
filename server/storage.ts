@@ -272,6 +272,8 @@ export interface IStorage {
   // Daily Billing Logs
   createDailyBillingLog(log: InsertDailyBillingLog): Promise<DailyBillingLog>;
   getDailyBillingLogs(walletId: number, monthStart: Date): Promise<DailyBillingLog[]>;
+  getDailyBillingLogById(logId: number): Promise<DailyBillingLog | undefined>;
+  updateDailyBillingLog(logId: number, updates: Partial<InsertDailyBillingLog>): Promise<DailyBillingLog | undefined>;
   getLatestDailyBillingLog(walletId: number): Promise<DailyBillingLog | undefined>;
 
   // Monthly Reconciliation
@@ -2407,6 +2409,21 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(schema.dailyBillingLogs.billingDate))
       .limit(1);
     return log;
+  }
+
+  async getDailyBillingLogById(logId: number): Promise<DailyBillingLog | undefined> {
+    const [log] = await db.select()
+      .from(schema.dailyBillingLogs)
+      .where(eq(schema.dailyBillingLogs.id, logId));
+    return log;
+  }
+
+  async updateDailyBillingLog(logId: number, updates: Partial<InsertDailyBillingLog>): Promise<DailyBillingLog | undefined> {
+    const [updated] = await db.update(schema.dailyBillingLogs)
+      .set(updates)
+      .where(eq(schema.dailyBillingLogs.id, logId))
+      .returning();
+    return updated;
   }
 
   // Monthly Reconciliation
