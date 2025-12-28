@@ -393,19 +393,34 @@ export default function Marketing() {
                   </thead>
                   <tbody>
                     {(invoiceBillingLogs?.logs || []).map((log: any, index: number) => {
-                      const dailyDeduction = parseFloat(log.dailyDeduction || log.feeAmount || "0");
-                      const mtdRevenue = parseFloat(log.mtdRevenue || log.dailyRevenue || "0");
-                      const feeDue = parseFloat(log.feeDue || log.expectedMonthlyFee || "0");
+                      const entryType = log.entryType || "DAILY_FEE";
+                      const isAdjustment = entryType === "ADJUSTMENT" || entryType === "REVENUE_ADJUSTMENT";
+                      
+                      // For adjustments, use adjustmentAmount; for fees, use dailyDeduction
+                      const dailyDeduction = isAdjustment 
+                        ? 0 
+                        : parseFloat(log.dailyDeduction || log.feeAmount || "0");
+                      const adjustmentAmount = isAdjustment 
+                        ? parseFloat(log.adjustmentAmount || "0") 
+                        : 0;
+                      
+                      // For adjustments, don't show revenue (use dash); for fees, show mtdRevenue
+                      const mtdRevenue = isAdjustment 
+                        ? null 
+                        : parseFloat(log.mtdRevenue || log.dailyRevenue || "0");
+                      const feeDue = isAdjustment 
+                        ? null 
+                        : parseFloat(log.feeDue || log.expectedMonthlyFee || "0");
                       const totalDeducted = parseFloat(log.cumulativeDeductions || log.totalFeeDeductedMtd || "0");
-                      const isPause = dailyDeduction === 0 && log.note;
-                      const entryType = log.entryType || (dailyDeduction === 0 ? "Pause" : "Fee");
+                      const isPause = !isAdjustment && dailyDeduction === 0 && log.note;
                       
                       return (
                         <tr 
                           key={log.id} 
                           className={cn(
                             "border-b hover:bg-muted/20",
-                            isPause && "bg-yellow-500/5"
+                            isPause && "bg-yellow-500/5",
+                            isAdjustment && "bg-purple-500/5"
                           )}
                           data-testid={`statement-row-${log.id}`}
                         >
@@ -416,21 +431,41 @@ export default function Marketing() {
                             </div>
                           </td>
                           <td className="p-2 text-right font-mono">
-                            ₹{mtdRevenue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                            {isAdjustment ? (
+                              <span className="text-muted-foreground">—</span>
+                            ) : (
+                              `₹${(mtdRevenue || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`
+                            )}
                           </td>
                           <td className="p-2 text-center">
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted">
-                              {log.feePercent || "3"}%
-                            </span>
+                            {isAdjustment ? (
+                              <span className="text-muted-foreground">—</span>
+                            ) : (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted">
+                                {log.feePercent || "3"}%
+                              </span>
+                            )}
                           </td>
                           <td className="p-2 text-right font-mono">
-                            ₹{feeDue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                            {isAdjustment ? (
+                              <span className="text-muted-foreground">—</span>
+                            ) : (
+                              `₹${(feeDue || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`
+                            )}
                           </td>
                           <td className={cn(
                             "p-2 text-right font-mono font-medium",
-                            dailyDeduction > 0 ? "text-red-600" : "text-muted-foreground"
+                            isAdjustment 
+                              ? (adjustmentAmount > 0 ? "text-green-600" : "text-red-600")
+                              : (dailyDeduction > 0 ? "text-red-600" : "text-muted-foreground")
                           )}>
-                            {dailyDeduction > 0 ? `-₹${dailyDeduction.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` : "₹0"}
+                            {isAdjustment 
+                              ? (adjustmentAmount > 0 
+                                  ? `+₹${adjustmentAmount.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` 
+                                  : `-₹${Math.abs(adjustmentAmount).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`)
+                              : (dailyDeduction > 0 
+                                  ? `-₹${dailyDeduction.toLocaleString("en-IN", { maximumFractionDigits: 0 })}` 
+                                  : "₹0")}
                           </td>
                           <td className="p-2 text-right font-mono">
                             ₹{totalDeducted.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
@@ -440,20 +475,28 @@ export default function Marketing() {
                               <Tooltip>
                                 <TooltipTrigger>
                                   <Badge 
-                                    variant={isPause ? "outline" : entryType === "MINIMUM_FEE_ADJUSTMENT" ? "destructive" : "default"}
+                                    variant={
+                                      isAdjustment ? "secondary" :
+                                      isPause ? "outline" : 
+                                      entryType === "MINIMUM_FEE_ADJUSTMENT" ? "destructive" : 
+                                      "default"
+                                    }
                                     className={cn(
                                       "text-[10px] cursor-help px-1.5 py-0",
-                                      isPause && "border-yellow-500 text-yellow-600"
+                                      isPause && "border-yellow-500 text-yellow-600",
+                                      isAdjustment && "bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300"
                                     )}
                                   >
-                                    {entryType === "DAILY_FEE" ? (isPause ? "Pause" : "Fee") : 
+                                    {isAdjustment ? "Adjust" :
+                                     entryType === "DAILY_FEE" ? (isPause ? "Pause" : "Fee") : 
                                      entryType === "MINIMUM_FEE_ADJUSTMENT" ? "Min Fee" :
-                                     entryType === "RECHARGE" ? "Recharge" : entryType}
+                                     entryType === "RECHARGE" ? "Recharge" : 
+                                     entryType === "BACKFILL" ? "Backfill" : entryType}
                                   </Badge>
                                 </TooltipTrigger>
-                                {log.note && (
+                                {(log.note || log.adjustmentReason) && (
                                   <TooltipContent className="max-w-xs">
-                                    <p className="text-xs">{log.note}</p>
+                                    <p className="text-xs">{log.note || log.adjustmentReason}</p>
                                   </TooltipContent>
                                 )}
                               </Tooltip>
