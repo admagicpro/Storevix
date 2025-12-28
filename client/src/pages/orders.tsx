@@ -285,6 +285,29 @@ export default function Orders() {
     },
   });
 
+  const fullSyncMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/sync/shopify/${storeId}?full=true`, {
+        method: "POST",
+      });
+      if (!res.ok) {
+        const error = await res.json();
+        throw new Error(error.error || "Failed to full sync");
+      }
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
+      toast.success(data.message || "Full sync complete - all orders fetched");
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Failed to full sync");
+    },
+  });
+
   const syncSingleMutation = useMutation({
     mutationFn: async (shopifyOrderId: string) => {
       const res = await fetch("/api/shopify/sync-order-single", {
@@ -525,6 +548,13 @@ export default function Orders() {
 
   // Calculate status counts
   const statusCounts = useMemo(() => {
+    const total = enrichedOrders.length;
+    const codOrders = enrichedOrders.filter((o: any) => {
+      const payment = (o.paymentMethod || '').toLowerCase();
+      return payment.includes('cod') || payment.includes('cash');
+    }).length;
+    const prepaidOrders = total - codOrders;
+    
     return {
       created: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'created').length,
       manifested: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'manifested').length,
@@ -534,6 +564,10 @@ export default function Orders() {
       ndr: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'ndr').length,
       cancelled: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'cancelled').length,
       inTransit: enrichedOrders.filter((o: any) => o.status.toLowerCase() === 'in transit').length,
+      cod: codOrders,
+      prepaid: prepaidOrders,
+      codPercent: total > 0 ? ((codOrders / total) * 100).toFixed(1) : '0',
+      prepaidPercent: total > 0 ? ((prepaidOrders / total) * 100).toFixed(1) : '0',
     };
   }, [enrichedOrders]);
 
@@ -699,7 +733,7 @@ export default function Orders() {
             <TooltipTrigger asChild>
               <Button
                 onClick={() => syncMutation.mutate()}
-                disabled={syncMutation.isPending}
+                disabled={syncMutation.isPending || fullSyncMutation.isPending}
                 variant="outline"
                 size="sm"
                 className="gap-1 h-7 text-xs px-2"
@@ -720,6 +754,31 @@ export default function Orders() {
               <div className="flex flex-col gap-0.5">
                 <span className="text-muted-foreground">Last synced: {dataUpdatedAt ? format(new Date(dataUpdatedAt), 'HH:mm:ss') : 'Never'}</span>
                 <span className="text-green-500 text-[10px]">Auto-refresh every 5 min + Live webhooks</span>
+              </div>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                onClick={() => fullSyncMutation.mutate()}
+                disabled={syncMutation.isPending || fullSyncMutation.isPending}
+                variant="outline"
+                size="sm"
+                className="gap-1 h-7 text-xs px-2 text-amber-600 border-amber-300 hover:bg-amber-50 dark:text-amber-400 dark:border-amber-700 dark:hover:bg-amber-900/20"
+                data-testid="button-full-sync-orders"
+              >
+                <RefreshCw className={cn("h-3 w-3", fullSyncMutation.isPending && "animate-spin")} />
+                <span className="hidden sm:inline">
+                  {fullSyncMutation.isPending ? "Full Syncing..." : "Full Sync"}
+                </span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="text-xs max-w-[200px]">
+              <div className="flex flex-col gap-0.5">
+                <span className="font-medium">Fetch ALL orders from Shopify</span>
+                <span className="text-muted-foreground text-[10px]">Use this to backfill missing orders. Takes longer but ensures complete data.</span>
               </div>
             </TooltipContent>
           </Tooltip>
@@ -766,6 +825,14 @@ export default function Orders() {
           <div className="text-[9px] font-medium text-muted-foreground uppercase">In Transit</div>
           <div className="text-sm font-bold text-blue-600 dark:text-blue-400">{statusCounts.inTransit}</div>
         </div>
+        <div className="bg-gradient-to-br from-orange-500/10 to-orange-500/5 border border-orange-200/50 dark:border-orange-700/50 rounded p-1.5">
+          <div className="text-[9px] font-medium text-muted-foreground uppercase">COD</div>
+          <div className="text-sm font-bold text-orange-600 dark:text-orange-400">{statusCounts.codPercent}%</div>
+        </div>
+        <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border border-emerald-200/50 dark:border-emerald-700/50 rounded p-1.5">
+          <div className="text-[9px] font-medium text-muted-foreground uppercase">Prepaid</div>
+          <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{statusCounts.prepaidPercent}%</div>
+        </div>
       </div>
 
       <Card className="glass-card overflow-hidden">
@@ -802,6 +869,16 @@ export default function Orders() {
                   <div className="flex items-center gap-1">
                     Status
                     {getSortIcon('status')}
+                  </div>
+                </TableHead>
+                <TableHead 
+                  className="font-semibold py-1.5 px-2 hidden sm:table-cell cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  onClick={() => handleSort('paymentMethod')}
+                  data-testid="sort-payment"
+                >
+                  <div className="flex items-center gap-1">
+                    Payment
+                    {getSortIcon('paymentMethod')}
                   </div>
                 </TableHead>
                 <TableHead 
@@ -852,7 +929,7 @@ export default function Orders() {
             <TableBody>
               {filteredOrders.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-6 text-muted-foreground text-xs">
+                  <TableCell colSpan={10} className="text-center py-6 text-muted-foreground text-xs">
                     {searchQuery || statusFilter !== 'all' ? 'No orders match filters' : 'No orders yet'}
                   </TableCell>
                 </TableRow>
@@ -914,6 +991,28 @@ export default function Orders() {
                             {displayStatus}
                           </span>
                         );
+                      })()}
+                    </TableCell>
+                    <TableCell className="py-1.5 px-2 hidden sm:table-cell">
+                      {(() => {
+                        const payment = (order.paymentMethod || '').toLowerCase();
+                        const isCOD = payment.includes('cod') || payment.includes('cash');
+                        const isPrepaid = payment.includes('prepaid') || payment.includes('paid') || payment.includes('card') || payment.includes('upi') || payment.includes('online') || payment.includes('razorpay') || payment.includes('paytm') || payment.includes('phonepe');
+                        
+                        if (isCOD) {
+                          return (
+                            <span className="inline-flex items-center text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300">
+                              COD
+                            </span>
+                          );
+                        } else if (isPrepaid || payment) {
+                          return (
+                            <span className="inline-flex items-center text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300">
+                              Prepaid
+                            </span>
+                          );
+                        }
+                        return <span className="text-[9px] text-muted-foreground">-</span>;
                       })()}
                     </TableCell>
                     <TableCell className="text-muted-foreground py-1.5 px-2 text-[10px] hidden lg:table-cell">

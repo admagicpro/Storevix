@@ -1092,7 +1092,7 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        {/* Profit Breakdown Section (RIGHT) - Shopify Style */}
+        {/* Profit Breakdown Section (RIGHT) - Waterfall Style */}
         <Card className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
           <CardHeader className="pb-3 pt-4 px-4">
             <div className="flex items-center justify-between">
@@ -1114,101 +1114,83 @@ export default function Dashboard() {
             </div>
           </CardHeader>
           <CardContent className="px-4 pb-4 pt-0">
-            {/* Total sales header */}
-            <div className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3">Total sales</div>
-            
             <div className="space-y-0">
-              {/* Gross Revenue */}
-              <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-default">Gross sales</span>
-                <span className="text-sm text-slate-900 dark:text-slate-100">
-                  ₹<AnimatedNumber value={Number(kpiData.grossSales || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-                </span>
-              </div>
-
-              {/* Discounts */}
-              <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-default">Discounts</span>
-                <span className="text-sm text-slate-900 dark:text-slate-100">
-                  -₹<AnimatedNumber value={Number(kpiData.totalDiscounts || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-                </span>
-              </div>
-
-              {/* Returns/Refunds */}
-              <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-default">Returns</span>
-                <span className="text-sm text-slate-900 dark:text-slate-100">
-                  -₹<AnimatedNumber value={Number(kpiData.totalReturns || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-                </span>
-              </div>
-
-              {/* Net sales (from backend - Gross - Discounts - Returns) */}
-              <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-default">Net sales</span>
-                <span className="text-sm text-slate-900 dark:text-slate-100">
-                  ₹<AnimatedNumber value={Number(kpiData.netSales || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-                </span>
-              </div>
-
-              {/* Taxes */}
-              <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-default">Taxes</span>
-                <span className="text-sm text-slate-900 dark:text-slate-100">
-                  ₹<AnimatedNumber value={Number(kpiData.totalTax || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-                </span>
-              </div>
-
-              {/* Total sales (matching Shopify: Net Sales + Taxes) - highlighted */}
-              <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800 bg-blue-50/50 dark:bg-blue-900/10 -mx-4 px-4">
-                <span className="text-sm font-medium text-blue-700 dark:text-blue-300">Total sales</span>
+              {/* Net Revenue - Starting point (highlighted blue) */}
+              <div className="flex items-center justify-between py-2.5 bg-blue-50/50 dark:bg-blue-900/10 -mx-4 px-4 border-b border-blue-200 dark:border-blue-800">
+                <span className="text-sm font-medium text-blue-700 dark:text-blue-300">Net Revenue</span>
                 <span className="text-sm font-semibold text-blue-700 dark:text-blue-300">
                   ₹<AnimatedNumber value={Number(kpiData.netRevenue || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
                 </span>
               </div>
 
-              {/* COGS */}
+              {/* COGS (Delivered) */}
               <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-default">COGS (Delivered)</span>
-                <span className="text-sm text-slate-900 dark:text-slate-100">
+                <span className="text-sm text-slate-600 dark:text-slate-400">COGS (Delivered)</span>
+                <span className="text-sm text-red-600 dark:text-red-400">
                   -₹<AnimatedNumber value={Number(kpiData.totalCogs || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
                 </span>
               </div>
 
               {/* Shipping Cost */}
               <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-default">Shipping cost</span>
-                <span className="text-sm text-slate-900 dark:text-slate-100">
+                <span className="text-sm text-slate-600 dark:text-slate-400">Shipping Cost</span>
+                <span className="text-sm text-red-600 dark:text-red-400">
                   -₹<AnimatedNumber value={Number(kpiData.totalShipping || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
                 </span>
               </div>
 
               {/* Ad Spend */}
               <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-blue-600 dark:text-blue-400 hover:underline cursor-default">Ad spend</span>
-                <span className="text-sm text-slate-900 dark:text-slate-100">
+                <span className="text-sm text-slate-600 dark:text-slate-400">Ad Spend</span>
+                <span className="text-sm text-red-600 dark:text-red-400">
                   -₹<AnimatedNumber value={Number(kpiData.totalAdSpend || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
                 </span>
               </div>
 
-              {/* Net Profit - highlighted */}
-              <div className="flex items-center justify-between py-3 bg-emerald-50 dark:bg-emerald-900/20 -mx-4 px-4 border-b-2 border-emerald-200 dark:border-emerald-800">
-                <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">Net Profit</span>
-                <span className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
-                  ₹<AnimatedNumber value={Number(kpiData.netProfit || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
-                </span>
-              </div>
-
-              {/* Pipeline Costs */}
+              {/* RTO Losses */}
               <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                  Pipeline cost
+                <span className="text-sm text-slate-600 dark:text-slate-400 flex items-center gap-1">
+                  RTO Losses
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Info className="h-3.5 w-3.5 text-slate-400 hover:text-slate-600 cursor-help" />
                       </TooltipTrigger>
                       <TooltipContent side="top" className="max-w-[250px] text-center">
-                        <p className="text-xs">Shipping + Ad costs for orders still in transit. COGS not included as products return on RTO.</p>
+                        <p className="text-xs">Shipping + Ad costs for returned orders. Product COGS not lost as inventory returns.</p>
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                </span>
+                <span className="text-sm text-red-600 dark:text-red-400">
+                  -₹<AnimatedNumber value={Number(kpiData.loss || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+                </span>
+              </div>
+
+              {/* Net Profit - Final result (highlighted green) */}
+              <div className="flex items-center justify-between py-3 bg-emerald-50 dark:bg-emerald-900/20 -mx-4 px-4 border-b-2 border-emerald-200 dark:border-emerald-800 mt-1">
+                <span className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">Net Profit</span>
+                <span className={cn(
+                  "text-sm font-bold",
+                  Number(kpiData.netProfit || 0) >= 0 
+                    ? "text-emerald-700 dark:text-emerald-300" 
+                    : "text-red-600 dark:text-red-400"
+                )}>
+                  {Number(kpiData.netProfit || 0) < 0 ? '-' : ''}₹<AnimatedNumber value={Math.abs(Number(kpiData.netProfit || 0))} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+                </span>
+              </div>
+
+              {/* Pipeline Investment (at risk) */}
+              <div className="flex items-center justify-between py-2.5 border-b border-slate-100 dark:border-slate-800">
+                <span className="text-sm text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                  Pipeline Investment
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Info className="h-3.5 w-3.5 text-slate-400 hover:text-slate-600 cursor-help" />
+                      </TooltipTrigger>
+                      <TooltipContent side="top" className="max-w-[250px] text-center">
+                        <p className="text-xs">Shipping + Ad costs for orders still in transit. At risk until delivered.</p>
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
@@ -1216,7 +1198,7 @@ export default function Dashboard() {
                 </span>
                 <span className={cn(
                   "text-sm",
-                  conservativeMode ? "text-slate-900 dark:text-slate-100" : "text-amber-600 dark:text-amber-400"
+                  conservativeMode ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400"
                 )}>
                   -₹<AnimatedNumber value={Number(kpiData.unutilizedCosts || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
                 </span>
@@ -1229,8 +1211,13 @@ export default function Dashboard() {
                     <Shield className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                     <span className="text-sm font-semibold text-amber-700 dark:text-amber-300">Conservative Profit</span>
                   </div>
-                  <span className="text-sm font-bold text-amber-700 dark:text-amber-300">
-                    ₹<AnimatedNumber value={Number(kpiData.netProfit || 0) - Number(kpiData.unutilizedCosts || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+                  <span className={cn(
+                    "text-sm font-bold",
+                    (Number(kpiData.netProfit || 0) - Number(kpiData.unutilizedCosts || 0)) >= 0 
+                      ? "text-amber-700 dark:text-amber-300" 
+                      : "text-red-600 dark:text-red-400"
+                  )}>
+                    {(Number(kpiData.netProfit || 0) - Number(kpiData.unutilizedCosts || 0)) < 0 ? '-' : ''}₹<AnimatedNumber value={Math.abs(Number(kpiData.netProfit || 0) - Number(kpiData.unutilizedCosts || 0))} formatter={(n) => formatIndianNumberNoSymbol(n)} />
                   </span>
                 </div>
               )}
