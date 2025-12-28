@@ -82,6 +82,10 @@ export interface OrderKPIs {
   deliveryRate: number;
   aov: number;
   daysInRange: number;
+  cancelledRevenue: number;
+  totalDiscounts: number;
+  totalRefunds: number;
+  totalTax: number;
 }
 
 export interface PaginationOptions {
@@ -967,13 +971,23 @@ export class DatabaseStorage implements IStorage {
         COUNT(*) FILTER (WHERE LOWER(status) = 'created') as created_count,
         COUNT(*) FILTER (WHERE LOWER(status) = 'manifested') as manifested_count,
         
-        -- Gross Sales: ALL orders including cancelled (subtotal + discounts)
+        -- Gross Sales (Shopify's Gross Sales): subtotal + discounts for ALL orders
+        -- This matches Shopify's "Gross Sales" = line items before discounts
         COALESCE(SUM(
           CASE WHEN COALESCE(subtotal_price::numeric, 0) > 0 
             THEN COALESCE(subtotal_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
             ELSE COALESCE(selling_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
           END
         ), 0) as gross_sales,
+        
+        -- Total Discounts
+        COALESCE(SUM(COALESCE(total_discounts::numeric, 0)), 0) as total_discounts_sum,
+        
+        -- Total Refunds
+        COALESCE(SUM(COALESCE(total_refunds::numeric, 0)), 0) as total_refunds_sum,
+        
+        -- Total Tax
+        COALESCE(SUM(COALESCE(total_tax::numeric, 0)), 0) as total_tax_sum,
         
         -- Cancelled Revenue: sum from cancelled orders only
         COALESCE(SUM(
@@ -985,14 +999,13 @@ export class DatabaseStorage implements IStorage {
           ELSE 0 END
         ), 0) as cancelled_revenue,
         
-        -- Gross Revenue: subtotal + discounts (non-cancelled orders only)
+        -- Net Revenue (Shopify's Total Sales): subtotal - refunds + taxes for ALL orders
+        -- This matches Shopify's "Total Sales" = Net Sales + Taxes
         COALESCE(SUM(
-          CASE WHEN LOWER(status) != 'cancelled' THEN
-            CASE WHEN COALESCE(subtotal_price::numeric, 0) > 0 
-              THEN COALESCE(subtotal_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
-              ELSE COALESCE(selling_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
-            END
-          ELSE 0 END
+          CASE WHEN COALESCE(subtotal_price::numeric, 0) > 0 
+            THEN COALESCE(subtotal_price::numeric, 0) - COALESCE(total_refunds::numeric, 0) + COALESCE(total_tax::numeric, 0)
+            ELSE COALESCE(selling_price::numeric, 0) - COALESCE(total_refunds::numeric, 0) + COALESCE(total_tax::numeric, 0)
+          END
         ), 0) as net_revenue,
         
         -- Delivered Revenue
@@ -1083,8 +1096,12 @@ export class DatabaseStorage implements IStorage {
 
     const grossSales = parseFloat(row.gross_sales || '0');
     const cancelledRevenue = parseFloat(row.cancelled_revenue || '0');
-    // Net Sales = Gross Sales - Cancelled Revenue (matches JS logic)
-    const netSales = grossSales - cancelledRevenue;
+    const totalDiscountsSum = parseFloat(row.total_discounts_sum || '0');
+    const totalRefundsSum = parseFloat(row.total_refunds_sum || '0');
+    const totalTaxSum = parseFloat(row.total_tax_sum || '0');
+    
+    // Net Sales (Shopify's Total Sales) = subtotal - refunds + taxes
+    // This matches Shopify Analytics "Total Sales" = Net Sales + Taxes
     const netRevenue = parseFloat(row.net_revenue || '0');
     const deliveredRevenue = parseFloat(row.delivered_revenue || '0');
     const deliveredProfit = parseFloat(row.delivered_profit || '0');
@@ -1148,6 +1165,10 @@ export class DatabaseStorage implements IStorage {
       deliveryRate,
       aov,
       daysInRange,
+      cancelledRevenue,
+      totalDiscounts: totalDiscountsSum,
+      totalRefunds: totalRefundsSum,
+      totalTax: totalTaxSum,
     };
   }
 
