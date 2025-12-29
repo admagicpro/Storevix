@@ -1177,6 +1177,8 @@ export function transformShopifyOrder(order: any, storeId: number, productImageM
     totalTax: totalTax.toString(),
     totalShippingPrice: totalShippingPrice.toString(),
     totalRefunds: totalRefunds.toString(),
+    // When the order was cancelled/refunded (for returns calculation by date)
+    cancelledAt: order.cancelled_at ? new Date(order.cancelled_at) : null,
     // Tracking/AWB fields from fulfillment data
     trackingNumber,
     trackingCompany,

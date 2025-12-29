@@ -175,6 +175,7 @@ export interface IStorage {
   deleteDemoProducts(storeId: number): Promise<number>;
   getOrderKPIsSQL(storeId: number, startDate?: Date, endDate?: Date): Promise<OrderKPIs>;
   getOrdersPaginated(storeId: number, options: PaginationOptions): Promise<PaginatedOrders>;
+  getRefundsByCancellationRange(storeId: number, startDateStr: string, endDateStr: string): Promise<{ totalRefunds: number; count: number; orderIds: string[] }>;
 
   // Cost Settings
   getCostSettings(storeId: number): Promise<CostSettings | undefined>;
@@ -1250,6 +1251,27 @@ export class DatabaseStorage implements IStorage {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  async getRefundsByCancellationRange(storeId: number, startDateStr: string, endDateStr: string): Promise<{ totalRefunds: number; count: number; orderIds: string[] }> {
+    const result = await db.execute(drizzleSql`
+      SELECT 
+        COALESCE(SUM(CAST(total_refunds AS DECIMAL)), 0) as total_refunds,
+        COUNT(*) as count,
+        ARRAY_AGG(order_id) as order_ids
+      FROM orders
+      WHERE store_id = ${storeId}
+        AND cancelled_at IS NOT NULL
+        AND DATE(cancelled_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') >= ${startDateStr}::date
+        AND DATE(cancelled_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') <= ${endDateStr}::date
+    `);
+    
+    const row = result.rows[0] as any;
+    return {
+      totalRefunds: parseFloat(row?.total_refunds || '0'),
+      count: parseInt(row?.count || '0'),
+      orderIds: row?.order_ids || [],
     };
   }
 

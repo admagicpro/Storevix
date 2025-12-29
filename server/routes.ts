@@ -6743,7 +6743,7 @@ export async function registerRoutes(
     // Shopify's definitions:
     // - Gross Sales = subtotal + shipping (before any discounts/returns, includes all line items at full price)
     // - Discounts = discount amounts applied
-    // - Returns = refund amounts
+    // - Returns = refund amounts (based on WHEN the refund happened, not when order was placed)
     // - Net Sales = Gross Sales - Discounts - Returns
     // - Taxes = total tax collected
     // - Total Sales = Net Sales + Taxes (final amount)
@@ -6752,10 +6752,20 @@ export async function registerRoutes(
     const totalTax = nonCancelledOrders.reduce((acc, o) => acc + Number(o.totalTax || 0), 0);
     const totalShippingRevenue = nonCancelledOrders.reduce((acc, o) => acc + Number(o.totalShippingPrice || 0), 0);
     
-    // Calculate metrics per order
+    // Get returns based on CANCELLATION DATE (like Shopify does)
+    // Shopify counts refunds based on when they happened, not when the order was placed
+    // Use IST-adjusted date strings that match the order filtering logic
+    let totalReturns = 0;
+    if (effectiveStartDate && effectiveEndDate) {
+      const startDateStr = effectiveStartDate.split('T')[0];
+      const endDateStr = effectiveEndDate.split('T')[0];
+      const refundsResult = await storage.getRefundsByCancellationRange(storeId, startDateStr, endDateStr);
+      totalReturns = refundsResult.totalRefunds;
+    }
+    
+    // Calculate metrics per order (gross sales and discounts)
     let grossSales = 0;
     let totalDiscounts = 0;
-    let totalReturns = 0;
     let netSales = 0;
     
     for (const o of nonCancelledOrders) {
@@ -6764,7 +6774,6 @@ export async function registerRoutes(
       const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
       const discounts = Number(o.totalDiscounts || 0);
       const shipping = Number(o.totalShippingPrice || 0);
-      const refunds = Number(o.totalRefunds || 0);
       
       // Gross sales = subtotal + discounts + shipping (before discounts applied)
       // Shopify includes shipping in gross sales
@@ -6772,11 +6781,13 @@ export async function registerRoutes(
       grossSales += orderGross;
       
       totalDiscounts += discounts;
-      totalReturns += refunds;
       
-      // Net sales for this order = gross - discounts - returns
-      netSales += orderGross - discounts - refunds;
+      // Net sales for this order = gross - discounts (returns subtracted at the end)
+      netSales += orderGross - discounts;
     }
+    
+    // Subtract total returns from net sales (returns calculated by cancellation date)
+    netSales = netSales - totalReturns;
     
     // Total Sales = Net Sales + Taxes (final amount matching Shopify's "Total sales" card)
     const totalSalesShopify = netSales + totalTax;

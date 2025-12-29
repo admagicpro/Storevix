@@ -38,6 +38,13 @@ Important: Only Delivered and RTO orders affect profit/loss calculations. In Tra
 - Fixed Shipping Cost: Applied to every order
 - Ad Spend Per Order: Fallback value used when no Meta data is available for that day
 
+**Returns Calculation (Shopify-Matching)**:
+- Returns are calculated based on WHEN the refund/cancellation happened (cancelledAt), not when the order was placed
+- Example: If you cancel a ₹2000 order from last month today, that ₹2000 counts as today's returns
+- This matches Shopify's behavior exactly
+- Storage function: `getRefundsByCancellationRange(storeId, startDateStr, endDateStr)` queries by cancellation timestamp
+- Database column: `cancelled_at` on orders table with partial index for performance
+
 **Dynamic Ad Attribution (Meta Connected)**:
 When Meta Ads is connected, ad spend is calculated dynamically per order:
 - For each day: Ad Cost Per Order = Daily Meta Spend ÷ Number of Orders that day
