@@ -1119,9 +1119,11 @@ export class DatabaseStorage implements IStorage {
       `;
       const cancelledResult = await db.execute(cancelledRevenueQuery);
       cancelledRevenue = parseFloat((cancelledResult.rows[0] as any)?.cancelled_revenue || '0');
+      console.log(`[KPI] Cancelled revenue by cancelled_at for store ${storeId} (${startDateStr} to ${endDateStr}): ₹${cancelledRevenue}`);
     } else {
       // For "all time", use the original order_date based cancelled revenue
       cancelledRevenue = parseFloat(row.cancelled_revenue || '0');
+      console.log(`[KPI] Cancelled revenue by order_date (all time) for store ${storeId}: ₹${cancelledRevenue}`);
     }
     
     const totalDiscountsSum = parseFloat(row.total_discounts_sum || '0');
