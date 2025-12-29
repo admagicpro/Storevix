@@ -1241,7 +1241,7 @@ export async function registerRoutes(
         ? (sellingPrice - calculatedCogs - shippingCost - realAdCost).toFixed(2)
         : "0";
 
-      // Update the order
+      // Update the order (include cancelledAt for returns calculation)
       await storage.updateOrder(existingOrder.id, {
         items: transformedOrder.items,
         status: transformedOrder.status,
@@ -1255,7 +1255,8 @@ export async function registerRoutes(
         totalTax: transformedOrder.totalTax,
         totalRefunds: transformedOrder.totalRefunds,
         totalShippingPrice: transformedOrder.totalShippingPrice,
-      });
+        cancelledAt: (transformedOrder as any).cancelledAt,
+      } as any);
 
       console.log(`[webhook] Updated order ${orderNumber} to status ${transformedOrder.status}`);
       
@@ -1344,12 +1345,15 @@ export async function registerRoutes(
 
       // Update order status to Cancelled
       // Note: Loss is calculated dynamically based on status (for Cancelled: only ad cost)
+      // Save cancelledAt timestamp for returns calculation (Shopify-matching)
+      const cancelledAt = shopifyOrder.cancelled_at ? new Date(shopifyOrder.cancelled_at) : new Date();
       await storage.updateOrder(existingOrder.id, {
         status: "Cancelled",
         profit: "0",
-      });
+        cancelledAt: cancelledAt,
+      } as any);
 
-      console.log(`[webhook] Cancelled order ${orderNumber}`);
+      console.log(`[webhook] Cancelled order ${orderNumber} at ${cancelledAt.toISOString()}`);
       
       // Broadcast cancellation notification to users who own this store
       broadcastNotification("order_cancelled", {

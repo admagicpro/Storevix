@@ -792,6 +792,8 @@ export class DatabaseStorage implements IStorage {
           totalTax: (order as any).totalTax,
           totalShippingPrice: (order as any).totalShippingPrice,
           totalRefunds: (order as any).totalRefunds,
+          // Cancellation timestamp for returns calculation (Shopify-matching)
+          cancelledAt: (order as any).cancelledAt,
           // Tracking/AWB fields from fulfillment data
           trackingNumber: (order as any).trackingNumber,
           trackingCompany: (order as any).trackingCompany,
