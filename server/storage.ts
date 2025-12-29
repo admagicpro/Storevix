@@ -176,7 +176,7 @@ export interface IStorage {
   getOrderKPIsSQL(storeId: number, startDate?: Date, endDate?: Date): Promise<OrderKPIs>;
   getOrdersPaginated(storeId: number, options: PaginationOptions): Promise<PaginatedOrders>;
   getRefundsByCancellationRange(storeId: number, startDateStr: string, endDateStr: string): Promise<{ totalRefunds: number; count: number; orderIds: string[] }>;
-  getCancelledRevenueByCancellationDate(storeId: number, startDateStr: string, endDateStr: string): Promise<number>;
+  getCancelledRevenueByCancellationDate(storeId: number, startDateStr: string, endDateStr: string): Promise<{ netReturns: number; taxesReturned: number; totalReturns: number }>;
 
   // Cost Settings
   getCostSettings(storeId: number): Promise<CostSettings | undefined>;
@@ -1305,14 +1305,18 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
-  async getCancelledRevenueByCancellationDate(storeId: number, startDateStr: string, endDateStr: string): Promise<number> {
+  async getCancelledRevenueByCancellationDate(storeId: number, startDateStr: string, endDateStr: string): Promise<{ netReturns: number; taxesReturned: number; totalReturns: number }> {
+    // Calculate Net Returns (product value without tax) and Taxes Returned separately
+    // This matches Shopify's breakdown where Returns = Net returns (excluding taxes)
     const result = await db.execute(drizzleSql`
-      SELECT COALESCE(SUM(
-        CASE WHEN COALESCE(subtotal_price::numeric, 0) > 0 
-          THEN COALESCE(subtotal_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
-          ELSE COALESCE(selling_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
-        END
-      ), 0) as cancelled_revenue
+      SELECT 
+        COALESCE(SUM(
+          CASE WHEN COALESCE(subtotal_price::numeric, 0) > 0 
+            THEN COALESCE(subtotal_price::numeric, 0) + COALESCE(total_discounts::numeric, 0) - COALESCE(total_tax::numeric, 0)
+            ELSE COALESCE(selling_price::numeric, 0) + COALESCE(total_discounts::numeric, 0) - COALESCE(total_tax::numeric, 0)
+          END
+        ), 0) as net_returns,
+        COALESCE(SUM(COALESCE(total_tax::numeric, 0)), 0) as taxes_returned
       FROM orders
       WHERE store_id = ${storeId}
         AND LOWER(status) = 'cancelled'
@@ -1321,7 +1325,14 @@ export class DatabaseStorage implements IStorage {
         AND DATE(cancelled_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') <= ${endDateStr}::date
     `);
     
-    return parseFloat((result.rows[0] as any)?.cancelled_revenue || '0');
+    const row = result.rows[0] as any;
+    const netReturns = parseFloat(row?.net_returns || '0');
+    const taxesReturned = parseFloat(row?.taxes_returned || '0');
+    return {
+      netReturns,
+      taxesReturned,
+      totalReturns: netReturns + taxesReturned
+    };
   }
 
   // Cost Settings

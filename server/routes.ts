@@ -6758,11 +6758,15 @@ export async function registerRoutes(
     
     // Calculate cancelled revenue FIRST (orders cancelled on this date by cancelled_at timestamp)
     // Shopify's "Returns" are counted based on when the cancellation/refund happened, not when order was placed
-    let cancelledRevenue = 0;
+    // Returns net returns (product value without tax) and taxes returned separately to match Shopify's breakdown
+    let netReturns = 0;
+    let taxesReturned = 0;
     if (effectiveStartDate && effectiveEndDate) {
       const startDateStr = effectiveStartDate.split('T')[0];
       const endDateStr = effectiveEndDate.split('T')[0];
-      cancelledRevenue = await storage.getCancelledRevenueByCancellationDate(storeId, startDateStr, endDateStr);
+      const cancelledResult = await storage.getCancelledRevenueByCancellationDate(storeId, startDateStr, endDateStr);
+      netReturns = cancelledResult.netReturns;
+      taxesReturned = cancelledResult.taxesReturned;
     }
     
     // Calculate metrics per order (gross sales and discounts) from non-cancelled orders
@@ -6792,15 +6796,22 @@ export async function registerRoutes(
       netSales += orderGross - discounts;
     }
     
-    // Subtract cancelled revenue from net sales (Shopify counts cancellations as "Returns")
+    // Subtract net returns from net sales (Shopify counts cancellations as "Returns")
     // This matches Shopify's formula: Net Sales = Gross Sales - Discounts - Returns
-    netSales = netSales - cancelledRevenue;
+    // Note: netReturns excludes taxes (matches Shopify's "Returns" line exactly)
+    netSales = netSales - netReturns;
     
-    // totalReturns = cancelledRevenue (for backward compatibility in API response)
-    const totalReturns = cancelledRevenue;
+    // totalReturns = netReturns (matches Shopify's "Returns" line which excludes taxes)
+    // cancelledRevenue includes both netReturns + taxesReturned for reference
+    const totalReturns = netReturns;
+    const cancelledRevenue = netReturns + taxesReturned;
     
-    // Total Sales = Net Sales + Taxes (final amount matching Shopify's "Total sales" card)
-    const totalSalesShopify = netSales + totalTax;
+    // Adjust taxes: Shopify's "Taxes" line = taxes from orders - taxes returned
+    // This ensures the Taxes line matches Shopify exactly
+    const adjustedTax = totalTax - taxesReturned;
+    
+    // Total Sales = Net Sales + Adjusted Taxes (final amount matching Shopify's "Total sales" card)
+    const totalSalesShopify = netSales + adjustedTax;
     
     // Total Orders = All orders (including cancelled) to match Orders page
     const totalOrders = orders.length;
@@ -7266,8 +7277,12 @@ export async function registerRoutes(
       deliveredAdCost,
       totalShippingRevenue,
       totalDiscounts,
-      totalReturns,
-      totalTax,
+      totalReturns,  // Matches Shopify's "Returns" line (net returns, excludes taxes)
+      taxesReturned, // Taxes from returned orders (for transparency)
+      totalTax,  // Gross taxes collected (from non-cancelled orders)
+      adjustedTax,  // Net taxes = totalTax - taxesReturned (matches Shopify's "Taxes" line)
+      cancelledRevenue, // Total cancelled order value including taxes (for reference)
+      netSales, // Matches Shopify's "Net sales" line
       inventoryStuckInCycle,
       
       // Analytics breakdowns
