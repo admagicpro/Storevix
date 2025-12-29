@@ -1136,11 +1136,11 @@ export default function Dashboard() {
               </span>
             </div>
 
-            {/* Minus Returns */}
+            {/* Minus Cancelled Revenue */}
             <div className="flex items-center justify-between py-1.5 pl-3 border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center gap-2">
                 <span className="text-rose-600 dark:text-rose-400 font-bold text-xs">−</span>
-                <span className="text-xs text-slate-600 dark:text-slate-400">Returns</span>
+                <span className="text-xs text-slate-600 dark:text-slate-400">Cancelled Revenue</span>
               </div>
               <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
                 ₹<AnimatedNumber value={Number(kpiData.totalReturns || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
