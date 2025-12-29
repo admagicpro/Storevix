@@ -1098,7 +1098,32 @@ export class DatabaseStorage implements IStorage {
     const totalOrders = allOrders;
 
     const grossSales = parseFloat(row.gross_sales || '0');
-    const cancelledRevenue = parseFloat(row.cancelled_revenue || '0');
+    
+    // Cancelled Revenue: Calculate separately by cancelled_at date (Shopify-matching methodology)
+    // This ensures returns are counted on the date they happened, not when the order was placed
+    let cancelledRevenue = 0;
+    if (!isAllTime && startDateStr && endDateStr) {
+      const cancelledRevenueQuery = drizzleSql`
+        SELECT COALESCE(SUM(
+          CASE WHEN COALESCE(subtotal_price::numeric, 0) > 0 
+            THEN COALESCE(subtotal_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
+            ELSE COALESCE(selling_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
+          END
+        ), 0) as cancelled_revenue
+        FROM orders
+        WHERE store_id = ${storeId}
+          AND LOWER(status) = 'cancelled'
+          AND cancelled_at IS NOT NULL
+          AND DATE(cancelled_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') >= ${startDateStr}::date
+          AND DATE(cancelled_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') <= ${endDateStr}::date
+      `;
+      const cancelledResult = await db.execute(cancelledRevenueQuery);
+      cancelledRevenue = parseFloat((cancelledResult.rows[0] as any)?.cancelled_revenue || '0');
+    } else {
+      // For "all time", use the original order_date based cancelled revenue
+      cancelledRevenue = parseFloat(row.cancelled_revenue || '0');
+    }
+    
     const totalDiscountsSum = parseFloat(row.total_discounts_sum || '0');
     const totalRefundsSum = parseFloat(row.total_refunds_sum || '0');
     const totalTaxSum = parseFloat(row.total_tax_sum || '0');
