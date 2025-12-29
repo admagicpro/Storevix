@@ -80,15 +80,15 @@ function getDateRange(preset: DatePreset): { from: Date; to: Date } | null {
     case 'last12hours':
       return { from: new Date(today.getTime() - 12 * 60 * 60 * 1000), to: today };
     case 'last7days':
-      return { from: startOfDay(subDays(yesterday, 6)), to: endOfDay(yesterday) };
+      return { from: startOfDay(subDays(today, 6)), to: endOfDay(today) };
     case 'last30days':
-      return { from: startOfDay(subDays(yesterday, 29)), to: endOfDay(yesterday) };
+      return { from: startOfDay(subDays(today, 29)), to: endOfDay(today) };
     case 'last90days':
-      return { from: startOfDay(subDays(yesterday, 89)), to: endOfDay(yesterday) };
+      return { from: startOfDay(subDays(today, 89)), to: endOfDay(today) };
     case 'last365days':
-      return { from: startOfDay(subDays(yesterday, 364)), to: endOfDay(yesterday) };
+      return { from: startOfDay(subDays(today, 364)), to: endOfDay(today) };
     case 'last12months':
-      return { from: startOfDay(subMonths(yesterday, 12)), to: endOfDay(yesterday) };
+      return { from: startOfDay(subMonths(today, 12)), to: endOfDay(today) };
     case 'lastWeek':
       const lastWeekEnd = subDays(getWeekStart(today), 1);
       const lastWeekStart = subDays(lastWeekEnd, 6);
