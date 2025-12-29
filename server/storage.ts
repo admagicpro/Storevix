@@ -176,6 +176,7 @@ export interface IStorage {
   getOrderKPIsSQL(storeId: number, startDate?: Date, endDate?: Date): Promise<OrderKPIs>;
   getOrdersPaginated(storeId: number, options: PaginationOptions): Promise<PaginatedOrders>;
   getRefundsByCancellationRange(storeId: number, startDateStr: string, endDateStr: string): Promise<{ totalRefunds: number; count: number; orderIds: string[] }>;
+  getCancelledRevenueByCancellationDate(storeId: number, startDateStr: string, endDateStr: string): Promise<number>;
 
   // Cost Settings
   getCostSettings(storeId: number): Promise<CostSettings | undefined>;
@@ -1302,6 +1303,25 @@ export class DatabaseStorage implements IStorage {
       count: parseInt(row?.count || '0'),
       orderIds: row?.order_ids || [],
     };
+  }
+
+  async getCancelledRevenueByCancellationDate(storeId: number, startDateStr: string, endDateStr: string): Promise<number> {
+    const result = await db.execute(drizzleSql`
+      SELECT COALESCE(SUM(
+        CASE WHEN COALESCE(subtotal_price::numeric, 0) > 0 
+          THEN COALESCE(subtotal_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
+          ELSE COALESCE(selling_price::numeric, 0) + COALESCE(total_discounts::numeric, 0)
+        END
+      ), 0) as cancelled_revenue
+      FROM orders
+      WHERE store_id = ${storeId}
+        AND LOWER(status) = 'cancelled'
+        AND cancelled_at IS NOT NULL
+        AND DATE(cancelled_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') >= ${startDateStr}::date
+        AND DATE(cancelled_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata') <= ${endDateStr}::date
+    `);
+    
+    return parseFloat((result.rows[0] as any)?.cancelled_revenue || '0');
   }
 
   // Cost Settings

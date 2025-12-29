@@ -6796,15 +6796,14 @@ export async function registerRoutes(
     // Total Sales = Net Sales + Taxes (final amount matching Shopify's "Total sales" card)
     const totalSalesShopify = netSales + totalTax;
     
-    // Cancelled Revenue (for reference - using gross formula)
-    const cancelledRevenuCalc = cancelledOrders.reduce((acc, o) => {
-      const subtotalVal = Number(o.subtotalPrice || 0);
-      const sellingVal = Number(o.sellingPrice || 0);
-      const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
-      const discounts = Number(o.totalDiscounts || 0);
-      const tax = Number(o.totalTax || 0);
-      return acc + subtotal + discounts - tax;
-    }, 0);
+    // Cancelled Revenue: calculated by cancelled_at date (Shopify-matching methodology)
+    // This ensures cancellations are counted on the date they happened, not when the order was placed
+    let cancelledRevenue = 0;
+    if (effectiveStartDate && effectiveEndDate) {
+      const startDateStr = effectiveStartDate.split('T')[0];
+      const endDateStr = effectiveEndDate.split('T')[0];
+      cancelledRevenue = await storage.getCancelledRevenueByCancellationDate(storeId, startDateStr, endDateStr);
+    }
     
     // Total Orders = All orders (including cancelled) to match Orders page
     const totalOrders = orders.length;
@@ -6814,9 +6813,6 @@ export async function registerRoutes(
     
     // Legacy: Total Sales (now using Shopify's formula)
     const totalSales = totalSalesShopify;
-    
-    // Cancelled Revenue (for reference - using gross formula)
-    const cancelledRevenue = cancelledRevenuCalc;
     
     // Net Revenue = Total Sales (matching Shopify's "Total sales" card)
     // Total Sales = subtotal - refunds + shipping (tax already in subtotal for tax-inclusive stores)
