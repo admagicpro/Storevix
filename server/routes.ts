@@ -5570,76 +5570,75 @@ export async function registerRoutes(
       return res.status(404).json({ error: "Product not found" });
     }
     
-    // If COGS was updated, recalculate profits for all orders containing this product
+    // Send response immediately so UI is responsive
+    res.json({ ...product, message: "COGS updated. Order profits will be recalculated in the background." });
+    
+    // If COGS was updated, recalculate profits for orders containing this product (in background)
     if (req.body.cogs !== undefined && oldProduct && oldProduct.cogs !== req.body.cogs) {
-      try {
-        const orders = await storage.getOrders(product.storeId);
-        const costSettings = await storage.getCostSettings(product.storeId);
-        const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
-        const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
-        
-        // Build product COGS map
-        const allProducts = await storage.getProducts(product.storeId);
-        const productCogsMap = new Map<string, number>();
-        allProducts.forEach(p => {
-          if (p.productId && p.cogs) {
-            productCogsMap.set(p.productId, parseFloat(p.cogs));
-          }
-        });
-        
-        let updatedCount = 0;
-        for (const order of orders) {
-          // Check if this order contains the updated product
-          const orderItems = order.items || [];
-          const hasProduct = orderItems.some((item: any) => item.productId === product.productId);
+      setImmediate(async () => {
+        try {
+          console.log(`[COGS Recalc] Starting background recalculation for product ${product.productId}`);
+          const orders = await storage.getOrders(product.storeId);
+          const costSettings = await storage.getCostSettings(product.storeId);
+          const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+          const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
           
-          if (hasProduct) {
-            // Recalculate COGS for this order
-            const sellingPrice = parseFloat(order.sellingPrice);
-            let totalCogs = 0;
+          // Build product COGS map
+          const allProducts = await storage.getProducts(product.storeId);
+          const productCogsMap = new Map<string, number>();
+          allProducts.forEach(p => {
+            if (p.productId && p.cogs) {
+              productCogsMap.set(p.productId, parseFloat(p.cogs));
+            }
+          });
+          
+          let updatedCount = 0;
+          for (const order of orders) {
+            // Check if this order contains the updated product
+            const orderItems = order.items || [];
+            const hasProduct = orderItems.some((item: any) => item.productId === product.productId);
             
-            for (const item of orderItems as any[]) {
-              const productCogs = productCogsMap.get(item.productId);
-              if (productCogs) {
-                totalCogs += productCogs * (item.quantity || 1);
-              } else {
-                if (fallbackCogsType === "fixed") {
-                  totalCogs += fallbackCogs * (item.quantity || 1);
+            if (hasProduct) {
+              // Recalculate COGS for this order
+              const sellingPrice = parseFloat(order.sellingPrice);
+              let totalCogs = 0;
+              
+              for (const item of orderItems as any[]) {
+                const productCogs = productCogsMap.get(item.productId);
+                if (productCogs) {
+                  totalCogs += productCogs * (item.quantity || 1);
                 } else {
-                  const itemPrice = sellingPrice / orderItems.length;
-                  totalCogs += itemPrice * (fallbackCogs / 100);
+                  if (fallbackCogsType === "fixed") {
+                    totalCogs += fallbackCogs * (item.quantity || 1);
+                  } else {
+                    const itemPrice = sellingPrice / orderItems.length;
+                    totalCogs += itemPrice * (fallbackCogs / 100);
+                  }
                 }
               }
+              
+              // Recalculate profit
+              const shippingCost = parseFloat(order.shippingCost);
+              const adCost = parseFloat(order.adCost);
+              const status = order.status.toLowerCase();
+              let profit = "0";
+              if (status === "delivered") {
+                profit = (sellingPrice - totalCogs - shippingCost - adCost).toFixed(2);
+              }
+              
+              await storage.updateOrder(order.id, {
+                cogs: totalCogs.toFixed(2),
+                profit,
+              });
+              updatedCount++;
             }
-            
-            // Recalculate profit
-            const shippingCost = parseFloat(order.shippingCost);
-            const adCost = parseFloat(order.adCost);
-            const status = order.status.toLowerCase();
-            let profit = "0";
-            if (status === "delivered") {
-              profit = (sellingPrice - totalCogs - shippingCost - adCost).toFixed(2);
-            }
-            
-            await storage.updateOrder(order.id, {
-              cogs: totalCogs.toFixed(2),
-              profit,
-            });
-            updatedCount++;
           }
+          
+          console.log(`[COGS Recalc] Completed: ${updatedCount} orders updated for product ${product.productId}`);
+        } catch (error) {
+          console.error("[COGS Recalc] Error recalculating orders:", error);
         }
-        
-        res.json({ 
-          ...product, 
-          ordersUpdated: updatedCount,
-          message: `COGS updated and ${updatedCount} orders recalculated`
-        });
-      } catch (error) {
-        console.error("Error recalculating orders:", error);
-        res.json({ ...product, ordersUpdated: 0, warning: "COGS updated but order recalculation failed" });
-      }
-    } else {
-      res.json(product);
+      });
     }
   });
 
