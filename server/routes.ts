@@ -6886,8 +6886,21 @@ export async function registerRoutes(
       return acc + cogs + shippingCost + adCost;
     }, 0);
     
-    // Average Order Value (AOV) - Net Revenue / Total Orders
-    const aov = totalOrders > 0 ? netRevenue / totalOrders : 0;
+    // Average Order Value (AOV) - Shopify's formula: (Gross Sales - Discounts) / Non-Cancelled Orders
+    // This excludes post-order adjustments (returns) per Shopify's methodology
+    // For tax-inclusive stores (India), subtotal includes taxes, so we subtract them
+    // Shopify's Gross Sales = product prices before discounts, excluding taxes
+    const aovGross = nonCancelledOrders.reduce((acc, o) => {
+      const subtotalVal = Number(o.subtotalPrice || 0);
+      const sellingVal = Number(o.sellingPrice || 0);
+      const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
+      const discounts = Number(o.totalDiscounts || 0);
+      const tax = Number(o.totalTax || 0);
+      // Gross = subtotal + discounts - tax (for tax-inclusive stores, subtotal already has tax)
+      return acc + subtotal + discounts - tax;
+    }, 0);
+    
+    const aov = activeOrders > 0 ? (aovGross - totalDiscounts) / activeOrders : 0;
     
     // ACTUAL Meta Ad Spend from ad_spend table (synced from connected Meta accounts)
     // This is the real ad spend from Facebook, not the distributed per-order cost
