@@ -841,6 +841,73 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
+  async bulkUpdateCancelledAtDates(
+    storeId: number,
+    updates: Array<{ shopifyOrderId: string; cancelledAt: string }>
+  ): Promise<{ updated: number; skipped: number }> {
+    let updated = 0;
+    let skipped = 0;
+    
+    console.log(`[storage] Backfilling cancelled_at for ${updates.length} orders in store ${storeId}...`);
+    
+    // Process in batches of 100 to avoid memory issues
+    const batchSize = 100;
+    for (let i = 0; i < updates.length; i += batchSize) {
+      const batch = updates.slice(i, i + batchSize);
+      
+      for (const update of batch) {
+        try {
+          // Find order by orderId (Shopify order ID) and storeId
+          const [order] = await db.select()
+            .from(schema.orders)
+            .where(
+              and(
+                eq(schema.orders.storeId, storeId),
+                eq(schema.orders.orderId, update.shopifyOrderId)
+              )
+            )
+            .limit(1);
+          
+          if (order) {
+            // Only update if cancelled_at is currently null
+            if (!order.cancelledAt) {
+              await db.update(schema.orders)
+                .set({ cancelledAt: new Date(update.cancelledAt) })
+                .where(eq(schema.orders.id, order.id));
+              updated++;
+            } else {
+              skipped++;
+            }
+          }
+        } catch (error) {
+          console.error(`[storage] Error updating order ${update.shopifyOrderId}:`, error);
+        }
+      }
+      
+      if ((i + batchSize) % 500 === 0) {
+        console.log(`[storage] Processed ${i + batchSize}/${updates.length} orders, updated: ${updated}, skipped: ${skipped}`);
+      }
+    }
+    
+    console.log(`[storage] Backfill complete: updated ${updated}, skipped ${skipped} (already had dates)`);
+    return { updated, skipped };
+  }
+
+  async getCancelledOrdersWithoutDate(storeId: number): Promise<number> {
+    const result = await db.select({
+      count: drizzleSql<number>`count(*)::int`
+    })
+      .from(schema.orders)
+      .where(
+        and(
+          eq(schema.orders.storeId, storeId),
+          eq(drizzleSql`LOWER(${schema.orders.status})`, 'cancelled'),
+          drizzleSql`${schema.orders.cancelledAt} IS NULL`
+        )
+      );
+    return result[0]?.count || 0;
+  }
+
   async autoFinalizeOldOrders(ageDays: number = 60): Promise<{ finalized: number; byStatus: Record<string, number> }> {
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - ageDays);

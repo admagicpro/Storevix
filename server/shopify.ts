@@ -1320,3 +1320,200 @@ export async function getShopifyWebhooks(
     return [];
   }
 }
+
+/**
+ * Backfill cancelled_at dates for historical cancelled orders
+ * This fetches cancelled orders from Shopify and updates only the cancelled_at field
+ * for orders that are missing this information in our database
+ */
+export async function backfillCancelledAtDates(
+  storeUrl: string,
+  accessToken: string,
+  onProgress?: (processed: number, updated: number, total: number) => void
+): Promise<{ processed: number; updated: number; errors: number }> {
+  const cleanStoreUrl = normalizeStoreUrl(storeUrl);
+  const graphqlUrl = `https://${cleanStoreUrl}/admin/api/2024-10/graphql.json`;
+  
+  // Simple query to fetch only cancelled orders with minimal data
+  const cancelledOrdersQuery = `
+    query GetCancelledOrders($first: Int!, $after: String) {
+      orders(first: $first, after: $after, query: "status:cancelled") {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        edges {
+          node {
+            id
+            name
+            cancelledAt
+          }
+        }
+      }
+    }
+  `;
+  
+  let cancelledOrders: Array<{ shopifyOrderId: string; orderNumber: string; cancelledAt: string }> = [];
+  let hasNextPage = true;
+  let cursor: string | null = null;
+  let pageCount = 0;
+  
+  console.log(`[backfill] Starting cancelled_at backfill for store: ${cleanStoreUrl}`);
+  
+  try {
+    // Fetch all cancelled orders from Shopify
+    while (hasNextPage) {
+      const response = await fetchWithRateLimit(graphqlUrl, {
+        method: "POST",
+        headers: {
+          "X-Shopify-Access-Token": accessToken,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          query: cancelledOrdersQuery,
+          variables: {
+            first: 100,
+            after: cursor
+          }
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Shopify API error: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      
+      if (data.errors) {
+        console.error("[backfill] GraphQL errors:", data.errors);
+        throw new Error(`GraphQL error: ${data.errors[0]?.message || 'Unknown error'}`);
+      }
+
+      const ordersData = data.data?.orders;
+      if (!ordersData) {
+        throw new Error("No orders data in response");
+      }
+
+      const orders = ordersData.edges.map((edge: any) => {
+        const node = edge.node;
+        // Extract numeric order ID from gid://shopify/Order/123456
+        const shopifyOrderId = node.id.replace('gid://shopify/Order/', '');
+        return {
+          shopifyOrderId,
+          orderNumber: node.name,
+          cancelledAt: node.cancelledAt
+        };
+      }).filter((o: any) => o.cancelledAt); // Only include orders with cancelledAt set
+
+      cancelledOrders = cancelledOrders.concat(orders);
+      pageCount++;
+      
+      if (pageCount % 10 === 0) {
+        console.log(`[backfill] Fetched ${cancelledOrders.length} cancelled orders so far (${pageCount} pages)...`);
+      }
+      
+      hasNextPage = ordersData.pageInfo.hasNextPage;
+      cursor = ordersData.pageInfo.endCursor;
+      
+      if (hasNextPage) {
+        await delay(200); // Rate limiting
+      }
+    }
+
+    console.log(`[backfill] Fetched ${cancelledOrders.length} total cancelled orders from Shopify`);
+    
+    return {
+      processed: cancelledOrders.length,
+      updated: 0, // Will be updated by the route handler after DB updates
+      errors: 0
+    };
+  } catch (error) {
+    console.error("[backfill] Error fetching cancelled orders:", error);
+    throw error;
+  }
+}
+
+/**
+ * Fetch cancelled orders with their cancelledAt dates from Shopify
+ * Returns an array of { shopifyOrderId, cancelledAt } for database update
+ */
+export async function fetchCancelledOrderDates(
+  storeUrl: string,
+  accessToken: string
+): Promise<Array<{ shopifyOrderId: string; cancelledAt: string }>> {
+  const cleanStoreUrl = normalizeStoreUrl(storeUrl);
+  const graphqlUrl = `https://${cleanStoreUrl}/admin/api/2024-10/graphql.json`;
+  
+  const cancelledOrdersQuery = `
+    query GetCancelledOrders($first: Int!, $after: String) {
+      orders(first: $first, after: $after, query: "status:cancelled") {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        edges {
+          node {
+            id
+            cancelledAt
+          }
+        }
+      }
+    }
+  `;
+  
+  let cancelledOrders: Array<{ shopifyOrderId: string; cancelledAt: string }> = [];
+  let hasNextPage = true;
+  let cursor: string | null = null;
+  let pageCount = 0;
+  
+  console.log(`[backfill] Fetching cancelled order dates from Shopify: ${cleanStoreUrl}`);
+  
+  while (hasNextPage) {
+    const response = await fetchWithRateLimit(graphqlUrl, {
+      method: "POST",
+      headers: {
+        "X-Shopify-Access-Token": accessToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query: cancelledOrdersQuery,
+        variables: { first: 100, after: cursor }
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Shopify API error: ${response.statusText}`);
+    }
+
+    const data = await response.json();
+    
+    if (data.errors) {
+      throw new Error(`GraphQL error: ${data.errors[0]?.message || 'Unknown error'}`);
+    }
+
+    const ordersData = data.data?.orders;
+    if (!ordersData) break;
+
+    const orders = ordersData.edges
+      .map((edge: any) => ({
+        shopifyOrderId: edge.node.id.replace('gid://shopify/Order/', ''),
+        cancelledAt: edge.node.cancelledAt
+      }))
+      .filter((o: any) => o.cancelledAt);
+
+    cancelledOrders = cancelledOrders.concat(orders);
+    pageCount++;
+    
+    if (pageCount % 10 === 0) {
+      console.log(`[backfill] Fetched ${cancelledOrders.length} cancelled orders (${pageCount} pages)...`);
+    }
+    
+    hasNextPage = ordersData.pageInfo.hasNextPage;
+    cursor = ordersData.pageInfo.endCursor;
+    
+    if (hasNextPage) await delay(200);
+  }
+
+  console.log(`[backfill] Total cancelled orders with dates: ${cancelledOrders.length}`);
+  return cancelledOrders;
+}

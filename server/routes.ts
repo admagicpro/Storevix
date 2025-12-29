@@ -25,7 +25,7 @@ const sql = neon(process.env.DATABASE_URL!);
 const db = drizzle(sql);
 import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
-import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, validateShopifyCredentials, verifyShopifyWebhookSignature, registerShopifyWebhooks, getShopifyWebhooks } from "./shopify";
+import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, validateShopifyCredentials, verifyShopifyWebhookSignature, registerShopifyWebhooks, getShopifyWebhooks, fetchCancelledOrderDates } from "./shopify";
 import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken, getMetaAdAccountBalance, getActiveAdsWithUrls } from "./meta-ads";
 import { sendOtpEmail, generateOtp } from "./email";
 import { 
@@ -10749,6 +10749,68 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Refund sync error:", error);
       res.status(500).json({ error: "Refund sync failed" });
+    }
+  });
+
+  // POST /api/sync/backfill-cancelled-dates/:storeId - Backfill cancelled_at dates for historical orders
+  // This fetches all cancelled orders from Shopify and updates the cancelled_at field
+  app.post("/api/sync/backfill-cancelled-dates/:storeId", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const storeId = parseInt(req.params.storeId);
+      if (isNaN(storeId)) {
+        return res.status(400).json({ error: "Invalid store ID" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store || store.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+
+      if (!store.shopifyAccessToken || !store.shopifyUrl) {
+        return res.status(400).json({ error: "Shopify not connected" });
+      }
+
+      // Get count of orders missing cancelled_at before backfill
+      const missingBefore = await storage.getCancelledOrdersWithoutDate(storeId);
+      console.log(`[backfill] Store ${storeId} has ${missingBefore} cancelled orders missing cancelled_at dates`);
+
+      if (missingBefore === 0) {
+        return res.json({
+          success: true,
+          message: "All cancelled orders already have cancellation dates",
+          stats: { updated: 0, skipped: 0, totalMissing: 0 }
+        });
+      }
+
+      // Fetch cancelled orders with dates from Shopify
+      console.log(`[backfill] Fetching cancelled order dates from Shopify for store ${storeId}...`);
+      const cancelledOrders = await fetchCancelledOrderDates(store.shopifyUrl, store.shopifyAccessToken);
+      console.log(`[backfill] Found ${cancelledOrders.length} cancelled orders in Shopify with dates`);
+
+      // Update cancelled_at dates in our database
+      const result = await storage.bulkUpdateCancelledAtDates(storeId, cancelledOrders);
+
+      // Get remaining count after backfill
+      const missingAfter = await storage.getCancelledOrdersWithoutDate(storeId);
+
+      res.json({
+        success: true,
+        message: `Backfill complete: updated ${result.updated} orders`,
+        stats: {
+          shopifyOrdersProcessed: cancelledOrders.length,
+          updated: result.updated,
+          skipped: result.skipped,
+          missingBefore,
+          missingAfter
+        }
+      });
+    } catch (error: any) {
+      console.error("Backfill cancelled dates error:", error);
+      res.status(500).json({ error: `Backfill failed: ${error.message}` });
     }
   });
 
