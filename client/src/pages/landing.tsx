@@ -651,6 +651,9 @@ export default function Landing() {
             <p className="text-sm text-muted-foreground text-center">
               &copy; {new Date().getFullYear()} Storevix. Built with love for Indian D2C brands.
             </p>
+            <p className="text-xs text-muted-foreground text-center">
+              Proprietor: <strong>DROPZO TECHNOLOGIES</strong>
+            </p>
           </div>
         </div>
       </footer>

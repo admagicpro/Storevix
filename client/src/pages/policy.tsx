@@ -51,6 +51,9 @@ function PolicyFooter() {
         <p className="text-center text-xs text-muted-foreground mt-4">
           &copy; {new Date().getFullYear()} Storevix. All rights reserved.
         </p>
+        <p className="text-center text-xs text-muted-foreground mt-2">
+          Proprietor: <strong>DROPZO TECHNOLOGIES</strong>
+        </p>
       </div>
     </footer>
   );
@@ -96,7 +99,10 @@ export function RefundPolicy() {
           <li>Transaction ID or invoice number</li>
           <li>Reason for the refund request</li>
         </ul>
-        <p>Refund requests are typically processed within 5-7 business days. Approved refunds will be credited to the original payment method.</p>
+        <p className="mb-4">Refund requests are typically processed within 5-7 business days.</p>
+        <p className="font-medium bg-muted/50 p-4 rounded-lg border border-border">
+          Once the refund is approved, the amount will be credited to the original payment method within 7-10 business days.
+        </p>
       </section>
 
       <section className="mb-8">
