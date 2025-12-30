@@ -146,23 +146,40 @@ export default function ProductPerformance() {
       return updateProductCogs(dbProduct.id, cogs);
     },
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/products", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
+      // Optimistically update the cache FIRST so the new value is shown immediately
+      queryClient.setQueryData(
+        ["/api/analytics/product-performance", storeId, startDate, endDate],
+        (oldData: ProductData[] | undefined) => {
+          if (!oldData) return oldData;
+          return oldData.map(p => 
+            p.productId === variables.productId 
+              ? { ...p, cogs: variables.cogs }
+              : p
+          );
+        }
+      );
+      
+      // Show success state
       setEditingCogs(prev => ({
         ...prev,
         [variables.productId]: { ...prev[variables.productId], isSaving: false, showSuccess: true }
       }));
       toast.success("COGS saved!", { duration: 2000 });
+      
+      // Clear editing state after animation
       setTimeout(() => {
         setEditingCogs(prev => {
           const newState = { ...prev };
           delete newState[variables.productId];
           return newState;
         });
-      }, 800);
+      }, 1200);
+      
+      // Invalidate other related queries in background (not blocking)
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/products", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
     },
     onError: (error: Error, variables) => {
       setEditingCogs(prev => ({
@@ -331,7 +348,7 @@ export default function ProductPerformance() {
               <div className="flex items-center gap-3 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
                 <span className="w-6"></span>
                 <span className="min-w-[120px]"><SortButton field="name" label="Product" /></span>
-                <span className="w-24 text-center">COGS</span>
+                <span className="w-32 text-center">COGS</span>
                 <div className="flex-1" />
                 <span className="w-12 text-center">Orders</span>
                 <span className="w-12 text-center"><SortButton field="delivered" label="Del" /></span>
@@ -385,7 +402,7 @@ export default function ProductPerformance() {
                             )}
                           </Tooltip>
                         </div>
-                        <div className="w-28" onClick={(e) => e.stopPropagation()}>
+                        <div className="w-32" onClick={(e) => e.stopPropagation()}>
                           {editingCogs[product.productId] ? (
                             <div className={cn(
                               "flex items-center gap-1 rounded-lg px-1 transition-all duration-300",

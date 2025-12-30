@@ -209,21 +209,40 @@ export default function Intelligence() {
       }));
     },
     onSuccess: (_, { productId, cogs }) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
+      // Optimistically update the cache FIRST so the new value is shown immediately
+      queryClient.setQueryData(
+        ["/api/analytics/inventory-planner", storeId, inventoryStartDate, inventoryEndDate],
+        (oldData: InventoryProduct[] | undefined) => {
+          if (!oldData) return oldData;
+          return oldData.map(p => 
+            p.productId === productId 
+              ? { ...p, cogs }
+              : p
+          );
+        }
+      );
+      
+      // Show success state
       setEditingCogs(prev => ({
         ...prev,
         [productId]: { value: cogs, isSaving: false, showSuccess: true }
       }));
       toast.success("COGS saved!", { duration: 2000 });
+      
+      // Clear editing state after animation
       setTimeout(() => {
         setEditingCogs(prev => {
           const newState = { ...prev };
           delete newState[productId];
           return newState;
         });
-      }, 800);
+      }, 1200);
+      
+      // Invalidate other related queries in background
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/products", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
     },
     onError: (error: Error, { productId }) => {
       setEditingCogs(prev => ({
@@ -559,7 +578,7 @@ export default function Intelligence() {
                     <span className="min-w-[200px]">Product</span>
                     <div className="flex-1" />
                     <SortButton field="dailyRate" label="Daily Rate" currentSort={inventorySort} onSort={(f) => handleSort(f, inventorySort, setInventorySort)} />
-                    <span className="w-28 text-center">COGS</span>
+                    <span className="w-32 text-center">COGS</span>
                     <span className="w-20 text-center">Status</span>
                   </div>
                   <ScrollArea className="h-[500px]">
@@ -589,7 +608,7 @@ export default function Intelligence() {
                             <span className="font-medium">{product.dailyRate.toFixed(1)}</span>
                             <span className="text-xs text-muted-foreground">/day</span>
                           </div>
-                          <div className="w-28">
+                          <div className="w-32">
                             {editingCogs[product.productId] ? (
                               <div className={cn(
                                 "flex items-center gap-1 rounded-lg px-1 transition-all duration-300",

@@ -123,23 +123,40 @@ export default function InventoryPlanner() {
       }));
     },
     onSuccess: (_, { productId, cogs }) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/products", storeId] });
-      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
+      // Optimistically update the cache FIRST so the new value is shown immediately
+      queryClient.setQueryData(
+        ["/api/analytics/inventory-planner", storeId, startDate, endDate],
+        (oldData: InventoryProduct[] | undefined) => {
+          if (!oldData) return oldData;
+          return oldData.map(p => 
+            p.productId === productId 
+              ? { ...p, cogs }
+              : p
+          );
+        }
+      );
+      
+      // Show success state
       setEditingCogs(prev => ({
         ...prev,
         [productId]: { value: cogs, isSaving: false, showSuccess: true }
       }));
       toast.success("COGS saved!", { duration: 2000 });
+      
+      // Clear editing state after animation
       setTimeout(() => {
         setEditingCogs(prev => {
           const newState = { ...prev };
           delete newState[productId];
           return newState;
         });
-      }, 800);
+      }, 1200);
+      
+      // Invalidate other related queries in background
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/products", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
     },
     onError: (error: Error, { productId }) => {
       setEditingCogs(prev => ({
@@ -261,7 +278,7 @@ export default function InventoryPlanner() {
                   <span className="w-20 text-center"><SortButton field="dailyRate" label="Rate" /></span>
                   <span className="w-16 text-center"><SortButton field="nextWeek" label="7 Days" /></span>
                   <span className="w-16 text-center"><SortButton field="twoWeeks" label="14 Days" /></span>
-                  <span className="w-28 text-center">COGS</span>
+                  <span className="w-32 text-center">COGS</span>
                 </div>
                 <ScrollArea className="h-[500px]">
                   <div className="space-y-1">
@@ -341,7 +358,7 @@ export default function InventoryPlanner() {
                             <span className="font-semibold">{product.twoWeeks}</span>
                           </div>
                           
-                          <div className="w-28" onClick={(e) => e.stopPropagation()}>
+                          <div className="w-32" onClick={(e) => e.stopPropagation()}>
                             {editingCogs[product.productId] ? (
                               <div className={cn(
                                 "flex items-center gap-1 rounded-lg px-1 transition-all duration-300",
