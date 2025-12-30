@@ -224,19 +224,12 @@ export default function ProductPerformance() {
   }, [editingCogs, updateCogsMutation, productData]);
 
   const handleCogsChange = useCallback((productId: string, value: string) => {
-    if (saveTimeouts.current[productId]) {
-      clearTimeout(saveTimeouts.current[productId]);
-    }
-    
+    // Just update the value - no auto-save, user must click checkmark or press Enter
     setEditingCogs(prev => ({
       ...prev,
       [productId]: { value, isSaving: false, showSuccess: false, lastChange: Date.now() }
     }));
-    
-    saveTimeouts.current[productId] = setTimeout(() => {
-      saveCogs(productId);
-    }, 800);
-  }, [saveCogs]);
+  }, []);
 
   const startEditing = useCallback((productId: string, currentCogs: string | null) => {
     setEditingCogs(prev => ({
@@ -364,7 +357,7 @@ export default function ProductPerformance() {
               <div className="flex items-center gap-1 px-2 py-1.5 bg-muted/50 rounded-lg text-[10px] font-medium text-muted-foreground">
                 <span className="w-5"></span>
                 <span className="min-w-[100px]"><SortButton field="name" label="Product" /></span>
-                <span className="w-20 text-center">COGS</span>
+                <span className="w-24 text-center">COGS</span>
                 <div className="flex-1" />
                 <span className="w-9 text-center">Total</span>
                 <span className="w-9 text-center text-slate-500">New</span>
@@ -421,50 +414,55 @@ export default function ProductPerformance() {
                             )}
                           </Tooltip>
                         </div>
-                        <div className="w-20" onClick={(e) => e.stopPropagation()}>
+                        <div className="w-24" onClick={(e) => e.stopPropagation()}>
                           {editingCogs[product.productId] ? (
                             <div className={cn(
-                              "flex items-center gap-1 rounded-lg px-1 transition-all duration-300",
+                              "flex items-center gap-1 rounded-lg transition-all duration-300",
                               editingCogs[product.productId].showSuccess && "bg-green-100 dark:bg-green-900/30"
                             )}>
                               {editingCogs[product.productId].showSuccess ? (
-                                <div className="flex items-center gap-2 px-2 py-1.5 text-green-600 dark:text-green-400">
-                                  <Check className="h-4 w-4 animate-pulse" />
-                                  <span className="text-sm font-medium">₹{editingCogs[product.productId].value}</span>
+                                <div className="flex items-center gap-1 px-2 py-1 text-green-600 dark:text-green-400">
+                                  <Check className="h-3 w-3" />
+                                  <span className="text-xs font-medium">₹{editingCogs[product.productId].value}</span>
                                 </div>
                               ) : (
                                 <>
                                   <div className="relative flex-1">
-                                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">₹</span>
+                                    <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">₹</span>
                                     <Input
                                       type="number"
                                       value={editingCogs[product.productId].value}
                                       onChange={(e) => handleCogsChange(product.productId, e.target.value)}
-                                      onBlur={() => saveCogs(product.productId)}
                                       onKeyDown={(e) => {
                                         if (e.key === 'Enter') {
                                           saveCogs(product.productId);
+                                        } else if (e.key === 'Escape') {
+                                          setEditingCogs(prev => {
+                                            const newState = { ...prev };
+                                            delete newState[product.productId];
+                                            return newState;
+                                          });
                                         }
                                       }}
-                                      className="h-9 w-full text-sm pl-6 pr-2"
-                                      placeholder="Enter cost"
+                                      className="h-7 w-full text-xs pl-4 pr-1"
+                                      placeholder="Cost"
                                       autoFocus
                                       disabled={editingCogs[product.productId].isSaving}
                                     />
                                   </div>
                                   {editingCogs[product.productId].isSaving ? (
-                                    <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                                    <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
                                   ) : (
                                     <Button
                                       size="sm"
                                       variant="ghost"
-                                      className="h-7 w-7 p-0 hover:bg-green-100 dark:hover:bg-green-900/30"
+                                      className="h-6 w-6 p-0 hover:bg-green-100 dark:hover:bg-green-900/30"
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         saveCogs(product.productId);
                                       }}
                                     >
-                                      <Check className="h-4 w-4 text-green-600" />
+                                      <Check className="h-3 w-3 text-green-600" />
                                     </Button>
                                   )}
                                 </>
@@ -477,7 +475,7 @@ export default function ProductPerformance() {
                                 startEditing(product.productId, product.cogs);
                               }}
                               className={cn(
-                                "text-sm hover:bg-muted px-3 py-1.5 rounded-lg border transition-colors w-full text-center",
+                                "text-xs hover:bg-muted px-2 py-1 rounded border transition-colors w-full text-center",
                                 product.cogs ? "border-transparent font-medium bg-muted/50" : "border-dashed border-muted-foreground/40 text-muted-foreground hover:border-primary"
                               )}
                             >
