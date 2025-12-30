@@ -19,7 +19,6 @@ import { motion } from "framer-motion";
 import { OnboardingChecklist } from "@/components/onboarding-checklist";
 import { CogsNudgeModal } from "@/components/cogs-nudge-modal";
 import { StoreNameNudgeModal } from "@/components/store-name-nudge-modal";
-import { PotentialProductNudge } from "@/components/potential-product-nudge";
 import { Link } from "wouter";
 import { SlotMachineNumber } from "@/components/slot-machine-number";
 import { ShopifyDatePicker, DatePreset, getDateRangeForPreset } from "@/components/ShopifyDatePicker";
@@ -481,9 +480,6 @@ export default function Dashboard() {
     <div className="space-y-4 p-1" data-testid="dashboard-container">
       {/* COGS Nudge Modal - randomly prompts user to add COGS for popular products */}
       <CogsNudgeModal />
-      
-      {/* Potential Product Nudge - suggests high-organic products to promote */}
-      <PotentialProductNudge />
       
       {/* Store Name Nudge Modal - prompts user to name their store if using generic name */}
       <StoreNameNudgeModal stores={stores} />
