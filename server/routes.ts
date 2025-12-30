@@ -614,15 +614,7 @@ export async function registerRoutes(
       orderLimit, // null means unlimited
       canUseTokenConnection: user.canUseTokenConnection ?? false,
       // Usage-based pricing info
-      usageStatus: {
-        ...usageStatus,
-        planPrices: {
-          free: { price: 0, limit: 100 },
-          basic: { price: 499, limit: 400 },
-          growth: { price: 1499, limit: 1500 },
-          pro: { price: 2999, limit: 5000 },
-        },
-      },
+      usageStatus,
       // Date-range paywall info
       maxDataDays: planRestriction.maxDays,
       baseDays: planRestriction.baseDays,
@@ -643,25 +635,22 @@ export async function registerRoutes(
       return res.status(404).json({ error: "User not found" });
     }
     
+    const { PRICING_PLANS, CUSTOM_PLAN, getRecommendedPlan } = await import("@shared/pricing");
     const usageStatus = storage.getUsageStatus(user);
     const canCreate = storage.canCreateOrder(user, user.monthlyOrderCount || 0);
+    
+    const planPrices = Object.fromEntries(
+      PRICING_PLANS.map(p => [p.id, { price: p.priceInr, limit: p.orderLimit, name: p.name, popular: p.popular }])
+    );
+    planPrices[CUSTOM_PLAN.id] = { price: null, limit: null, name: CUSTOM_PLAN.name };
     
     res.json({
       ...usageStatus,
       canCreateOrders: canCreate.allowed,
       warning: canCreate.warning,
       reason: canCreate.reason,
-      planPrices: {
-        free: { price: 0, limit: 100, name: 'Free' },
-        basic: { price: 499, limit: 400, name: 'Basic' },
-        growth: { price: 1499, limit: 1500, name: 'Growth', popular: true },
-        pro: { price: 2999, limit: 5000, name: 'Pro', fairUsage: true },
-        custom: { price: null, limit: null, name: 'Custom' },
-      },
-      recommendedPlan: usageStatus.orderCount > 5000 ? 'custom' :
-                       usageStatus.orderCount > 1500 ? 'pro' :
-                       usageStatus.orderCount > 400 ? 'growth' :
-                       usageStatus.orderCount > 100 ? 'basic' : 'free',
+      planPrices,
+      recommendedPlan: getRecommendedPlan(usageStatus.orderCount),
     });
   });
 
@@ -786,14 +775,11 @@ export async function registerRoutes(
   // ==== PAYGIC PAYMENT ENDPOINTS ====
 
   // Get plan pricing info
-  app.get("/api/payments/plans", (req, res) => {
+  app.get("/api/payments/plans", async (req, res) => {
+    const { PRICING_PLANS, CUSTOM_PLAN } = await import("@shared/pricing");
     res.json({
-      plans: [
-        { id: "free", name: "Free", priceInr: 0, orderLimit: 100, description: "100 orders/month" },
-        { id: "basic", name: "Basic", priceInr: 499, orderLimit: 400, description: "400 orders/month" },
-        { id: "growth", name: "Growth", priceInr: 1499, orderLimit: 1500, description: "1,500 orders/month", popular: true },
-        { id: "pro", name: "Pro", priceInr: 2999, orderLimit: 5000, description: "5,000 orders/month", fairUsage: true },
-      ],
+      plans: PRICING_PLANS,
+      customPlan: CUSTOM_PLAN,
       minWalletRecharge: MIN_WALLET_RECHARGE,
     });
   });

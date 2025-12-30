@@ -603,23 +603,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   getUserOrderLimit(plan: string): number | null {
-    // New usage-based pricing with order limits
     switch (plan) {
-      case 'free':
-        return 100;
-      case 'basic':
-        return 400;
-      case 'growth':
-        return 1500;
-      case 'pro':
-        return 5000; // Fair usage limit
-      case 'custom':
-        return null; // Unlimited for custom plans
-      // Legacy plan mappings
-      case 'starter':
-        return 400; // Map to basic
-      default:
-        return 100;
+      case 'free': return 100;
+      case 'basic': return 400;
+      case 'growth': return 1500;
+      case 'pro': return 5000;
+      case 'custom': return null;
+      case 'starter': return 400;
+      default: return 100;
     }
   }
 

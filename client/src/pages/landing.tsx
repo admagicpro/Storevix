@@ -519,7 +519,7 @@ export default function Landing() {
               },
               {
                 name: "Basic",
-                price: "₹499",
+                price: "₹999",
                 period: "/month",
                 description: "For small stores",
                 orderLimit: "400 orders/month",
@@ -535,7 +535,7 @@ export default function Landing() {
               },
               {
                 name: "Growth",
-                price: "₹1,499",
+                price: "₹2,499",
                 period: "/month",
                 description: "For growing brands",
                 orderLimit: "1,500 orders/month",
@@ -552,7 +552,7 @@ export default function Landing() {
               },
               {
                 name: "Pro",
-                price: "₹2,999",
+                price: "₹4,999",
                 period: "/month",
                 description: "For scaling operations",
                 orderLimit: "5,000 orders/month",

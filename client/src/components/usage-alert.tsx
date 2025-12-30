@@ -128,12 +128,17 @@ export function UsageAlert() {
               <Zap className="h-3.5 w-3.5 mr-1.5" />
               Upgrade Plan
             </Button>
-            {usageStatus.recommendedPlan && usageStatus.planPrices[usageStatus.recommendedPlan] && (
+            {usageStatus.recommendedPlan && usageStatus.recommendedPlan !== 'custom' && usageStatus.planPrices?.[usageStatus.recommendedPlan] && (
               <span className="text-xs flex items-center opacity-75">
-                Recommended: {usageStatus.planPrices[usageStatus.recommendedPlan].name} 
-                {usageStatus.planPrices[usageStatus.recommendedPlan].price !== null && 
-                  ` (₹${usageStatus.planPrices[usageStatus.recommendedPlan].price}/mo)`
+                Recommended: {usageStatus.planPrices[usageStatus.recommendedPlan]?.name} 
+                {usageStatus.planPrices[usageStatus.recommendedPlan]?.price != null && 
+                  ` (₹${usageStatus.planPrices[usageStatus.recommendedPlan]?.price?.toLocaleString()}/mo)`
                 }
+              </span>
+            )}
+            {usageStatus.recommendedPlan === 'custom' && (
+              <span className="text-xs flex items-center opacity-75">
+                Contact Sales for Custom Plan
               </span>
             )}
           </div>
