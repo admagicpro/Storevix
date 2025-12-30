@@ -399,6 +399,83 @@ export async function registerRoutes(
     ws.send(JSON.stringify({ type: "connected", message: "Real-time notifications enabled" }));
   });
   
+  // Chat API - FAQ with AI fallback
+  app.post("/api/chat", async (req, res) => {
+    try {
+      const { message, sessionId, context } = req.body;
+      
+      if (!message || !sessionId) {
+        return res.status(400).json({ error: "Message and sessionId required" });
+      }
+
+      // First, try to find a matching FAQ
+      const faqMatch = await storage.searchFaqs(message);
+      
+      if (faqMatch) {
+        // FAQ match found - free response
+        await storage.incrementFaqUsage(faqMatch.id);
+        await storage.logChatMessage(sessionId, message, faqMatch.answer, "faq", faqMatch.id);
+        
+        return res.json({
+          response: faqMatch.answer,
+          source: "faq"
+        });
+      }
+
+      // No FAQ match - try AI fallback
+      const geminiApiKey = process.env.GEMINI_API_KEY;
+      
+      if (!geminiApiKey) {
+        // No API key, return helpful fallback
+        const fallbackResponse = "I don't have a specific answer for that. You can email us at support@storevix.com or check our help docs for more details.";
+        await storage.logChatMessage(sessionId, message, fallbackResponse, "fallback");
+        
+        return res.json({
+          response: fallbackResponse,
+          source: "faq"
+        });
+      }
+
+      // Use Gemini AI for unanswered questions
+      const { GoogleGenerativeAI } = await import("@google/genai");
+      const genAI = new GoogleGenerativeAI(geminiApiKey);
+      const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+
+      const systemPrompt = context === "landing" 
+        ? `You are a helpful sales assistant for Storevix, a profit tracking SaaS for Indian D2C and Shopify brands. 
+           Key features: Real profit calculation after COGS, shipping, ads, and RTOs. 
+           Pricing: Free (100 orders), Basic ₹999 (400 orders), Growth ₹2,499 (1,500 orders - most popular), Pro ₹4,999 (5,000 orders).
+           Keep responses concise (2-3 sentences). Be friendly and helpful. Focus on value proposition.`
+        : `You are a helpful support assistant for Storevix dashboard users. 
+           Help with: Setting up COGS, importing CSV, understanding RTO analytics, connecting Shopify, syncing orders.
+           Keep responses concise and actionable. If you don't know something specific, suggest contacting support@storevix.com.`;
+
+      const result = await model.generateContent({
+        contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\nUser question: ${message}` }] }],
+        generationConfig: {
+          maxOutputTokens: 150,
+          temperature: 0.7,
+        }
+      });
+
+      const aiResponse = result.response?.text() || "I couldn't generate a response. Please try again or contact support@storevix.com";
+      
+      await storage.logChatMessage(sessionId, message, aiResponse, "ai");
+      
+      return res.json({
+        response: aiResponse,
+        source: "ai"
+      });
+
+    } catch (error) {
+      console.error("[chat] Error:", error);
+      return res.json({
+        response: "Sorry, I'm having trouble right now. Please email support@storevix.com for help.",
+        source: "faq"
+      });
+    }
+  });
+
   // Auth - Email OTP based
   const emailSchema = z.object({
     email: z.string().email("Invalid email address"),

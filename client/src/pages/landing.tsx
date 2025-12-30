@@ -22,6 +22,7 @@ import {
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
+import { ChatWidget } from "@/components/chat-widget";
 
 function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
@@ -763,6 +764,9 @@ export default function Landing() {
           </div>
         </div>
       </footer>
+
+      {/* Chat Widget */}
+      <ChatWidget context="landing" />
     </div>
   );
 }

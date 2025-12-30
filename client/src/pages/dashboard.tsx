@@ -23,6 +23,7 @@ import { Link } from "wouter";
 import { SlotMachineNumber } from "@/components/slot-machine-number";
 import { ShopifyDatePicker, DatePreset, getDateRangeForPreset } from "@/components/ShopifyDatePicker";
 import { UsageAlert } from "@/components/usage-alert";
+import { ChatWidget } from "@/components/chat-widget";
 
 type MetricType = 'revenue' | 'netRevenue' | 'profit' | 'orders' | 'aov' | 'rtoLoss' | 'deliveryRate' | 'profitPerOrder';
 
@@ -1620,6 +1621,9 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       )}
+
+      {/* Chat Widget for Dashboard Support */}
+      <ChatWidget context="dashboard" />
     </div>
   );
 }

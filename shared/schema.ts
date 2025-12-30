@@ -839,3 +839,33 @@ export function hasReachedHardLimit(orderCount: number, plan: PlanType): boolean
   if (limit === Infinity) return false;
   return orderCount > limit * 1.1;
 }
+
+// FAQ table for chat support
+export const faqs = pgTable("faqs", {
+  id: serial("id").primaryKey(),
+  question: text("question").notNull(),
+  answer: text("answer").notNull(),
+  keywords: text("keywords").array().notNull(),
+  category: text("category").default("general"),
+  isActive: boolean("is_active").default(true).notNull(),
+  usageCount: integer("usage_count").default(0).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertFaqSchema = createInsertSchema(faqs).omit({ id: true, createdAt: true, updatedAt: true, usageCount: true });
+export type InsertFaq = z.infer<typeof insertFaqSchema>;
+export type Faq = typeof faqs.$inferSelect;
+
+// Chat messages for logging AI fallback usage
+export const chatMessages = pgTable("chat_messages", {
+  id: serial("id").primaryKey(),
+  sessionId: text("session_id").notNull(),
+  userMessage: text("user_message").notNull(),
+  botResponse: text("bot_response").notNull(),
+  source: text("source").notNull(), // 'faq' or 'ai'
+  faqId: integer("faq_id").references(() => faqs.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type ChatMessage = typeof chatMessages.$inferSelect;

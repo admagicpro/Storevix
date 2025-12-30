@@ -3067,6 +3067,71 @@ export class DatabaseStorage implements IStorage {
       .returning();
     return updated;
   }
+
+  // FAQ Methods
+  async getAllFaqs(): Promise<schema.Faq[]> {
+    return db.select()
+      .from(schema.faqs)
+      .where(eq(schema.faqs.isActive, true))
+      .orderBy(desc(schema.faqs.usageCount));
+  }
+
+  async searchFaqs(query: string): Promise<schema.Faq | null> {
+    const queryWords = query.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+    
+    const faqs = await db.select()
+      .from(schema.faqs)
+      .where(eq(schema.faqs.isActive, true));
+    
+    let bestMatch: schema.Faq | null = null;
+    let bestScore = 0;
+    
+    for (const faq of faqs) {
+      let score = 0;
+      const keywords = faq.keywords.map(k => k.toLowerCase());
+      const questionWords = faq.question.toLowerCase().split(/\s+/);
+      
+      for (const word of queryWords) {
+        if (keywords.some(k => k.includes(word) || word.includes(k))) {
+          score += 3;
+        }
+        if (questionWords.some(q => q.includes(word) || word.includes(q))) {
+          score += 1;
+        }
+      }
+      
+      if (score > bestScore && score >= 2) {
+        bestScore = score;
+        bestMatch = faq;
+      }
+    }
+    
+    return bestMatch;
+  }
+
+  async incrementFaqUsage(faqId: number): Promise<void> {
+    await db.update(schema.faqs)
+      .set({ usageCount: drizzleSql`${schema.faqs.usageCount} + 1` })
+      .where(eq(schema.faqs.id, faqId));
+  }
+
+  async createFaq(faq: schema.InsertFaq): Promise<schema.Faq> {
+    const [created] = await db.insert(schema.faqs)
+      .values(faq)
+      .returning();
+    return created;
+  }
+
+  async logChatMessage(sessionId: string, userMessage: string, botResponse: string, source: string, faqId?: number): Promise<void> {
+    await db.insert(schema.chatMessages)
+      .values({
+        sessionId,
+        userMessage,
+        botResponse,
+        source,
+        faqId: faqId || null,
+      });
+  }
 }
 
 export const storage = new DatabaseStorage();
