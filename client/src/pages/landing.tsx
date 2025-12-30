@@ -86,7 +86,7 @@ export default function Landing() {
       </div>
 
       {/* Header */}
-      <header className="fixed top-0 left-0 right-0 z-50 bg-background/60 backdrop-blur-xl border-b border-border/40">
+      <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-xl border-b border-border/40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center gap-3">
@@ -98,6 +98,12 @@ export default function Landing() {
               </div>
               <span className="font-display font-bold text-xl tracking-tight">Storevix</span>
             </div>
+            <nav className="hidden md:flex items-center gap-1">
+              <a href="#features" className="px-4 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="nav-features">Features</a>
+              <a href="#how-it-works" className="px-4 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="nav-how-it-works">How It Works</a>
+              <a href="#pricing" className="px-4 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="nav-pricing">Pricing</a>
+              <Link href="/blog" className="px-4 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors" data-testid="nav-blog">Blog</Link>
+            </nav>
             <div className="flex items-center gap-2">
               <ThemeToggle />
               <Link href="/login">
@@ -377,7 +383,7 @@ export default function Landing() {
       </section>
 
       {/* Features Section */}
-      <section className="py-24 px-4 sm:px-6 lg:px-8">
+      <section id="features" className="py-24 px-4 sm:px-6 lg:px-8 scroll-mt-20">
         <div className="max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-sm font-medium mb-6">
@@ -443,7 +449,7 @@ export default function Landing() {
       </section>
 
       {/* How It Works */}
-      <section className="py-24 px-4 sm:px-6 lg:px-8 bg-muted/30">
+      <section id="how-it-works" className="py-24 px-4 sm:px-6 lg:px-8 bg-muted/30 scroll-mt-20">
         <div className="max-w-7xl mx-auto">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <h2 className="text-3xl sm:text-4xl font-bold font-display mb-4">
@@ -487,8 +493,88 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* Pricing Section */}
+      {/* Testimonials Section */}
       <section className="py-24 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto">
+          <div className="text-center max-w-2xl mx-auto mb-16">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 text-primary text-sm font-medium mb-6">
+              Trusted by D2C Founders
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-bold font-display mb-4">
+              What Indian Brands Say
+            </h2>
+            <p className="text-muted-foreground text-lg">
+              Join 500+ D2C founders who've stopped guessing and started knowing
+            </p>
+          </div>
+
+          <div className="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
+            {[
+              {
+                quote: "Finally, a tool that shows me exactly where my money goes. Found out 3 products were actually losing money. Stopped selling them, profit up 40%.",
+                author: "Rahul S.",
+                role: "Fashion D2C Brand",
+                location: "Mumbai",
+                metric: "+40% Profit"
+              },
+              {
+                quote: "Our RTO rate was 28%. After seeing state-wise analytics, we optimized COD restrictions for high-RTO zones. RTO dropped to 18% in 2 months.",
+                author: "Priya M.",
+                role: "Beauty & Skincare",
+                location: "Bangalore",
+                metric: "-10% RTO"
+              },
+              {
+                quote: "Spent ₹2L/month on Meta ads, thought we were 3x ROAS. Storevix showed real profit ROAS was 1.2x. Restructured campaigns, now genuinely profitable.",
+                author: "Vikram K.",
+                role: "Electronics Accessories",
+                location: "Delhi",
+                metric: "Real ROAS"
+              }
+            ].map((testimonial, i) => (
+              <Card key={i} className="bg-card/50 backdrop-blur-sm border-border/50 hover:shadow-lg transition-shadow" data-testid={`testimonial-${i}`}>
+                <CardContent className="pt-6">
+                  <div className="flex items-center gap-1 mb-4">
+                    {[1,2,3,4,5].map((star) => (
+                      <Star key={star} className="h-4 w-4 text-yellow-500 fill-yellow-500" />
+                    ))}
+                  </div>
+                  <p className="text-sm mb-6 leading-relaxed">"{testimonial.quote}"</p>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="font-semibold text-sm">{testimonial.author}</p>
+                      <p className="text-xs text-muted-foreground">{testimonial.role}</p>
+                      <p className="text-xs text-muted-foreground">{testimonial.location}</p>
+                    </div>
+                    <div className="px-3 py-1.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
+                      {testimonial.metric}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          <div className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-8 max-w-4xl mx-auto">
+            {[
+              { value: "500+", label: "Active Brands" },
+              { value: "₹10Cr+", label: "Revenue Tracked" },
+              { value: "25L+", label: "Orders Analyzed" },
+              { value: "99.9%", label: "Uptime SLA" }
+            ].map((stat, i) => (
+              <div key={i} className="text-center">
+                <p className="text-3xl sm:text-4xl font-bold font-display bg-gradient-to-r from-primary to-purple-600 bg-clip-text text-transparent">
+                  {stat.value}
+                </p>
+                <p className="text-sm text-muted-foreground mt-1">{stat.label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Pricing Section */}
+      <section id="pricing" className="py-24 px-4 sm:px-6 lg:px-8 bg-muted/30 scroll-mt-20">
         <div className="max-w-7xl mx-auto">
           <div className="max-w-3xl mx-auto text-center mb-16">
             <h2 className="text-3xl sm:text-4xl font-bold font-display mb-4">

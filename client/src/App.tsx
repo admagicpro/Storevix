@@ -29,6 +29,7 @@ import OnboardingTour from "@/components/onboarding-tour";
 import { OrderNotificationToast } from "@/components/order-notification";
 import { PWAInstallPrompt, PWAInstallGate } from "@/components/pwa-install-prompt";
 import Landing from "@/pages/landing";
+import Blog from "@/pages/blog";
 import Login from "@/pages/login";
 import ShopifyAuth from "@/pages/shopify-auth";
 import NotFound from "@/pages/not-found";
@@ -615,6 +616,8 @@ function AuthenticatedApp() {
         <Route path="/privacy-policy" component={PrivacyPolicy} />
         <Route path="/contact" component={ContactUs} />
         <Route path="/payment-callback" component={PaymentCallback} />
+        <Route path="/blog/:id" component={Blog} />
+        <Route path="/blog" component={Blog} />
         <Route path="/" component={Landing} />
         <Route component={Landing} />
       </Switch>
