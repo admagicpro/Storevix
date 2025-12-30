@@ -243,14 +243,27 @@ export async function checkPaygicOrderStatus(orderKeyId: string): Promise<Paygic
 
 export const PLAN_PRICES_INR: Record<string, number> = {
   free: 0,
-  starter: 999,
-  pro: 1999,
+  basic: 499,
+  growth: 1499,
+  pro: 2999,
+  starter: 499, // Legacy mapping
+};
+
+export const PLAN_ORDER_LIMITS: Record<string, number | null> = {
+  free: 100,
+  basic: 400,
+  growth: 1500,
+  pro: 5000,
+  custom: null, // Unlimited
+  starter: 400, // Legacy mapping
 };
 
 export const PLAN_DATE_LIMITS_DAYS: Record<string, number> = {
   free: 7,
-  starter: 30,
+  basic: 30,
+  growth: 90,
   pro: 365 * 10,
+  starter: 30, // Legacy mapping
 };
 
 export const MIN_WALLET_RECHARGE = 5000;

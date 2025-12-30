@@ -789,9 +789,10 @@ export async function registerRoutes(
   app.get("/api/payments/plans", (req, res) => {
     res.json({
       plans: [
-        { id: "free", name: "Free", priceInr: 0, dateDays: 7, description: "Last 7 days of data" },
-        { id: "starter", name: "Starter", priceInr: 999, dateDays: 30, description: "Last 30 days of data" },
-        { id: "pro", name: "Pro", priceInr: 1999, dateDays: null, description: "Unlimited data history" },
+        { id: "free", name: "Free", priceInr: 0, orderLimit: 100, description: "100 orders/month" },
+        { id: "basic", name: "Basic", priceInr: 499, orderLimit: 400, description: "400 orders/month" },
+        { id: "growth", name: "Growth", priceInr: 1499, orderLimit: 1500, description: "1,500 orders/month", popular: true },
+        { id: "pro", name: "Pro", priceInr: 2999, orderLimit: 5000, description: "5,000 orders/month", fairUsage: true },
       ],
       minWalletRecharge: MIN_WALLET_RECHARGE,
     });
@@ -806,8 +807,8 @@ export async function registerRoutes(
     try {
       const { plan } = req.body;
       
-      if (!plan || !["starter", "pro"].includes(plan)) {
-        return res.status(400).json({ error: "Invalid plan. Choose starter or pro." });
+      if (!plan || !["basic", "growth", "pro"].includes(plan)) {
+        return res.status(400).json({ error: "Invalid plan. Choose basic, growth, or pro." });
       }
 
       const user = await storage.getUser(req.session.userId);
