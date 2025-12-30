@@ -144,10 +144,15 @@ export default function ProductPerformance() {
   });
 
   const updateCogsMutation = useMutation({
-    mutationFn: async ({ productId, cogs }: { productId: string; cogs: string }) => {
-      const dbProduct = dbProducts?.find((p: any) => p.productId === productId);
-      if (!dbProduct) throw new Error("Product not found in database");
-      return updateProductCogs(dbProduct.id, cogs);
+    mutationFn: async ({ productId, cogs, name, image }: { productId: string; cogs: string; name?: string; image?: string }) => {
+      // Use new endpoint that creates product if not exists
+      const res = await fetch(`/api/products/by-product-id/${productId}?storeId=${storeId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cogs, name, image }),
+      });
+      if (!res.ok) throw new Error("Failed to update COGS");
+      return res.json();
     },
     onSuccess: (_, variables) => {
       // Optimistically update the cache FIRST so the new value is shown immediately
@@ -208,8 +213,15 @@ export default function ProductPerformance() {
       [productId]: { ...prev[productId], isSaving: true }
     }));
     
-    updateCogsMutation.mutate({ productId, cogs: editState.value });
-  }, [editingCogs, updateCogsMutation]);
+    // Find product data to pass name and image for creating if needed
+    const product = productData?.find(p => p.productId === productId);
+    updateCogsMutation.mutate({ 
+      productId, 
+      cogs: editState.value,
+      name: product?.name,
+      image: product?.image
+    });
+  }, [editingCogs, updateCogsMutation, productData]);
 
   const handleCogsChange = useCallback((productId: string, value: string) => {
     if (saveTimeouts.current[productId]) {

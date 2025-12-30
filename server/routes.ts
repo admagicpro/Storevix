@@ -295,6 +295,68 @@ function updateCsvImportStatus(storeId: number, updates: Partial<CsvImportStatus
   broadcastNotification('csv_import_progress', newStatus, storeId);
 }
 
+// Helper to recalculate order profits after COGS change
+async function recalculateOrdersForProduct(storage: IStorage, product: Product) {
+  setImmediate(async () => {
+    try {
+      console.log(`[COGS Recalc] Starting background recalculation for product ${product.productId}`);
+      const orders = await storage.getOrders(product.storeId);
+      const costSettings = await storage.getCostSettings(product.storeId);
+      const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
+      const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
+      
+      // Build product COGS map
+      const allProducts = await storage.getProducts(product.storeId);
+      const productCogsMap = new Map<string, number>();
+      allProducts.forEach(p => {
+        if (p.productId && p.cogs) {
+          productCogsMap.set(p.productId, parseFloat(p.cogs));
+        }
+      });
+      
+      let updatedCount = 0;
+      for (const order of orders) {
+        const orderItems = order.items || [];
+        const hasProduct = orderItems.some((item: any) => item.productId === product.productId);
+        
+        if (hasProduct) {
+          const sellingPrice = parseFloat(order.sellingPrice);
+          let totalCogs = 0;
+          
+          for (const item of orderItems as any[]) {
+            const productCogs = productCogsMap.get(item.productId);
+            if (productCogs) {
+              totalCogs += productCogs * (item.quantity || 1);
+            } else {
+              if (fallbackCogsType === "fixed") {
+                totalCogs += fallbackCogs * (item.quantity || 1);
+              } else {
+                const itemPrice = sellingPrice / orderItems.length;
+                totalCogs += itemPrice * (fallbackCogs / 100);
+              }
+            }
+          }
+          
+          const shippingCost = parseFloat(order.shippingCost);
+          const adCost = parseFloat(order.adCost);
+          const status = order.status.toLowerCase();
+          let profit = "0";
+          if (status === "delivered") {
+            profit = (sellingPrice - totalCogs - shippingCost - adCost).toFixed(2);
+          }
+          
+          await storage.updateOrder(order.id, { cogs: totalCogs.toFixed(2), profit });
+          updatedCount++;
+        }
+      }
+      
+      console.log(`[COGS Recalc] Completed: ${updatedCount} orders updated for product ${product.productId}`);
+    } catch (error) {
+      console.error("[COGS Recalc] Error recalculating orders:", error);
+    }
+  });
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -5569,6 +5631,57 @@ export async function registerRoutes(
     }
     const product = await storage.createProduct(result.data);
     res.json(product);
+  });
+
+  // Update COGS by Shopify productId (creates product if doesn't exist)
+  app.patch("/api/products/by-product-id/:productId", async (req, res) => {
+    try {
+      const productId = req.params.productId;
+      const storeId = parseInt(req.query.storeId as string);
+      const { cogs, name, image } = req.body;
+      
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
+      }
+      
+      // Try to find existing product
+      let product = await storage.getProductByProductId(storeId, productId);
+      
+      if (product) {
+        // Update existing product
+        const oldCogs = product.cogs;
+        product = await storage.updateProduct(product.id, { cogs });
+        
+        res.json({ ...product, message: "COGS updated" });
+        
+        // Recalculate orders in background if COGS changed
+        if (cogs !== oldCogs) {
+          recalculateOrdersForProduct(storage, product!);
+        }
+      } else {
+        // Create new product with minimal info
+        const newProduct = await storage.createProduct({
+          storeId,
+          productId,
+          title: name || `Product ${productId}`,
+          cogs,
+          price: "0",
+          image: image || null,
+          description: null,
+          handle: null,
+          status: "active",
+          inventoryQuantity: 0,
+        });
+        
+        res.json({ ...newProduct, message: "Product created with COGS" });
+        
+        // Recalculate orders for this newly tracked product
+        recalculateOrdersForProduct(storage, newProduct);
+      }
+    } catch (error) {
+      console.error("Error updating product COGS:", error);
+      res.status(500).json({ error: "Failed to update COGS" });
+    }
   });
 
   app.patch("/api/products/:id", async (req, res) => {
