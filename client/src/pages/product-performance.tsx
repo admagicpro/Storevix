@@ -147,7 +147,10 @@ export default function ProductPerformance() {
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/products", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
       setEditingCogs(prev => ({
         ...prev,
         [variables.productId]: { ...prev[variables.productId], isSaving: false, showSuccess: true }

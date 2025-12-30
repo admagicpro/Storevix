@@ -72,6 +72,10 @@ export function CogsNudgeModal() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/analytics/products-missing-cogs", storeId] });
       queryClient.invalidateQueries({ queryKey: ["products", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/products", storeId] });
       toast.success("Cost saved! This helps calculate accurate profit.");
       setIsOpen(false);
       setSelectedProduct(null);

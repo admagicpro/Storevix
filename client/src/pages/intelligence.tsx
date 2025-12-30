@@ -197,6 +197,8 @@ export default function Intelligence() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["products", storeId] });
       toast.success("COGS updated");
       setEditingCogs({});
     },

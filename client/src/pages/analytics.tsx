@@ -114,6 +114,9 @@ export default function Analytics() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["products", storeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId, startDate, endDate] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/products", storeId] });
       toast.success("COGS updated");
       setEditingCogs({});
     },

@@ -38,6 +38,9 @@ export default function Products() {
     mutationFn: ({ id, cogs }: { id: number; cogs: string }) => updateProductCogs(id, cogs),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["products", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
       toast.success("Product COGS updated");
       setEditingCogs({});
     },
