@@ -753,6 +753,7 @@ export default function Landing() {
               <span className="font-display font-bold text-lg">Storevix</span>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+              <Link href="/blog" className="hover:text-foreground transition-colors" data-testid="footer-blog">Blog</Link>
               <Link href="/refund-policy" className="hover:text-foreground transition-colors" data-testid="footer-refund">Cancellation & Refunds</Link>
               <Link href="/terms" className="hover:text-foreground transition-colors" data-testid="footer-terms">Terms & Conditions</Link>
               <Link href="/shipping-policy" className="hover:text-foreground transition-colors" data-testid="footer-shipping">Shipping</Link>

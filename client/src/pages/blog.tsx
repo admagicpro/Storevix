@@ -1,4 +1,4 @@
-import { Link } from "wouter";
+import { Link, useRoute } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ArrowLeft, ArrowRight, TrendingUp, Calendar, Clock, User, ChevronRight } from "lucide-react";
@@ -36,7 +36,21 @@ const blogPosts = [
   },
 ];
 
-function BlogArticle() {
+function BlogArticle({ articleId }: { articleId: string }) {
+  const post = blogPosts.find(p => p.id === articleId);
+  
+  if (!post) {
+    return (
+      <div className="max-w-4xl mx-auto text-center py-20">
+        <h1 className="text-2xl font-bold mb-4">Article Not Found</h1>
+        <p className="text-muted-foreground mb-6">The article you're looking for doesn't exist.</p>
+        <Link href="/blog">
+          <Button>Back to Blog</Button>
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-4xl mx-auto">
       <Link href="/blog">
@@ -49,23 +63,23 @@ function BlogArticle() {
       <article className="prose prose-lg dark:prose-invert max-w-none">
         <div className="mb-8">
           <span className="inline-block px-3 py-1 rounded-full bg-primary/10 text-primary text-sm font-medium mb-4">
-            Profit Analytics
+            {post.category}
           </span>
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold font-display mb-6 !mt-0">
-            Why 90% of Indian D2C Founders Don't Know Their Real Profit
+            {post.title}
           </h1>
           <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground mb-8">
             <div className="flex items-center gap-2">
               <User className="h-4 w-4" />
-              <span>Storevix Team</span>
+              <span>{post.author}</span>
             </div>
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4" />
-              <span>December 28, 2024</span>
+              <span>{post.date}</span>
             </div>
             <div className="flex items-center gap-2">
               <Clock className="h-4 w-4" />
-              <span>8 min read</span>
+              <span>{post.readTime}</span>
             </div>
           </div>
         </div>
@@ -287,8 +301,9 @@ function BlogList() {
 }
 
 export default function Blog() {
-  const path = window.location.pathname;
-  const isArticle = path !== "/blog" && path.startsWith("/blog/");
+  const [match, params] = useRoute("/blog/:id");
+  const articleId = params?.id;
+  const isArticle = match && articleId;
 
   return (
     <div className="min-h-screen bg-background">
@@ -316,7 +331,7 @@ export default function Blog() {
       </header>
 
       <main className="py-12 px-4 sm:px-6 lg:px-8">
-        {isArticle ? <BlogArticle /> : <BlogList />}
+        {isArticle && articleId ? <BlogArticle articleId={articleId} /> : <BlogList />}
       </main>
 
       <footer className="py-12 px-4 sm:px-6 lg:px-8 border-t border-border/50">
