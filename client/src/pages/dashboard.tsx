@@ -1,14 +1,11 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Calendar } from "@/components/ui/calendar";
 import { Switch } from "@/components/ui/switch";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis, Line, LineChart } from "recharts";
-import { TrendingUp, TrendingDown, Loader2, Calendar as CalendarIcon, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield, ChevronDown, Check, ArrowRight, MapPin, Target, Info, Wallet, History, CreditCard, Lock, Crown } from "lucide-react";
+import { TrendingUp, TrendingDown, Loader2, ShoppingCart, Package, Truck, AlertTriangle, CheckCircle, XCircle, Clock, LucideIcon, Shield, ChevronDown, Check, ArrowRight, MapPin, Target, Info, Wallet, History, CreditCard, Lock, Crown, Calendar as CalendarIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchKPIs, fetchOrders } from "@/lib/api";
@@ -17,7 +14,6 @@ import { toast } from "sonner";
 import { useStoreId } from "@/lib/store";
 import { format, subDays, startOfDay, endOfDay, subMonths, startOfMonth, endOfMonth, formatDistanceToNow } from "date-fns";
 import { useState, useMemo, useEffect, useRef } from "react";
-import { DateRange } from "react-day-picker";
 import { formatIndianNumber, formatIndianNumberNoSymbol } from "@/lib/formatters";
 import { motion } from "framer-motion";
 import { OnboardingChecklist } from "@/components/onboarding-checklist";
@@ -26,8 +22,8 @@ import { StoreNameNudgeModal } from "@/components/store-name-nudge-modal";
 import { PotentialProductNudge } from "@/components/potential-product-nudge";
 import { Link } from "wouter";
 import { SlotMachineNumber } from "@/components/slot-machine-number";
+import { ShopifyDatePicker, DatePreset, getDateRangeForPreset } from "@/components/ShopifyDatePicker";
 
-type DatePreset = 'bfcm2025' | 'today' | 'yesterday' | 'last30mins' | 'last12hours' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'last12months' | 'lastWeek' | 'lastMonth' | 'lastQuarter' | 'lastYear' | 'weekToDate' | 'monthToDate' | 'quarterToDate' | 'yearToDate' | 'thisMonth' | 'custom' | 'all';
 type MetricType = 'revenue' | 'netRevenue' | 'profit' | 'orders' | 'aov' | 'rtoLoss' | 'deliveryRate' | 'profitPerOrder';
 
 function AnimatedNumber({ value, formatter, decimals = 0 }: { value: number; formatter?: (n: number) => string; decimals?: number }) {
@@ -76,108 +72,6 @@ function AnimatedNumber({ value, formatter, decimals = 0 }: { value: number; for
   return <>{formatted}</>;
 }
 
-const datePresets: { value: DatePreset; label: string }[] = [
-  { value: 'bfcm2025', label: 'BFCM 2025' },
-  { value: 'today', label: 'Today' },
-  { value: 'yesterday', label: 'Yesterday' },
-  { value: 'last30mins', label: 'Last 30 minutes' },
-  { value: 'last12hours', label: 'Last 12 hours' },
-  { value: 'last7days', label: 'Last 7 days' },
-  { value: 'last30days', label: 'Last 30 days' },
-  { value: 'last90days', label: 'Last 90 days' },
-  { value: 'last365days', label: 'Last 365 days' },
-  { value: 'last12months', label: 'Last 12 months' },
-  { value: 'lastWeek', label: 'Last week' },
-  { value: 'lastMonth', label: 'Last month' },
-  { value: 'lastQuarter', label: 'Last quarter' },
-  { value: 'lastYear', label: 'Last year' },
-  { value: 'weekToDate', label: 'Week to date' },
-  { value: 'monthToDate', label: 'Month to date' },
-  { value: 'quarterToDate', label: 'Quarter to date' },
-  { value: 'yearToDate', label: 'Year to date' },
-  { value: 'all', label: 'All time' },
-];
-
-function getDateRange(preset: DatePreset): { from: Date; to: Date } | null {
-  if (preset === 'all') return null;
-  
-  const today = new Date();
-  const yesterday = subDays(today, 1);
-  
-  // Helper for quarter calculations
-  const getQuarterStart = (date: Date): Date => {
-    const month = date.getMonth();
-    const quarterStartMonth = Math.floor(month / 3) * 3;
-    return new Date(date.getFullYear(), quarterStartMonth, 1);
-  };
-  
-  const getQuarterEnd = (date: Date): Date => {
-    const month = date.getMonth();
-    const quarterEndMonth = Math.floor(month / 3) * 3 + 2;
-    return endOfMonth(new Date(date.getFullYear(), quarterEndMonth, 1));
-  };
-  
-  // Get start of week (Monday)
-  const getWeekStart = (date: Date): Date => {
-    const day = date.getDay();
-    const diff = day === 0 ? 6 : day - 1; // Monday = 0 offset
-    return startOfDay(subDays(date, diff));
-  };
-  
-  switch (preset) {
-    case 'bfcm2025':
-      // Black Friday Cyber Monday 2025: Nov 28 - Dec 2
-      return { from: new Date(2025, 10, 28), to: endOfDay(new Date(2025, 11, 2)) };
-    case 'today':
-      return { from: startOfDay(today), to: endOfDay(today) };
-    case 'yesterday':
-      return { from: startOfDay(yesterday), to: endOfDay(yesterday) };
-    case 'last30mins':
-      return { from: new Date(today.getTime() - 30 * 60 * 1000), to: today };
-    case 'last12hours':
-      return { from: new Date(today.getTime() - 12 * 60 * 60 * 1000), to: today };
-    case 'last7days':
-      return { from: startOfDay(subDays(today, 6)), to: endOfDay(today) };
-    case 'last30days':
-      return { from: startOfDay(subDays(today, 29)), to: endOfDay(today) };
-    case 'last90days':
-      return { from: startOfDay(subDays(today, 89)), to: endOfDay(today) };
-    case 'last365days':
-      return { from: startOfDay(subDays(today, 364)), to: endOfDay(today) };
-    case 'last12months':
-      return { from: startOfDay(subMonths(today, 12)), to: endOfDay(today) };
-    case 'lastWeek':
-      const lastWeekEnd = subDays(getWeekStart(today), 1); // Sunday of last week
-      const lastWeekStart = subDays(lastWeekEnd, 6); // Monday of last week
-      return { from: startOfDay(lastWeekStart), to: endOfDay(lastWeekEnd) };
-    case 'lastMonth':
-      const lastMonthDate = subMonths(today, 1);
-      return { from: startOfMonth(lastMonthDate), to: endOfMonth(lastMonthDate) };
-    case 'lastQuarter':
-      const lastQuarterDate = subMonths(today, 3);
-      return { from: getQuarterStart(lastQuarterDate), to: getQuarterEnd(lastQuarterDate) };
-    case 'lastYear':
-      const lastYearDate = new Date(today.getFullYear() - 1, 0, 1);
-      return { from: lastYearDate, to: new Date(today.getFullYear() - 1, 11, 31, 23, 59, 59) };
-    case 'weekToDate':
-      return { from: getWeekStart(today), to: endOfDay(today) };
-    case 'monthToDate':
-      return { from: startOfMonth(today), to: endOfDay(today) };
-    case 'quarterToDate':
-      return { from: getQuarterStart(today), to: endOfDay(today) };
-    case 'yearToDate':
-      return { from: new Date(today.getFullYear(), 0, 1), to: endOfDay(today) };
-    case 'thisMonth':
-      return { from: startOfMonth(today), to: endOfDay(today) };
-    default:
-      return { from: startOfDay(subDays(today, 29)), to: endOfDay(today) };
-  }
-}
-
-function getPresetLabel(preset: DatePreset): string {
-  const found = datePresets.find(p => p.value === preset);
-  return found?.label || 'Custom';
-}
 
 const metricConfig: Record<MetricType, { label: string; color: string; gradientId: string; format: (v: number) => string }> = {
   revenue: { 
@@ -310,76 +204,27 @@ function ClickableKPICard({ metric, title, value, prefix = '', suffix = '', deci
 export default function Dashboard() {
   const { storeId, stores, loading: storeLoading } = useStoreId();
   const [datePreset, setDatePreset] = useState<DatePreset>('last30days');
-  const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>();
-  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [customDateRange, setCustomDateRange] = useState<{ from: Date; to: Date } | undefined>();
   const [selectedMetric, setSelectedMetric] = useState<MetricType>('netRevenue');
   const [conservativeMode, setConservativeMode] = useState(false);
   const [productSort, setProductSort] = useState('total');
   const [stateSort, setStateSort] = useState('total');
   const [courierSort, setCourierSort] = useState('total');
   
-  // Flight-booking style date picker state
-  const [tempStartDate, setTempStartDate] = useState<Date | undefined>();
-  const [tempEndDate, setTempEndDate] = useState<Date | undefined>();
-  
-  // Flight-booking style date selection handler
-  const handleDateClick = (date: Date | undefined) => {
-    if (!date) return;
-    
-    // If no start date, this becomes the start date
-    if (!tempStartDate) {
-      setTempStartDate(date);
-      setTempEndDate(undefined);
-      return;
-    }
-    
-    // If start date exists but no end date
-    if (tempStartDate && !tempEndDate) {
-      // If clicked date is before start date, reset and make it the new start date
-      if (date < tempStartDate) {
-        setTempStartDate(date);
-        setTempEndDate(undefined);
-      } else {
-        // If clicked date is after or same as start date, make it the end date
-        setTempEndDate(date);
-      }
-      return;
-    }
-    
-    // If both dates exist, reset and start over with the new date
-    if (tempStartDate && tempEndDate) {
-      setTempStartDate(date);
-      setTempEndDate(undefined);
-    }
-  };
-  
-  // Reset temp dates when calendar opens
-  const handleCalendarOpenChange = (open: boolean) => {
-    setCalendarOpen(open);
-    if (open) {
-      // Reset temp dates when opening calendar
-      setTempStartDate(undefined);
-      setTempEndDate(undefined);
-    }
-  };
-  
-  // Apply the selected date range
-  const handleApplyDateRange = () => {
-    if (tempStartDate && tempEndDate) {
-      setCustomDateRange({ from: tempStartDate, to: tempEndDate });
-      setDatePreset('custom');
-      setCalendarOpen(false);
-      // Reset temp dates
-      setTempStartDate(undefined);
-      setTempEndDate(undefined);
+  const handleDateChange = (preset: DatePreset, range?: { from: Date; to: Date }) => {
+    setDatePreset(preset);
+    if (range) {
+      setCustomDateRange(range);
+    } else {
+      setCustomDateRange(undefined);
     }
   };
   
   const dateRange = useMemo(() => {
-    if (datePreset === 'custom' && customDateRange?.from && customDateRange?.to) {
+    if (customDateRange?.from && customDateRange?.to) {
       return { from: customDateRange.from, to: customDateRange.to };
     }
-    return getDateRange(datePreset);
+    return getDateRangeForPreset(datePreset);
   }, [datePreset, customDateRange]);
   
   const queryClient = useQueryClient();
@@ -405,9 +250,9 @@ export default function Dashboard() {
         return 1;
       case 'last7days': case 'lastWeek': case 'weekToDate':
         return 7;
-      case 'last30days': case 'lastMonth': case 'monthToDate': case 'thisMonth':
+      case 'last30days': case 'lastMonth': case 'monthToDate':
         return 30;
-      case 'last90days': case 'lastQuarter': case 'quarterToDate':
+      case 'last90days': case 'quarterToDate': case 'q4_2025': case 'q3_2025': case 'q2_2025': case 'q1_2025': case 'q4_2024':
         return 90;
       case 'last365days': case 'lastYear': case 'yearToDate': case 'last12months':
         return 365;
@@ -689,173 +534,14 @@ export default function Dashboard() {
           )}
         </div>
         
-        {/* Flight-booking style Date Picker */}
-        <Popover open={calendarOpen} onOpenChange={handleCalendarOpenChange}>
-          <PopoverTrigger asChild>
-            <Button 
-              variant="outline" 
-              className="gap-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 min-w-[160px] justify-between"
-              data-testid="date-picker-trigger"
-            >
-              <span className="text-sm font-medium">
-                {datePreset === 'custom' && customDateRange?.from
-                  ? `${format(customDateRange.from, 'MMM d')} - ${customDateRange.to ? format(customDateRange.to, 'MMM d') : '...'}`
-                  : getPresetLabel(datePreset)}
-              </span>
-              <ChevronDown className="h-4 w-4 text-muted-foreground" />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-auto p-0 shadow-lg" align="end" sideOffset={8}>
-            <div className="flex bg-background rounded-md overflow-hidden">
-              {/* Left side - Presets */}
-              <div className="w-[140px] border-r border-border bg-muted/20 py-2 px-1.5">
-                {datePresets.map((preset) => {
-                  const locked = isPresetLocked(preset.value);
-                  return (
-                    <button
-                      key={preset.value}
-                      onClick={() => {
-                        if (locked) {
-                          // Show upgrade prompt for locked presets
-                          toast.error(
-                            `Upgrade to access ${preset.label}`,
-                            { description: `Your ${userPlan} plan allows ${maxDataDays} days of data. Upgrade to unlock more.` }
-                          );
-                          return;
-                        }
-                        setDatePreset(preset.value);
-                        if (preset.value !== 'custom') {
-                          setCustomDateRange(undefined);
-                          setCalendarOpen(false);
-                        }
-                      }}
-                      className={cn(
-                        "w-full text-left px-2.5 py-1.5 text-xs rounded transition-all flex items-center justify-between",
-                        locked && "opacity-50 cursor-not-allowed",
-                        datePreset === preset.value && !locked
-                          ? "bg-primary text-primary-foreground font-medium"
-                          : "hover:bg-muted text-foreground"
-                      )}
-                    >
-                      <span className="flex items-center gap-1.5">
-                        {preset.label}
-                        {locked && <Lock className="h-2.5 w-2.5 text-amber-500" />}
-                      </span>
-                      {datePreset === preset.value && !locked && <Check className="h-3 w-3" />}
-                    </button>
-                  );
-                })}
-              </div>
-              
-              {/* Right side - Calendar */}
-              <div className="p-3">
-                {/* Date inputs showing temp selection */}
-                <div className="flex items-center gap-2 mb-3">
-                  <div className="flex-1">
-                    <Input
-                      type="text"
-                      value={tempStartDate ? format(tempStartDate, 'MMM d, yyyy') : ''}
-                      readOnly
-                      className={cn(
-                        "text-xs h-7 transition-all duration-200",
-                        tempStartDate ? "bg-primary/10 border-primary/40 font-medium" : "bg-muted/30"
-                      )}
-                      placeholder="Select start date"
-                    />
-                  </div>
-                  <ArrowRight className="h-3 w-3 text-muted-foreground flex-shrink-0" />
-                  <div className="flex-1">
-                    <Input
-                      type="text"
-                      value={tempEndDate ? format(tempEndDate, 'MMM d, yyyy') : ''}
-                      readOnly
-                      className={cn(
-                        "text-xs h-7 transition-all duration-200",
-                        tempEndDate ? "bg-primary/10 border-primary/40 font-medium" : "bg-muted/30"
-                      )}
-                      placeholder="Select end date"
-                    />
-                  </div>
-                </div>
-                
-                {/* Two-month calendar with flight-booking style selection */}
-                <Calendar
-                  mode="range"
-                  selected={tempStartDate && tempEndDate ? { from: tempStartDate, to: tempEndDate } : tempStartDate ? { from: tempStartDate, to: tempStartDate } : undefined}
-                  onSelect={(range) => {
-                    // Handle single date click in flight-booking style
-                    if (range?.from && !range?.to) {
-                      handleDateClick(range.from);
-                    } else if (range?.from && range?.to && range.from.getTime() === range.to.getTime()) {
-                      handleDateClick(range.from);
-                    } else if (range?.to) {
-                      handleDateClick(range.to);
-                    }
-                  }}
-                  numberOfMonths={2}
-                  defaultMonth={subMonths(new Date(), 1)}
-                  className="rounded border-0"
-                  classNames={{
-                    months: "flex space-x-4",
-                    month: "space-y-2",
-                    caption: "flex justify-center pt-0.5 relative items-center",
-                    caption_label: "text-xs font-medium",
-                    nav: "space-x-1 flex items-center",
-                    nav_button: "h-6 w-6 bg-transparent p-0 opacity-50 hover:opacity-100 hover:bg-muted rounded transition-all",
-                    nav_button_previous: "absolute left-0",
-                    nav_button_next: "absolute right-0",
-                    table: "w-full border-collapse",
-                    head_row: "flex",
-                    head_cell: "text-muted-foreground rounded w-7 font-normal text-[10px]",
-                    row: "flex w-full mt-1",
-                    cell: "h-7 w-7 text-center text-xs p-0 relative",
-                    day: "h-7 w-7 p-0 font-normal text-xs hover:bg-muted rounded transition-all duration-200 hover:scale-105",
-                    day_range_end: "day-range-end",
-                    day_selected: "bg-primary text-primary-foreground hover:bg-primary scale-105 shadow-sm",
-                    day_today: "bg-accent text-accent-foreground font-medium ring-1 ring-primary/30",
-                    day_outside: "text-muted-foreground opacity-50",
-                    day_disabled: "text-muted-foreground opacity-30 cursor-not-allowed",
-                    day_range_middle: "aria-selected:bg-primary/20 aria-selected:text-foreground",
-                    day_hidden: "invisible",
-                  }}
-                />
-                
-                {/* Footer with buttons */}
-                <div className="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-border">
-                  <p className="text-[10px] text-muted-foreground">
-                    {!tempStartDate && "Select start date"}
-                    {tempStartDate && !tempEndDate && "Select end date"}
-                    {tempStartDate && tempEndDate && "Click Apply to confirm"}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs px-3"
-                      onClick={() => setCalendarOpen(false)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      size="sm"
-                      className={cn(
-                        "h-7 text-xs px-3 transition-all duration-200",
-                        tempStartDate && tempEndDate 
-                          ? "bg-primary hover:bg-primary/90 scale-100" 
-                          : "opacity-50 cursor-not-allowed scale-95"
-                      )}
-                      disabled={!tempStartDate || !tempEndDate}
-                      onClick={handleApplyDateRange}
-                      data-testid="button-apply-dates"
-                    >
-                      Apply
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </PopoverContent>
-        </Popover>
+        {/* Shopify-style Date Picker */}
+        <ShopifyDatePicker
+          value={datePreset}
+          onChange={handleDateChange}
+          customRange={customDateRange}
+          maxDataDays={maxDataDays}
+          userPlan={userPlan}
+        />
       </div>
 
       {/* KPI Cards - 8 cards in 2 rows of 4 */}
