@@ -79,9 +79,13 @@ interface ProductData {
   name: string;
   image: string;
   cogs: string | null;
+  created: number;
+  manifested: number;
+  inTransit: number;
   delivered: number;
   rto: number;
   ndr: number;
+  cancelled: number;
   lost: number;
   total: number;
   deliveryRate: number;
@@ -345,17 +349,20 @@ export default function ProductPerformance() {
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="flex items-center gap-3 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
+              <div className="flex items-center gap-3 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground overflow-x-auto">
                 <span className="w-6"></span>
                 <span className="min-w-[120px]"><SortButton field="name" label="Product" /></span>
-                <span className="w-32 text-center">COGS</span>
+                <span className="w-28 text-center">COGS</span>
                 <div className="flex-1" />
-                <span className="w-12 text-center">Orders</span>
+                <span className="w-12 text-center">Total</span>
+                <span className="w-12 text-center text-slate-500">Created</span>
+                <span className="w-12 text-center text-purple-600 dark:text-purple-400">Manif.</span>
+                <span className="w-12 text-center text-blue-600 dark:text-blue-400">Transit</span>
                 <span className="w-12 text-center"><SortButton field="delivered" label="Del" /></span>
                 <span className="w-12 text-center"><SortButton field="rto" label="RTO" /></span>
-                <span className="w-14 text-center text-blue-600 dark:text-blue-400">Transit</span>
                 <span className="w-12 text-center text-orange-600 dark:text-orange-400">NDR</span>
-                <span className="w-16 text-center"><SortButton field="deliveryRate" label="Del %" /></span>
+                <span className="w-12 text-center text-gray-500">Cancel</span>
+                <span className="w-14 text-center"><SortButton field="deliveryRate" label="Del %" /></span>
                 <span className="w-16 text-center"><SortButton field="netProfit" label="Profit" /></span>
               </div>
               <ScrollArea className="h-[500px]">
@@ -468,7 +475,16 @@ export default function ProductPerformance() {
                         </div>
                         <div className="flex-1" />
                         <div className="w-12 text-sm text-center">
-                          <span className="font-semibold">{product.total || (product.delivered + product.rto + product.ndr + (product.lost || 0))}</span>
+                          <span className="font-semibold">{product.total}</span>
+                        </div>
+                        <div className="w-12 text-sm text-center">
+                          <span className="text-slate-500 font-semibold">{product.created || 0}</span>
+                        </div>
+                        <div className="w-12 text-sm text-center">
+                          <span className="text-purple-600 dark:text-purple-400 font-semibold">{product.manifested || 0}</span>
+                        </div>
+                        <div className="w-12 text-sm text-center">
+                          <span className="text-blue-600 dark:text-blue-400 font-semibold">{product.inTransit || 0}</span>
                         </div>
                         <div className="w-12 text-sm text-center">
                           <span className="text-green-600 dark:text-green-400 font-semibold">{product.delivered}</span>
@@ -476,13 +492,13 @@ export default function ProductPerformance() {
                         <div className="w-12 text-sm text-center">
                           <span className="text-red-600 dark:text-red-400 font-semibold">{product.rto}</span>
                         </div>
-                        <div className="w-14 text-sm text-center">
-                          <span className="text-blue-600 dark:text-blue-400 font-semibold">{product.lost || 0}</span>
-                        </div>
                         <div className="w-12 text-sm text-center">
                           <span className="text-orange-600 dark:text-orange-400 font-semibold">{product.ndr}</span>
                         </div>
-                        <div className="w-16 flex flex-col gap-1">
+                        <div className="w-12 text-sm text-center">
+                          <span className="text-gray-500 font-semibold">{product.cancelled || 0}</span>
+                        </div>
+                        <div className="w-14 flex flex-col gap-1">
                           <div className="flex items-center justify-center text-xs">
                             <span className={cn(
                               "font-semibold",

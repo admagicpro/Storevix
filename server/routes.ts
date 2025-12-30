@@ -7579,17 +7579,15 @@ export async function registerRoutes(
       const orders = await storage.getOrdersByDateRange(storeId, startDate, endDate);
       const productCogsMap = await storage.getProductCogsMap(storeId);
       
-      const finalizedOrders = orders.filter(o => 
-        ['delivered', 'rto', 'ndr', 'lost'].includes(o.status.toLowerCase())
-      );
-      
-      // Product-level aggregation with nested state breakdown
+      // Product-level aggregation with nested state breakdown - count ALL orders
       const productMap = new Map<string, { 
-        name: string; image: string; delivered: number; rto: number; ndr: number; lost: number; total: number; profit: number; loss: number;
+        name: string; image: string; 
+        created: number; manifested: number; inTransit: number; delivered: number; rto: number; ndr: number; cancelled: number; lost: number; 
+        total: number; profit: number; loss: number;
         states: Map<string, { delivered: number; rto: number; ndr: number; total: number; profit: number; loss: number }>;
       }>();
       
-      finalizedOrders.forEach((o: any) => {
+      orders.forEach((o: any) => {
         const items = o.items || [];
         const itemCount = items.length || 1;
         const statusLower = o.status.toLowerCase();
@@ -7618,11 +7616,13 @@ export async function registerRoutes(
           const productImage = item.image || '';
           
           const current = productMap.get(productId) || { 
-            name: productName, image: productImage, delivered: 0, rto: 0, ndr: 0, lost: 0, total: 0, profit: 0, loss: 0,
+            name: productName, image: productImage, 
+            created: 0, manifested: 0, inTransit: 0, delivered: 0, rto: 0, ndr: 0, cancelled: 0, lost: 0, 
+            total: 0, profit: 0, loss: 0,
             states: new Map()
           };
           
-          // Update product-level stats
+          // Update product-level stats for ALL statuses
           if (statusLower === 'delivered') {
             current.delivered += 1;
             current.profit += orderProfit;
@@ -7634,6 +7634,14 @@ export async function registerRoutes(
           } else if (statusLower === 'lost') {
             current.lost += 1;
             current.loss += orderLoss;
+          } else if (statusLower === 'created' || statusLower === 'unfulfilled') {
+            current.created += 1;
+          } else if (statusLower === 'manifested') {
+            current.manifested += 1;
+          } else if (statusLower === 'in transit' || statusLower === 'in_transit' || statusLower === 'intransit' || statusLower === 'fulfilled') {
+            current.inTransit += 1;
+          } else if (statusLower === 'cancelled') {
+            current.cancelled += 1;
           }
           current.total += 1;
           if (!current.image && productImage) current.image = productImage;
@@ -7662,9 +7670,13 @@ export async function registerRoutes(
           name: data.name,
           image: data.image,
           cogs: productCogsMap.get(productId) || null,
+          created: data.created,
+          manifested: data.manifested,
+          inTransit: data.inTransit,
           delivered: data.delivered,
           rto: data.rto,
           ndr: data.ndr,
+          cancelled: data.cancelled,
           lost: data.lost,
           total: data.total,
           profit: data.profit,
