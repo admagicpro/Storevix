@@ -593,6 +593,7 @@ export async function registerRoutes(
     const effectivePlan = storage.getEffectivePlan(user);
     const orderLimit = storage.getUserOrderLimit(effectivePlan);
     const isOnTrial = storage.isUserOnTrial(user);
+    const usageStatus = storage.getUsageStatus(user);
     
     // Get plan-based date limits
     const planRestriction = await getPlanDateRestriction(req.session.userId);
@@ -612,12 +613,55 @@ export async function registerRoutes(
       monthlyOrderCount: user.monthlyOrderCount ?? 0,
       orderLimit, // null means unlimited
       canUseTokenConnection: user.canUseTokenConnection ?? false,
+      // Usage-based pricing info
+      usageStatus: {
+        ...usageStatus,
+        planPrices: {
+          free: { price: 0, limit: 100 },
+          basic: { price: 499, limit: 400 },
+          growth: { price: 1499, limit: 1500 },
+          pro: { price: 2999, limit: 5000 },
+        },
+      },
       // Date-range paywall info
       maxDataDays: planRestriction.maxDays,
       baseDays: planRestriction.baseDays,
       bonusDays: planRestriction.bonusDays,
       planExpired: planRestriction.planExpired,
       earliestDataDate: planRestriction.earliestDate.toISOString(),
+    });
+  });
+
+  // Get detailed usage status for pricing/billing
+  app.get("/api/usage-status", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+    
+    const user = await storage.getUser(req.session.userId);
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+    
+    const usageStatus = storage.getUsageStatus(user);
+    const canCreate = storage.canCreateOrder(user, user.monthlyOrderCount || 0);
+    
+    res.json({
+      ...usageStatus,
+      canCreateOrders: canCreate.allowed,
+      warning: canCreate.warning,
+      reason: canCreate.reason,
+      planPrices: {
+        free: { price: 0, limit: 100, name: 'Free' },
+        basic: { price: 499, limit: 400, name: 'Basic' },
+        growth: { price: 1499, limit: 1500, name: 'Growth', popular: true },
+        pro: { price: 2999, limit: 5000, name: 'Pro', fairUsage: true },
+        custom: { price: null, limit: null, name: 'Custom' },
+      },
+      recommendedPlan: usageStatus.orderCount > 5000 ? 'custom' :
+                       usageStatus.orderCount > 1500 ? 'pro' :
+                       usageStatus.orderCount > 400 ? 'growth' :
+                       usageStatus.orderCount > 100 ? 'basic' : 'free',
     });
   });
 

@@ -766,16 +766,76 @@ export type InsertHourlyBillingLog = z.infer<typeof insertHourlyBillingLogSchema
 export type PaygicPayment = typeof paygicPayments.$inferSelect;
 export type InsertPaygicPayment = z.infer<typeof insertPaygicPaymentSchema>;
 
-// Plan pricing constants (INR)
+// Plan pricing constants (INR) - Usage-based on monthly order volume
 export const PLAN_PRICES_INR = {
   free: 0,
-  starter: 999,
-  pro: 1999,
+  basic: 499,
+  growth: 1499,
+  pro: 2999,
+  custom: 0, // Custom pricing handled manually
 } as const;
 
-// Date range limits by plan (in days)
+// Monthly order limits by plan
+export const PLAN_ORDER_LIMITS = {
+  free: 100,
+  basic: 400,
+  growth: 1500,
+  pro: 5000, // Fair usage limit
+  custom: Infinity, // No limit for custom plans
+} as const;
+
+// Plan types
+export type PlanType = 'free' | 'basic' | 'growth' | 'pro' | 'custom';
+
+// Date range limits by plan (in days) - Legacy, kept for backwards compatibility
 export const PLAN_DATE_RANGE_LIMITS = {
   free: 7,      // Last 7 days only
-  starter: 30,  // Last 30 days
+  basic: 30,    // Last 30 days
+  growth: 90,   // Last 90 days
   pro: null,    // Unlimited
+  custom: null, // Unlimited
 } as const;
+
+// Get recommended plan based on order count
+export function getRecommendedPlan(orderCount: number): PlanType {
+  if (orderCount <= PLAN_ORDER_LIMITS.free) return 'free';
+  if (orderCount <= PLAN_ORDER_LIMITS.basic) return 'basic';
+  if (orderCount <= PLAN_ORDER_LIMITS.growth) return 'growth';
+  if (orderCount <= PLAN_ORDER_LIMITS.pro) return 'pro';
+  return 'custom';
+}
+
+// Get usage percentage for current plan
+export function getUsagePercentage(orderCount: number, plan: PlanType): number {
+  const limit = PLAN_ORDER_LIMITS[plan];
+  if (limit === Infinity) return 0;
+  return Math.round((orderCount / limit) * 100);
+}
+
+// Check if user has exceeded their plan limit
+export function hasExceededPlanLimit(orderCount: number, plan: PlanType): boolean {
+  const limit = PLAN_ORDER_LIMITS[plan];
+  if (limit === Infinity) return false;
+  return orderCount > limit;
+}
+
+// Check if user is approaching limit (80% threshold)
+export function isApproachingLimit(orderCount: number, plan: PlanType): boolean {
+  const limit = PLAN_ORDER_LIMITS[plan];
+  if (limit === Infinity) return false;
+  return orderCount >= limit * 0.8 && orderCount <= limit;
+}
+
+// Check if user is in soft limit zone (100-110%)
+export function isInSoftLimitZone(orderCount: number, plan: PlanType): boolean {
+  const limit = PLAN_ORDER_LIMITS[plan];
+  if (limit === Infinity) return false;
+  return orderCount > limit && orderCount <= limit * 1.1;
+}
+
+// Check if hard limit reached (>110%)
+export function hasReachedHardLimit(orderCount: number, plan: PlanType): boolean {
+  const limit = PLAN_ORDER_LIMITS[plan];
+  if (limit === Infinity) return false;
+  return orderCount > limit * 1.1;
+}

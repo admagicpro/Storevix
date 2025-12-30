@@ -124,7 +124,8 @@ export interface IStorage {
   getUserOrderLimit(plan: string): number | null;
   isUserOnTrial(user: User): boolean;
   getEffectivePlan(user: User): string;
-  canCreateOrder(user: User, currentOrderCount: number): { allowed: boolean; reason?: string };
+  canCreateOrder(user: User, currentOrderCount: number): { allowed: boolean; reason?: string; warning?: string };
+  getUsageStatus(user: User): { plan: string; orderCount: number; orderLimit: number | null; usagePercent: number; status: 'normal' | 'warning' | 'soft_limit' | 'hard_limit'; resetDate: Date };
   updateUserPassword(userId: string, hashedPassword: string): Promise<void>;
   updateUserTokenPermission(userId: string, canUseTokenConnection: boolean): Promise<User | undefined>;
   deleteUser(userId: string): Promise<void>;
@@ -445,23 +446,90 @@ export class DatabaseStorage implements IStorage {
     return true;
   }
 
-  canCreateOrder(user: User, currentOrderCount: number): { allowed: boolean; reason?: string } {
+  canCreateOrder(user: User, currentOrderCount: number): { allowed: boolean; reason?: string; warning?: string } {
     const effectivePlan = this.getEffectivePlan(user);
     const limit = this.getUserOrderLimit(effectivePlan);
     
-    // null = unlimited
+    // null = unlimited (custom plan)
     if (limit === null) {
       return { allowed: true };
     }
     
-    if (currentOrderCount >= limit) {
+    const usagePercent = (currentOrderCount / limit) * 100;
+    
+    // Hard limit: >110% - block new orders
+    if (usagePercent > 110) {
       return { 
         allowed: false, 
-        reason: `Order limit of ${limit} reached for ${effectivePlan} plan. Upgrade to continue.`
+        reason: `Order limit exceeded (${currentOrderCount}/${limit}). Please upgrade to continue syncing orders.`
+      };
+    }
+    
+    // Soft limit: 100-110% - allow but warn strongly
+    if (usagePercent > 100) {
+      return { 
+        allowed: true, 
+        warning: `You've exceeded your ${effectivePlan} plan limit (${currentOrderCount}/${limit}). Upgrade now to avoid sync pause.`
+      };
+    }
+    
+    // Warning: 80-100% - approaching limit
+    if (usagePercent >= 80) {
+      return { 
+        allowed: true, 
+        warning: `You're at ${Math.round(usagePercent)}% of your monthly order limit (${currentOrderCount}/${limit}).`
       };
     }
     
     return { allowed: true };
+  }
+
+  getUsageStatus(user: User): { 
+    plan: string;
+    orderCount: number;
+    orderLimit: number | null;
+    usagePercent: number;
+    status: 'normal' | 'warning' | 'soft_limit' | 'hard_limit';
+    resetDate: Date;
+  } {
+    const effectivePlan = this.getEffectivePlan(user);
+    const limit = this.getUserOrderLimit(effectivePlan);
+    const orderCount = user.monthlyOrderCount || 0;
+    const resetDate = new Date(user.orderCountResetAt);
+    
+    // Add 30 days for next reset
+    resetDate.setDate(resetDate.getDate() + 30);
+    
+    if (limit === null) {
+      return {
+        plan: effectivePlan,
+        orderCount,
+        orderLimit: null,
+        usagePercent: 0,
+        status: 'normal',
+        resetDate,
+      };
+    }
+    
+    const usagePercent = Math.round((orderCount / limit) * 100);
+    let status: 'normal' | 'warning' | 'soft_limit' | 'hard_limit' = 'normal';
+    
+    if (usagePercent > 110) {
+      status = 'hard_limit';
+    } else if (usagePercent > 100) {
+      status = 'soft_limit';
+    } else if (usagePercent >= 80) {
+      status = 'warning';
+    }
+    
+    return {
+      plan: effectivePlan,
+      orderCount,
+      orderLimit: limit,
+      usagePercent,
+      status,
+      resetDate,
+    };
   }
 
   async incrementOrderCount(userId: string): Promise<number> {
@@ -535,14 +603,23 @@ export class DatabaseStorage implements IStorage {
   }
 
   getUserOrderLimit(plan: string): number | null {
+    // New usage-based pricing with order limits
     switch (plan) {
       case 'free':
-        return 500;
-      case 'starter':
+        return 100;
+      case 'basic':
+        return 400;
+      case 'growth':
+        return 1500;
       case 'pro':
-        return null; // null = unlimited
+        return 5000; // Fair usage limit
+      case 'custom':
+        return null; // Unlimited for custom plans
+      // Legacy plan mappings
+      case 'starter':
+        return 400; // Map to basic
       default:
-        return 500;
+        return 100;
     }
   }
 
@@ -554,9 +631,12 @@ export class DatabaseStorage implements IStorage {
   getEffectivePlan(user: User): string {
     // If on active trial, treat as the trial plan level
     if (this.isUserOnTrial(user)) {
-      return 'starter'; // Trial gives Starter benefits
+      return 'growth'; // Trial gives Growth benefits
     }
-    return user.plan || 'free';
+    // Map legacy plans to new plans
+    const plan = user.plan || 'free';
+    if (plan === 'starter') return 'basic';
+    return plan;
   }
 
   // Stores
