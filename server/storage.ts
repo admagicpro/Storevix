@@ -158,6 +158,7 @@ export interface IStorage {
 
   // Orders
   getOrders(storeId: number): Promise<Order[]>;
+  getOrdersByDateRange(storeId: number, startDate: Date, endDate: Date): Promise<Order[]>;
   getOrdersWithTrackingNumber(storeId: number): Promise<Order[]>;
   getOrder(id: number): Promise<Order | undefined>;
   getOrderByOrderId(storeId: number, orderId: string): Promise<Order | undefined>;
@@ -665,6 +666,16 @@ export class DatabaseStorage implements IStorage {
   async getOrders(storeId: number): Promise<Order[]> {
     return db.select().from(schema.orders)
       .where(eq(schema.orders.storeId, storeId))
+      .orderBy(desc(schema.orders.orderDate));
+  }
+
+  async getOrdersByDateRange(storeId: number, startDate: Date, endDate: Date): Promise<Order[]> {
+    return db.select().from(schema.orders)
+      .where(and(
+        eq(schema.orders.storeId, storeId),
+        gte(schema.orders.orderDate, startDate),
+        lte(schema.orders.orderDate, endDate)
+      ))
       .orderBy(desc(schema.orders.orderDate));
   }
 

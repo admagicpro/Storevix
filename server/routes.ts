@@ -5495,53 +5495,62 @@ export async function registerRoutes(
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
     }
-    const products = await storage.getProducts(storeId);
     
-    // Get order counts per product - count by both shopifyProductId and title
-    const orders = await storage.getOrders(storeId);
-    const productOrderCounts: Record<string, number> = {};
-    const productTitleCounts: Record<string, number> = {};
-    
-    for (const order of orders) {
-      let items = order.items as any;
-      // Handle both string (JSON) and array formats
-      if (typeof items === 'string') {
-        try {
-          items = JSON.parse(items);
-        } catch {
-          continue;
-        }
-      }
-      if (Array.isArray(items)) {
-        for (const item of items) {
-          const productId = item.productId || item.product_id;
-          const title = item.title || item.name;
-          const qty = item.quantity || 1;
-          
-          if (productId) {
-            productOrderCounts[String(productId)] = (productOrderCounts[String(productId)] || 0) + qty;
-          }
-          if (title) {
-            productTitleCounts[title.toLowerCase()] = (productTitleCounts[title.toLowerCase()] || 0) + qty;
+    try {
+      const products = await storage.getProducts(storeId);
+      
+      // Get order counts per product - use recent orders only (last 90 days) to avoid 507 errors
+      const endDate = new Date();
+      const startDate = new Date(endDate.getTime() - 90 * 24 * 60 * 60 * 1000);
+      const orders = await storage.getOrdersByDateRange(storeId, startDate, endDate);
+      
+      const productOrderCounts: Record<string, number> = {};
+      const productTitleCounts: Record<string, number> = {};
+      
+      for (const order of orders) {
+        let items = order.items as any;
+        // Handle both string (JSON) and array formats
+        if (typeof items === 'string') {
+          try {
+            items = JSON.parse(items);
+          } catch {
+            continue;
           }
         }
+        if (Array.isArray(items)) {
+          for (const item of items) {
+            const productId = item.productId || item.product_id;
+            const title = item.title || item.name;
+            const qty = item.quantity || 1;
+            
+            if (productId) {
+              productOrderCounts[String(productId)] = (productOrderCounts[String(productId)] || 0) + qty;
+            }
+            if (title) {
+              productTitleCounts[title.toLowerCase()] = (productTitleCounts[title.toLowerCase()] || 0) + qty;
+            }
+          }
+        }
       }
+      
+      // Add order counts to products and sort by order count (highest first)
+      const productsWithCounts = products.map((product: any) => {
+        // Try matching by shopifyProductId first, then by title
+        const countById = productOrderCounts[String(product.shopifyProductId)] || 0;
+        const countByTitle = productTitleCounts[product.title?.toLowerCase()] || 0;
+        return {
+          ...product,
+          orderCount: Math.max(countById, countByTitle),
+        };
+      });
+      
+      productsWithCounts.sort((a: any, b: any) => b.orderCount - a.orderCount);
+      
+      res.json(productsWithCounts);
+    } catch (error) {
+      console.error("Products fetch error:", error);
+      res.status(500).json({ error: "Failed to fetch products" });
     }
-    
-    // Add order counts to products and sort by order count (highest first)
-    const productsWithCounts = products.map((product: any) => {
-      // Try matching by shopifyProductId first, then by title
-      const countById = productOrderCounts[String(product.shopifyProductId)] || 0;
-      const countByTitle = productTitleCounts[product.title?.toLowerCase()] || 0;
-      return {
-        ...product,
-        orderCount: Math.max(countById, countByTitle),
-      };
-    });
-    
-    productsWithCounts.sort((a: any, b: any) => b.orderCount - a.orderCount);
-    
-    res.json(productsWithCounts);
   });
 
   app.get("/api/products/missing-cogs", async (req, res) => {
@@ -7551,8 +7560,8 @@ export async function registerRoutes(
   // Product Performance Analytics - product-wise profitability with state breakdown
   app.get("/api/analytics/product-performance", async (req, res) => {
     const storeIdStr = req.query.storeId as string;
-    const startDate = req.query.startDate as string;
-    const endDate = req.query.endDate as string;
+    const startDateParam = req.query.startDate as string;
+    const endDateParam = req.query.endDate as string;
     
     if (!storeIdStr) {
       return res.status(400).json({ error: "Store ID is required" });
@@ -7561,22 +7570,18 @@ export async function registerRoutes(
     const storeId = parseInt(storeIdStr, 10);
     
     try {
-      let orders = await storage.getOrders(storeId);
+      // Use date range filtering at database level to avoid 507 errors
+      const endDate = endDateParam ? new Date(endDateParam) : new Date();
+      endDate.setHours(23, 59, 59, 999);
+      // Default to 90 days if no start date provided
+      const startDate = startDateParam ? new Date(startDateParam) : new Date(endDate.getTime() - 90 * 24 * 60 * 60 * 1000);
+      
+      const orders = await storage.getOrdersByDateRange(storeId, startDate, endDate);
       const dbProducts = await storage.getProducts(storeId);
       const productCogsMap = new Map<string, string>();
       dbProducts.forEach(p => {
         if (p.cogs) productCogsMap.set(p.productId, String(p.cogs));
       });
-      
-      if (startDate) {
-        const start = new Date(startDate);
-        orders = orders.filter(o => new Date(o.orderDate) >= start);
-      }
-      if (endDate) {
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
-        orders = orders.filter(o => new Date(o.orderDate) <= end);
-      }
       
       const finalizedOrders = orders.filter(o => 
         ['delivered', 'rto', 'ndr', 'lost'].includes(o.status.toLowerCase())
@@ -7829,8 +7834,8 @@ export async function registerRoutes(
   // Potential Products - Find products getting organic orders (not being advertised)
   app.get("/api/analytics/potential-products", async (req, res) => {
     const storeIdStr = req.query.storeId as string;
-    const startDate = req.query.startDate as string;
-    const endDate = req.query.endDate as string;
+    const startDateParam = req.query.startDate as string;
+    const endDateParam = req.query.endDate as string;
     
     if (!storeIdStr) {
       return res.status(400).json({ error: "Store ID is required" });
@@ -7840,7 +7845,13 @@ export async function registerRoutes(
     
     try {
       const store = await storage.getStore(storeId);
-      const orders = await storage.getOrders(storeId);
+      
+      // Use date range filtering at database level to avoid 507 errors
+      const end = endDateParam ? new Date(endDateParam) : new Date();
+      end.setHours(23, 59, 59, 999);
+      const start = startDateParam ? new Date(startDateParam) : new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
+      
+      const filteredOrders = await storage.getOrdersByDateRange(storeId, start, end);
       const products = await storage.getProducts(storeId);
       
       // Check Meta Ads connection
@@ -7863,16 +7874,6 @@ export async function registerRoutes(
           // Continue without Meta data
         }
       }
-      
-      const end = endDate ? new Date(endDate) : new Date();
-      end.setHours(23, 59, 59, 999);
-      const start = startDate ? new Date(startDate) : new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
-      
-      // Filter orders in date range
-      const filteredOrders = orders.filter(o => {
-        const orderDate = new Date(o.orderDate);
-        return orderDate >= start && orderDate <= end;
-      });
       
       // Track product stats: total orders, active days
       const productStats = new Map<string, { 
