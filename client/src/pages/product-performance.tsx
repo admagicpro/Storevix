@@ -356,8 +356,8 @@ export default function ProductPerformance() {
             <div className="space-y-2">
               <div className="flex items-center gap-1 px-2 py-1.5 bg-muted/50 rounded-lg text-[10px] font-medium text-muted-foreground">
                 <span className="w-5"></span>
-                <span className="min-w-[100px]"><SortButton field="name" label="Product" /></span>
-                <span className="w-24 text-center">COGS</span>
+                <span className="w-[140px]"><SortButton field="name" label="Product" /></span>
+                <span className="w-20 text-center">COGS</span>
                 <div className="flex-1" />
                 <span className="w-9 text-center">Total</span>
                 <span className="w-9 text-center text-slate-500">New</span>
@@ -390,31 +390,31 @@ export default function ProductPerformance() {
                             )} 
                           />
                         </div>
-                        <div className="flex items-center gap-2 min-w-[100px]">
+                        <div className="flex items-center gap-2 w-[140px]">
                           {product.image ? (
                             <img 
                               src={product.image} 
                               alt="" 
-                              className="h-8 w-8 rounded object-cover flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all" 
+                              className="h-7 w-7 rounded object-cover flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all" 
                               onClick={(e) => { e.stopPropagation(); setZoomedImage({ url: product.image, name: product.name }); }}
                             />
                           ) : (
-                            <div className="h-8 w-8 rounded bg-muted flex items-center justify-center flex-shrink-0">
-                              <Package className="h-4 w-4 text-muted-foreground" />
+                            <div className="h-7 w-7 rounded bg-muted flex items-center justify-center flex-shrink-0">
+                              <Package className="h-3.5 w-3.5 text-muted-foreground" />
                             </div>
                           )}
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <span className="font-medium text-sm truncate max-w-[90px]">{truncateText(product.name, 14)}</span>
+                              <span className="font-medium text-xs truncate max-w-[90px]">{truncateText(product.name, 12)}</span>
                             </TooltipTrigger>
-                            {product.name.length > 14 && (
+                            {product.name.length > 12 && (
                               <TooltipContent side="top" className="max-w-[280px]">
                                 <p className="text-xs">{product.name}</p>
                               </TooltipContent>
                             )}
                           </Tooltip>
                         </div>
-                        <div className="w-24" onClick={(e) => e.stopPropagation()}>
+                        <div className="w-20" onClick={(e) => e.stopPropagation()}>
                           {editingCogs[product.productId] ? (
                             <div className={cn(
                               "flex items-center gap-1 rounded-lg transition-all duration-300",
