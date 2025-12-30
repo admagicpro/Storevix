@@ -1,0 +1,111 @@
+Perfect 👍
+Here is a clear, copy-paste ready Replit prompt that explains Storevix pricing logic, rules, and edge cases so Replit can implement it without confusion.
+
+⸻
+
+📌 Replit Prompt – Storevix Pricing & Billing Logic
+
+Context:
+We are building Storevix, a Shopify profit analytics SaaS for Indian D2C brands.
+Pricing is usage-based on monthly order volume, not feature-based.
+
+⸻
+
+🔢 Pricing Plans (India-First)
+
+1️⃣ Free Plan
+	•	Price: ₹0 / month
+	•	Order limit: 100 orders / month
+	•	Features: Full core profit analytics (COD + prepaid)
+	•	Purpose: Trial & onboarding
+
+⸻
+
+2️⃣ Basic Plan
+	•	Price: ₹499 / month
+	•	Order limit: 400 orders / month
+	•	Same features as Free + better sync frequency
+
+⸻
+
+3️⃣ Growth Plan (Most Popular)
+	•	Price: ₹1,499 / month
+	•	Order limit: 1,500 orders / month
+	•	Faster sync
+	•	Priority support badge
+	•	This is the default highlighted plan
+
+⸻
+
+4️⃣ Pro Plan
+	•	Price: ₹2,999 / month
+	•	Unlimited orders with Fair Usage
+	•	Fair usage limit: up to 5,000 orders / month
+	•	If orders exceed 5,000 → user must move to Custom Plan
+
+⸻
+
+⚠️ Custom Plan Rule
+	•	If monthly orders > 5,000
+	•	Automatically:
+	•	Pause further order sync OR
+	•	Show “Contact Sales” banner
+	•	Pricing handled manually (enterprise / agency users)
+
+⸻
+
+🔁 Billing Cycle Logic
+	•	Order count resets monthly based on subscription start date
+	•	Orders counted from:
+	•	Shopify webhooks (primary)
+	•	API fallback sync (secondary)
+
+⸻
+
+🚨 Usage Alerts (UX Rules)
+	•	Show warning at 80% usage
+	•	Soft limit till 110% usage
+	•	Hard stop or upgrade prompt after soft limit
+
+⸻
+
+🧮 Plan Eligibility Logic (Pseudo)
+
+if orders <= 100 → Free
+else if orders <= 400 → Basic
+else if orders <= 1500 → Growth
+else if orders <= 5000 → Pro
+else → Custom Plan
+
+
+⸻
+
+🧠 Important Notes
+	•	No feature gating between plans
+	•	Upgrade is based ONLY on order volume
+	•	“Unlimited” plan must clearly mention Fair Usage (5,000 orders)
+
+⸻
+
+🎯 Goal
+	•	Make pricing affordable for Indian D2C founders
+	•	Push most users naturally to ₹1,499–₹1,999 ARPU
+	•	Keep logic simple and transparent
+
+⸻
+
+🧾 Output Needed from Replit
+	1.	Pricing enforcement logic
+	2.	Monthly order counter
+	3.	Upgrade prompts & warnings
+	4.	Custom plan handling flow
+
+⸻
+
+If you want, next I can also give:
+	•	Stripe / Razorpay product IDs
+	•	UI pricing page text
+	•	Upgrade modal copy
+	•	Database schema for usage tracking
+
+Just say next 🚀
