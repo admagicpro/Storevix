@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://storevix.com/sitemap.xml
+
+# Allow all crawlers to index the site
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+# Block admin paths from indexing
+Disallow: /admin
+Disallow: /admin-login
+Disallow: /api/
