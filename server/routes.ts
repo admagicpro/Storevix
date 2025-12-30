@@ -5491,57 +5491,78 @@ export async function registerRoutes(
 
   // Products
   app.get("/api/products", async (req, res) => {
-    const storeId = parseInt(req.query.storeId as string);
-    if (!storeId) {
-      return res.status(400).json({ error: "storeId is required" });
-    }
-    const products = await storage.getProducts(storeId);
-    
-    // Get order counts per product - count by both shopifyProductId and title
-    const orders = await storage.getOrders(storeId);
-    const productOrderCounts: Record<string, number> = {};
-    const productTitleCounts: Record<string, number> = {};
-    
-    for (const order of orders) {
-      let items = order.items as any;
-      // Handle both string (JSON) and array formats
-      if (typeof items === 'string') {
-        try {
-          items = JSON.parse(items);
-        } catch {
-          continue;
-        }
+    try {
+      const storeId = parseInt(req.query.storeId as string);
+      if (!storeId) {
+        return res.status(400).json({ error: "storeId is required" });
       }
-      if (Array.isArray(items)) {
-        for (const item of items) {
-          const productId = item.productId || item.product_id;
-          const title = item.title || item.name;
-          const qty = item.quantity || 1;
-          
-          if (productId) {
-            productOrderCounts[String(productId)] = (productOrderCounts[String(productId)] || 0) + qty;
-          }
-          if (title) {
-            productTitleCounts[title.toLowerCase()] = (productTitleCounts[title.toLowerCase()] || 0) + qty;
+      
+      // Get products with pagination to avoid 507 response too large error
+      const limit = parseInt(req.query.limit as string) || 500;
+      const offset = parseInt(req.query.offset as string) || 0;
+      
+      const products = await storage.getProducts(storeId);
+      
+      // Get order counts per product - use paginated orders to avoid large response
+      const ordersResult = await storage.getOrdersPaginated(storeId, { page: 1, limit: 1000 });
+      const orders = ordersResult.orders;
+      const productOrderCounts: Record<string, number> = {};
+      const productTitleCounts: Record<string, number> = {};
+      
+      for (const order of orders) {
+        let items = order.items as any;
+        // Handle both string (JSON) and array formats
+        if (typeof items === 'string') {
+          try {
+            items = JSON.parse(items);
+          } catch {
+            continue;
           }
         }
+        if (Array.isArray(items)) {
+          for (const item of items) {
+            const productId = item.productId || item.product_id;
+            const title = item.title || item.name;
+            const qty = item.quantity || 1;
+            
+            if (productId) {
+              productOrderCounts[String(productId)] = (productOrderCounts[String(productId)] || 0) + qty;
+            }
+            if (title) {
+              productTitleCounts[title.toLowerCase()] = (productTitleCounts[title.toLowerCase()] || 0) + qty;
+            }
+          }
+        }
       }
+      
+      // Add order counts to products and sort by order count (highest first)
+      const productsWithCounts = products.map((product: any) => {
+        // Try matching by shopifyProductId first, then by title
+        const countById = productOrderCounts[String(product.shopifyProductId)] || 0;
+        const countByTitle = productTitleCounts[product.title?.toLowerCase()] || 0;
+        return {
+          ...product,
+          orderCount: Math.max(countById, countByTitle),
+        };
+      });
+      
+      productsWithCounts.sort((a: any, b: any) => b.orderCount - a.orderCount);
+      
+      // Apply pagination
+      const paginatedProducts = productsWithCounts.slice(offset, offset + limit);
+      
+      res.json(paginatedProducts);
+    } catch (error: any) {
+      console.error("Products fetch error:", error);
+      // Check for Neon 507 error (response too large)
+      if (error.message?.includes('507') || error.message?.includes('too large')) {
+        return res.status(507).json({ 
+          error: "Too much data to fetch. Please use pagination parameters.",
+          suggestion: "Add ?limit=100&offset=0 to your request"
+        });
+      }
+      res.status(500).json({ error: "Failed to fetch products" });
     }
-    
-    // Add order counts to products and sort by order count (highest first)
-    const productsWithCounts = products.map((product: any) => {
-      // Try matching by shopifyProductId first, then by title
-      const countById = productOrderCounts[String(product.shopifyProductId)] || 0;
-      const countByTitle = productTitleCounts[product.title?.toLowerCase()] || 0;
-      return {
-        ...product,
-        orderCount: Math.max(countById, countByTitle),
-      };
-    });
-    
-    productsWithCounts.sort((a: any, b: any) => b.orderCount - a.orderCount);
-    
-    res.json(productsWithCounts);
   });
 
   app.get("/api/products/missing-cogs", async (req, res) => {
