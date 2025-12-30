@@ -1,12 +1,11 @@
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
-import { MapPin, Package, PackageSearch, Rocket } from "lucide-react";
+import { MapPin, Package, PackageSearch } from "lucide-react";
 
 const navItems = [
   { href: "/intelligence/products", label: "Products", icon: Package },
   { href: "/intelligence/state", label: "States", icon: MapPin },
   { href: "/intelligence/inventory", label: "Inventory", icon: PackageSearch },
-  { href: "/intelligence/potential", label: "Potential", icon: Rocket },
 ];
 
 export function IntelligenceNav() {

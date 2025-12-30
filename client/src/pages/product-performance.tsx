@@ -349,21 +349,21 @@ export default function ProductPerformance() {
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="flex items-center gap-3 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground overflow-x-auto">
-                <span className="w-6"></span>
-                <span className="min-w-[120px]"><SortButton field="name" label="Product" /></span>
-                <span className="w-28 text-center">COGS</span>
+              <div className="flex items-center gap-1 px-2 py-1.5 bg-muted/50 rounded-lg text-[10px] font-medium text-muted-foreground">
+                <span className="w-5"></span>
+                <span className="min-w-[100px]"><SortButton field="name" label="Product" /></span>
+                <span className="w-20 text-center">COGS</span>
                 <div className="flex-1" />
-                <span className="w-12 text-center">Total</span>
-                <span className="w-12 text-center text-slate-500">Created</span>
-                <span className="w-12 text-center text-purple-600 dark:text-purple-400">Manif.</span>
-                <span className="w-12 text-center text-blue-600 dark:text-blue-400">Transit</span>
-                <span className="w-12 text-center"><SortButton field="delivered" label="Del" /></span>
-                <span className="w-12 text-center"><SortButton field="rto" label="RTO" /></span>
-                <span className="w-12 text-center text-orange-600 dark:text-orange-400">NDR</span>
-                <span className="w-12 text-center text-gray-500">Cancel</span>
-                <span className="w-14 text-center"><SortButton field="deliveryRate" label="Del %" /></span>
-                <span className="w-16 text-center"><SortButton field="netProfit" label="Profit" /></span>
+                <span className="w-9 text-center">Total</span>
+                <span className="w-9 text-center text-slate-500">New</span>
+                <span className="w-9 text-center text-purple-600 dark:text-purple-400">Manif</span>
+                <span className="w-9 text-center text-blue-600 dark:text-blue-400">Trans</span>
+                <span className="w-9 text-center"><SortButton field="delivered" label="Del" /></span>
+                <span className="w-9 text-center"><SortButton field="rto" label="RTO" /></span>
+                <span className="w-9 text-center text-orange-600 dark:text-orange-400">NDR</span>
+                <span className="w-9 text-center text-gray-500">Canc</span>
+                <span className="w-10 text-center"><SortButton field="deliveryRate" label="Del%" /></span>
+                <span className="w-14 text-center"><SortButton field="netProfit" label="Profit" /></span>
               </div>
               <ScrollArea className="h-[500px]">
                 <div className="space-y-1">
@@ -371,31 +371,31 @@ export default function ProductPerformance() {
                     <div key={product.productId}>
                       <div
                         className={cn(
-                          "flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
+                          "flex items-center gap-1 px-2 py-2 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
                           expandedProducts.has(product.productId) && "bg-muted/30"
                         )}
                         onClick={() => toggleExpanded(product.productId)}
                         data-testid={`product-row-${idx}`}
                       >
-                        <div className="w-6 flex items-center justify-center">
+                        <div className="w-5 flex items-center justify-center">
                           <ChevronRight 
                             className={cn(
-                              "h-4 w-4 text-muted-foreground transition-transform",
+                              "h-3 w-3 text-muted-foreground transition-transform",
                               expandedProducts.has(product.productId) && "rotate-90"
                             )} 
                           />
                         </div>
-                        <div className="flex items-center gap-3 min-w-[140px]">
+                        <div className="flex items-center gap-2 min-w-[100px]">
                           {product.image ? (
                             <img 
                               src={product.image} 
                               alt="" 
-                              className="h-10 w-10 rounded-lg object-cover flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all" 
+                              className="h-8 w-8 rounded object-cover flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all" 
                               onClick={(e) => { e.stopPropagation(); setZoomedImage({ url: product.image, name: product.name }); }}
                             />
                           ) : (
-                            <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
-                              <Package className="h-5 w-5 text-muted-foreground" />
+                            <div className="h-8 w-8 rounded bg-muted flex items-center justify-center flex-shrink-0">
+                              <Package className="h-4 w-4 text-muted-foreground" />
                             </div>
                           )}
                           <Tooltip>
@@ -409,7 +409,7 @@ export default function ProductPerformance() {
                             )}
                           </Tooltip>
                         </div>
-                        <div className="w-32" onClick={(e) => e.stopPropagation()}>
+                        <div className="w-20" onClick={(e) => e.stopPropagation()}>
                           {editingCogs[product.productId] ? (
                             <div className={cn(
                               "flex items-center gap-1 rounded-lg px-1 transition-all duration-300",
@@ -474,52 +474,41 @@ export default function ProductPerformance() {
                           )}
                         </div>
                         <div className="flex-1" />
-                        <div className="w-12 text-sm text-center">
+                        <div className="w-9 text-xs text-center">
                           <span className="font-semibold">{product.total}</span>
                         </div>
-                        <div className="w-12 text-sm text-center">
+                        <div className="w-9 text-xs text-center">
                           <span className="text-slate-500 font-semibold">{product.created || 0}</span>
                         </div>
-                        <div className="w-12 text-sm text-center">
+                        <div className="w-9 text-xs text-center">
                           <span className="text-purple-600 dark:text-purple-400 font-semibold">{product.manifested || 0}</span>
                         </div>
-                        <div className="w-12 text-sm text-center">
+                        <div className="w-9 text-xs text-center">
                           <span className="text-blue-600 dark:text-blue-400 font-semibold">{product.inTransit || 0}</span>
                         </div>
-                        <div className="w-12 text-sm text-center">
+                        <div className="w-9 text-xs text-center">
                           <span className="text-green-600 dark:text-green-400 font-semibold">{product.delivered}</span>
                         </div>
-                        <div className="w-12 text-sm text-center">
+                        <div className="w-9 text-xs text-center">
                           <span className="text-red-600 dark:text-red-400 font-semibold">{product.rto}</span>
                         </div>
-                        <div className="w-12 text-sm text-center">
+                        <div className="w-9 text-xs text-center">
                           <span className="text-orange-600 dark:text-orange-400 font-semibold">{product.ndr}</span>
                         </div>
-                        <div className="w-12 text-sm text-center">
+                        <div className="w-9 text-xs text-center">
                           <span className="text-gray-500 font-semibold">{product.cancelled || 0}</span>
                         </div>
-                        <div className="w-14 flex flex-col gap-1">
-                          <div className="flex items-center justify-center text-xs">
-                            <span className={cn(
-                              "font-semibold",
-                              product.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
-                              product.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
-                              "text-red-600 dark:text-red-400"
-                            )}>
-                              {product.deliveryRate.toFixed(1)}%
-                            </span>
-                          </div>
-                          <Progress 
-                            value={product.deliveryRate} 
-                            className={cn(
-                              "h-1.5",
-                              product.deliveryRate >= 70 ? "[&>div]:bg-green-500" :
-                              product.deliveryRate >= 50 ? "[&>div]:bg-yellow-500" :
-                              "[&>div]:bg-red-500"
-                            )}
-                          />
+                        <div className="w-10 text-xs text-center">
+                          <span className={cn(
+                            "font-semibold",
+                            product.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
+                            product.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
+                            "text-red-600 dark:text-red-400"
+                          )}>
+                            {product.deliveryRate.toFixed(0)}%
+                          </span>
                         </div>
-                        <div className="w-16 text-sm text-center">
+                        <div className="w-14 text-xs text-center">
                           <span className={cn(
                             "font-semibold",
                             product.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
