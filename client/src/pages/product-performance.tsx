@@ -423,7 +423,7 @@ export default function ProductPerformance() {
                               {editingCogs[product.productId].showSuccess ? (
                                 <div className="flex items-center gap-1 px-2 py-1 text-green-600 dark:text-green-400">
                                   <Check className="h-3 w-3" />
-                                  <span className="text-xs font-medium">₹{editingCogs[product.productId].value}</span>
+                                  <span className="text-xs font-medium">₹{Math.round(parseFloat(editingCogs[product.productId].value || '0'))}</span>
                                 </div>
                               ) : (
                                 <>
@@ -479,7 +479,7 @@ export default function ProductPerformance() {
                                 product.cogs ? "border-transparent font-medium bg-muted/50" : "border-dashed border-muted-foreground/40 text-muted-foreground hover:border-primary"
                               )}
                             >
-                              {product.cogs ? `₹${product.cogs}` : '+ Add COGS'}
+                              {product.cogs ? `₹${Math.round(parseFloat(product.cogs))}` : '+ Add COGS'}
                             </button>
                           )}
                         </div>
