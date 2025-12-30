@@ -149,6 +149,7 @@ export interface IStorage {
 
   // Products
   getProducts(storeId: number): Promise<Product[]>;
+  getProductCogsMap(storeId: number): Promise<Map<string, string>>;
   getProduct(id: number): Promise<Product | undefined>;
   getProductByProductId(storeId: number, productId: string): Promise<Product | undefined>;
   getProductsWithoutCogs(storeId: number): Promise<Product[]>;
@@ -620,6 +621,22 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(schema.products)
       .where(eq(schema.products.storeId, storeId))
       .orderBy(desc(schema.products.createdAt));
+  }
+
+  async getProductCogsMap(storeId: number): Promise<Map<string, string>> {
+    const rows = await db.select({
+      productId: schema.products.productId,
+      cogs: schema.products.cogs,
+    }).from(schema.products)
+      .where(eq(schema.products.storeId, storeId));
+    
+    const map = new Map<string, string>();
+    for (const row of rows) {
+      if (row.cogs) {
+        map.set(row.productId, row.cogs);
+      }
+    }
+    return map;
   }
 
   async getProduct(id: number): Promise<Product | undefined> {

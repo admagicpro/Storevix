@@ -7577,11 +7577,7 @@ export async function registerRoutes(
       const startDate = startDateParam ? new Date(startDateParam) : new Date(endDate.getTime() - 90 * 24 * 60 * 60 * 1000);
       
       const orders = await storage.getOrdersByDateRange(storeId, startDate, endDate);
-      const dbProducts = await storage.getProducts(storeId);
-      const productCogsMap = new Map<string, string>();
-      dbProducts.forEach(p => {
-        if (p.cogs) productCogsMap.set(p.productId, String(p.cogs));
-      });
+      const productCogsMap = await storage.getProductCogsMap(storeId);
       
       const finalizedOrders = orders.filter(o => 
         ['delivered', 'rto', 'ndr', 'lost'].includes(o.status.toLowerCase())
