@@ -308,21 +308,15 @@ export default function Landing() {
                 </div>
                 
                 {/* Simulated Chart */}
-                <div className="h-48 bg-gradient-to-br from-background/80 to-muted/20 rounded-xl border border-border/50 flex items-end justify-between p-4 gap-1.5">
+                <div className="h-48 bg-gradient-to-br from-background/80 to-muted/20 rounded-xl border border-border/50 flex items-end justify-around p-4 pb-6 gap-2">
                   {[65, 45, 80, 55, 70, 90, 60, 75, 85, 50, 95, 70].map((height, i) => (
                     <motion.div 
                       key={i} 
-                      className="flex-1 flex flex-col items-center gap-1"
-                      initial={{ scaleY: 0 }}
-                      animate={{ scaleY: 1 }}
-                      transition={{ duration: 0.5, delay: 0.8 + (i * 0.05) }}
-                      style={{ transformOrigin: 'bottom' }}
-                    >
-                      <div 
-                        className="w-full bg-gradient-to-t from-primary to-purple-500 rounded-t-sm"
-                        style={{ height: `${height}%` }}
-                      />
-                    </motion.div>
+                      className="flex-1 max-w-8 bg-gradient-to-t from-primary to-purple-500 rounded-t-md"
+                      initial={{ height: 0 }}
+                      animate={{ height: `${height * 1.3}px` }}
+                      transition={{ duration: 0.6, delay: 0.8 + (i * 0.06), ease: "easeOut" }}
+                    />
                   ))}
                 </div>
               </div>
