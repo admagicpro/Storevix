@@ -189,6 +189,12 @@ export default function ProductPerformance() {
       queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/products", storeId] });
       queryClient.invalidateQueries({ queryKey: ["products", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard", storeId] });
+      
+      // Invalidate orders after a short delay to allow background recalculation to complete
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      }, 1500);
     },
     onError: (error: Error, variables) => {
       setEditingCogs(prev => ({

@@ -117,8 +117,14 @@ export default function Analytics() {
       queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/products", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard", storeId] });
       toast.success("COGS updated");
       setEditingCogs({});
+      
+      // Invalidate orders after delay to allow background recalculation
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      }, 1500);
     },
     onError: (error: Error) => {
       toast.error(error.message || "Failed to update COGS");

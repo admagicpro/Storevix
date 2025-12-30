@@ -157,6 +157,12 @@ export default function InventoryPlanner() {
       queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/products", storeId] });
       queryClient.invalidateQueries({ queryKey: ["products", storeId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard", storeId] });
+      
+      // Invalidate orders after delay to allow background recalculation
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      }, 1500);
     },
     onError: (error: Error, { productId }) => {
       setEditingCogs(prev => ({
