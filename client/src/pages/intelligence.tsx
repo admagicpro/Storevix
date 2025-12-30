@@ -26,7 +26,8 @@ import {
   BarChart3,
   PackageSearch,
   AlertCircle,
-  CheckCircle
+  CheckCircle,
+  Check
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useStoreId } from "@/lib/store";
@@ -122,6 +123,12 @@ interface InventoryProduct {
   status: 'critical' | 'low' | 'ok' | 'overstocked';
 }
 
+interface CogsEditState {
+  value: string;
+  isSaving: boolean;
+  showSuccess: boolean;
+}
+
 export default function Intelligence() {
   const [activeTab, setActiveTab] = useState("statePerformance");
   const { storeId, loading: storeLoading } = useStoreId();
@@ -139,7 +146,7 @@ export default function Intelligence() {
   const [expandedProducts, setExpandedProducts] = useState<Set<string>>(new Set());
   const [productSearchQuery, setProductSearchQuery] = useState('');
   
-  const [editingCogs, setEditingCogs] = useState<Record<string, string>>({});
+  const [editingCogs, setEditingCogs] = useState<Record<string, CogsEditState>>({});
   
   const { startDate: stateStartDate, endDate: stateEndDate } = getDateRange(stateDateRange);
   const { startDate: productStartDate, endDate: productEndDate } = getDateRange(productDateRange);
@@ -188,21 +195,41 @@ export default function Intelligence() {
   });
 
   const updateCogsMutation = useMutation({
-    mutationFn: ({ id, cogs }: { id: number; cogs: string }) => {
+    mutationFn: ({ id, cogs, productId }: { id: number; cogs: string; productId: string }) => {
       const numVal = parseFloat(cogs);
       if (isNaN(numVal) || numVal < 0) {
         throw new Error("Invalid COGS value");
       }
       return updateProductCogs(id, cogs);
     },
-    onSuccess: () => {
+    onMutate: ({ productId }) => {
+      setEditingCogs(prev => ({
+        ...prev,
+        [productId]: { ...prev[productId], isSaving: true }
+      }));
+    },
+    onSuccess: (_, { productId, cogs }) => {
       queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId] });
       queryClient.invalidateQueries({ queryKey: ["products", storeId] });
-      toast.success("COGS updated");
-      setEditingCogs({});
+      setEditingCogs(prev => ({
+        ...prev,
+        [productId]: { value: cogs, isSaving: false, showSuccess: true }
+      }));
+      toast.success("COGS saved!", { duration: 2000 });
+      setTimeout(() => {
+        setEditingCogs(prev => {
+          const newState = { ...prev };
+          delete newState[productId];
+          return newState;
+        });
+      }, 800);
     },
-    onError: (error: Error) => {
+    onError: (error: Error, { productId }) => {
+      setEditingCogs(prev => ({
+        ...prev,
+        [productId]: { ...prev[productId], isSaving: false }
+      }));
       toast.error(error.message || "Failed to update COGS");
     }
   });
@@ -532,7 +559,7 @@ export default function Intelligence() {
                     <span className="min-w-[200px]">Product</span>
                     <div className="flex-1" />
                     <SortButton field="dailyRate" label="Daily Rate" currentSort={inventorySort} onSort={(f) => handleSort(f, inventorySort, setInventorySort)} />
-                    <span className="w-20 text-center">COGS</span>
+                    <span className="w-28 text-center">COGS</span>
                     <span className="w-20 text-center">Status</span>
                   </div>
                   <ScrollArea className="h-[500px]">
@@ -562,33 +589,62 @@ export default function Intelligence() {
                             <span className="font-medium">{product.dailyRate.toFixed(1)}</span>
                             <span className="text-xs text-muted-foreground">/day</span>
                           </div>
-                          <div className="w-20">
-                            {editingCogs[product.productId] !== undefined ? (
-                              <div className="flex items-center gap-1">
-                                <Input
-                                  type="number"
-                                  value={editingCogs[product.productId]}
-                                  onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: e.target.value })}
-                                  className="h-7 w-16 text-xs"
-                                  placeholder="₹"
-                                />
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 w-7 p-0"
-                                  onClick={() => {
-                                    updateCogsMutation.mutate({ id: product.id, cogs: editingCogs[product.productId] });
-                                  }}
-                                >
-                                  <CheckCircle className="h-3.5 w-3.5 text-green-500" />
-                                </Button>
+                          <div className="w-28">
+                            {editingCogs[product.productId] ? (
+                              <div className={cn(
+                                "flex items-center gap-1 rounded-lg px-1 transition-all duration-300",
+                                editingCogs[product.productId].showSuccess && "bg-green-100 dark:bg-green-900/30"
+                              )}>
+                                {editingCogs[product.productId].showSuccess ? (
+                                  <div className="flex items-center gap-1 px-2 py-1 text-green-600 dark:text-green-400">
+                                    <Check className="h-4 w-4 animate-pulse" />
+                                    <span className="text-sm font-medium">₹{editingCogs[product.productId].value}</span>
+                                  </div>
+                                ) : (
+                                  <>
+                                    <div className="relative flex-1">
+                                      <span className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">₹</span>
+                                      <Input
+                                        type="number"
+                                        value={editingCogs[product.productId].value}
+                                        onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: { ...editingCogs[product.productId], value: e.target.value } })}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            updateCogsMutation.mutate({ id: product.id, cogs: editingCogs[product.productId].value, productId: product.productId });
+                                          }
+                                        }}
+                                        className="h-8 w-full text-sm pl-5 pr-1"
+                                        placeholder="Enter"
+                                        autoFocus
+                                        disabled={editingCogs[product.productId].isSaving}
+                                      />
+                                    </div>
+                                    {editingCogs[product.productId].isSaving ? (
+                                      <Loader2 className="h-4 w-4 animate-spin text-muted-foreground flex-shrink-0" />
+                                    ) : (
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className="h-7 w-7 p-0 flex-shrink-0 hover:bg-green-100 dark:hover:bg-green-900/30"
+                                        onClick={() => {
+                                          updateCogsMutation.mutate({ id: product.id, cogs: editingCogs[product.productId].value, productId: product.productId });
+                                        }}
+                                      >
+                                        <Check className="h-4 w-4 text-green-600" />
+                                      </Button>
+                                    )}
+                                  </>
+                                )}
                               </div>
                             ) : (
                               <button
-                                onClick={() => setEditingCogs({ ...editingCogs, [product.productId]: product.cogs || '' })}
-                                className="text-sm text-center hover:bg-muted px-2 py-1 rounded"
+                                onClick={() => setEditingCogs({ ...editingCogs, [product.productId]: { value: product.cogs || '', isSaving: false, showSuccess: false } })}
+                                className={cn(
+                                  "text-sm hover:bg-muted px-3 py-1.5 rounded-lg border transition-colors w-full text-center",
+                                  product.cogs ? "border-transparent font-medium bg-muted/50" : "border-dashed border-muted-foreground/40 text-muted-foreground hover:border-primary"
+                                )}
                               >
-                                {product.cogs ? `₹${product.cogs}` : <span className="text-muted-foreground">Set</span>}
+                                {product.cogs ? `₹${product.cogs}` : '+ Add COGS'}
                               </button>
                             )}
                           </div>
