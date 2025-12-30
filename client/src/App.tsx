@@ -99,95 +99,6 @@ function NavLink({ href, icon: Icon, children, onNavigate }: NavLinkProps) {
   );
 }
 
-function InsightsDropdown({ collapsed, onNavigate, currentPath }: { collapsed: boolean; onNavigate?: () => void; currentPath: string }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const isInsightsActive = currentPath.startsWith('/intelligence');
-  
-  const insightsLinks = [
-    { href: '/intelligence/state', label: 'State Performance', icon: MapPin },
-    { href: '/intelligence/products', label: 'Product Performance', icon: Package },
-    { href: '/intelligence/inventory', label: 'Inventory Planner', icon: PackageSearch },
-    { href: '/intelligence/potential', label: 'Potential Products', icon: Rocket },
-  ];
-
-  if (collapsed) {
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            className={cn(
-              "flex items-center justify-center w-full px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
-              isInsightsActive
-                ? "bg-primary/10 text-primary"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-            )}
-            data-testid="nav-insights-collapsed"
-          >
-            <Brain className="h-4 w-4" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="right" align="start" className="w-48">
-          <DropdownMenuLabel>Intelligent Insights</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {insightsLinks.map((link) => (
-            <DropdownMenuItem key={link.href} asChild>
-              <Link href={link.href} onClick={onNavigate} className="flex items-center gap-2 cursor-pointer">
-                <link.icon className="h-4 w-4" />
-                {link.label}
-              </Link>
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    );
-  }
-
-  return (
-    <div className="space-y-0.5">
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className={cn(
-          "flex items-center justify-between w-full px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
-          isInsightsActive
-            ? "bg-primary/10 text-primary"
-            : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-        )}
-        data-testid="nav-insights-dropdown"
-      >
-        <div className="flex items-center gap-3">
-          <Brain className="h-4 w-4" />
-          Intelligent Insights
-        </div>
-        <ChevronDown className={cn("h-4 w-4 transition-transform", isOpen && "rotate-180")} />
-      </button>
-      
-      {isOpen && (
-        <div className="ml-4 pl-3 border-l border-border space-y-0.5">
-          {insightsLinks.map((link) => {
-            const isActive = currentPath === link.href;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={onNavigate}
-                className={cn(
-                  "flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors",
-                  isActive
-                    ? "bg-primary/10 text-primary font-medium"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                )}
-                data-testid={`nav-${link.href.replace(/\//g, '-').slice(1)}`}
-              >
-                <link.icon className="h-3.5 w-3.5" />
-                {link.label}
-              </Link>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function StoreDropdown({ user, onLogout }: { user: any; onLogout: () => void }) {
   const { storeId, stores, currentStore, switchStore, addStore, renameStore } = useStoreId();
@@ -928,12 +839,7 @@ function AuthenticatedContent({
           <nav className="flex-1 p-3 space-y-1 overflow-y-auto" role="navigation">
             <NavLink href="/" icon={LayoutDashboard} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Dashboard"}</NavLink>
             
-            {/* Intelligent Insights Dropdown */}
-            <InsightsDropdown 
-              collapsed={sidebarCollapsed && !sidebarHovered} 
-              onNavigate={closeSidebar}
-              currentPath={location}
-            />
+            <NavLink href="/intelligence" icon={Brain} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Intelligent Insights"}</NavLink>
             
             <NavLink href="/orders" icon={ShoppingCart} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Orders"}</NavLink>
             <NavLink href="/import-csv" icon={Upload} onNavigate={closeSidebar}>{(sidebarCollapsed && !sidebarHovered) ? "" : "Update Status"}</NavLink>
