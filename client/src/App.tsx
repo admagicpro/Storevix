@@ -21,7 +21,6 @@ import Intelligence from "@/pages/intelligence";
 import StatePerformance from "@/pages/state-performance";
 import ProductPerformance from "@/pages/product-performance";
 import InventoryPlanner from "@/pages/inventory-planner";
-import PotentialProducts from "@/pages/potential-products";
 import Admin from "@/pages/admin";
 import AdminLogin from "@/pages/admin-login";
 import Marketing from "@/pages/marketing";
@@ -1040,7 +1039,6 @@ function AuthenticatedContent({
               <Route path="/intelligence/state" component={StatePerformance} />
               <Route path="/intelligence/products" component={ProductPerformance} />
               <Route path="/intelligence/inventory" component={InventoryPlanner} />
-              <Route path="/intelligence/potential" component={PotentialProducts} />
               <Route path="/orders" component={Orders} />
               <Route path="/products" component={Products} />
               <Route path="/packing-scanner" component={PackingScanner} />
