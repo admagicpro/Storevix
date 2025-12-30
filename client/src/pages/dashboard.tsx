@@ -22,6 +22,7 @@ import { StoreNameNudgeModal } from "@/components/store-name-nudge-modal";
 import { Link } from "wouter";
 import { SlotMachineNumber } from "@/components/slot-machine-number";
 import { ShopifyDatePicker, DatePreset, getDateRangeForPreset } from "@/components/ShopifyDatePicker";
+import { UsageAlert } from "@/components/usage-alert";
 
 type MetricType = 'revenue' | 'netRevenue' | 'profit' | 'orders' | 'aov' | 'rtoLoss' | 'deliveryRate' | 'profitPerOrder';
 
@@ -486,6 +487,9 @@ export default function Dashboard() {
       
       {/* Onboarding Checklist */}
       <OnboardingChecklist />
+      
+      {/* Usage-based Pricing Alert */}
+      <UsageAlert />
       
       {/* Data Access Limit Banner for non-Pro users */}
       {userPlan !== 'pro' && (

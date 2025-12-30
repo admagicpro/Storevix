@@ -495,92 +495,111 @@ export default function Landing() {
               Simple, Transparent Pricing
             </h2>
             <p className="text-muted-foreground text-lg">
-              Free forever for up to 500 orders. No credit card required.
+              Pay only for the orders you sync. Start free, scale as you grow.
             </p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
             {[
               {
                 name: "Free",
-                price: "$0",
-                period: "forever",
-                description: "Perfect for getting started",
+                price: "₹0",
+                period: "/month",
+                description: "Try it out",
+                orderLimit: "100 orders/month",
                 features: [
-                  "Up to 500 orders/month",
                   "Full dashboard access",
                   "Shopify auto-sync",
                   "CSV status import",
-                  "Basic analytics",
-                  "Email support"
+                  "Basic analytics"
                 ],
                 cta: "Start Free",
                 href: "/signup",
                 highlight: false
               },
               {
-                name: "Starter",
-                price: "$19",
+                name: "Basic",
+                price: "₹499",
+                period: "/month",
+                description: "For small stores",
+                orderLimit: "400 orders/month",
+                features: [
+                  "Everything in Free",
+                  "Product insights",
+                  "State analytics",
+                  "Email support"
+                ],
+                cta: "Get Started",
+                href: "/signup?plan=basic",
+                highlight: false
+              },
+              {
+                name: "Growth",
+                price: "₹1,499",
                 period: "/month",
                 description: "For growing brands",
+                orderLimit: "1,500 orders/month",
                 features: [
-                  "Up to 2,000 orders/month",
-                  "Everything in Free",
+                  "Everything in Basic",
                   "Advanced analytics",
-                  "Product & state insights",
                   "ROAS calculations",
                   "Priority support"
                 ],
                 cta: "Start Free Trial",
-                href: "/signup?plan=starter",
-                highlight: false
+                href: "/signup?plan=growth",
+                highlight: true,
+                popular: true
               },
               {
                 name: "Pro",
-                price: "$35",
+                price: "₹2,999",
                 period: "/month",
                 description: "For scaling operations",
+                orderLimit: "5,000 orders/month",
+                fairUsage: true,
                 features: [
-                  "Unlimited orders",
-                  "Everything in Starter",
-                  "Webhook integration",
+                  "Everything in Growth",
                   "Multi-store support",
-                  "Custom reports",
+                  "Webhook integration",
                   "Dedicated support"
                 ],
                 cta: "Start Free Trial",
                 href: "/signup?plan=pro",
-                highlight: true
+                highlight: false
               }
             ].map((plan, i) => (
               <Card 
                 key={i} 
-                className={`relative flex flex-col rounded-2xl ${plan.highlight ? 'border-primary shadow-xl shadow-primary/10 scale-105' : 'bg-card/50 border-border/50'}`}
+                className={`relative flex flex-col rounded-2xl ${plan.highlight ? 'border-primary shadow-xl shadow-primary/10 lg:scale-105 z-10' : 'bg-card/50 border-border/50'}`}
                 data-testid={`pricing-plan-${plan.name.toLowerCase()}`}
               >
-                {plan.highlight && (
-                  <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
-                    <div className="bg-gradient-to-r from-primary to-purple-600 text-white text-xs font-bold px-4 py-1.5 rounded-full shadow-lg">
-                      BEST VALUE
+                {plan.popular && (
+                  <div className="absolute -top-3 left-1/2 transform -translate-x-1/2">
+                    <div className="bg-gradient-to-r from-primary to-purple-600 text-white text-xs font-bold px-3 py-1 rounded-full shadow-lg">
+                      MOST POPULAR
                     </div>
                   </div>
                 )}
                 <CardContent className="pt-8 pb-6 flex flex-col h-full">
-                  <div className="mb-6">
-                    <h3 className="text-xl font-bold mb-1">{plan.name}</h3>
-                    <p className="text-sm text-muted-foreground mb-4">{plan.description}</p>
-                    <div className="mb-2">
-                      <span className="text-4xl font-bold font-display">{plan.price}</span>
-                      {plan.period && <span className="text-muted-foreground ml-1">{plan.period}</span>}
+                  <div className="mb-4">
+                    <h3 className="text-lg font-bold mb-1">{plan.name}</h3>
+                    <p className="text-xs text-muted-foreground mb-3">{plan.description}</p>
+                    <div className="mb-1">
+                      <span className="text-3xl font-bold font-display">{plan.price}</span>
+                      <span className="text-muted-foreground text-sm ml-1">{plan.period}</span>
+                    </div>
+                    <div className="text-sm font-medium text-primary">
+                      {plan.orderLimit}
+                      {plan.fairUsage && <span className="text-xs text-muted-foreground ml-1">(fair usage)</span>}
                     </div>
                   </div>
 
-                  <div className="mb-6 flex-1">
-                    <div className="space-y-3">
+                  <div className="mb-4 flex-1">
+                    <div className="space-y-2">
                       {plan.features.map((feature, j) => (
-                        <div key={j} className="flex items-start gap-3">
-                          <CheckCircle className="h-5 w-5 text-emerald-500 flex-shrink-0 mt-0.5" />
-                          <span className="text-sm">{feature}</span>
+                        <div key={j} className="flex items-start gap-2">
+                          <CheckCircle className="h-4 w-4 text-emerald-500 flex-shrink-0 mt-0.5" />
+                          <span className="text-xs">{feature}</span>
                         </div>
                       ))}
                     </div>
@@ -588,7 +607,7 @@ export default function Landing() {
 
                   <Link href={plan.href}>
                     <Button 
-                      className={`w-full rounded-xl h-12 ${plan.highlight ? 'bg-gradient-to-r from-primary to-purple-600 hover:from-primary/90 hover:to-purple-600/90 shadow-lg' : ''}`}
+                      className={`w-full rounded-xl h-10 text-sm ${plan.highlight ? 'bg-gradient-to-r from-primary to-purple-600 hover:from-primary/90 hover:to-purple-600/90 shadow-lg' : ''}`}
                       variant={plan.highlight ? 'default' : 'outline'}
                       data-testid={`cta-${plan.name.toLowerCase()}`}
                     >
@@ -598,6 +617,12 @@ export default function Landing() {
                 </CardContent>
               </Card>
             ))}
+          </div>
+          
+          <div className="text-center mt-8">
+            <p className="text-sm text-muted-foreground">
+              Need more than 5,000 orders/month? <Link href="/contact" className="text-primary underline">Contact us</Link> for a custom plan.
+            </p>
           </div>
         </div>
       </section>
@@ -624,7 +649,7 @@ export default function Landing() {
               
               <p className="text-sm text-white/60 flex items-center justify-center gap-2 mt-6">
                 <Clock className="h-4 w-4" />
-                Free forever up to 500 orders • No credit card • Setup in 3 minutes
+                Free up to 100 orders • No credit card • Setup in 3 minutes
               </p>
             </div>
           </div>
