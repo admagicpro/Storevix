@@ -34,7 +34,7 @@ function formatShopifyDate(date: Date): string {
 
 type DatePreset = 'bfcm2025' | 'today' | 'yesterday' | 'last30mins' | 'last12hours' | 'last7days' | 'last30days' | 'last90days' | 'last365days' | 'last12months' | 'lastWeek' | 'lastMonth' | 'lastQuarter' | 'lastYear' | 'weekToDate' | 'monthToDate' | 'quarterToDate' | 'yearToDate' | 'thisMonth' | 'custom' | 'all';
 
-type SortField = 'orderNumber' | 'orderDate' | 'status' | 'statusUpdatedAt' | 'sellingPrice' | 'cogs' | 'profit';
+type SortField = 'orderNumber' | 'orderDate' | 'status' | 'statusUpdatedAt' | 'sellingPrice' | 'cogs' | 'profit' | 'paymentMethod';
 type SortDirection = 'asc' | 'desc';
 
 interface SortConfig {
@@ -598,9 +598,9 @@ export default function Orders() {
           )}
         </div>
         
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
           <Select value={datePreset} onValueChange={handlePresetChange}>
-            <SelectTrigger className="w-[120px] h-7 text-xs" data-testid="date-preset-select">
+            <SelectTrigger className="w-[100px] sm:w-[120px] h-8 sm:h-7 text-xs" data-testid="date-preset-select">
               <SelectValue placeholder="Period" />
             </SelectTrigger>
             <SelectContent>
@@ -629,7 +629,7 @@ export default function Orders() {
 
           <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
             <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-1 h-7 text-xs px-2" data-testid="date-range-button">
+              <Button variant="outline" size="sm" className="gap-1 h-8 sm:h-7 text-xs px-2" data-testid="date-range-button">
                 <CalendarIcon className="h-3 w-3" />
                 <span className="hidden sm:inline">
                   {dateRange ? `${format(dateRange.from, 'dd MMM')} - ${format(dateRange.to, 'dd MMM')}` : 'All'}
@@ -649,20 +649,20 @@ export default function Orders() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 w-full">
-        <div className="relative flex-1 min-w-[140px] max-w-[200px]">
+      <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 w-full">
+        <div className="relative flex-1 min-w-[120px] sm:min-w-[140px] max-w-[180px] sm:max-w-[200px]">
           <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
           <Input 
             type="search" 
             placeholder="Search..." 
-            className="pl-7 h-7 text-xs"
+            className="pl-7 h-8 sm:h-7 text-xs"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             data-testid="input-search-orders"
           />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-[100px] h-7 text-xs" data-testid="select-status-filter">
+          <SelectTrigger className="w-[80px] sm:w-[100px] h-8 sm:h-7 text-xs" data-testid="select-status-filter">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
@@ -678,7 +678,7 @@ export default function Orders() {
           </SelectContent>
         </Select>
         <Select value={sourceFilter} onValueChange={setSourceFilter}>
-          <SelectTrigger className="w-[110px] h-7 text-xs" data-testid="select-source-filter">
+          <SelectTrigger className="w-[90px] sm:w-[110px] h-8 sm:h-7 text-xs" data-testid="select-source-filter">
             <SelectValue placeholder="Source" />
           </SelectTrigger>
           <SelectContent>
@@ -690,7 +690,7 @@ export default function Orders() {
           </SelectContent>
         </Select>
         <Select value={itemsPerPage.toString()} onValueChange={(v) => setItemsPerPage(Number(v))}>
-          <SelectTrigger className="w-[70px] h-7 text-xs" data-testid="select-items-per-page">
+          <SelectTrigger className="w-[60px] sm:w-[70px] h-8 sm:h-7 text-xs" data-testid="select-items-per-page">
             <SelectValue placeholder="Show" />
           </SelectTrigger>
           <SelectContent>
@@ -713,7 +713,7 @@ export default function Orders() {
                 disabled={syncMutation.isPending}
                 variant="outline"
                 size="sm"
-                className="gap-1 h-7 text-xs px-2"
+                className="gap-1 h-8 sm:h-7 text-xs px-2"
                 data-testid="button-sync-orders"
               >
                 <RefreshCw className={cn("h-3 w-3", syncMutation.isPending && "animate-spin")} />
@@ -738,62 +738,62 @@ export default function Orders() {
       </div>
 
       {/* Status Counts - Compact */}
-      <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 w-full">
-        <div className="bg-gradient-to-br from-indigo-500/10 to-indigo-500/5 border border-indigo-200/50 dark:border-indigo-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">Total</div>
-          <div className="text-sm font-bold text-indigo-600 dark:text-indigo-400" data-testid="total-orders-count">{enrichedOrders.length}</div>
+      <div className="grid grid-cols-4 sm:grid-cols-8 gap-1 sm:gap-1.5 w-full">
+        <div className="bg-gradient-to-br from-indigo-500/10 to-indigo-500/5 border border-indigo-200/50 dark:border-indigo-800/50 rounded p-1 sm:p-1.5">
+          <div className="text-[8px] sm:text-[9px] font-medium text-muted-foreground uppercase">Total</div>
+          <div className="text-xs sm:text-sm font-bold text-indigo-600 dark:text-indigo-400" data-testid="total-orders-count">{enrichedOrders.length}</div>
         </div>
-        <div className="bg-gradient-to-br from-slate-500/10 to-slate-500/5 border border-slate-200/50 dark:border-slate-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">Created</div>
-          <div className="text-sm font-bold text-slate-600 dark:text-slate-400">{statusCounts.created}</div>
+        <div className="bg-gradient-to-br from-slate-500/10 to-slate-500/5 border border-slate-200/50 dark:border-slate-800/50 rounded p-1 sm:p-1.5">
+          <div className="text-[8px] sm:text-[9px] font-medium text-muted-foreground uppercase">Created</div>
+          <div className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-400">{statusCounts.created}</div>
         </div>
-        <div className="bg-gradient-to-br from-cyan-500/10 to-cyan-500/5 border border-cyan-200/50 dark:border-cyan-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">Manifested</div>
-          <div className="text-sm font-bold text-cyan-600 dark:text-cyan-400" data-testid="manifested-orders-count">{statusCounts.manifested}</div>
+        <div className="bg-gradient-to-br from-cyan-500/10 to-cyan-500/5 border border-cyan-200/50 dark:border-cyan-800/50 rounded p-1 sm:p-1.5">
+          <div className="text-[8px] sm:text-[9px] font-medium text-muted-foreground uppercase">Manifested</div>
+          <div className="text-xs sm:text-sm font-bold text-cyan-600 dark:text-cyan-400" data-testid="manifested-orders-count">{statusCounts.manifested}</div>
         </div>
-        <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border border-emerald-200/50 dark:border-emerald-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">Delivered</div>
-          <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{statusCounts.delivered}</div>
+        <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border border-emerald-200/50 dark:border-emerald-800/50 rounded p-1 sm:p-1.5">
+          <div className="text-[8px] sm:text-[9px] font-medium text-muted-foreground uppercase">Delivered</div>
+          <div className="text-xs sm:text-sm font-bold text-emerald-600 dark:text-emerald-400">{statusCounts.delivered}</div>
         </div>
-        <div className="bg-gradient-to-br from-rose-500/10 to-rose-500/5 border border-rose-200/50 dark:border-rose-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">RTO</div>
-          <div className="text-sm font-bold text-rose-600 dark:text-rose-400">{statusCounts.rto}</div>
+        <div className="bg-gradient-to-br from-rose-500/10 to-rose-500/5 border border-rose-200/50 dark:border-rose-800/50 rounded p-1 sm:p-1.5">
+          <div className="text-[8px] sm:text-[9px] font-medium text-muted-foreground uppercase">RTO</div>
+          <div className="text-xs sm:text-sm font-bold text-rose-600 dark:text-rose-400">{statusCounts.rto}</div>
         </div>
         {statusCounts.lost > 0 && (
-          <div className="bg-gradient-to-br from-red-500/10 to-red-500/5 border border-red-200/50 dark:border-red-800/50 rounded p-1.5">
-            <div className="text-[9px] font-medium text-muted-foreground uppercase">Lost</div>
-            <div className="text-sm font-bold text-red-600 dark:text-red-400">{statusCounts.lost}</div>
+          <div className="bg-gradient-to-br from-red-500/10 to-red-500/5 border border-red-200/50 dark:border-red-800/50 rounded p-1 sm:p-1.5">
+            <div className="text-[8px] sm:text-[9px] font-medium text-muted-foreground uppercase">Lost</div>
+            <div className="text-xs sm:text-sm font-bold text-red-600 dark:text-red-400">{statusCounts.lost}</div>
           </div>
         )}
-        <div className="bg-gradient-to-br from-orange-500/10 to-orange-500/5 border border-orange-200/50 dark:border-orange-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">NDR</div>
-          <div className="text-sm font-bold text-orange-600 dark:text-orange-400">{statusCounts.ndr}</div>
+        <div className="bg-gradient-to-br from-orange-500/10 to-orange-500/5 border border-orange-200/50 dark:border-orange-800/50 rounded p-1 sm:p-1.5">
+          <div className="text-[8px] sm:text-[9px] font-medium text-muted-foreground uppercase">NDR</div>
+          <div className="text-xs sm:text-sm font-bold text-orange-600 dark:text-orange-400">{statusCounts.ndr}</div>
         </div>
-        <div className="bg-gradient-to-br from-yellow-500/10 to-yellow-500/5 border border-yellow-200/50 dark:border-yellow-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">Cancelled</div>
-          <div className="text-sm font-bold text-yellow-600 dark:text-yellow-400">{statusCounts.cancelled}</div>
+        <div className="bg-gradient-to-br from-yellow-500/10 to-yellow-500/5 border border-yellow-200/50 dark:border-yellow-800/50 rounded p-1 sm:p-1.5">
+          <div className="text-[8px] sm:text-[9px] font-medium text-muted-foreground uppercase">Cancelled</div>
+          <div className="text-xs sm:text-sm font-bold text-yellow-600 dark:text-yellow-400">{statusCounts.cancelled}</div>
         </div>
-        <div className="bg-gradient-to-br from-blue-500/10 to-blue-500/5 border border-blue-200/50 dark:border-blue-800/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">In Transit</div>
-          <div className="text-sm font-bold text-blue-600 dark:text-blue-400">{statusCounts.inTransit}</div>
+        <div className="bg-gradient-to-br from-blue-500/10 to-blue-500/5 border border-blue-200/50 dark:border-blue-800/50 rounded p-1 sm:p-1.5">
+          <div className="text-[8px] sm:text-[9px] font-medium text-muted-foreground uppercase">In Transit</div>
+          <div className="text-xs sm:text-sm font-bold text-blue-600 dark:text-blue-400">{statusCounts.inTransit}</div>
         </div>
-        <div className="bg-gradient-to-br from-orange-500/10 to-orange-500/5 border border-orange-200/50 dark:border-orange-700/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">COD</div>
-          <div className="text-sm font-bold text-orange-600 dark:text-orange-400">{statusCounts.codPercent}%</div>
+        <div className="bg-gradient-to-br from-orange-500/10 to-orange-500/5 border border-orange-200/50 dark:border-orange-700/50 rounded p-1 sm:p-1.5">
+          <div className="text-[8px] sm:text-[9px] font-medium text-muted-foreground uppercase">COD</div>
+          <div className="text-xs sm:text-sm font-bold text-orange-600 dark:text-orange-400">{statusCounts.codPercent}%</div>
         </div>
-        <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border border-emerald-200/50 dark:border-emerald-700/50 rounded p-1.5">
-          <div className="text-[9px] font-medium text-muted-foreground uppercase">Prepaid</div>
-          <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{statusCounts.prepaidPercent}%</div>
+        <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-500/5 border border-emerald-200/50 dark:border-emerald-700/50 rounded p-1 sm:p-1.5">
+          <div className="text-[8px] sm:text-[9px] font-medium text-muted-foreground uppercase">Prepaid</div>
+          <div className="text-xs sm:text-sm font-bold text-emerald-600 dark:text-emerald-400">{statusCounts.prepaidPercent}%</div>
         </div>
       </div>
 
       <Card className="glass-card overflow-hidden">
         <div className="overflow-x-auto">
-          <Table className="text-xs">
+          <Table className="text-xs min-w-[700px]">
             <TableHeader>
               <TableRow className="text-[10px]">
                 <TableHead 
-                  className="font-semibold py-1.5 px-2 cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  className="font-semibold py-1 sm:py-1.5 px-1.5 sm:px-2 cursor-pointer hover:bg-muted/50 transition-colors select-none"
                   onClick={() => handleSort('orderNumber')}
                   data-testid="sort-order"
                 >
@@ -802,9 +802,9 @@ export default function Orders() {
                     {getSortIcon('orderNumber')}
                   </div>
                 </TableHead>
-                <TableHead className="font-semibold py-1.5 px-2">Products</TableHead>
+                <TableHead className="font-semibold py-1 sm:py-1.5 px-1.5 sm:px-2">Products</TableHead>
                 <TableHead 
-                  className="font-semibold py-1.5 px-2 hidden sm:table-cell cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  className="font-semibold py-1 sm:py-1.5 px-1.5 sm:px-2 hidden sm:table-cell cursor-pointer hover:bg-muted/50 transition-colors select-none"
                   onClick={() => handleSort('orderDate')}
                   data-testid="sort-date"
                 >
@@ -814,7 +814,7 @@ export default function Orders() {
                   </div>
                 </TableHead>
                 <TableHead 
-                  className="font-semibold py-1.5 px-2 cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  className="font-semibold py-1 sm:py-1.5 px-1.5 sm:px-2 cursor-pointer hover:bg-muted/50 transition-colors select-none"
                   onClick={() => handleSort('status')}
                   data-testid="sort-status"
                 >
@@ -824,7 +824,7 @@ export default function Orders() {
                   </div>
                 </TableHead>
                 <TableHead 
-                  className="font-semibold py-1.5 px-2 hidden sm:table-cell cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  className="font-semibold py-1 sm:py-1.5 px-1.5 sm:px-2 hidden sm:table-cell cursor-pointer hover:bg-muted/50 transition-colors select-none"
                   onClick={() => handleSort('paymentMethod')}
                   data-testid="sort-payment"
                 >
@@ -834,7 +834,7 @@ export default function Orders() {
                   </div>
                 </TableHead>
                 <TableHead 
-                  className="font-semibold py-1.5 px-2 hidden lg:table-cell cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  className="font-semibold py-1 sm:py-1.5 px-1.5 sm:px-2 hidden lg:table-cell cursor-pointer hover:bg-muted/50 transition-colors select-none"
                   onClick={() => handleSort('statusUpdatedAt')}
                   data-testid="sort-status-updated"
                 >
@@ -843,11 +843,11 @@ export default function Orders() {
                     {getSortIcon('statusUpdatedAt')}
                   </div>
                 </TableHead>
-                <TableHead className="font-semibold py-1.5 px-2 hidden xl:table-cell">
+                <TableHead className="font-semibold py-1 sm:py-1.5 px-1.5 sm:px-2 hidden xl:table-cell">
                   AWB / Tracking
                 </TableHead>
                 <TableHead 
-                  className="text-right font-semibold py-1.5 px-2 cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  className="text-right font-semibold py-1 sm:py-1.5 px-1.5 sm:px-2 cursor-pointer hover:bg-muted/50 transition-colors select-none"
                   onClick={() => handleSort('sellingPrice')}
                   data-testid="sort-revenue"
                 >
@@ -857,7 +857,7 @@ export default function Orders() {
                   </div>
                 </TableHead>
                 <TableHead 
-                  className="text-right font-semibold py-1.5 px-2 hidden md:table-cell cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  className="text-right font-semibold py-1 sm:py-1.5 px-1.5 sm:px-2 hidden md:table-cell cursor-pointer hover:bg-muted/50 transition-colors select-none"
                   onClick={() => handleSort('cogs')}
                   data-testid="sort-costs"
                 >
@@ -867,7 +867,7 @@ export default function Orders() {
                   </div>
                 </TableHead>
                 <TableHead 
-                  className="text-right font-semibold py-1.5 px-2 cursor-pointer hover:bg-muted/50 transition-colors select-none"
+                  className="text-right font-semibold py-1 sm:py-1.5 px-1.5 sm:px-2 cursor-pointer hover:bg-muted/50 transition-colors select-none"
                   onClick={() => handleSort('profit')}
                   data-testid="sort-profit"
                 >
@@ -894,10 +894,10 @@ export default function Orders() {
                       className="text-xs cursor-pointer hover:bg-muted/50 transition-colors"
                       onClick={() => setSelectedOrder(order)}
                     >
-                      <TableCell className="font-medium py-1.5 px-2 text-[11px]">
+                      <TableCell className="font-medium py-1 sm:py-1.5 px-1.5 sm:px-2 text-[10px] sm:text-[11px]">
                         {order.orderNumber}
                       </TableCell>
-                      <TableCell className="py-1 px-2">
+                      <TableCell className="py-1 px-1.5 sm:px-2">
                         <div className="flex items-center gap-0.5">
                           {order.items.slice(0, 3).map((item: any, idx: number) => (
                             item.image ? (
@@ -927,10 +927,10 @@ export default function Orders() {
                           )}
                         </div>
                       </TableCell>
-                    <TableCell className="text-muted-foreground py-1.5 px-2 text-[10px] hidden sm:table-cell whitespace-nowrap">
+                    <TableCell className="text-muted-foreground py-1 sm:py-1.5 px-1.5 sm:px-2 text-[10px] hidden sm:table-cell whitespace-nowrap">
                       {formatShopifyDate(new Date(order.orderDate))}
                     </TableCell>
-                    <TableCell className="py-1.5 px-2">
+                    <TableCell className="py-1 sm:py-1.5 px-1.5 sm:px-2">
                       {(() => {
                         const statusLower = order.status.toLowerCase();
                         let displayStatus = order.status;
@@ -945,7 +945,7 @@ export default function Orders() {
                         );
                       })()}
                     </TableCell>
-                    <TableCell className="py-1.5 px-2 hidden sm:table-cell">
+                    <TableCell className="py-1 sm:py-1.5 px-1.5 sm:px-2 hidden sm:table-cell">
                       {(() => {
                         const payment = (order.paymentMethod || '').toLowerCase();
                         const isCOD = payment.includes('cod') || payment.includes('cash');
@@ -967,7 +967,7 @@ export default function Orders() {
                         return <span className="text-[9px] text-muted-foreground">-</span>;
                       })()}
                     </TableCell>
-                    <TableCell className="text-muted-foreground py-1.5 px-2 text-[10px] hidden lg:table-cell">
+                    <TableCell className="text-muted-foreground py-1 sm:py-1.5 px-1.5 sm:px-2 text-[10px] hidden lg:table-cell">
                       <div className="space-y-0.5">
                         {order.statusUpdatedAt ? (
                           <div>
@@ -1049,7 +1049,7 @@ export default function Orders() {
                         })()}
                       </div>
                     </TableCell>
-                    <TableCell className="py-1.5 px-2 hidden xl:table-cell">
+                    <TableCell className="py-1 sm:py-1.5 px-1.5 sm:px-2 hidden xl:table-cell">
                       {order.trackingNumber ? (
                         <div className="space-y-0.5">
                           <div className="text-[10px] font-medium">{order.trackingNumber}</div>
@@ -1072,10 +1072,10 @@ export default function Orders() {
                         <span className="text-[9px] text-muted-foreground">-</span>
                       )}
                     </TableCell>
-                    <TableCell className="text-right font-medium py-1.5 px-2 text-[11px]">
+                    <TableCell className="text-right font-medium py-1 sm:py-1.5 px-1.5 sm:px-2 text-[10px] sm:text-[11px]">
                       {formatIndianNumber(Number(order.sellingPrice))}
                     </TableCell>
-                    <TableCell className="text-right py-1.5 px-2 hidden md:table-cell">
+                    <TableCell className="text-right py-1 sm:py-1.5 px-1.5 sm:px-2 hidden md:table-cell">
                       <div className="text-[9px] leading-tight text-muted-foreground space-y-0.5">
                         <div>COGS: {formatIndianNumber(Number(order.cogs)).replace('₹','')}</div>
                         <div>Shipping: {formatIndianNumber(Number(order.shippingCost)).replace('₹','')}</div>
@@ -1083,7 +1083,7 @@ export default function Orders() {
                       </div>
                     </TableCell>
                     <TableCell className={cn(
-                      "text-right font-bold py-1.5 px-2 text-[11px]",
+                      "text-right font-bold py-1 sm:py-1.5 px-1.5 sm:px-2 text-[10px] sm:text-[11px]",
                       (() => {
                         const status = order.status.toLowerCase();
                         if (status === 'delivered') {
@@ -1139,7 +1139,7 @@ export default function Orders() {
         
         {/* Pagination Controls - Compact */}
         {filteredOrders.length > 0 && (
-          <div className="flex items-center justify-between gap-2 p-2 border-t text-xs">
+          <div className="flex items-center justify-between gap-1 sm:gap-2 p-2 sm:p-3 border-t text-xs">
             <div className="text-[10px] text-muted-foreground">
               {startIndex + 1}-{Math.min(endIndex, filteredOrders.length)} of {filteredOrders.length}
             </div>

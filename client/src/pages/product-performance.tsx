@@ -302,35 +302,35 @@ export default function ProductPerformance() {
 
   return (
     <TooltipProvider>
-    <div className="space-y-4 p-1">
-      <div className="flex items-center justify-between flex-wrap gap-3">
+    <div className="space-y-3 sm:space-y-4 p-1">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
         <div>
-          <h1 className="text-2xl font-bold font-display" data-testid="page-title">Intelligent Insights</h1>
-          <p className="text-muted-foreground text-sm">Product-wise delivery performance analysis</p>
+          <h1 className="text-xl sm:text-2xl font-bold font-display" data-testid="page-title">Intelligent Insights</h1>
+          <p className="text-muted-foreground text-xs sm:text-sm">Product-wise delivery performance analysis</p>
         </div>
         <IntelligenceNav />
       </div>
 
       <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Package className="h-5 w-5 text-primary" />
+        <CardHeader className="pb-2 sm:pb-3 px-3 sm:px-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <CardTitle className="text-base sm:text-lg flex items-center gap-2">
+              <Package className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
               Product Performance
             </CardTitle>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
               <Input
-                placeholder="Search products..."
+                placeholder="Search..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-[140px] h-8 text-xs"
+                className="w-[100px] sm:w-[140px] h-8 text-xs"
                 data-testid="input-product-search"
               />
               <Select value={sort.field + '-' + sort.direction} onValueChange={(v) => {
                 const [field, direction] = v.split('-') as [SortField, 'asc' | 'desc'];
                 setSort({ field, direction });
               }}>
-                <SelectTrigger className="h-8 w-[130px] text-xs" data-testid="select-sort">
+                <SelectTrigger className="h-8 w-[100px] sm:w-[130px] text-xs" data-testid="select-sort">
                   <ArrowUpDown className="h-3 w-3 mr-1" />
                   <SelectValue />
                 </SelectTrigger>
@@ -347,7 +347,7 @@ export default function ProductPerformance() {
                 </SelectContent>
               </Select>
               <Select value={dateRange} onValueChange={(v) => setDateRange(v as DateRange)}>
-                <SelectTrigger className="h-8 w-[130px] text-xs" data-testid="select-date-range">
+                <SelectTrigger className="h-8 w-[100px] sm:w-[130px] text-xs" data-testid="select-date-range">
                   <Calendar className="h-3 w-3 mr-1" />
                   <SelectValue />
                 </SelectTrigger>
@@ -373,36 +373,36 @@ export default function ProductPerformance() {
               <p>No product performance data available</p>
             </div>
           ) : (
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 px-2 py-1.5 bg-muted/50 rounded-lg text-[10px] font-medium text-muted-foreground">
-                <span className="w-5"></span>
-                <span className="w-[130px]">Product</span>
-                <span className="w-16 text-center">COGS</span>
-                <div className="flex-1" />
-                <span className="w-10 text-center">Total</span>
-                <span className="w-10 text-center text-slate-500">Created</span>
-                <span className="w-10 text-center text-purple-600 dark:text-purple-400">Manifest</span>
-                <span className="w-10 text-center text-blue-600 dark:text-blue-400">Transit</span>
-                <span className="w-10 text-center text-green-600 dark:text-green-400">Delivered</span>
-                <span className="w-8 text-center text-red-600 dark:text-red-400">RTO</span>
-                <span className="w-8 text-center text-orange-600 dark:text-orange-400">NDR</span>
-                <span className="w-10 text-center text-gray-500">Cancel</span>
-                <span className="w-10 text-center">Del%</span>
-                <span className="w-14 text-center">Profit</span>
+            <div className="space-y-2 overflow-x-auto">
+              <div className="flex items-center gap-2 px-2 py-1.5 bg-muted/50 rounded-lg text-[10px] font-medium text-muted-foreground min-w-[700px]">
+                <span className="w-5 flex-shrink-0"></span>
+                <span className="w-[130px] flex-shrink-0">Product</span>
+                <span className="w-16 text-center flex-shrink-0">COGS</span>
+                <div className="flex-1 min-w-[20px]" />
+                <span className="w-10 text-center flex-shrink-0">Total</span>
+                <span className="w-10 text-center text-slate-500 flex-shrink-0">Created</span>
+                <span className="w-10 text-center text-purple-600 dark:text-purple-400 flex-shrink-0">Manifest</span>
+                <span className="w-10 text-center text-blue-600 dark:text-blue-400 flex-shrink-0">Transit</span>
+                <span className="w-10 text-center text-green-600 dark:text-green-400 flex-shrink-0">Delivered</span>
+                <span className="w-8 text-center text-red-600 dark:text-red-400 flex-shrink-0">RTO</span>
+                <span className="w-8 text-center text-orange-600 dark:text-orange-400 flex-shrink-0">NDR</span>
+                <span className="w-10 text-center text-gray-500 flex-shrink-0">Cancel</span>
+                <span className="w-10 text-center flex-shrink-0">Del%</span>
+                <span className="w-14 text-center flex-shrink-0">Profit</span>
               </div>
-              <ScrollArea className="h-[500px]">
+              <ScrollArea className="h-[400px] sm:h-[500px]">
                 <div className="space-y-1">
                   {sortData(filteredData).map((product, idx) => (
                     <div key={product.productId}>
                       <div
                         className={cn(
-                          "flex items-center gap-2 px-2 py-2 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
+                          "flex items-center gap-2 px-2 py-2 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer min-w-[700px]",
                           expandedProducts.has(product.productId) && "bg-muted/30"
                         )}
                         onClick={() => toggleExpanded(product.productId)}
                         data-testid={`product-row-${idx}`}
                       >
-                        <div className="w-5 flex items-center justify-center">
+                        <div className="w-5 flex items-center justify-center flex-shrink-0">
                           <ChevronRight 
                             className={cn(
                               "h-3 w-3 text-muted-foreground transition-transform",
@@ -410,7 +410,7 @@ export default function ProductPerformance() {
                             )} 
                           />
                         </div>
-                        <div className="flex items-center gap-2 w-[130px]">
+                        <div className="flex items-center gap-2 w-[130px] flex-shrink-0">
                           {product.image ? (
                             <img 
                               src={product.image} 
@@ -434,7 +434,7 @@ export default function ProductPerformance() {
                             )}
                           </Tooltip>
                         </div>
-                        <div className="w-16" onClick={(e) => e.stopPropagation()}>
+                        <div className="w-16 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
                           {editingCogs[product.productId] ? (
                             <div className={cn(
                               "flex items-center gap-1 rounded-lg transition-all duration-300",
@@ -503,32 +503,32 @@ export default function ProductPerformance() {
                             </button>
                           )}
                         </div>
-                        <div className="flex-1" />
-                        <div className="w-10 text-xs text-center">
+                        <div className="flex-1 min-w-[20px]" />
+                        <div className="w-10 text-xs text-center flex-shrink-0">
                           <span className="font-semibold">{product.total}</span>
                         </div>
-                        <div className="w-10 text-xs text-center">
+                        <div className="w-10 text-xs text-center flex-shrink-0">
                           <span className="text-slate-500 font-semibold">{product.created || 0}</span>
                         </div>
-                        <div className="w-10 text-xs text-center">
+                        <div className="w-10 text-xs text-center flex-shrink-0">
                           <span className="text-purple-600 dark:text-purple-400 font-semibold">{product.manifested || 0}</span>
                         </div>
-                        <div className="w-10 text-xs text-center">
+                        <div className="w-10 text-xs text-center flex-shrink-0">
                           <span className="text-blue-600 dark:text-blue-400 font-semibold">{product.inTransit || 0}</span>
                         </div>
-                        <div className="w-10 text-xs text-center">
+                        <div className="w-10 text-xs text-center flex-shrink-0">
                           <span className="text-green-600 dark:text-green-400 font-semibold">{product.delivered}</span>
                         </div>
-                        <div className="w-8 text-xs text-center">
+                        <div className="w-8 text-xs text-center flex-shrink-0">
                           <span className="text-red-600 dark:text-red-400 font-semibold">{product.rto}</span>
                         </div>
-                        <div className="w-8 text-xs text-center">
+                        <div className="w-8 text-xs text-center flex-shrink-0">
                           <span className="text-orange-600 dark:text-orange-400 font-semibold">{product.ndr}</span>
                         </div>
-                        <div className="w-10 text-xs text-center">
+                        <div className="w-10 text-xs text-center flex-shrink-0">
                           <span className="text-gray-500 font-semibold">{product.cancelled || 0}</span>
                         </div>
-                        <div className="w-10 text-xs text-center">
+                        <div className="w-10 text-xs text-center flex-shrink-0">
                           <span className={cn(
                             "font-semibold",
                             product.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
@@ -538,7 +538,7 @@ export default function ProductPerformance() {
                             {product.deliveryRate.toFixed(0)}%
                           </span>
                         </div>
-                        <div className="w-14 text-xs text-center">
+                        <div className="w-14 text-xs text-center flex-shrink-0">
                           <span className={cn(
                             "font-semibold",
                             product.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"

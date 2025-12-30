@@ -166,25 +166,25 @@ export default function StatePerformance() {
 
   return (
     <TooltipProvider>
-    <div className="space-y-4 p-1">
-      <div className="flex items-center justify-between flex-wrap gap-3">
+    <div className="space-y-3 sm:space-y-4 p-1">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
         <div>
-          <h1 className="text-2xl font-bold font-display" data-testid="page-title">Intelligent Insights</h1>
-          <p className="text-muted-foreground text-sm">State-wise delivery performance analysis</p>
+          <h1 className="text-xl sm:text-2xl font-bold font-display" data-testid="page-title">Intelligent Insights</h1>
+          <p className="text-muted-foreground text-xs sm:text-sm">State-wise delivery performance analysis</p>
         </div>
         <IntelligenceNav />
       </div>
 
       <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <CardTitle className="text-lg flex items-center gap-2">
-              <MapPin className="h-5 w-5 text-primary" />
+        <CardHeader className="pb-2 sm:pb-3 px-3 sm:px-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <CardTitle className="text-base sm:text-lg flex items-center gap-2">
+              <MapPin className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
               State-wise Performance
             </CardTitle>
             <Select value={dateRange} onValueChange={(v) => setDateRange(v as DateRange)}>
-              <SelectTrigger className="w-[140px]" data-testid="select-date-range">
-                <Calendar className="h-4 w-4 mr-2" />
+              <SelectTrigger className="w-full sm:w-[140px] h-8 sm:h-9 text-xs sm:text-sm" data-testid="select-date-range">
+                <Calendar className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1.5 sm:mr-2" />
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -197,7 +197,7 @@ export default function StatePerformance() {
             </Select>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-2 sm:px-6">
           {isLoading ? (
             <div className="flex items-center justify-center h-40">
               <Loader2 className="h-6 w-6 animate-spin" />
@@ -208,166 +208,168 @@ export default function StatePerformance() {
               <p>No state performance data available</p>
             </div>
           ) : (
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
-                <span className="w-6"></span>
-                <SortButton field="name" label="State" />
-                <div className="flex-1" />
-                <span className="w-12 text-center">Orders</span>
-                <span className="w-12 text-center"><SortButton field="delivered" label="Del" /></span>
-                <span className="w-12 text-center"><SortButton field="rto" label="RTO" /></span>
-                <span className="w-14 text-center text-blue-600 dark:text-blue-400">Transit</span>
-                <span className="w-12 text-center text-orange-600 dark:text-orange-400">NDR</span>
-                <span className="w-20 text-center"><SortButton field="deliveryRate" label="Del %" /></span>
-                <span className="w-16 text-center"><SortButton field="netProfit" label="Profit" /></span>
-              </div>
-              <ScrollArea className="h-[500px]">
-                <div className="space-y-1">
-                  {sortData(stateData).map((state, idx) => (
-                    <div key={state.state}>
-                      <div
-                        className={cn(
-                          "flex items-center gap-2 px-3 py-3 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
-                          expandedStates.has(state.state) && "bg-muted/30"
-                        )}
-                        onClick={() => toggleExpanded(state.state)}
-                        data-testid={`state-row-${idx}`}
-                      >
-                        <div className="w-6 flex items-center justify-center">
-                          <ChevronRight 
-                            className={cn(
-                              "h-4 w-4 text-muted-foreground transition-transform",
-                              expandedStates.has(state.state) && "rotate-90"
-                            )} 
-                          />
-                        </div>
-                        <div className="flex items-center gap-2 min-w-[120px]">
-                          <MapPin className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                          <span className="font-medium text-sm">{state.state}</span>
-                        </div>
-                        <div className="flex-1" />
-                        <div className="w-12 text-sm text-center">
-                          <span className="font-semibold">{state.total || (state.delivered + state.rto + (state.ndr || 0) + (state.lost || 0))}</span>
-                        </div>
-                        <div className="w-12 text-sm text-center">
-                          <span className="text-green-600 dark:text-green-400 font-semibold">{state.delivered}</span>
-                        </div>
-                        <div className="w-12 text-sm text-center">
-                          <span className="text-red-600 dark:text-red-400 font-semibold">{state.rto}</span>
-                        </div>
-                        <div className="w-14 text-sm text-center">
-                          <span className="text-blue-600 dark:text-blue-400 font-semibold">{state.lost || 0}</span>
-                        </div>
-                        <div className="w-12 text-sm text-center">
-                          <span className="text-orange-600 dark:text-orange-400 font-semibold">{state.ndr || 0}</span>
-                        </div>
-                        <div className="w-20 flex flex-col gap-1">
-                          <div className="flex items-center justify-center text-xs">
-                            <span className={cn(
-                              "font-semibold",
-                              state.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
-                              state.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
-                              "text-red-600 dark:text-red-400"
-                            )}>
-                              {state.deliveryRate.toFixed(1)}%
-                            </span>
+            <div className="space-y-2 overflow-x-auto">
+              <div className="min-w-[600px]">
+                <div className="flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-2 bg-muted/50 rounded-lg text-[10px] sm:text-xs font-medium text-muted-foreground">
+                  <span className="w-5 sm:w-6"></span>
+                  <SortButton field="name" label="State" />
+                  <div className="flex-1" />
+                  <span className="w-10 sm:w-12 text-center">Orders</span>
+                  <span className="w-10 sm:w-12 text-center"><SortButton field="delivered" label="Del" /></span>
+                  <span className="w-10 sm:w-12 text-center"><SortButton field="rto" label="RTO" /></span>
+                  <span className="w-10 sm:w-14 text-center text-blue-600 dark:text-blue-400">Transit</span>
+                  <span className="w-10 sm:w-12 text-center text-orange-600 dark:text-orange-400">NDR</span>
+                  <span className="w-16 sm:w-20 text-center"><SortButton field="deliveryRate" label="Del %" /></span>
+                  <span className="w-14 sm:w-16 text-center"><SortButton field="netProfit" label="Profit" /></span>
+                </div>
+                <ScrollArea className="h-[400px] sm:h-[500px]">
+                  <div className="space-y-1">
+                    {sortData(stateData).map((state, idx) => (
+                      <div key={state.state}>
+                        <div
+                          className={cn(
+                            "flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-2 sm:py-3 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
+                            expandedStates.has(state.state) && "bg-muted/30"
+                          )}
+                          onClick={() => toggleExpanded(state.state)}
+                          data-testid={`state-row-${idx}`}
+                        >
+                          <div className="w-5 sm:w-6 flex items-center justify-center">
+                            <ChevronRight 
+                              className={cn(
+                                "h-3 w-3 sm:h-4 sm:w-4 text-muted-foreground transition-transform",
+                                expandedStates.has(state.state) && "rotate-90"
+                              )} 
+                            />
                           </div>
-                          <Progress 
-                            value={state.deliveryRate} 
-                            className={cn(
-                              "h-1.5",
-                              state.deliveryRate >= 70 ? "[&>div]:bg-green-500" :
-                              state.deliveryRate >= 50 ? "[&>div]:bg-yellow-500" :
-                              "[&>div]:bg-red-500"
-                            )}
-                          />
-                        </div>
-                        <div className="w-16 text-sm text-center">
-                          <span className={cn(
-                            "font-semibold",
-                            state.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
-                          )}>
-                            {formatIndianNumber(state.netProfit)}
-                          </span>
-                        </div>
-                      </div>
-                      
-                      {expandedStates.has(state.state) && state.products && state.products.length > 0 && (
-                        <div className="ml-9 mr-3 mb-2 pl-4 border-l-2 border-muted space-y-1">
-                          <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
-                            <span>Product</span>
-                            <div className="flex-1" />
-                            <span className="w-14 text-center">Del</span>
-                            <span className="w-14 text-center">RTO</span>
-                            <span className="w-14 text-center">NDR</span>
-                            <span className="w-24 text-center">Del %</span>
-                            <span className="w-20 text-center">Profit</span>
+                          <div className="flex items-center gap-1.5 sm:gap-2 min-w-[80px] sm:min-w-[120px]">
+                            <MapPin className="h-3 w-3 sm:h-4 sm:w-4 text-muted-foreground flex-shrink-0" />
+                            <span className="font-medium text-xs sm:text-sm">{state.state}</span>
                           </div>
-                          {state.products.map((product, pIdx) => (
-                            <div
-                              key={product.productId}
-                              className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm"
-                              data-testid={`product-row-${idx}-${pIdx}`}
-                            >
-                              <div className="flex items-center gap-2 min-w-[120px]">
-                                {product.image ? (
-                                  <img 
-                                    src={product.image} 
-                                    alt="" 
-                                    className="h-7 w-7 rounded object-cover flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all" 
-                                    onClick={(e) => { e.stopPropagation(); setZoomedImage({ url: product.image, name: product.name }); }}
-                                  />
-                                ) : (
-                                  <div className="h-7 w-7 rounded bg-muted flex items-center justify-center flex-shrink-0">
-                                    <Package className="h-3.5 w-3.5 text-muted-foreground" />
-                                  </div>
-                                )}
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <span className="truncate text-xs font-medium">{truncateText(product.name, 16)}</span>
-                                  </TooltipTrigger>
-                                  {product.name.length > 16 && (
-                                    <TooltipContent side="top" className="max-w-[250px]">
-                                      <p className="text-xs">{product.name}</p>
-                                    </TooltipContent>
-                                  )}
-                                </Tooltip>
-                              </div>
-                              <div className="flex-1" />
-                              <span className="w-14 text-center text-green-600 dark:text-green-400 text-xs font-medium">{product.delivered}</span>
-                              <span className="w-14 text-center text-red-600 dark:text-red-400 text-xs font-medium">{product.rto}</span>
-                              <span className="w-14 text-center text-orange-600 dark:text-orange-400 text-xs font-medium">{product.ndr}</span>
-                              <div className="w-24 flex flex-col gap-0.5">
-                                <span className={cn(
-                                  "text-xs font-medium text-center",
-                                  product.deliveryRate >= 70 ? "text-green-600" : product.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
-                                )}>
-                                  {product.deliveryRate.toFixed(1)}%
-                                </span>
-                                <Progress 
-                                  value={product.deliveryRate} 
-                                  className={cn(
-                                    "h-1",
-                                    product.deliveryRate >= 70 ? "[&>div]:bg-green-500" :
-                                    product.deliveryRate >= 50 ? "[&>div]:bg-yellow-500" :
-                                    "[&>div]:bg-red-500"
-                                  )}
-                                />
-                              </div>
+                          <div className="flex-1" />
+                          <div className="w-10 sm:w-12 text-xs sm:text-sm text-center">
+                            <span className="font-semibold">{state.total || (state.delivered + state.rto + (state.ndr || 0) + (state.lost || 0))}</span>
+                          </div>
+                          <div className="w-10 sm:w-12 text-xs sm:text-sm text-center">
+                            <span className="text-green-600 dark:text-green-400 font-semibold">{state.delivered}</span>
+                          </div>
+                          <div className="w-10 sm:w-12 text-xs sm:text-sm text-center">
+                            <span className="text-red-600 dark:text-red-400 font-semibold">{state.rto}</span>
+                          </div>
+                          <div className="w-10 sm:w-14 text-xs sm:text-sm text-center">
+                            <span className="text-blue-600 dark:text-blue-400 font-semibold">{state.lost || 0}</span>
+                          </div>
+                          <div className="w-10 sm:w-12 text-xs sm:text-sm text-center">
+                            <span className="text-orange-600 dark:text-orange-400 font-semibold">{state.ndr || 0}</span>
+                          </div>
+                          <div className="w-16 sm:w-20 flex flex-col gap-0.5 sm:gap-1">
+                            <div className="flex items-center justify-center text-[10px] sm:text-xs">
                               <span className={cn(
-                                "w-20 text-center text-xs font-medium",
-                                product.netProfit >= 0 ? "text-green-600" : "text-red-600"
+                                "font-semibold",
+                                state.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
+                                state.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
+                                "text-red-600 dark:text-red-400"
                               )}>
-                                {formatIndianNumber(product.netProfit)}
+                                {state.deliveryRate.toFixed(1)}%
                               </span>
                             </div>
-                          ))}
+                            <Progress 
+                              value={state.deliveryRate} 
+                              className={cn(
+                                "h-1 sm:h-1.5",
+                                state.deliveryRate >= 70 ? "[&>div]:bg-green-500" :
+                                state.deliveryRate >= 50 ? "[&>div]:bg-yellow-500" :
+                                "[&>div]:bg-red-500"
+                              )}
+                            />
+                          </div>
+                          <div className="w-14 sm:w-16 text-xs sm:text-sm text-center">
+                            <span className={cn(
+                              "font-semibold",
+                              state.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
+                            )}>
+                              {formatIndianNumber(state.netProfit)}
+                            </span>
+                          </div>
                         </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </ScrollArea>
+                      
+                        {expandedStates.has(state.state) && state.products && state.products.length > 0 && (
+                          <div className="ml-6 sm:ml-9 mr-2 sm:mr-3 mb-2 pl-3 sm:pl-4 border-l-2 border-muted space-y-1">
+                            <div className="flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-1 sm:py-1.5 text-[10px] sm:text-xs text-muted-foreground">
+                              <span>Product</span>
+                              <div className="flex-1" />
+                              <span className="w-10 sm:w-14 text-center">Del</span>
+                              <span className="w-10 sm:w-14 text-center">RTO</span>
+                              <span className="w-10 sm:w-14 text-center">NDR</span>
+                              <span className="w-16 sm:w-24 text-center">Del %</span>
+                              <span className="w-14 sm:w-20 text-center">Profit</span>
+                            </div>
+                            {state.products.map((product, pIdx) => (
+                              <div
+                                key={product.productId}
+                                className="flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-muted/30 text-xs sm:text-sm"
+                                data-testid={`product-row-${idx}-${pIdx}`}
+                              >
+                                <div className="flex items-center gap-1.5 sm:gap-2 min-w-[80px] sm:min-w-[120px]">
+                                  {product.image ? (
+                                    <img 
+                                      src={product.image} 
+                                      alt="" 
+                                      className="h-6 w-6 sm:h-7 sm:w-7 rounded object-cover flex-shrink-0 cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all" 
+                                      onClick={(e) => { e.stopPropagation(); setZoomedImage({ url: product.image, name: product.name }); }}
+                                    />
+                                  ) : (
+                                    <div className="h-6 w-6 sm:h-7 sm:w-7 rounded bg-muted flex items-center justify-center flex-shrink-0">
+                                      <Package className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-muted-foreground" />
+                                    </div>
+                                  )}
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <span className="truncate text-[10px] sm:text-xs font-medium">{truncateText(product.name, 12)}</span>
+                                    </TooltipTrigger>
+                                    {product.name.length > 12 && (
+                                      <TooltipContent side="top" className="max-w-[250px]">
+                                        <p className="text-xs">{product.name}</p>
+                                      </TooltipContent>
+                                    )}
+                                  </Tooltip>
+                                </div>
+                                <div className="flex-1" />
+                                <span className="w-10 sm:w-14 text-center text-green-600 dark:text-green-400 text-[10px] sm:text-xs font-medium">{product.delivered}</span>
+                                <span className="w-10 sm:w-14 text-center text-red-600 dark:text-red-400 text-[10px] sm:text-xs font-medium">{product.rto}</span>
+                                <span className="w-10 sm:w-14 text-center text-orange-600 dark:text-orange-400 text-[10px] sm:text-xs font-medium">{product.ndr}</span>
+                                <div className="w-16 sm:w-24 flex flex-col gap-0.5">
+                                  <span className={cn(
+                                    "text-[10px] sm:text-xs font-medium text-center",
+                                    product.deliveryRate >= 70 ? "text-green-600" : product.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
+                                  )}>
+                                    {product.deliveryRate.toFixed(1)}%
+                                  </span>
+                                  <Progress 
+                                    value={product.deliveryRate} 
+                                    className={cn(
+                                      "h-1",
+                                      product.deliveryRate >= 70 ? "[&>div]:bg-green-500" :
+                                      product.deliveryRate >= 50 ? "[&>div]:bg-yellow-500" :
+                                      "[&>div]:bg-red-500"
+                                    )}
+                                  />
+                                </div>
+                                <span className={cn(
+                                  "w-14 sm:w-20 text-center text-[10px] sm:text-xs font-medium",
+                                  product.netProfit >= 0 ? "text-green-600" : "text-red-600"
+                                )}>
+                                  {formatIndianNumber(product.netProfit)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </ScrollArea>
+              </div>
             </div>
           )}
         </CardContent>

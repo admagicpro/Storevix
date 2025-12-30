@@ -433,11 +433,13 @@ export default function Analytics() {
   const lossStates = sortedStates.filter((s: any) => s.netProfit < 0);
 
   return (
-    <div className="space-y-4 p-3 md:p-6" data-testid="analytics-page">
-      <div className="space-y-3">
-        <div>
-          <h1 className="text-xl md:text-2xl font-bold">Product Performance</h1>
-          <p className="text-xs text-muted-foreground">COGS management, delivery analytics, and state-wise profitability</p>
+    <div className="space-y-3 sm:space-y-4 p-2 sm:p-4 md:p-6" data-testid="analytics-page">
+      <div className="space-y-2 sm:space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2">
+          <div>
+            <h1 className="text-lg sm:text-xl md:text-2xl font-bold">Product Performance</h1>
+            <p className="text-[10px] sm:text-xs text-muted-foreground">COGS management, delivery analytics, and state-wise profitability</p>
+          </div>
         </div>
         
         {/* Fallback COGS Configuration */}
@@ -471,41 +473,41 @@ export default function Analytics() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
         <Card className="bg-gradient-to-br from-indigo-500 to-indigo-600 text-white border-0">
-          <CardContent className="p-3">
+          <CardContent className="p-2 sm:p-3">
             <div className="flex items-center gap-2">
-              <Package className="h-4 w-4 opacity-80" />
-              <span className="text-[10px] opacity-90">Total Products</span>
+              <Package className="h-3.5 w-3.5 sm:h-4 sm:w-4 opacity-80" />
+              <span className="text-[10px] sm:text-xs opacity-90">Total Products</span>
             </div>
-            <p className="text-lg font-bold mt-1" data-testid="total-products">{filteredProducts.length}</p>
+            <p className="text-base sm:text-lg font-bold mt-1" data-testid="total-products">{filteredProducts.length}</p>
           </CardContent>
         </Card>
         <Card className="bg-gradient-to-br from-blue-500 to-blue-600 text-white border-0">
-          <CardContent className="p-3">
+          <CardContent className="p-2 sm:p-3">
             <div className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 opacity-80" />
-              <span className="text-[10px] opacity-90">Total States</span>
+              <MapPin className="h-3.5 w-3.5 sm:h-4 sm:w-4 opacity-80" />
+              <span className="text-[10px] sm:text-xs opacity-90">Total States</span>
             </div>
-            <p className="text-lg font-bold mt-1" data-testid="total-states">{sortedStates.length}</p>
+            <p className="text-base sm:text-lg font-bold mt-1" data-testid="total-states">{sortedStates.length}</p>
           </CardContent>
         </Card>
         <Card className="bg-gradient-to-br from-rose-500 to-rose-600 text-white border-0">
-          <CardContent className="p-3">
+          <CardContent className="p-2 sm:p-3">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 opacity-80" />
-              <span className="text-[10px] opacity-90">Loss-Making Products</span>
+              <AlertTriangle className="h-3.5 w-3.5 sm:h-4 sm:w-4 opacity-80" />
+              <span className="text-[10px] sm:text-xs opacity-90">Loss-Making Products</span>
             </div>
-            <p className="text-lg font-bold mt-1" data-testid="loss-products">{lossProducts.length}</p>
+            <p className="text-base sm:text-lg font-bold mt-1" data-testid="loss-products">{lossProducts.length}</p>
           </CardContent>
         </Card>
         <Card className="bg-gradient-to-br from-amber-500 to-amber-600 text-white border-0">
-          <CardContent className="p-3">
+          <CardContent className="p-2 sm:p-3">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 opacity-80" />
-              <span className="text-[10px] opacity-90">Loss-Making States</span>
+              <AlertTriangle className="h-3.5 w-3.5 sm:h-4 sm:w-4 opacity-80" />
+              <span className="text-[10px] sm:text-xs opacity-90">Loss-Making States</span>
             </div>
-            <p className="text-lg font-bold mt-1" data-testid="loss-states">{lossStates.length}</p>
+            <p className="text-base sm:text-lg font-bold mt-1" data-testid="loss-states">{lossStates.length}</p>
           </CardContent>
         </Card>
       </div>
@@ -527,13 +529,13 @@ export default function Analytics() {
         </TabsList>
 
         {/* Delivery Rates Tab - Product with State Breakdown */}
-        <TabsContent value="deliveryRates" className="mt-3">
+        <TabsContent value="deliveryRates" className="mt-2 sm:mt-3">
           <Card className="border-0 shadow-md">
-            <CardHeader className="pb-2 pt-3 px-4">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm">Product Delivery Rates by State</CardTitle>
+            <CardHeader className="pb-2 pt-2 sm:pt-3 px-2 sm:px-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <CardTitle className="text-xs sm:text-sm">Product Delivery Rates by State</CardTitle>
                 <Select value={dateRange} onValueChange={(v) => setDateRange(v as DateRange)}>
-                  <SelectTrigger className="w-[130px] h-7 text-xs">
+                  <SelectTrigger className="w-[100px] sm:w-[130px] h-8 text-xs">
                     <Calendar className="h-3 w-3 mr-1" />
                     <SelectValue />
                   </SelectTrigger>
@@ -548,17 +550,18 @@ export default function Analytics() {
                   </SelectContent>
                 </Select>
               </div>
-              <p className="text-[10px] text-muted-foreground mt-1">Click on a product to see state-wise delivery breakdown</p>
+              <p className="text-[10px] text-muted-foreground mt-1 hidden sm:block">Click on a product to see state-wise delivery breakdown</p>
             </CardHeader>
-            <CardContent className="px-2 pb-3">
+            <CardContent className="px-1 sm:px-2 pb-2 sm:pb-3">
               {deliveryLoading ? (
                 <div className="flex items-center justify-center py-12">
                   <Loader2 className="h-6 w-6 animate-spin text-indigo-500" />
                 </div>
               ) : deliveryData?.products?.length > 0 ? (
-                <>
+                <div className="overflow-x-auto">
+                  <div className="min-w-[700px]">
                   {/* Table Header - Same as Products Tab */}
-                  <div className="grid grid-cols-16 gap-1 px-2 py-2.5 bg-slate-100 dark:bg-slate-800 rounded text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                  <div className="grid grid-cols-16 gap-1 px-2 py-2 sm:py-2.5 bg-slate-100 dark:bg-slate-800 rounded text-[10px] sm:text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
                     <div className="col-span-3 flex items-center gap-1 h-8">
                       Product
                       <SortButton field="name" current={deliverySort} sortType="delivery" />
@@ -802,7 +805,8 @@ export default function Analytics() {
                       })}
                     </div>
                   </ScrollArea>
-                </>
+                  </div>
+                </div>
               ) : (
                 <div className="text-center py-12">
                   <BarChart3 className="h-12 w-12 text-slate-300 mx-auto mb-4" />
@@ -817,10 +821,10 @@ export default function Analytics() {
         </TabsContent>
 
         {/* Products Tab */}
-        <TabsContent value="products" className="mt-3">
+        <TabsContent value="products" className="mt-2 sm:mt-3">
           <Card className="border-0 shadow-md">
-            <CardHeader className="pb-3 pt-3 px-4">
-              <CardTitle className="text-sm flex items-center justify-between mb-3 text-slate-700 dark:text-slate-300 font-semibold">
+            <CardHeader className="pb-2 sm:pb-3 pt-2 sm:pt-3 px-2 sm:px-4">
+              <CardTitle className="text-xs sm:text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:mb-3 text-slate-700 dark:text-slate-300 font-semibold">
                 <span>Product-wise Profitability</span>
                 <span className={cn(
                   "text-xs font-semibold",
@@ -831,7 +835,7 @@ export default function Analytics() {
               </CardTitle>
               
               {/* Search and Date Filter */}
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2 mt-2 sm:mt-0">
                 <Input
                   placeholder="Search products..."
                   value={productSearchQuery}
@@ -840,7 +844,7 @@ export default function Analytics() {
                   data-testid="input-product-search"
                 />
                 <Select value={productDateRange} onValueChange={(val) => setProductDateRange(val as DateRange)}>
-                  <SelectTrigger className="h-8 w-40 text-xs" data-testid="select-product-date-range">
+                  <SelectTrigger className="h-8 w-full sm:w-[100px] md:w-[130px] text-xs" data-testid="select-product-date-range">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -855,9 +859,11 @@ export default function Analytics() {
                 </Select>
               </div>
             </CardHeader>
-            <CardContent className="px-2 pb-3">
+            <CardContent className="px-1 sm:px-2 pb-2 sm:pb-3">
+              <div className="overflow-x-auto">
+                <div className="min-w-[700px]">
               {/* Table Header */}
-              <div className="grid grid-cols-16 gap-1 px-2 py-2.5 bg-slate-100 dark:bg-slate-800 rounded text-xs font-bold text-slate-600 dark:text-slate-400 mb-1 h-8">
+              <div className="grid grid-cols-16 gap-1 px-2 py-2 sm:py-2.5 bg-slate-100 dark:bg-slate-800 rounded text-[10px] sm:text-xs font-bold text-slate-600 dark:text-slate-400 mb-1 h-8">
                 <div className="col-span-3 flex items-center gap-1 h-full">
                   Product
                   <SortButton field="name" current={productSort} sortType="product" />
@@ -995,6 +1001,8 @@ export default function Analytics() {
                 </div>
               </ScrollArea>
 
+              </div>
+              </div>
               {filteredProducts.length === 0 && (
                 <div className="text-center py-12">
                   <Package className="h-10 w-10 text-slate-300 mx-auto mb-3" />
@@ -1007,11 +1015,11 @@ export default function Analytics() {
         </TabsContent>
 
         {/* States Tab */}
-        <TabsContent value="states" className="mt-3">
+        <TabsContent value="states" className="mt-2 sm:mt-3">
           <Card className="border-0 shadow-md">
-            <CardHeader className="pb-2 pt-3 px-4">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm text-slate-700 dark:text-slate-300 font-semibold">State-wise Profitability</CardTitle>
+            <CardHeader className="pb-2 pt-2 sm:pt-3 px-2 sm:px-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <CardTitle className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 font-semibold">State-wise Profitability</CardTitle>
                 <div className="flex items-center gap-2">
                   <span className={cn(
                     "text-xs font-semibold",
@@ -1020,7 +1028,7 @@ export default function Analytics() {
                     Net: {formatIndianNumber(totalStateProfit)}
                   </span>
                   <Select value={stateDateRange} onValueChange={(v) => setStateDateRange(v as DateRange)}>
-                    <SelectTrigger className="w-[130px] h-7 text-xs">
+                    <SelectTrigger className="w-[100px] sm:w-[130px] h-8 text-xs">
                       <Calendar className="h-3 w-3 mr-1" />
                       <SelectValue />
                     </SelectTrigger>
@@ -1037,9 +1045,11 @@ export default function Analytics() {
                 </div>
               </div>
             </CardHeader>
-            <CardContent className="px-2 pb-3">
+            <CardContent className="px-1 sm:px-2 pb-2 sm:pb-3">
+              <div className="overflow-x-auto">
+                <div className="min-w-[700px]">
               {/* Table Header */}
-              <div className="grid grid-cols-16 gap-1 px-2 py-2.5 bg-slate-100 dark:bg-slate-800 rounded text-xs font-bold text-slate-600 dark:text-slate-400 mb-1 h-8">
+              <div className="grid grid-cols-16 gap-1 px-2 py-2 sm:py-2.5 bg-slate-100 dark:bg-slate-800 rounded text-[10px] sm:text-xs font-bold text-slate-600 dark:text-slate-400 mb-1 h-8">
                 <div className="col-span-3 flex items-center gap-1 h-full">
                   State
                   <SortButton field="name" current={stateSort} sortType="state" />
@@ -1233,6 +1243,8 @@ export default function Analytics() {
                   })}
                 </div>
               </ScrollArea>
+                </div>
+              </div>
 
               {sortedStates.length === 0 && (
                 <div className="text-center py-12">
