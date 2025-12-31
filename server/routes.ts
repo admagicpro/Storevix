@@ -5,10 +5,10 @@ import { storage } from "./storage";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import { eq, and, or, isNotNull } from "drizzle-orm";
-import { 
-  insertStoreSchema, 
-  insertProductSchema, 
-  insertOrderSchema, 
+import {
+  insertStoreSchema,
+  insertProductSchema,
+  insertOrderSchema,
   updateOrderSchema,
   insertCostSettingsSchema,
   updateCostSettingsSchema,
@@ -18,36 +18,68 @@ import {
   insertUserDiscountSchema,
   ADMIN_EMAIL,
   stores,
-  orders
+  orders,
 } from "@shared/schema";
 
 const sql = neon(process.env.DATABASE_URL!);
 const db = drizzle(sql);
 import { z } from "zod";
 import { fromZodError } from "zod-validation-error";
-import { fetchShopifyOrders, transformShopifyOrder, fetchShopifyProducts, transformShopifyProduct, buildProductImageMap, calculateOrderProfit, calculateOrderLoss, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, validateShopifyCredentials, verifyShopifyWebhookSignature, registerShopifyWebhooks, getShopifyWebhooks, fetchCancelledOrderDates } from "./shopify";
-import { getMetaAdAccounts, getDailyAdSpend, validateMetaToken, getMetaAdAccountBalance, getActiveAdsWithUrls } from "./meta-ads";
+import {
+  fetchShopifyOrders,
+  transformShopifyOrder,
+  fetchShopifyProducts,
+  transformShopifyProduct,
+  buildProductImageMap,
+  calculateOrderProfit,
+  calculateOrderLoss,
+  fetchFulfillmentEvents,
+  getStatusFromFulfillmentEvents,
+  validateShopifyCredentials,
+  verifyShopifyWebhookSignature,
+  registerShopifyWebhooks,
+  getShopifyWebhooks,
+  fetchCancelledOrderDates,
+} from "./shopify";
+import {
+  getMetaAdAccounts,
+  getDailyAdSpend,
+  validateMetaToken,
+  getMetaAdAccountBalance,
+  getActiveAdsWithUrls,
+} from "./meta-ads";
 import { sendOtpEmail, generateOtp } from "./email";
-import { 
-  getWebhookConfig, 
-  createOrUpdateWebhookConfig, 
-  regenerateSecretKey, 
-  getWebhookLogs, 
-  processWebhookPayload, 
+import {
+  getWebhookConfig,
+  createOrUpdateWebhookConfig,
+  regenerateSecretKey,
+  getWebhookLogs,
+  processWebhookPayload,
   processBatchWebhook,
-  normalizeStatus 
+  normalizeStatus,
 } from "./shipping-webhook";
-import { 
-  calculateDailyFee, 
-  processDailyBilling, 
-  runDailyBillingForAllUsers, 
+import {
+  calculateDailyFee,
+  processDailyBilling,
+  runDailyBillingForAllUsers,
   runMonthEndReconciliation,
   runMonthEndReconciliationForAll,
   syncAllMarketingClients,
-  runMonthEndWithSync
+  runMonthEndWithSync,
 } from "./billing-service";
-import { syncCourierStatuses, syncSingleStore, syncFullMetaHistory, triggerBackgroundSync, getOrdersPendingCourierStatus } from "./sync-service";
-import { createPaygicOrder, checkPaygicOrderStatus, PLAN_PRICES_INR, MIN_WALLET_RECHARGE } from "./paygic";
+import {
+  syncCourierStatuses,
+  syncSingleStore,
+  syncFullMetaHistory,
+  triggerBackgroundSync,
+  getOrdersPendingCourierStatus,
+} from "./sync-service";
+import {
+  createPaygicOrder,
+  checkPaygicOrderStatus,
+  PLAN_PRICES_INR,
+  MIN_WALLET_RECHARGE,
+} from "./paygic";
 
 // WebSocket clients for real-time notifications with user/store filtering
 interface WsClient {
@@ -62,7 +94,7 @@ async function updateClientStores(client: WsClient) {
   if (!client.userId) return;
   try {
     const stores = await storage.getUserStores(client.userId);
-    client.storeIds = stores.map(s => s.id);
+    client.storeIds = stores.map((s) => s.id);
   } catch (error) {
     console.error("[ws] Error fetching user stores:", error);
   }
@@ -100,7 +132,11 @@ function invalidateCache(pattern: string): void {
 }
 
 // Broadcast notification to connected clients (filtered by store if storeId provided)
-export function broadcastNotification(type: string, data: any, storeId?: number) {
+export function broadcastNotification(
+  type: string,
+  data: any,
+  storeId?: number,
+) {
   const message = JSON.stringify({ type, data, timestamp: Date.now() });
   wsClients.forEach((client) => {
     if (client.ws.readyState === WebSocket.OPEN) {
@@ -121,22 +157,22 @@ export function broadcastNotification(type: string, data: any, storeId?: number)
 // Courier APIs (Shiprocket, Delhivery, etc.) are highest authority, then CSV import, then Shopify
 const STATUS_SOURCE_PRIORITY: Record<string, number> = {
   // Priority: Courier APIs > CSV Import > Shopify (Shopify data is often inaccurate)
-  "shiprocket": 100,
-  "delhivery": 100,
-  "expressfly": 100,
-  "ithinklogistics": 100,
-  "webhook": 100,      // Shipping webhooks (real-time from couriers)
-  "csv_import": 80,    // CSV is manual override, trusted but below courier APIs
-  "true": 80,          // Legacy CSV marker
-  "shopify": 10,       // Shopify is lowest priority (fallback only)
+  shiprocket: 100,
+  delhivery: 100,
+  expressfly: 100,
+  ithinklogistics: 100,
+  webhook: 100, // Shipping webhooks (real-time from couriers)
+  csv_import: 80, // CSV is manual override, trusted but below courier APIs
+  true: 80, // Legacy CSV marker
+  shopify: 10, // Shopify is lowest priority (fallback only)
 };
 
 // Plan-based date range limits for data access (paywall feature)
 // Free: 7 days, Starter: 30 days, Pro: unlimited
 const PLAN_DATE_LIMITS: Record<string, number> = {
-  "free": 7,
-  "starter": 30,
-  "pro": 365 * 10, // Effectively unlimited (10 years)
+  free: 7,
+  starter: 30,
+  pro: 365 * 10, // Effectively unlimited (10 years)
 };
 
 interface PlanDateRestriction {
@@ -147,26 +183,35 @@ interface PlanDateRestriction {
 }
 
 // Get the maximum allowed date range based on user's plan
-async function getPlanDateRestriction(userId: string): Promise<PlanDateRestriction & { bonusDays: number; baseDays: number }> {
+async function getPlanDateRestriction(
+  userId: string,
+): Promise<PlanDateRestriction & { bonusDays: number; baseDays: number }> {
   const user = await storage.getUser(userId);
   if (!user) {
-    return { maxDays: 7, earliestDate: getDateDaysAgo(7), planExpired: false, plan: "free", bonusDays: 0, baseDays: 7 };
+    return {
+      maxDays: 7,
+      earliestDate: getDateDaysAgo(7),
+      planExpired: false,
+      plan: "free",
+      bonusDays: 0,
+      baseDays: 7,
+    };
   }
-  
+
   const plan = user.plan || "free";
   const baseDays = PLAN_DATE_LIMITS[plan] || 7;
   const bonusDays = user.bonusDays || 0;
-  
+
   // Check if plan is expired (only for paid plans)
   let planExpired = false;
   if (plan !== "free" && user.planExpiresAt) {
     planExpired = new Date(user.planExpiresAt) < new Date();
   }
-  
+
   // If plan is expired, treat as free plan but keep bonus days
   const planDays = planExpired ? 7 : baseDays;
   const effectiveDays = planDays + bonusDays;
-  
+
   return {
     maxDays: effectiveDays,
     earliestDate: getDateDaysAgo(effectiveDays),
@@ -187,17 +232,21 @@ function getDateDaysAgo(days: number): Date {
 // Apply date restriction to orders based on plan
 function applyDateRestriction<T extends { orderDate: Date | string }>(
   orders: T[],
-  restriction: PlanDateRestriction
+  restriction: PlanDateRestriction,
 ): T[] {
-  return orders.filter(order => {
+  return orders.filter((order) => {
     const orderDate = new Date(order.orderDate);
     return orderDate >= restriction.earliestDate;
   });
 }
 
 // Check if a new source can override the existing source
-export function canOverrideStatus(existingSource: string | null | undefined, newSource: string): boolean {
-  const existingPriority = STATUS_SOURCE_PRIORITY[existingSource || "shopify"] || 0;
+export function canOverrideStatus(
+  existingSource: string | null | undefined,
+  newSource: string,
+): boolean {
+  const existingPriority =
+    STATUS_SOURCE_PRIORITY[existingSource || "shopify"] || 0;
   const newPriority = STATUS_SOURCE_PRIORITY[newSource] || 0;
   return newPriority >= existingPriority;
 }
@@ -206,13 +255,24 @@ export function canOverrideStatus(existingSource: string | null | undefined, new
 const FINAL_STATUSES = ["delivered", "rto"];
 
 // Check if an order has a final status from a courier integration (should never be synced again)
-export function hasFinalCourierStatus(order: { status: string; statusSource?: string | null }): boolean {
+export function hasFinalCourierStatus(order: {
+  status: string;
+  statusSource?: string | null;
+}): boolean {
   const status = order.status?.toLowerCase();
   const source = order.statusSource?.toLowerCase();
-  
+
   // If status is final (Delivered/RTO) AND came from a courier integration, don't update
   if (FINAL_STATUSES.includes(status)) {
-    const courierSources = ["shiprocket", "delhivery", "expressfly", "ithinklogistics", "webhook", "csv_import", "true"];
+    const courierSources = [
+      "shiprocket",
+      "delhivery",
+      "expressfly",
+      "ithinklogistics",
+      "webhook",
+      "csv_import",
+      "true",
+    ];
     if (source && courierSources.includes(source)) {
       return true;
     }
@@ -223,7 +283,7 @@ export function hasFinalCourierStatus(order: { status: string; statusSource?: st
 // Global sync status tracking for live progress updates
 interface SyncStatus {
   storeId: number;
-  status: 'idle' | 'fetching' | 'syncing' | 'completed' | 'error';
+  status: "idle" | "fetching" | "syncing" | "completed" | "error";
   totalOrders: number;
   processedOrders: number;
   newOrders: number;
@@ -237,17 +297,19 @@ interface SyncStatus {
 const syncStatusMap = new Map<number, SyncStatus>();
 
 function getSyncStatus(storeId: number): SyncStatus {
-  return syncStatusMap.get(storeId) || {
-    storeId,
-    status: 'idle',
-    totalOrders: 0,
-    processedOrders: 0,
-    newOrders: 0,
-    updatedOrders: 0,
-    message: 'Ready to sync',
-    startedAt: null,
-    completedAt: null,
-  };
+  return (
+    syncStatusMap.get(storeId) || {
+      storeId,
+      status: "idle",
+      totalOrders: 0,
+      processedOrders: 0,
+      newOrders: 0,
+      updatedOrders: 0,
+      message: "Ready to sync",
+      startedAt: null,
+      completedAt: null,
+    }
+  );
 }
 
 function updateSyncStatus(storeId: number, updates: Partial<SyncStatus>) {
@@ -258,7 +320,7 @@ function updateSyncStatus(storeId: number, updates: Partial<SyncStatus>) {
 // CSV Import status tracking for live progress updates
 interface CsvImportStatus {
   storeId: number;
-  status: 'idle' | 'processing' | 'completed' | 'error';
+  status: "idle" | "processing" | "completed" | "error";
   totalOrders: number;
   processedOrders: number;
   successCount: number;
@@ -273,56 +335,68 @@ interface CsvImportStatus {
 const csvImportStatusMap = new Map<number, CsvImportStatus>();
 
 function getCsvImportStatus(storeId: number): CsvImportStatus {
-  return csvImportStatusMap.get(storeId) || {
-    storeId,
-    status: 'idle',
-    totalOrders: 0,
-    processedOrders: 0,
-    successCount: 0,
-    failedCount: 0,
-    message: 'Ready to import',
-    filename: '',
-    startedAt: null,
-    completedAt: null,
-  };
+  return (
+    csvImportStatusMap.get(storeId) || {
+      storeId,
+      status: "idle",
+      totalOrders: 0,
+      processedOrders: 0,
+      successCount: 0,
+      failedCount: 0,
+      message: "Ready to import",
+      filename: "",
+      startedAt: null,
+      completedAt: null,
+    }
+  );
 }
 
-function updateCsvImportStatus(storeId: number, updates: Partial<CsvImportStatus>) {
+function updateCsvImportStatus(
+  storeId: number,
+  updates: Partial<CsvImportStatus>,
+) {
   const current = getCsvImportStatus(storeId);
   const newStatus = { ...current, ...updates };
   csvImportStatusMap.set(storeId, newStatus);
   // Broadcast progress only to users who own this store
-  broadcastNotification('csv_import_progress', newStatus, storeId);
+  broadcastNotification("csv_import_progress", newStatus, storeId);
 }
 
 // Helper to recalculate order profits after COGS change
-async function recalculateOrdersForProduct(storage: IStorage, product: Product) {
+async function recalculateOrdersForProduct(
+  storage: IStorage,
+  product: Product,
+) {
   setImmediate(async () => {
     try {
-      console.log(`[COGS Recalc] Starting background recalculation for product ${product.productId}`);
+      console.log(
+        `[COGS Recalc] Starting background recalculation for product ${product.productId}`,
+      );
       const orders = await storage.getOrders(product.storeId);
       const costSettings = await storage.getCostSettings(product.storeId);
       const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
       const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
-      
+
       // Build product COGS map
       const allProducts = await storage.getProducts(product.storeId);
       const productCogsMap = new Map<string, number>();
-      allProducts.forEach(p => {
+      allProducts.forEach((p) => {
         if (p.productId && p.cogs) {
           productCogsMap.set(p.productId, parseFloat(p.cogs));
         }
       });
-      
+
       let updatedCount = 0;
       for (const order of orders) {
         const orderItems = order.items || [];
-        const hasProduct = orderItems.some((item: any) => item.productId === product.productId);
-        
+        const hasProduct = orderItems.some(
+          (item: any) => item.productId === product.productId,
+        );
+
         if (hasProduct) {
           const sellingPrice = parseFloat(order.sellingPrice);
           let totalCogs = 0;
-          
+
           for (const item of orderItems as any[]) {
             const productCogs = productCogsMap.get(item.productId);
             if (productCogs) {
@@ -336,21 +410,28 @@ async function recalculateOrdersForProduct(storage: IStorage, product: Product) 
               }
             }
           }
-          
+
           const shippingCost = parseFloat(order.shippingCost);
           const adCost = parseFloat(order.adCost);
           const status = order.status.toLowerCase();
           let profit = "0";
           if (status === "delivered") {
-            profit = (sellingPrice - totalCogs - shippingCost - adCost).toFixed(2);
+            profit = (sellingPrice - totalCogs - shippingCost - adCost).toFixed(
+              2,
+            );
           }
-          
-          await storage.updateOrder(order.id, { cogs: totalCogs.toFixed(2), profit });
+
+          await storage.updateOrder(order.id, {
+            cogs: totalCogs.toFixed(2),
+            profit,
+          });
           updatedCount++;
         }
       }
-      
-      console.log(`[COGS Recalc] Completed: ${updatedCount} orders updated for product ${product.productId}`);
+
+      console.log(
+        `[COGS Recalc] Completed: ${updatedCount} orders updated for product ${product.productId}`,
+      );
     } catch (error) {
       console.error("[COGS Recalc] Error recalculating orders:", error);
     }
@@ -359,17 +440,16 @@ async function recalculateOrdersForProduct(storage: IStorage, product: Product) 
 
 export async function registerRoutes(
   httpServer: Server,
-  app: Express
+  app: Express,
 ): Promise<Server> {
-  
   // Set up WebSocket server for real-time notifications
   const wss = new WebSocketServer({ server: httpServer, path: "/ws" });
-  
+
   wss.on("connection", (ws) => {
     console.log("[ws] Client connected");
     const client: WsClient = { ws, storeIds: [] };
     wsClients.set(ws, client);
-    
+
     ws.on("message", async (message) => {
       try {
         const data = JSON.parse(message.toString());
@@ -377,62 +457,88 @@ export async function registerRoutes(
         if (data.type === "register" && data.userId) {
           client.userId = data.userId;
           await updateClientStores(client);
-          console.log(`[ws] Client registered for user ${data.userId} with ${client.storeIds.length} stores`);
-          ws.send(JSON.stringify({ type: "registered", storeCount: client.storeIds.length }));
+          console.log(
+            `[ws] Client registered for user ${data.userId} with ${client.storeIds.length} stores`,
+          );
+          ws.send(
+            JSON.stringify({
+              type: "registered",
+              storeCount: client.storeIds.length,
+            }),
+          );
         }
       } catch (error) {
         // Ignore malformed messages
       }
     });
-    
+
     ws.on("close", () => {
       console.log("[ws] Client disconnected");
       wsClients.delete(ws);
     });
-    
+
     ws.on("error", (error) => {
       console.error("[ws] WebSocket error:", error);
       wsClients.delete(ws);
     });
-    
+
     // Send welcome message
-    ws.send(JSON.stringify({ type: "connected", message: "Real-time notifications enabled" }));
+    ws.send(
+      JSON.stringify({
+        type: "connected",
+        message: "Real-time notifications enabled",
+      }),
+    );
   });
-  
+
   // Chat API - FAQ with AI fallback
   app.post("/api/chat", async (req, res) => {
     try {
       const { message, sessionId, context } = req.body;
-      
+
       if (!message || !sessionId) {
-        return res.status(400).json({ error: "Message and sessionId required" });
+        return res
+          .status(400)
+          .json({ error: "Message and sessionId required" });
       }
 
       // First, try to find a matching FAQ
       const faqMatch = await storage.searchFaqs(message);
-      
+
       if (faqMatch) {
         // FAQ match found - free response
         await storage.incrementFaqUsage(faqMatch.id);
-        await storage.logChatMessage(sessionId, message, faqMatch.answer, "faq", faqMatch.id);
-        
+        await storage.logChatMessage(
+          sessionId,
+          message,
+          faqMatch.answer,
+          "faq",
+          faqMatch.id,
+        );
+
         return res.json({
           response: faqMatch.answer,
-          source: "faq"
+          source: "faq",
         });
       }
 
       // No FAQ match - try AI fallback
       const geminiApiKey = process.env.GEMINI_API_KEY;
-      
+
       if (!geminiApiKey) {
         // No API key, return helpful fallback
-        const fallbackResponse = "I don't have a specific answer for that. You can email us at support@storevix.com or check our help docs for more details.";
-        await storage.logChatMessage(sessionId, message, fallbackResponse, "fallback");
-        
+        const fallbackResponse =
+          "I don't have a specific answer for that. You can email us at support@storevix.com or check our help docs for more details.";
+        await storage.logChatMessage(
+          sessionId,
+          message,
+          fallbackResponse,
+          "fallback",
+        );
+
         return res.json({
           response: fallbackResponse,
-          source: "faq"
+          source: "faq",
         });
       }
 
@@ -441,37 +547,45 @@ export async function registerRoutes(
       const genAI = new GoogleGenerativeAI(geminiApiKey);
       const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
 
-      const systemPrompt = context === "landing" 
-        ? `You are a helpful sales assistant for Storevix, a profit tracking SaaS for Indian D2C and Shopify brands. 
+      const systemPrompt =
+        context === "landing"
+          ? `You are a helpful sales assistant for Storevix, a profit tracking SaaS for Indian D2C and Shopify brands. 
            Key features: Real profit calculation after COGS, shipping, ads, and RTOs. 
            Pricing: Free (100 orders), Basic ₹999 (400 orders), Growth ₹2,499 (1,500 orders - most popular), Pro ₹4,999 (5,000 orders).
            Keep responses concise (2-3 sentences). Be friendly and helpful. Focus on value proposition.`
-        : `You are a helpful support assistant for Storevix dashboard users. 
+          : `You are a helpful support assistant for Storevix dashboard users. 
            Help with: Setting up COGS, importing CSV, understanding RTO analytics, connecting Shopify, syncing orders.
            Keep responses concise and actionable. If you don't know something specific, suggest contacting support@storevix.com.`;
 
       const result = await model.generateContent({
-        contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\nUser question: ${message}` }] }],
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: `${systemPrompt}\n\nUser question: ${message}` }],
+          },
+        ],
         generationConfig: {
           maxOutputTokens: 150,
           temperature: 0.7,
-        }
+        },
       });
 
-      const aiResponse = result.response?.text() || "I couldn't generate a response. Please try again or contact support@storevix.com";
-      
+      const aiResponse =
+        result.response?.text() ||
+        "I couldn't generate a response. Please try again or contact support@storevix.com";
+
       await storage.logChatMessage(sessionId, message, aiResponse, "ai");
-      
+
       return res.json({
         response: aiResponse,
-        source: "ai"
+        source: "ai",
       });
-
     } catch (error) {
       console.error("[chat] Error:", error);
       return res.json({
-        response: "Sorry, I'm having trouble right now. Please email support@storevix.com for help.",
-        source: "faq"
+        response:
+          "Sorry, I'm having trouble right now. Please email support@storevix.com for help.",
+        source: "faq",
       });
     }
   });
@@ -490,7 +604,9 @@ export async function registerRoutes(
   app.post("/api/auth/send-otp", async (req, res) => {
     const result = emailSchema.safeParse(req.body);
     if (!result.success) {
-      return res.status(400).json({ error: fromZodError(result.error).message });
+      return res
+        .status(400)
+        .json({ error: fromZodError(result.error).message });
     }
 
     const { email } = result.data;
@@ -506,7 +622,11 @@ export async function registerRoutes(
       // Send OTP via email
       const sent = await sendOtpEmail(email, otp);
       if (!sent) {
-        return res.status(500).json({ error: "Failed to send OTP email. Please check SMTP settings." });
+        return res
+          .status(500)
+          .json({
+            error: "Failed to send OTP email. Please check SMTP settings.",
+          });
       }
 
       res.json({ success: true, message: "OTP sent to your email" });
@@ -520,7 +640,9 @@ export async function registerRoutes(
   app.post("/api/auth/verify-otp", async (req, res) => {
     const result = otpVerifySchema.safeParse(req.body);
     if (!result.success) {
-      return res.status(400).json({ error: fromZodError(result.error).message });
+      return res
+        .status(400)
+        .json({ error: fromZodError(result.error).message });
     }
 
     const { email, code } = result.data;
@@ -552,20 +674,20 @@ export async function registerRoutes(
       }
 
       // Auto-set admin role for the hardcoded admin email
-      if (email === ADMIN_EMAIL && user.role !== 'admin') {
-        await storage.updateUserRole(user.id, 'admin');
-        user = { ...user, role: 'admin' };
+      if (email === ADMIN_EMAIL && user.role !== "admin") {
+        await storage.updateUserRole(user.id, "admin");
+        user = { ...user, role: "admin" };
       }
 
       // Set session
       req.session.userId = user.id;
       req.session.username = user.email;
 
-      res.json({ 
-        success: true, 
-        id: user.id, 
+      res.json({
+        success: true,
+        id: user.id,
         email: user.email,
-        isNewUser 
+        isNewUser,
       });
     } catch (error) {
       console.error("Verify OTP error:", error);
@@ -577,41 +699,47 @@ export async function registerRoutes(
   app.post("/api/auth/signup", async (req, res) => {
     try {
       const { email, password } = req.body;
-      
+
       if (!email || !password) {
-        return res.status(400).json({ error: "Email and password are required" });
+        return res
+          .status(400)
+          .json({ error: "Email and password are required" });
       }
-      
+
       if (password.length < 6) {
-        return res.status(400).json({ error: "Password must be at least 6 characters" });
+        return res
+          .status(400)
+          .json({ error: "Password must be at least 6 characters" });
       }
-      
+
       const existingUser = await storage.getUserByEmail(email);
       if (existingUser) {
-        return res.status(400).json({ error: "Email already registered. Please login instead." });
+        return res
+          .status(400)
+          .json({ error: "Email already registered. Please login instead." });
       }
-      
+
       const bcrypt = await import("bcryptjs");
       const hashedPassword = await bcrypt.hash(password, 10);
-      
+
       const user = await storage.createUser({ email }, hashedPassword);
-      
+
       await storage.createStore({
         userId: user.id,
         name: "My Store",
       });
-      
+
       if (email === ADMIN_EMAIL) {
-        await storage.updateUserRole(user.id, 'admin');
+        await storage.updateUserRole(user.id, "admin");
       }
-      
+
       req.session.userId = user.id;
       req.session.username = user.email;
-      
-      res.json({ 
-        success: true, 
-        id: user.id, 
-        email: user.email 
+
+      res.json({
+        success: true,
+        id: user.id,
+        email: user.email,
       });
     } catch (error) {
       console.error("Signup error:", error);
@@ -623,34 +751,41 @@ export async function registerRoutes(
   app.post("/api/auth/login", async (req, res) => {
     try {
       const { email, password } = req.body;
-      
+
       if (!email || !password) {
-        return res.status(400).json({ error: "Email and password are required" });
+        return res
+          .status(400)
+          .json({ error: "Email and password are required" });
       }
-      
+
       const user = await storage.getUserByEmail(email);
       if (!user) {
         return res.status(401).json({ error: "Invalid email or password" });
       }
-      
+
       if (!user.password) {
-        return res.status(400).json({ error: "This account uses OTP login. Please use 'Continue with Email' option." });
+        return res
+          .status(400)
+          .json({
+            error:
+              "This account uses OTP login. Please use 'Continue with Email' option.",
+          });
       }
-      
+
       const bcrypt = await import("bcryptjs");
       const isValid = await bcrypt.compare(password, user.password);
-      
+
       if (!isValid) {
         return res.status(401).json({ error: "Invalid email or password" });
       }
-      
+
       req.session.userId = user.id;
       req.session.username = user.email;
-      
-      res.json({ 
-        success: true, 
-        id: user.id, 
-        email: user.email 
+
+      res.json({
+        success: true,
+        id: user.id,
+        email: user.email,
       });
     } catch (error) {
       console.error("Login error:", error);
@@ -666,21 +801,21 @@ export async function registerRoutes(
     if (!user) {
       return res.status(401).json({ error: "User not found" });
     }
-    
+
     const effectivePlan = storage.getEffectivePlan(user);
     const orderLimit = storage.getUserOrderLimit(effectivePlan);
     const isOnTrial = storage.isUserOnTrial(user);
     const usageStatus = storage.getUsageStatus(user);
-    
+
     // Get plan-based date limits
     const planRestriction = await getPlanDateRestriction(req.session.userId);
-    
-    res.json({ 
-      id: req.session.userId, 
+
+    res.json({
+      id: req.session.userId,
       username: req.session.username,
-      role: user.role ?? 'user',
+      role: user.role ?? "user",
       tourCompleted: user.tourCompleted ?? false,
-      plan: user.plan ?? 'free',
+      plan: user.plan ?? "free",
       planPriceInr: user.planPriceInr ?? 0,
       planExpiresAt: user.planExpiresAt,
       effectivePlan,
@@ -706,21 +841,35 @@ export async function registerRoutes(
     if (!req.session.userId) {
       return res.status(401).json({ error: "Not authenticated" });
     }
-    
+
     const user = await storage.getUser(req.session.userId);
     if (!user) {
       return res.status(404).json({ error: "User not found" });
     }
-    
-    const { PRICING_PLANS, CUSTOM_PLAN, getRecommendedPlan } = await import("@shared/pricing");
+
+    const { PRICING_PLANS, CUSTOM_PLAN, getRecommendedPlan } = await import(
+      "@shared/pricing"
+    );
     const usageStatus = storage.getUsageStatus(user);
     const canCreate = storage.canCreateOrder(user, user.monthlyOrderCount || 0);
-    
+
     const planPrices = Object.fromEntries(
-      PRICING_PLANS.map(p => [p.id, { price: p.priceInr, limit: p.orderLimit, name: p.name, popular: p.popular }])
+      PRICING_PLANS.map((p) => [
+        p.id,
+        {
+          price: p.priceInr,
+          limit: p.orderLimit,
+          name: p.name,
+          popular: p.popular,
+        },
+      ]),
     );
-    planPrices[CUSTOM_PLAN.id] = { price: null, limit: null, name: CUSTOM_PLAN.name };
-    
+    planPrices[CUSTOM_PLAN.id] = {
+      price: null,
+      limit: null,
+      name: CUSTOM_PLAN.name,
+    };
+
     res.json({
       ...usageStatus,
       canCreateOrders: canCreate.allowed,
@@ -758,38 +907,49 @@ export async function registerRoutes(
     if (!req.session.userId) {
       return res.status(401).json({ error: "Not authenticated" });
     }
-    
+
     try {
       const { currentPassword, newPassword } = req.body;
-      
+
       if (!newPassword || newPassword.length < 6) {
-        return res.status(400).json({ error: "Password must be at least 6 characters" });
+        return res
+          .status(400)
+          .json({ error: "Password must be at least 6 characters" });
       }
-      
+
       const user = await storage.getUser(req.session.userId);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
-      
+
       const bcrypt = await import("bcryptjs");
-      
+
       // If user already has a password, require current password
       if (user.password) {
         if (!currentPassword) {
-          return res.status(400).json({ error: "Current password is required" });
+          return res
+            .status(400)
+            .json({ error: "Current password is required" });
         }
-        
+
         const isValid = await bcrypt.compare(currentPassword, user.password);
         if (!isValid) {
-          return res.status(401).json({ error: "Current password is incorrect" });
+          return res
+            .status(401)
+            .json({ error: "Current password is incorrect" });
         }
       }
-      
+
       // Hash and save new password
       const hashedPassword = await bcrypt.hash(newPassword, 10);
       await storage.updateUserPassword(req.session.userId, hashedPassword);
-      
-      res.json({ success: true, message: user.password ? "Password changed successfully" : "Password set successfully" });
+
+      res.json({
+        success: true,
+        message: user.password
+          ? "Password changed successfully"
+          : "Password set successfully",
+      });
     } catch (error) {
       console.error("Set password error:", error);
       res.status(500).json({ error: "Failed to set password" });
@@ -801,13 +961,13 @@ export async function registerRoutes(
     if (!req.session.userId) {
       return res.status(401).json({ error: "Not authenticated" });
     }
-    
+
     try {
       const user = await storage.getUser(req.session.userId);
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
-      
+
       res.json({ hasPassword: !!user.password });
     } catch (error) {
       res.status(500).json({ error: "Failed to check password status" });
@@ -824,24 +984,42 @@ export async function registerRoutes(
       if (!user) {
         return res.status(404).json({ error: "User not found" });
       }
-      
+
       // Only give trial if user has never had one before and is on free plan
-      if (user.plan !== 'free') {
-        return res.json({ success: false, message: "Trial only available for Free plan users" });
+      if (user.plan !== "free") {
+        return res.json({
+          success: false,
+          message: "Trial only available for Free plan users",
+        });
       }
-      
+
       const trialEnd = new Date();
       trialEnd.setMonth(trialEnd.getMonth() + 1);
-      
+
       // activateTrial returns false if user already had a trial (even if expired)
-      const activated = await storage.activateTrial(req.session.userId, trialEnd);
-      
+      const activated = await storage.activateTrial(
+        req.session.userId,
+        trialEnd,
+      );
+
       if (activated) {
-        res.json({ success: true, message: "One-month Starter trial activated!", trialEndsAt: trialEnd });
+        res.json({
+          success: true,
+          message: "One-month Starter trial activated!",
+          trialEndsAt: trialEnd,
+        });
       } else if (user.trialEndsAt && storage.isUserOnTrial(user)) {
-        res.json({ success: false, message: "Trial already active", trialEndsAt: user.trialEndsAt });
+        res.json({
+          success: false,
+          message: "Trial already active",
+          trialEndsAt: user.trialEndsAt,
+        });
       } else {
-        res.json({ success: false, message: "Trial already used. Upgrade to continue with unlimited orders." });
+        res.json({
+          success: false,
+          message:
+            "Trial already used. Upgrade to continue with unlimited orders.",
+        });
       }
     } catch (error) {
       console.error("Activate trial error:", error);
@@ -869,9 +1047,11 @@ export async function registerRoutes(
 
     try {
       const { plan } = req.body;
-      
+
       if (!plan || !["basic", "growth", "pro"].includes(plan)) {
-        return res.status(400).json({ error: "Invalid plan. Choose basic, growth, or pro." });
+        return res
+          .status(400)
+          .json({ error: "Invalid plan. Choose basic, growth, or pro." });
       }
 
       const user = await storage.getUser(req.session.userId);
@@ -910,17 +1090,21 @@ export async function registerRoutes(
           planType: plan,
         });
 
-        res.json({ 
-          success: true, 
+        res.json({
+          success: true,
           paymentUrl: result.paymentUrl,
           orderKeyId: result.orderKeyId,
         });
       } else {
-        res.status(500).json({ error: result.error || "Failed to create payment order" });
+        res
+          .status(500)
+          .json({ error: result.error || "Failed to create payment order" });
       }
     } catch (error: any) {
       console.error("Plan upgrade error:", error);
-      res.status(500).json({ error: error.message || "Failed to create payment" });
+      res
+        .status(500)
+        .json({ error: error.message || "Failed to create payment" });
     }
   });
 
@@ -932,9 +1116,13 @@ export async function registerRoutes(
 
     try {
       const { amount } = req.body;
-      
+
       if (!amount || amount < MIN_WALLET_RECHARGE) {
-        return res.status(400).json({ error: `Minimum recharge amount is ₹${MIN_WALLET_RECHARGE}` });
+        return res
+          .status(400)
+          .json({
+            error: `Minimum recharge amount is ₹${MIN_WALLET_RECHARGE}`,
+          });
       }
 
       const user = await storage.getUser(req.session.userId);
@@ -943,9 +1131,13 @@ export async function registerRoutes(
       }
 
       // Check if user has a marketing wallet
-      const wallet = await storage.getMarketingWalletByUserId(req.session.userId);
+      const wallet = await storage.getMarketingWalletByUserId(
+        req.session.userId,
+      );
       if (!wallet) {
-        return res.status(400).json({ error: "Marketing services not enabled for your account" });
+        return res
+          .status(400)
+          .json({ error: "Marketing services not enabled for your account" });
       }
 
       const uniqueRequestId = `WALLET_${req.session.userId}_${Date.now()}`;
@@ -973,17 +1165,21 @@ export async function registerRoutes(
           walletId: wallet.id,
         });
 
-        res.json({ 
-          success: true, 
+        res.json({
+          success: true,
           paymentUrl: result.paymentUrl,
           orderKeyId: result.orderKeyId,
         });
       } else {
-        res.status(500).json({ error: result.error || "Failed to create payment order" });
+        res
+          .status(500)
+          .json({ error: result.error || "Failed to create payment order" });
       }
     } catch (error: any) {
       console.error("Wallet recharge error:", error);
-      res.status(500).json({ error: error.message || "Failed to create payment" });
+      res
+        .status(500)
+        .json({ error: error.message || "Failed to create payment" });
     }
   });
 
@@ -995,7 +1191,7 @@ export async function registerRoutes(
 
     try {
       const { orderKeyId } = req.body;
-      
+
       if (!orderKeyId) {
         return res.status(400).json({ error: "Order ID is required" });
       }
@@ -1012,12 +1208,16 @@ export async function registerRoutes(
 
       // If already processed, return cached status
       if (payment.status === "success") {
-        return res.json({ success: true, status: "success", message: "Payment already processed" });
+        return res.json({
+          success: true,
+          status: "success",
+          message: "Payment already processed",
+        });
       }
 
       // Check with Paygic
       const status = await checkPaygicOrderStatus(orderKeyId);
-      
+
       if (status.paid) {
         // Update payment record
         await storage.updatePaygicPayment(payment.id, {
@@ -1031,38 +1231,48 @@ export async function registerRoutes(
           // Calculate expiry date (1 month from now)
           const expiresAt = new Date();
           expiresAt.setMonth(expiresAt.getMonth() + 1);
-          
+
           await storage.updateUser(payment.userId, {
             plan: payment.planType,
-            planPriceInr: PLAN_PRICES_INR[payment.planType as keyof typeof PLAN_PRICES_INR] || 0,
+            planPriceInr:
+              PLAN_PRICES_INR[
+                payment.planType as keyof typeof PLAN_PRICES_INR
+              ] || 0,
             planExpiresAt: expiresAt,
             lastPaymentId: orderKeyId,
             lastPaymentAt: new Date(),
           });
 
-          res.json({ 
-            success: true, 
-            status: "success", 
+          res.json({
+            success: true,
+            status: "success",
             message: `Successfully upgraded to ${payment.planType} plan!`,
             plan: payment.planType,
             expiresAt,
           });
-        } else if (payment.paymentType === "wallet_recharge" && payment.walletId) {
+        } else if (
+          payment.paymentType === "wallet_recharge" &&
+          payment.walletId
+        ) {
           // Add funds to wallet
           await storage.rechargeMarketingWallet(
-            payment.walletId, 
+            payment.walletId,
             parseFloat(payment.amount),
-            `Paygic recharge - ${orderKeyId}`
+            `Paygic recharge - ${orderKeyId}`,
           );
 
-          res.json({ 
-            success: true, 
-            status: "success", 
+          res.json({
+            success: true,
+            status: "success",
             message: `Successfully added ₹${payment.amount} to wallet!`,
             amount: payment.amount,
           });
         } else {
-          res.json({ success: true, status: "success", message: "Payment processed" });
+          res.json({
+            success: true,
+            status: "success",
+            message: "Payment processed",
+          });
         }
       } else {
         // Update as failed if not paid
@@ -1073,15 +1283,17 @@ export async function registerRoutes(
           });
         }
 
-        res.json({ 
-          success: false, 
-          status: "failed", 
+        res.json({
+          success: false,
+          status: "failed",
           message: status.paymentStatus || "Payment not completed",
         });
       }
     } catch (error: any) {
       console.error("Payment verification error:", error);
-      res.status(500).json({ error: error.message || "Failed to verify payment" });
+      res
+        .status(500)
+        .json({ error: error.message || "Failed to verify payment" });
     }
   });
 
@@ -1092,7 +1304,9 @@ export async function registerRoutes(
     }
 
     try {
-      const payments = await storage.getPaygicPaymentsByUserId(req.session.userId);
+      const payments = await storage.getPaygicPaymentsByUserId(
+        req.session.userId,
+      );
       res.json(payments);
     } catch (error: any) {
       console.error("Payment history error:", error);
@@ -1110,7 +1324,10 @@ export async function registerRoutes(
       const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || "";
 
       // Verify webhook signature for security
-      if (!hmacHeader || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
+      if (
+        !hmacHeader ||
+        !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)
+      ) {
         console.warn("Invalid Shopify webhook signature");
         return res.status(401).json({ error: "Invalid signature" });
       }
@@ -1123,13 +1340,15 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Missing order_id" });
       }
 
-      console.log(`Fulfillment webhook received for order ${orderId}, fulfillment ${fulfillmentId}`);
+      console.log(
+        `Fulfillment webhook received for order ${orderId}, fulfillment ${fulfillmentId}`,
+      );
 
       // Get all orders and find the one with matching orderId
       // Since webhook doesn't include storeId, search across all stores
       const allStores = await storage.getStores();
       let order = undefined;
-      
+
       for (const store of allStores) {
         const foundOrder = await storage.getOrderByOrderId(store.id, orderId);
         if (foundOrder) {
@@ -1146,21 +1365,36 @@ export async function registerRoutes(
       const storeId = order.storeId;
 
       // If fulfillment has tracking but no shipment_status, it's Manifested
-      const shipmentStatus = (fulfillment.shipment_status || "").toLowerCase().trim();
+      const shipmentStatus = (fulfillment.shipment_status || "")
+        .toLowerCase()
+        .trim();
       const realTransitStatuses = [
-        "delivered", "in_transit", "out_for_delivery", "in_delivery",
-        "failure", "failed_delivery", "attempted_delivery", "picked_up",
-        "ready_for_pickup", "returned"
+        "delivered",
+        "in_transit",
+        "out_for_delivery",
+        "in_delivery",
+        "failure",
+        "failed_delivery",
+        "attempted_delivery",
+        "picked_up",
+        "ready_for_pickup",
+        "returned",
       ];
 
       let newStatus = order.status;
 
-      if (fulfillment.tracking_company && !realTransitStatuses.includes(shipmentStatus)) {
+      if (
+        fulfillment.tracking_company &&
+        !realTransitStatuses.includes(shipmentStatus)
+      ) {
         // Tracking added but no real carrier events yet = Manifested
         newStatus = "Manifested";
       } else if (shipmentStatus === "delivered") {
         newStatus = "Delivered";
-      } else if (shipmentStatus === "failure" || shipmentStatus === "failed_delivery") {
+      } else if (
+        shipmentStatus === "failure" ||
+        shipmentStatus === "failed_delivery"
+      ) {
         newStatus = "RTO";
       } else if (shipmentStatus === "attempted_delivery") {
         newStatus = "NDR";
@@ -1189,8 +1423,14 @@ export async function registerRoutes(
       const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || "";
 
       // Verify webhook signature for security (skip in development if no secret)
-      if (webhookSecret && (!hmacHeader || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret))) {
-        console.warn("[webhook] Invalid Shopify webhook signature for orders/create");
+      if (
+        webhookSecret &&
+        (!hmacHeader ||
+          !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret))
+      ) {
+        console.warn(
+          "[webhook] Invalid Shopify webhook signature for orders/create",
+        );
         return res.status(401).json({ error: "Invalid signature" });
       }
 
@@ -1207,15 +1447,22 @@ export async function registerRoutes(
       // Find the store by matching Shopify domain from the webhook header
       const shopDomain = req.headers["x-shopify-shop-domain"] as string;
       if (!shopDomain) {
-        console.log("[webhook] No shop domain in headers, searching all stores");
+        console.log(
+          "[webhook] No shop domain in headers, searching all stores",
+        );
       }
 
       // Find the store this order belongs to
       const allStores = await storage.getStores();
       let matchedStore = null;
-      
+
       for (const store of allStores) {
-        if (store.shopifyUrl && store.shopifyUrl.includes(shopDomain?.replace(".myshopify.com", "") || "")) {
+        if (
+          store.shopifyUrl &&
+          store.shopifyUrl.includes(
+            shopDomain?.replace(".myshopify.com", "") || "",
+          )
+        ) {
           matchedStore = store;
           break;
         }
@@ -1223,12 +1470,20 @@ export async function registerRoutes(
 
       if (!matchedStore) {
         // If no match by domain, try to find any store with this order
-        console.log("[webhook] No store matched by domain, order will be synced on next full sync");
-        return res.json({ success: true, message: "Store not found, order will sync later" });
+        console.log(
+          "[webhook] No store matched by domain, order will be synced on next full sync",
+        );
+        return res.json({
+          success: true,
+          message: "Store not found, order will sync later",
+        });
       }
 
       // Check if order already exists
-      const existingOrder = await storage.getOrderByOrderId(matchedStore.id, orderId);
+      const existingOrder = await storage.getOrderByOrderId(
+        matchedStore.id,
+        orderId,
+      );
       if (existingOrder) {
         console.log(`[webhook] Order ${orderNumber} already exists, skipping`);
         return res.json({ success: true, message: "Order already exists" });
@@ -1238,60 +1493,83 @@ export async function registerRoutes(
       const costSettings = await storage.getCostSettings(matchedStore.id);
       const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
       const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
-      const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+      const fixedShippingCost = parseFloat(
+        costSettings?.fixedShippingCost || "0",
+      );
       const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
 
       // Get products for image mapping
       const storedProducts = await storage.getProducts(matchedStore.id);
       const productImageMap = new Map<string, string>();
-      storedProducts.forEach(p => {
+      storedProducts.forEach((p) => {
         if (p.productId && p.imageUrl) {
           productImageMap.set(p.productId, p.imageUrl);
         }
       });
 
       // Transform and create the order
-      const transformedOrder = transformShopifyOrder(shopifyOrder, matchedStore.id, productImageMap);
-      
+      const transformedOrder = transformShopifyOrder(
+        shopifyOrder,
+        matchedStore.id,
+        productImageMap,
+      );
+
       // Apply cost settings
       const sellingPrice = parseFloat(transformedOrder.sellingPrice);
-      const calculatedCogs = fallbackCogsType === "fixed" 
-        ? fallbackCogs 
-        : (sellingPrice * (fallbackCogs / 100));
+      const calculatedCogs =
+        fallbackCogsType === "fixed"
+          ? fallbackCogs
+          : sellingPrice * (fallbackCogs / 100);
       transformedOrder.cogs = calculatedCogs.toFixed(2);
-      
-      const shippingCost = fixedShippingCost > 0 
-        ? fixedShippingCost 
-        : parseFloat(transformedOrder.shippingCost || "0");
+
+      const shippingCost =
+        fixedShippingCost > 0
+          ? fixedShippingCost
+          : parseFloat(transformedOrder.shippingCost || "0");
       transformedOrder.shippingCost = shippingCost.toFixed(2);
-      
+
       // Get real ad cost from Meta Ads if connected, otherwise use manual ad spend
       const orderDate = new Date(transformedOrder.orderDate);
-      const realAdCost = await storage.getAdCostForOrderDate(matchedStore.id, orderDate, adSpendPerOrder);
+      const realAdCost = await storage.getAdCostForOrderDate(
+        matchedStore.id,
+        orderDate,
+        adSpendPerOrder,
+      );
       transformedOrder.adCost = realAdCost.toFixed(2);
-      
+
       // Calculate profit
       const status = transformedOrder.status.toLowerCase();
       if (status === "delivered") {
-        transformedOrder.profit = (sellingPrice - calculatedCogs - shippingCost - realAdCost).toFixed(2);
+        transformedOrder.profit = (
+          sellingPrice -
+          calculatedCogs -
+          shippingCost -
+          realAdCost
+        ).toFixed(2);
       } else {
         transformedOrder.profit = "0";
       }
 
       await storage.createOrder(transformedOrder as any);
-      console.log(`[webhook] Created order ${orderNumber} for store ${matchedStore.name}`);
+      console.log(
+        `[webhook] Created order ${orderNumber} for store ${matchedStore.name}`,
+      );
 
       // Broadcast new order notification to users who own this store
-      broadcastNotification("new_order", {
-        orderNumber,
-        orderId,
-        storeName: matchedStore.name,
-        storeId: matchedStore.id,
-        amount: sellingPrice,
-        status: transformedOrder.status,
-        customerName: shopifyOrder.customer?.first_name || "Customer",
-        items: transformedOrder.items?.length || 1,
-      }, matchedStore.id);
+      broadcastNotification(
+        "new_order",
+        {
+          orderNumber,
+          orderId,
+          storeName: matchedStore.name,
+          storeId: matchedStore.id,
+          amount: sellingPrice,
+          status: transformedOrder.status,
+          customerName: shopifyOrder.customer?.first_name || "Customer",
+          items: transformedOrder.items?.length || 1,
+        },
+        matchedStore.id,
+      );
 
       res.json({ success: true, message: "Order created" });
     } catch (error) {
@@ -1307,8 +1585,14 @@ export async function registerRoutes(
       const rawBody = req.rawBody as Buffer | string;
       const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || "";
 
-      if (webhookSecret && (!hmacHeader || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret))) {
-        console.warn("[webhook] Invalid Shopify webhook signature for orders/updated");
+      if (
+        webhookSecret &&
+        (!hmacHeader ||
+          !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret))
+      ) {
+        console.warn(
+          "[webhook] Invalid Shopify webhook signature for orders/updated",
+        );
         return res.status(401).json({ error: "Invalid signature" });
       }
 
@@ -1326,7 +1610,7 @@ export async function registerRoutes(
       const allStores = await storage.getStores();
       let existingOrder = null;
       let matchedStore = null;
-      
+
       for (const store of allStores) {
         const foundOrder = await storage.getOrderByOrderId(store.id, orderId);
         if (foundOrder) {
@@ -1337,46 +1621,65 @@ export async function registerRoutes(
       }
 
       if (!existingOrder || !matchedStore) {
-        console.log(`[webhook] Order ${orderNumber} not found, will be created on next sync`);
+        console.log(
+          `[webhook] Order ${orderNumber} not found, will be created on next sync`,
+        );
         // Return 200 to acknowledge receipt - order will be synced via polling
-        return res.json({ success: true, message: "Order not found, will sync later" });
+        return res.json({
+          success: true,
+          message: "Order not found, will sync later",
+        });
       }
 
       // Check if order is finalized - allow financial field updates but block status changes
-      const isFinalized = (existingOrder as any).isFinal === true || hasFinalCourierStatus(existingOrder);
-      
+      const isFinalized =
+        (existingOrder as any).isFinal === true ||
+        hasFinalCourierStatus(existingOrder);
+
       // Get products for image mapping
       const storedProducts = await storage.getProducts(matchedStore.id);
       const productImageMap = new Map<string, string>();
-      storedProducts.forEach(p => {
+      storedProducts.forEach((p) => {
         if (p.productId && p.imageUrl) {
           productImageMap.set(p.productId, p.imageUrl);
         }
       });
 
       // Transform the updated order
-      const transformedOrder = transformShopifyOrder(shopifyOrder, matchedStore.id, productImageMap);
-      
+      const transformedOrder = transformShopifyOrder(
+        shopifyOrder,
+        matchedStore.id,
+        productImageMap,
+      );
+
       // Get cost settings
       const costSettings = await storage.getCostSettings(matchedStore.id);
       const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
       const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
-      const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+      const fixedShippingCost = parseFloat(
+        costSettings?.fixedShippingCost || "0",
+      );
       const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
-      
+
       const sellingPrice = parseFloat(transformedOrder.sellingPrice);
-      const calculatedCogs = fallbackCogsType === "fixed" 
-        ? fallbackCogs 
-        : (sellingPrice * (fallbackCogs / 100));
-      
-      const shippingCost = fixedShippingCost > 0 
-        ? fixedShippingCost 
-        : parseFloat(transformedOrder.shippingCost || "0");
-      
+      const calculatedCogs =
+        fallbackCogsType === "fixed"
+          ? fallbackCogs
+          : sellingPrice * (fallbackCogs / 100);
+
+      const shippingCost =
+        fixedShippingCost > 0
+          ? fixedShippingCost
+          : parseFloat(transformedOrder.shippingCost || "0");
+
       // Get real ad cost from Meta Ads if connected, otherwise use manual ad spend
       const orderDate = new Date(transformedOrder.orderDate);
-      const realAdCost = await storage.getAdCostForOrderDate(matchedStore.id, orderDate, adSpendPerOrder);
-      
+      const realAdCost = await storage.getAdCostForOrderDate(
+        matchedStore.id,
+        orderDate,
+        adSpendPerOrder,
+      );
+
       // For finalized orders: ONLY update financial fields (refunds, subtotal, tax)
       if (isFinalized) {
         const financialUpdates: any = {
@@ -1387,29 +1690,50 @@ export async function registerRoutes(
           totalShippingPrice: transformedOrder.totalShippingPrice,
         };
         const newRefunds = parseFloat(transformedOrder.totalRefunds || "0");
-        const existingRefunds = parseFloat((existingOrder as any).totalRefunds || "0");
+        const existingRefunds = parseFloat(
+          (existingOrder as any).totalRefunds || "0",
+        );
         if (newRefunds > existingRefunds) {
           await storage.updateOrder(existingOrder.id, financialUpdates);
-          console.log(`[webhook] Updated financial fields for finalized order ${orderNumber}: refunds ₹${existingRefunds} -> ₹${newRefunds}`);
-          return res.json({ success: true, message: "Financial fields updated for finalized order" });
+          console.log(
+            `[webhook] Updated financial fields for finalized order ${orderNumber}: refunds ₹${existingRefunds} -> ₹${newRefunds}`,
+          );
+          return res.json({
+            success: true,
+            message: "Financial fields updated for finalized order",
+          });
         } else {
-          console.log(`[webhook] Order ${orderNumber} is finalized, no new refunds - skipping`);
-          return res.json({ success: true, message: "Finalized order preserved" });
+          console.log(
+            `[webhook] Order ${orderNumber} is finalized, no new refunds - skipping`,
+          );
+          return res.json({
+            success: true,
+            message: "Finalized order preserved",
+          });
         }
       }
-      
+
       // Check if Shopify can override the existing status (respect priority: CSV > Shipping > Shopify)
-      const existingSource = existingOrder.statusSource || existingOrder.statusFromCsv || "shopify";
+      const existingSource =
+        existingOrder.statusSource || existingOrder.statusFromCsv || "shopify";
       if (!canOverrideStatus(existingSource, "shopify")) {
-        console.log(`[webhook] Order ${orderNumber} has higher priority source (${existingSource}), preserving status`);
-        return res.json({ success: true, message: "Higher priority source preserved" });
+        console.log(
+          `[webhook] Order ${orderNumber} has higher priority source (${existingSource}), preserving status`,
+        );
+        return res.json({
+          success: true,
+          message: "Higher priority source preserved",
+        });
       }
 
       // Calculate profit
       const status = transformedOrder.status.toLowerCase();
-      const orderProfit = status === "delivered" 
-        ? (sellingPrice - calculatedCogs - shippingCost - realAdCost).toFixed(2)
-        : "0";
+      const orderProfit =
+        status === "delivered"
+          ? (sellingPrice - calculatedCogs - shippingCost - realAdCost).toFixed(
+              2,
+            )
+          : "0";
 
       // Update the order (include cancelledAt for returns calculation)
       await storage.updateOrder(existingOrder.id, {
@@ -1428,26 +1752,36 @@ export async function registerRoutes(
         cancelledAt: (transformedOrder as any).cancelledAt,
       } as any);
 
-      console.log(`[webhook] Updated order ${orderNumber} to status ${transformedOrder.status}`);
-      
+      console.log(
+        `[webhook] Updated order ${orderNumber} to status ${transformedOrder.status}`,
+      );
+
       // Broadcast order update notification to users who own this store
       if (transformedOrder.status === "Delivered") {
-        broadcastNotification("order_delivered", {
-          orderNumber,
-          orderId,
-          storeId: matchedStore.id,
-          amount: sellingPrice,
-          profit: orderProfit,
-        }, matchedStore.id);
+        broadcastNotification(
+          "order_delivered",
+          {
+            orderNumber,
+            orderId,
+            storeId: matchedStore.id,
+            amount: sellingPrice,
+            profit: orderProfit,
+          },
+          matchedStore.id,
+        );
       } else {
-        broadcastNotification("order_updated", {
-          orderNumber,
-          orderId,
-          storeId: matchedStore.id,
-          status: transformedOrder.status,
-        }, matchedStore.id);
+        broadcastNotification(
+          "order_updated",
+          {
+            orderNumber,
+            orderId,
+            storeId: matchedStore.id,
+            status: transformedOrder.status,
+          },
+          matchedStore.id,
+        );
       }
-      
+
       res.json({ success: true, message: "Order updated" });
     } catch (error) {
       console.error("[webhook] Order update error:", error);
@@ -1462,8 +1796,14 @@ export async function registerRoutes(
       const rawBody = req.rawBody as Buffer | string;
       const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || "";
 
-      if (webhookSecret && (!hmacHeader || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret))) {
-        console.warn("[webhook] Invalid Shopify webhook signature for orders/cancelled");
+      if (
+        webhookSecret &&
+        (!hmacHeader ||
+          !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret))
+      ) {
+        console.warn(
+          "[webhook] Invalid Shopify webhook signature for orders/cancelled",
+        );
         return res.status(401).json({ error: "Invalid signature" });
       }
 
@@ -1480,7 +1820,7 @@ export async function registerRoutes(
       // Find the order across all stores
       const allStores = await storage.getStores();
       let existingOrder = null;
-      
+
       for (const store of allStores) {
         const foundOrder = await storage.getOrderByOrderId(store.id, orderId);
         if (foundOrder) {
@@ -1491,47 +1831,74 @@ export async function registerRoutes(
 
       if (!existingOrder) {
         console.log(`[webhook] Order ${orderNumber} not found`);
-        return res.json({ success: true, message: "Order not found, will sync later" });
+        return res.json({
+          success: true,
+          message: "Order not found, will sync later",
+        });
       }
 
       // OPTIMIZATION: Check if order is finalized (is_final=true) - never update finalized orders
       if ((existingOrder as any).isFinal === true) {
-        console.log(`[webhook] Order ${orderNumber} is finalized (is_final=true), cannot cancel - logged for debugging`);
-        return res.json({ success: true, message: "Finalized order preserved (read-only)" });
+        console.log(
+          `[webhook] Order ${orderNumber} is finalized (is_final=true), cannot cancel - logged for debugging`,
+        );
+        return res.json({
+          success: true,
+          message: "Finalized order preserved (read-only)",
+        });
       }
 
       // Check if order has a final status from courier (Delivered/RTO from shipping integration)
       if (hasFinalCourierStatus(existingOrder)) {
-        console.log(`[webhook] Order ${orderNumber} has final courier status (${existingOrder.status}), cannot cancel`);
-        return res.json({ success: true, message: "Final courier status preserved" });
+        console.log(
+          `[webhook] Order ${orderNumber} has final courier status (${existingOrder.status}), cannot cancel`,
+        );
+        return res.json({
+          success: true,
+          message: "Final courier status preserved",
+        });
       }
 
       // Check if Shopify can override the existing status (respect priority: CSV > Shipping > Shopify)
-      const existingSource = existingOrder.statusSource || existingOrder.statusFromCsv || "shopify";
+      const existingSource =
+        existingOrder.statusSource || existingOrder.statusFromCsv || "shopify";
       if (!canOverrideStatus(existingSource, "shopify")) {
-        console.log(`[webhook] Order ${orderNumber} has higher priority source (${existingSource}), preserving status`);
-        return res.json({ success: true, message: "Higher priority source preserved" });
+        console.log(
+          `[webhook] Order ${orderNumber} has higher priority source (${existingSource}), preserving status`,
+        );
+        return res.json({
+          success: true,
+          message: "Higher priority source preserved",
+        });
       }
 
       // Update order status to Cancelled
       // Note: Loss is calculated dynamically based on status (for Cancelled: only ad cost)
       // Save cancelledAt timestamp for returns calculation (Shopify-matching)
-      const cancelledAt = shopifyOrder.cancelled_at ? new Date(shopifyOrder.cancelled_at) : new Date();
+      const cancelledAt = shopifyOrder.cancelled_at
+        ? new Date(shopifyOrder.cancelled_at)
+        : new Date();
       await storage.updateOrder(existingOrder.id, {
         status: "Cancelled",
         profit: "0",
         cancelledAt: cancelledAt,
       } as any);
 
-      console.log(`[webhook] Cancelled order ${orderNumber} at ${cancelledAt.toISOString()}`);
-      
+      console.log(
+        `[webhook] Cancelled order ${orderNumber} at ${cancelledAt.toISOString()}`,
+      );
+
       // Broadcast cancellation notification to users who own this store
-      broadcastNotification("order_cancelled", {
-        orderNumber,
-        orderId,
-        storeId: existingOrder.storeId,
-      }, existingOrder.storeId);
-      
+      broadcastNotification(
+        "order_cancelled",
+        {
+          orderNumber,
+          orderId,
+          storeId: existingOrder.storeId,
+        },
+        existingOrder.storeId,
+      );
+
       res.json({ success: true, message: "Order cancelled" });
     } catch (error) {
       console.error("[webhook] Order cancel error:", error);
@@ -1544,27 +1911,102 @@ export async function registerRoutes(
   // ==========================================
 
   // GDPR: Customer Data Request - When a customer requests their data
+  app.post(
+    "/api/webhooks/shopify/gdpr/customers/data_request",
+    async (req, res) => {
+      try {
+        const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
+        const rawBody = req.rawBody as Buffer | string;
+        const webhookSecret =
+          process.env.SHOPIFY_WEBHOOK_SECRET ||
+          process.env.SHOPIFY_API_SECRET ||
+          "";
+
+        // Verify webhook signature for security - MUST return 401 if invalid
+        if (webhookSecret) {
+          if (
+            !hmacHeader ||
+            !rawBody ||
+            !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)
+          ) {
+            console.warn(
+              "[gdpr-webhook] Invalid signature for customers/data_request",
+            );
+            return res.status(401).json({ error: "Invalid webhook signature" });
+          }
+        } else {
+          console.warn(
+            "[gdpr-webhook] No webhook secret configured - skipping HMAC verification",
+          );
+        }
+
+        const { shop_domain, customer, orders_requested } = req.body;
+
+        console.log(`[gdpr-webhook] Customer data request from ${shop_domain}`);
+        console.log(
+          `[gdpr-webhook] Customer: ${customer?.email || customer?.id || "unknown"}`,
+        );
+        console.log(
+          `[gdpr-webhook] Orders requested: ${orders_requested?.length || 0}`,
+        );
+
+        // We store minimal customer data (only order-related info from Shopify)
+        // For a data request, we would typically:
+        // 1. Find all orders associated with this customer
+        // 2. Prepare a data export package
+        // 3. Send it to the customer or merchant
+
+        // Currently, we only store order data which is merchant data, not direct customer PII
+        // Acknowledge the request - actual data export would be handled via merchant communication
+
+        res.json({
+          success: true,
+          message:
+            "Data request acknowledged. Customer data is primarily order information stored for merchant analytics.",
+          shop: shop_domain,
+        });
+      } catch (error) {
+        console.error("[gdpr-webhook] Customer data request error:", error);
+        res.status(500).json({ error: "Webhook processing failed" });
+      }
+    },
+  );
   app.post("/api/webhooks/shopify/customers/data_request", async (req, res) => {
     try {
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
       const rawBody = req.rawBody as Buffer | string;
-      const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || process.env.SHOPIFY_API_SECRET || "";
+      const webhookSecret =
+        process.env.SHOPIFY_WEBHOOK_SECRET ||
+        process.env.SHOPIFY_API_SECRET ||
+        "";
 
       // Verify webhook signature for security - MUST return 401 if invalid
       if (webhookSecret) {
-        if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
-          console.warn("[gdpr-webhook] Invalid signature for customers/data_request");
+        if (
+          !hmacHeader ||
+          !rawBody ||
+          !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)
+        ) {
+          console.warn(
+            "[gdpr-webhook] Invalid signature for customers/data_request",
+          );
           return res.status(401).json({ error: "Invalid webhook signature" });
         }
       } else {
-        console.warn("[gdpr-webhook] No webhook secret configured - skipping HMAC verification");
+        console.warn(
+          "[gdpr-webhook] No webhook secret configured - skipping HMAC verification",
+        );
       }
 
       const { shop_domain, customer, orders_requested } = req.body;
-      
+
       console.log(`[gdpr-webhook] Customer data request from ${shop_domain}`);
-      console.log(`[gdpr-webhook] Customer: ${customer?.email || customer?.id || 'unknown'}`);
-      console.log(`[gdpr-webhook] Orders requested: ${orders_requested?.length || 0}`);
+      console.log(
+        `[gdpr-webhook] Customer: ${customer?.email || customer?.id || "unknown"}`,
+      );
+      console.log(
+        `[gdpr-webhook] Orders requested: ${orders_requested?.length || 0}`,
+      );
 
       // We store minimal customer data (only order-related info from Shopify)
       // For a data request, we would typically:
@@ -1574,11 +2016,12 @@ export async function registerRoutes(
 
       // Currently, we only store order data which is merchant data, not direct customer PII
       // Acknowledge the request - actual data export would be handled via merchant communication
-      
-      res.json({ 
-        success: true, 
-        message: "Data request acknowledged. Customer data is primarily order information stored for merchant analytics.",
-        shop: shop_domain
+
+      res.json({
+        success: true,
+        message:
+          "Data request acknowledged. Customer data is primarily order information stored for merchant analytics.",
+        shop: shop_domain,
       });
     } catch (error) {
       console.error("[gdpr-webhook] Customer data request error:", error);
@@ -1587,40 +2030,104 @@ export async function registerRoutes(
   });
 
   // GDPR: Customer Redact - When a customer requests data deletion
-  app.post("/api/webhooks/shopify/customers/redact", async (req, res) => {
+  app.post("/api/webhooks/shopify/gdpr/customers/redact", async (req, res) => {
     try {
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
       const rawBody = req.rawBody as Buffer | string;
-      const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || process.env.SHOPIFY_API_SECRET || "";
+      const webhookSecret =
+        process.env.SHOPIFY_WEBHOOK_SECRET ||
+        process.env.SHOPIFY_API_SECRET ||
+        "";
 
       // Verify webhook signature for security - MUST return 401 if invalid
       if (webhookSecret) {
-        if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
+        if (
+          !hmacHeader ||
+          !rawBody ||
+          !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)
+        ) {
           console.warn("[gdpr-webhook] Invalid signature for customers/redact");
           return res.status(401).json({ error: "Invalid webhook signature" });
         }
       } else {
-        console.warn("[gdpr-webhook] No webhook secret configured - skipping HMAC verification");
+        console.warn(
+          "[gdpr-webhook] No webhook secret configured - skipping HMAC verification",
+        );
       }
 
       const { shop_domain, customer, orders_to_redact } = req.body;
-      
+
       console.log(`[gdpr-webhook] Customer redact request from ${shop_domain}`);
-      console.log(`[gdpr-webhook] Customer ID: ${customer?.id || 'unknown'}`);
-      console.log(`[gdpr-webhook] Orders to redact: ${orders_to_redact?.length || 0}`);
+      console.log(`[gdpr-webhook] Customer ID: ${customer?.id || "unknown"}`);
+      console.log(
+        `[gdpr-webhook] Orders to redact: ${orders_to_redact?.length || 0}`,
+      );
 
       // We store minimal customer PII - primarily order data for analytics
       // For redaction, we would anonymize customer-specific fields in orders
       // Our orders table doesn't store direct customer email/phone - just order numbers
-      
+
       // If we need to redact specific order customer info in the future:
       // - Find orders by Shopify order IDs in orders_to_redact
       // - Anonymize any customer-related fields
 
-      res.json({ 
-        success: true, 
-        message: "Customer redaction acknowledged. Customer data anonymization processed.",
-        shop: shop_domain
+      res.json({
+        success: true,
+        message:
+          "Customer redaction acknowledged. Customer data anonymization processed.",
+        shop: shop_domain,
+      });
+    } catch (error) {
+      console.error("[gdpr-webhook] Customer redact error:", error);
+      res.status(500).json({ error: "Webhook processing failed" });
+    }
+  });
+  app.post("/api/webhooks/shopify/customers/redact", async (req, res) => {
+    try {
+      const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
+      const rawBody = req.rawBody as Buffer | string;
+      const webhookSecret =
+        process.env.SHOPIFY_WEBHOOK_SECRET ||
+        process.env.SHOPIFY_API_SECRET ||
+        "";
+
+      // Verify webhook signature for security - MUST return 401 if invalid
+      if (webhookSecret) {
+        if (
+          !hmacHeader ||
+          !rawBody ||
+          !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)
+        ) {
+          console.warn("[gdpr-webhook] Invalid signature for customers/redact");
+          return res.status(401).json({ error: "Invalid webhook signature" });
+        }
+      } else {
+        console.warn(
+          "[gdpr-webhook] No webhook secret configured - skipping HMAC verification",
+        );
+      }
+
+      const { shop_domain, customer, orders_to_redact } = req.body;
+
+      console.log(`[gdpr-webhook] Customer redact request from ${shop_domain}`);
+      console.log(`[gdpr-webhook] Customer ID: ${customer?.id || "unknown"}`);
+      console.log(
+        `[gdpr-webhook] Orders to redact: ${orders_to_redact?.length || 0}`,
+      );
+
+      // We store minimal customer PII - primarily order data for analytics
+      // For redaction, we would anonymize customer-specific fields in orders
+      // Our orders table doesn't store direct customer email/phone - just order numbers
+
+      // If we need to redact specific order customer info in the future:
+      // - Find orders by Shopify order IDs in orders_to_redact
+      // - Anonymize any customer-related fields
+
+      res.json({
+        success: true,
+        message:
+          "Customer redaction acknowledged. Customer data anonymization processed.",
+        shop: shop_domain,
       });
     } catch (error) {
       console.error("[gdpr-webhook] Customer redact error:", error);
@@ -1629,40 +2136,54 @@ export async function registerRoutes(
   });
 
   // GDPR: Shop Redact - When a merchant uninstalls the app (48 hours to delete data)
-  app.post("/api/webhooks/shopify/shop/redact", async (req, res) => {
+  app.post("/api/webhooks/shopify/gdpr/shop/redact", async (req, res) => {
     try {
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
       const rawBody = req.rawBody as Buffer | string;
-      const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || process.env.SHOPIFY_API_SECRET || "";
+      const webhookSecret =
+        process.env.SHOPIFY_WEBHOOK_SECRET ||
+        process.env.SHOPIFY_API_SECRET ||
+        "";
 
       // Verify webhook signature for security - MUST return 401 if invalid
       if (webhookSecret) {
-        if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
+        if (
+          !hmacHeader ||
+          !rawBody ||
+          !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)
+        ) {
           console.warn("[gdpr-webhook] Invalid signature for shop/redact");
           return res.status(401).json({ error: "Invalid webhook signature" });
         }
       } else {
-        console.warn("[gdpr-webhook] No webhook secret configured - skipping HMAC verification");
+        console.warn(
+          "[gdpr-webhook] No webhook secret configured - skipping HMAC verification",
+        );
       }
 
       const { shop_domain, shop_id } = req.body;
-      
-      console.log(`[gdpr-webhook] Shop redact request for ${shop_domain} (ID: ${shop_id})`);
-      
+
+      console.log(
+        `[gdpr-webhook] Shop redact request for ${shop_domain} (ID: ${shop_id})`,
+      );
+
       // When a merchant uninstalls, we have 48 hours to delete their data
       // Find the store by Shopify domain and mark for deletion or delete immediately
-      
+
       try {
         // Find store by Shopify URL
         const allStores = await storage.getStores();
-        const storeToDelete = allStores.find(s => 
-          s.shopifyUrl?.toLowerCase().includes(shop_domain.toLowerCase()) ||
-          s.shopifyUrl?.toLowerCase() === shop_domain.toLowerCase()
+        const storeToDelete = allStores.find(
+          (s) =>
+            s.shopifyUrl?.toLowerCase().includes(shop_domain.toLowerCase()) ||
+            s.shopifyUrl?.toLowerCase() === shop_domain.toLowerCase(),
         );
-        
+
         if (storeToDelete) {
-          console.log(`[gdpr-webhook] Found store to redact: ${storeToDelete.name} (ID: ${storeToDelete.id})`);
-          
+          console.log(
+            `[gdpr-webhook] Found store to redact: ${storeToDelete.name} (ID: ${storeToDelete.id})`,
+          );
+
           // Clear all sensitive credentials and connection data
           await storage.updateStore(storeToDelete.id, {
             shopifyAccessToken: null,
@@ -1681,27 +2202,150 @@ export async function registerRoutes(
             metaAdAccountId: null,
             metaConnected: false,
           } as any);
-          
+
           // Delete all orders for this store (merchant data cleanup)
-          const deletedOrders = await storage.deleteAllOrdersForStore(storeToDelete.id);
-          console.log(`[gdpr-webhook] Deleted ${deletedOrders} orders for store ${storeToDelete.id}`);
-          
+          const deletedOrders = await storage.deleteAllOrdersForStore(
+            storeToDelete.id,
+          );
+          console.log(
+            `[gdpr-webhook] Deleted ${deletedOrders} orders for store ${storeToDelete.id}`,
+          );
+
           // Delete all products for this store
-          const deletedProducts = await storage.deleteAllProductsForStore(storeToDelete.id);
-          console.log(`[gdpr-webhook] Deleted ${deletedProducts} products for store ${storeToDelete.id}`);
-          
-          console.log(`[gdpr-webhook] Cleared all data for store ${storeToDelete.id}`);
+          const deletedProducts = await storage.deleteAllProductsForStore(
+            storeToDelete.id,
+          );
+          console.log(
+            `[gdpr-webhook] Deleted ${deletedProducts} products for store ${storeToDelete.id}`,
+          );
+
+          console.log(
+            `[gdpr-webhook] Cleared all data for store ${storeToDelete.id}`,
+          );
         } else {
-          console.log(`[gdpr-webhook] No matching store found for ${shop_domain}`);
+          console.log(
+            `[gdpr-webhook] No matching store found for ${shop_domain}`,
+          );
         }
       } catch (deleteError) {
-        console.error("[gdpr-webhook] Error processing shop redact:", deleteError);
+        console.error(
+          "[gdpr-webhook] Error processing shop redact:",
+          deleteError,
+        );
       }
 
-      res.json({ 
-        success: true, 
+      res.json({
+        success: true,
         message: "Shop redaction processed. Merchant data cleared.",
-        shop: shop_domain
+        shop: shop_domain,
+      });
+    } catch (error) {
+      console.error("[gdpr-webhook] Shop redact error:", error);
+      res.status(500).json({ error: "Webhook processing failed" });
+    }
+  });
+  app.post("/api/webhooks/shopify/shop/redact", async (req, res) => {
+    try {
+      const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
+      const rawBody = req.rawBody as Buffer | string;
+      const webhookSecret =
+        process.env.SHOPIFY_WEBHOOK_SECRET ||
+        process.env.SHOPIFY_API_SECRET ||
+        "";
+
+      // Verify webhook signature for security - MUST return 401 if invalid
+      if (webhookSecret) {
+        if (
+          !hmacHeader ||
+          !rawBody ||
+          !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)
+        ) {
+          console.warn("[gdpr-webhook] Invalid signature for shop/redact");
+          return res.status(401).json({ error: "Invalid webhook signature" });
+        }
+      } else {
+        console.warn(
+          "[gdpr-webhook] No webhook secret configured - skipping HMAC verification",
+        );
+      }
+
+      const { shop_domain, shop_id } = req.body;
+
+      console.log(
+        `[gdpr-webhook] Shop redact request for ${shop_domain} (ID: ${shop_id})`,
+      );
+
+      // When a merchant uninstalls, we have 48 hours to delete their data
+      // Find the store by Shopify domain and mark for deletion or delete immediately
+
+      try {
+        // Find store by Shopify URL
+        const allStores = await storage.getStores();
+        const storeToDelete = allStores.find(
+          (s) =>
+            s.shopifyUrl?.toLowerCase().includes(shop_domain.toLowerCase()) ||
+            s.shopifyUrl?.toLowerCase() === shop_domain.toLowerCase(),
+        );
+
+        if (storeToDelete) {
+          console.log(
+            `[gdpr-webhook] Found store to redact: ${storeToDelete.name} (ID: ${storeToDelete.id})`,
+          );
+
+          // Clear all sensitive credentials and connection data
+          await storage.updateStore(storeToDelete.id, {
+            shopifyAccessToken: null,
+            shopifyUrl: null,
+            shiprocketToken: null,
+            shiprocketEmail: null,
+            shiprocketConnected: false,
+            delhiveryApiKey: null,
+            delhiveryConnected: false,
+            expressflyApiKey: null,
+            expressflyConnected: false,
+            ithinkApiKey: null,
+            ithinkAccessToken: null,
+            ithinkConnected: false,
+            metaAccessToken: null,
+            metaAdAccountId: null,
+            metaConnected: false,
+          } as any);
+
+          // Delete all orders for this store (merchant data cleanup)
+          const deletedOrders = await storage.deleteAllOrdersForStore(
+            storeToDelete.id,
+          );
+          console.log(
+            `[gdpr-webhook] Deleted ${deletedOrders} orders for store ${storeToDelete.id}`,
+          );
+
+          // Delete all products for this store
+          const deletedProducts = await storage.deleteAllProductsForStore(
+            storeToDelete.id,
+          );
+          console.log(
+            `[gdpr-webhook] Deleted ${deletedProducts} products for store ${storeToDelete.id}`,
+          );
+
+          console.log(
+            `[gdpr-webhook] Cleared all data for store ${storeToDelete.id}`,
+          );
+        } else {
+          console.log(
+            `[gdpr-webhook] No matching store found for ${shop_domain}`,
+          );
+        }
+      } catch (deleteError) {
+        console.error(
+          "[gdpr-webhook] Error processing shop redact:",
+          deleteError,
+        );
+      }
+
+      res.json({
+        success: true,
+        message: "Shop redaction processed. Merchant data cleared.",
+        shop: shop_domain,
       });
     } catch (error) {
       console.error("[gdpr-webhook] Shop redact error:", error);
@@ -1716,56 +2360,87 @@ export async function registerRoutes(
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
       const topic = req.headers["x-shopify-topic"] as string;
       const rawBody = req.rawBody as Buffer | string;
-      const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || process.env.SHOPIFY_API_SECRET || "";
+      const webhookSecret =
+        process.env.SHOPIFY_WEBHOOK_SECRET ||
+        process.env.SHOPIFY_API_SECRET ||
+        "";
 
       // Verify webhook signature for security - MUST return 401 if invalid
       // If secret is configured, verify HMAC. If no secret, skip verification (for local testing).
       if (webhookSecret) {
-        if (!hmacHeader || !rawBody || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
+        if (
+          !hmacHeader ||
+          !rawBody ||
+          !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)
+        ) {
           console.warn(`[gdpr-webhook] Invalid signature for ${topic}`);
           return res.status(401).json({ error: "Invalid webhook signature" });
         }
       } else {
-        console.warn(`[gdpr-webhook] No webhook secret configured - skipping HMAC verification for ${topic}`);
+        console.warn(
+          `[gdpr-webhook] No webhook secret configured - skipping HMAC verification for ${topic}`,
+        );
       }
 
-      const { shop_domain, shop_id, customer, orders_requested, orders_to_redact, data_request } = req.body;
-      
+      const {
+        shop_domain,
+        shop_id,
+        customer,
+        orders_requested,
+        orders_to_redact,
+        data_request,
+      } = req.body;
+
       console.log(`[gdpr-webhook] Received ${topic} from ${shop_domain}`);
 
       // Route to appropriate handler based on topic
       switch (topic) {
         case "customers/data_request":
-          console.log(`[gdpr-webhook] Customer data request - Customer: ${customer?.email || customer?.id || 'unknown'}`);
-          console.log(`[gdpr-webhook] Orders requested: ${orders_requested?.length || 0}`);
-          return res.status(200).json({ 
-            success: true, 
+          console.log(
+            `[gdpr-webhook] Customer data request - Customer: ${customer?.email || customer?.id || "unknown"}`,
+          );
+          console.log(
+            `[gdpr-webhook] Orders requested: ${orders_requested?.length || 0}`,
+          );
+          return res.status(200).json({
+            success: true,
             message: "Data request acknowledged",
-            shop: shop_domain
+            shop: shop_domain,
           });
 
         case "customers/redact":
-          console.log(`[gdpr-webhook] Customer redact - Customer ID: ${customer?.id || 'unknown'}`);
-          console.log(`[gdpr-webhook] Orders to redact: ${orders_to_redact?.length || 0}`);
-          return res.status(200).json({ 
-            success: true, 
+          console.log(
+            `[gdpr-webhook] Customer redact - Customer ID: ${customer?.id || "unknown"}`,
+          );
+          console.log(
+            `[gdpr-webhook] Orders to redact: ${orders_to_redact?.length || 0}`,
+          );
+          return res.status(200).json({
+            success: true,
             message: "Customer redaction acknowledged",
-            shop: shop_domain
+            shop: shop_domain,
           });
 
         case "shop/redact":
-          console.log(`[gdpr-webhook] Shop redact for ${shop_domain} (ID: ${shop_id})`);
-          
+          console.log(
+            `[gdpr-webhook] Shop redact for ${shop_domain} (ID: ${shop_id})`,
+          );
+
           try {
             const allStores = await storage.getStores();
-            const storeToDelete = allStores.find(s => 
-              s.shopifyUrl?.toLowerCase().includes(shop_domain.toLowerCase()) ||
-              s.shopifyUrl?.toLowerCase() === shop_domain.toLowerCase()
+            const storeToDelete = allStores.find(
+              (s) =>
+                s.shopifyUrl
+                  ?.toLowerCase()
+                  .includes(shop_domain.toLowerCase()) ||
+                s.shopifyUrl?.toLowerCase() === shop_domain.toLowerCase(),
             );
-            
+
             if (storeToDelete) {
-              console.log(`[gdpr-webhook] Found store to redact: ${storeToDelete.name} (ID: ${storeToDelete.id})`);
-              
+              console.log(
+                `[gdpr-webhook] Found store to redact: ${storeToDelete.name} (ID: ${storeToDelete.id})`,
+              );
+
               await storage.updateStore(storeToDelete.id, {
                 shopifyAccessToken: null,
                 shopifyUrl: null,
@@ -1783,29 +2458,40 @@ export async function registerRoutes(
                 metaAdAccountId: null,
                 metaConnected: false,
               } as any);
-              
-              const deletedOrders = await storage.deleteAllOrdersForStore(storeToDelete.id);
-              const deletedProducts = await storage.deleteAllProductsForStore(storeToDelete.id);
-              console.log(`[gdpr-webhook] Deleted ${deletedOrders} orders, ${deletedProducts} products for store ${storeToDelete.id}`);
+
+              const deletedOrders = await storage.deleteAllOrdersForStore(
+                storeToDelete.id,
+              );
+              const deletedProducts = await storage.deleteAllProductsForStore(
+                storeToDelete.id,
+              );
+              console.log(
+                `[gdpr-webhook] Deleted ${deletedOrders} orders, ${deletedProducts} products for store ${storeToDelete.id}`,
+              );
             } else {
-              console.log(`[gdpr-webhook] No matching store found for ${shop_domain}`);
+              console.log(
+                `[gdpr-webhook] No matching store found for ${shop_domain}`,
+              );
             }
           } catch (deleteError) {
-            console.error("[gdpr-webhook] Error processing shop redact:", deleteError);
+            console.error(
+              "[gdpr-webhook] Error processing shop redact:",
+              deleteError,
+            );
           }
-          
-          return res.status(200).json({ 
-            success: true, 
+
+          return res.status(200).json({
+            success: true,
             message: "Shop redaction processed",
-            shop: shop_domain
+            shop: shop_domain,
           });
 
         default:
           console.log(`[gdpr-webhook] Unknown topic: ${topic}`);
-          return res.status(200).json({ 
-            success: true, 
+          return res.status(200).json({
+            success: true,
             message: "Webhook received",
-            topic
+            topic,
           });
       }
     } catch (error) {
@@ -1818,7 +2504,7 @@ export async function registerRoutes(
   app.post("/api/shopify/register-webhooks", async (req, res) => {
     try {
       const { storeId } = req.body;
-      
+
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
@@ -1833,28 +2519,30 @@ export async function registerRoutes(
       }
 
       // Determine the webhook base URL - use actual request origin
-      const protocol = req.protocol || 'https';
-      const host = req.get('host');
-      const webhookBaseUrl = host ? `${protocol}://${host}` : (process.env.APP_URL || 'https://localhost:5000');
+      const protocol = req.protocol || "https";
+      const host = req.get("host");
+      const webhookBaseUrl = host
+        ? `${protocol}://${host}`
+        : process.env.APP_URL || "https://localhost:5000";
 
       const result = await registerShopifyWebhooks(
         store.shopifyUrl,
         store.shopifyAccessToken,
-        webhookBaseUrl
+        webhookBaseUrl,
       );
 
       if (result.success) {
-        res.json({ 
-          success: true, 
+        res.json({
+          success: true,
           message: `Registered ${result.registered.length} webhooks for real-time sync`,
-          registered: result.registered 
+          registered: result.registered,
         });
       } else {
-        res.json({ 
-          success: false, 
+        res.json({
+          success: false,
           message: "Some webhooks failed to register",
           registered: result.registered,
-          errors: result.errors 
+          errors: result.errors,
         });
       }
     } catch (error) {
@@ -1867,7 +2555,7 @@ export async function registerRoutes(
   app.get("/api/shopify/webhooks", async (req, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
-      
+
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
@@ -1881,16 +2569,19 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Shopify not connected" });
       }
 
-      const webhooks = await getShopifyWebhooks(store.shopifyUrl, store.shopifyAccessToken);
-      
-      // Filter to show only our webhooks
-      const ourWebhooks = webhooks.filter((w: any) => 
-        w.address.includes("/api/webhooks/shopify/")
+      const webhooks = await getShopifyWebhooks(
+        store.shopifyUrl,
+        store.shopifyAccessToken,
       );
 
-      res.json({ 
+      // Filter to show only our webhooks
+      const ourWebhooks = webhooks.filter((w: any) =>
+        w.address.includes("/api/webhooks/shopify/"),
+      );
+
+      res.json({
         webhooks: ourWebhooks,
-        total: ourWebhooks.length 
+        total: ourWebhooks.length,
       });
     } catch (error) {
       console.error("Get webhooks error:", error);
@@ -1916,9 +2607,12 @@ export async function registerRoutes(
       }
 
       // Build URL using actual request origin to support both dev and production
-      const protocol = req.protocol || 'https';
-      const host = req.get('host');
-      const baseUrl = host ? `${protocol}://${host}` : process.env.APP_URL || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+      const protocol = req.protocol || "https";
+      const host = req.get("host");
+      const baseUrl = host
+        ? `${protocol}://${host}`
+        : process.env.APP_URL ||
+          `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
       const webhookUrl = `${baseUrl}/api/webhooks/shipping/${storeId}/${config.secretKey}`;
       const shiprocketUrl = `${baseUrl}/api/webhooks/shipping/${storeId}`;
 
@@ -1927,7 +2621,14 @@ export async function registerRoutes(
         webhookUrl,
         shiprocketUrl,
         token: config.secretKey,
-        supportedStatuses: ["Delivered", "RTO", "In Transit", "NDR", "Cancelled", "Created"],
+        supportedStatuses: [
+          "Delivered",
+          "RTO",
+          "In Transit",
+          "NDR",
+          "Cancelled",
+          "Created",
+        ],
       });
     } catch (error) {
       console.error("Get webhook config error:", error);
@@ -1965,14 +2666,16 @@ export async function registerRoutes(
       }
 
       const newKey = await regenerateSecretKey(storeId);
-      
+
       // Get the actual request origin to support both dev and production environments
-      const protocol = req.protocol || 'https';
-      const host = req.get('host') || process.env.APP_URL || `localhost:5000`;
-      const baseUrl = host.includes('://') ? host : `${protocol}://${host}`;
+      const protocol = req.protocol || "https";
+      const host = req.get("host") || process.env.APP_URL || `localhost:5000`;
+      const baseUrl = host.includes("://") ? host : `${protocol}://${host}`;
       const webhookUrl = `${baseUrl}/api/webhooks/shipping/${storeId}/${newKey}`;
 
-      console.log(`[webhook-regen] Generated URL for store ${storeId}: ${webhookUrl}`);
+      console.log(
+        `[webhook-regen] Generated URL for store ${storeId}: ${webhookUrl}`,
+      );
 
       res.json({ secretKey: newKey, webhookUrl });
     } catch (error) {
@@ -1999,20 +2702,31 @@ export async function registerRoutes(
   });
 
   // Helper function to process webhook after auth
-  async function handleShippingWebhook(storeId: number, config: any, req: any, res: any, startTime: number) {
-    const source = req.headers["x-webhook-source"] as string || req.headers["user-agent"] as string || "unknown";
-    
+  async function handleShippingWebhook(
+    storeId: number,
+    config: any,
+    req: any,
+    res: any,
+    startTime: number,
+  ) {
+    const source =
+      (req.headers["x-webhook-source"] as string) ||
+      (req.headers["user-agent"] as string) ||
+      "unknown";
+
     if (!config.isEnabled) {
       return res.status(403).json({ error: "Webhook is disabled" });
     }
 
     const payload = req.body;
-    
+
     // Handle empty/test payloads - return success for webhook verification
     if (!payload || Object.keys(payload).length === 0) {
-      console.log(`[shipping-webhook] Test/ping request received for store ${storeId} - returning success`);
-      return res.json({ 
-        success: true, 
+      console.log(
+        `[shipping-webhook] Test/ping request received for store ${storeId} - returning success`,
+      );
+      return res.json({
+        success: true,
         message: "Webhook endpoint is active and ready to receive updates",
         processingTime: Date.now() - startTime,
       });
@@ -2020,7 +2734,12 @@ export async function registerRoutes(
 
     // Check if payload is an array (batch update)
     if (Array.isArray(payload)) {
-      const result = await processBatchWebhook(storeId, config, payload, source);
+      const result = await processBatchWebhook(
+        storeId,
+        config,
+        payload,
+        source,
+      );
       return res.json({
         success: true,
         processed: result.success + result.failed,
@@ -2032,8 +2751,13 @@ export async function registerRoutes(
     }
 
     // Single payload
-    const result = await processWebhookPayload(storeId, config, payload, source);
-    
+    const result = await processWebhookPayload(
+      storeId,
+      config,
+      payload,
+      source,
+    );
+
     if (result.success) {
       return res.json({
         success: true,
@@ -2072,12 +2796,19 @@ export async function registerRoutes(
       }
 
       if (!headerKey) {
-        return res.status(401).json({ error: "Missing authentication. Use 'Authorization: Bearer <token>' or 'x-api-key' header" });
+        return res
+          .status(401)
+          .json({
+            error:
+              "Missing authentication. Use 'Authorization: Bearer <token>' or 'x-api-key' header",
+          });
       }
 
       const config = await getWebhookConfig(storeId);
       if (!config) {
-        return res.status(404).json({ error: "Webhook not configured for this store" });
+        return res
+          .status(404)
+          .json({ error: "Webhook not configured for this store" });
       }
 
       if (config.secretKey !== headerKey) {
@@ -2087,8 +2818,8 @@ export async function registerRoutes(
       return handleShippingWebhook(storeId, config, req, res, startTime);
     } catch (error: any) {
       console.error("[shipping-webhook] Error:", error);
-      res.status(500).json({ 
-        error: "Webhook processing failed", 
+      res.status(500).json({
+        error: "Webhook processing failed",
         message: error.message,
         processingTime: Date.now() - startTime,
       });
@@ -2108,19 +2839,23 @@ export async function registerRoutes(
 
       const config = await getWebhookConfig(storeId);
       if (!config) {
-        return res.status(404).json({ error: "Webhook not configured for this store" });
+        return res
+          .status(404)
+          .json({ error: "Webhook not configured for this store" });
       }
 
       if (config.secretKey !== secretKey) {
-        console.warn(`[shipping-webhook] Invalid secret key for store ${storeId}`);
+        console.warn(
+          `[shipping-webhook] Invalid secret key for store ${storeId}`,
+        );
         return res.status(401).json({ error: "Invalid secret key" });
       }
 
       return handleShippingWebhook(storeId, config, req, res, startTime);
     } catch (error: any) {
       console.error("[shipping-webhook] Error:", error);
-      res.status(500).json({ 
-        error: "Webhook processing failed", 
+      res.status(500).json({
+        error: "Webhook processing failed",
         message: error.message,
         processingTime: Date.now() - startTime,
       });
@@ -2140,7 +2875,12 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Webhook not configured" });
       }
 
-      const result = await processWebhookPayload(storeId, config, payload, "test");
+      const result = await processWebhookPayload(
+        storeId,
+        config,
+        payload,
+        "test",
+      );
       res.json(result);
     } catch (error: any) {
       console.error("Test webhook error:", error);
@@ -2156,9 +2896,11 @@ export async function registerRoutes(
   app.post("/api/shiprocket/connect", async (req, res) => {
     try {
       const { storeId, email, password } = req.body;
-      
+
       if (!storeId || !email || !password) {
-        return res.status(400).json({ error: "storeId, email, and password are required" });
+        return res
+          .status(400)
+          .json({ error: "storeId, email, and password are required" });
       }
 
       const store = await storage.getStore(storeId);
@@ -2171,11 +2913,14 @@ export async function registerRoutes(
       const authResult = await authenticateShiprocket(email, password);
 
       if (!authResult.success) {
-        return res.status(400).json({ error: authResult.error || "Authentication failed" });
+        return res
+          .status(400)
+          .json({ error: authResult.error || "Authentication failed" });
       }
 
       // Save token to store (not the password)
-      await db.update(stores)
+      await db
+        .update(stores)
         .set({
           shiprocketEmail: email,
           shiprocketToken: authResult.token,
@@ -2184,8 +2929,8 @@ export async function registerRoutes(
         .where(eq(stores.id, storeId));
 
       // Trigger full background sync after successful connection (non-blocking)
-      syncSingleStore(storeId).catch(err => 
-        console.error("[sync] Background Shiprocket sync failed:", err)
+      syncSingleStore(storeId).catch((err) =>
+        console.error("[sync] Background Shiprocket sync failed:", err),
       );
 
       res.json({
@@ -2196,7 +2941,9 @@ export async function registerRoutes(
       });
     } catch (error: any) {
       console.error("Shiprocket connect error:", error);
-      res.status(500).json({ error: error.message || "Failed to connect Shiprocket" });
+      res
+        .status(500)
+        .json({ error: error.message || "Failed to connect Shiprocket" });
     }
   });
 
@@ -2204,12 +2951,13 @@ export async function registerRoutes(
   app.post("/api/shiprocket/disconnect", async (req, res) => {
     try {
       const { storeId } = req.body;
-      
+
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
 
-      await db.update(stores)
+      await db
+        .update(stores)
         .set({
           shiprocketEmail: null,
           shiprocketToken: null,
@@ -2228,7 +2976,7 @@ export async function registerRoutes(
   app.get("/api/shiprocket/status", async (req, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
-      
+
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
@@ -2239,8 +2987,8 @@ export async function registerRoutes(
       }
 
       const isConnected = !!(store.shiprocketToken && store.shiprocketEmail);
-      const isExpired = store.shiprocketTokenExpiresAt 
-        ? new Date(store.shiprocketTokenExpiresAt) < new Date() 
+      const isExpired = store.shiprocketTokenExpiresAt
+        ? new Date(store.shiprocketTokenExpiresAt) < new Date()
         : false;
 
       res.json({
@@ -2259,7 +3007,7 @@ export async function registerRoutes(
   app.post("/api/shiprocket/sync", async (req, res) => {
     try {
       const { storeId } = req.body;
-      
+
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
@@ -2274,26 +3022,31 @@ export async function registerRoutes(
       }
 
       // Check if token expired
-      if (store.shiprocketTokenExpiresAt && new Date(store.shiprocketTokenExpiresAt) < new Date()) {
-        return res.status(400).json({ error: "Shiprocket token expired. Please reconnect." });
+      if (
+        store.shiprocketTokenExpiresAt &&
+        new Date(store.shiprocketTokenExpiresAt) < new Date()
+      ) {
+        return res
+          .status(400)
+          .json({ error: "Shiprocket token expired. Please reconnect." });
       }
 
       // Get orders that have tracking numbers or are in transit
-      const storeOrders = await db.select({
-        id: orders.id,
-        trackingNumber: orders.trackingNumber,
-        orderNumber: orders.orderNumber,
-        status: orders.status,
-      })
+      const storeOrders = await db
+        .select({
+          id: orders.id,
+          trackingNumber: orders.trackingNumber,
+          orderNumber: orders.orderNumber,
+          status: orders.status,
+        })
         .from(orders)
         .where(eq(orders.storeId, storeId));
 
       // Filter orders that might need tracking updates (not RTO/cancelled)
       // Note: We still sync "Delivered" orders because shipping providers may have more accurate status
       // (e.g., customer refused delivery after initial delivery attempt)
-      const ordersToSync = storeOrders.filter(o => 
-        o.status !== "RTO" && 
-        o.status !== "Cancelled"
+      const ordersToSync = storeOrders.filter(
+        (o) => o.status !== "RTO" && o.status !== "Cancelled",
       );
 
       if (ordersToSync.length === 0) {
@@ -2309,22 +3062,31 @@ export async function registerRoutes(
       const { syncOrdersWithShiprocket } = await import("./shiprocket");
       const syncResult = await syncOrdersWithShiprocket(
         store.shiprocketToken,
-        ordersToSync.map(o => ({
+        ordersToSync.map((o) => ({
           id: o.id,
           trackingNumber: o.trackingNumber,
           orderNumber: o.orderNumber,
-        }))
+        })),
       );
 
       // Update orders with new statuses (respecting priority)
       for (const update of syncResult.updates) {
         // Check if we can override - get current order source
-        const [currentOrder] = await db.select({ statusSource: orders.statusSource, statusFromCsv: orders.statusFromCsv })
-          .from(orders).where(eq(orders.id, update.orderId));
-        const existingSource = currentOrder?.statusSource || currentOrder?.statusFromCsv || "shopify";
-        
+        const [currentOrder] = await db
+          .select({
+            statusSource: orders.statusSource,
+            statusFromCsv: orders.statusFromCsv,
+          })
+          .from(orders)
+          .where(eq(orders.id, update.orderId));
+        const existingSource =
+          currentOrder?.statusSource ||
+          currentOrder?.statusFromCsv ||
+          "shopify";
+
         if (canOverrideStatus(existingSource, "shiprocket")) {
-          await db.update(orders)
+          await db
+            .update(orders)
             .set({
               status: update.status,
               trackingNumber: update.awb || undefined,
@@ -2338,7 +3100,8 @@ export async function registerRoutes(
       }
 
       // Update last synced timestamp
-      await db.update(stores)
+      await db
+        .update(stores)
         .set({ shiprocketLastSyncedAt: new Date() })
         .where(eq(stores.id, storeId));
 
@@ -2363,9 +3126,11 @@ export async function registerRoutes(
   app.post("/api/expressfly/connect", async (req, res) => {
     try {
       const { storeId, email, password } = req.body;
-      
+
       if (!storeId || !email || !password) {
-        return res.status(400).json({ error: "storeId, email, and password are required" });
+        return res
+          .status(400)
+          .json({ error: "storeId, email, and password are required" });
       }
 
       const store = await storage.getStore(storeId);
@@ -2378,11 +3143,14 @@ export async function registerRoutes(
       const authResult = await authenticateExpressfly(email, password);
 
       if (!authResult.success) {
-        return res.status(400).json({ error: authResult.error || "Authentication failed" });
+        return res
+          .status(400)
+          .json({ error: authResult.error || "Authentication failed" });
       }
 
       // Save token to store (not the password)
-      await db.update(stores)
+      await db
+        .update(stores)
         .set({
           expressflyEmail: email,
           expressflyToken: authResult.token,
@@ -2391,8 +3159,8 @@ export async function registerRoutes(
         .where(eq(stores.id, storeId));
 
       // Trigger full background sync after successful connection (non-blocking)
-      syncSingleStore(storeId).catch(err => 
-        console.error("[sync] Background ExpressFly sync failed:", err)
+      syncSingleStore(storeId).catch((err) =>
+        console.error("[sync] Background ExpressFly sync failed:", err),
       );
 
       res.json({
@@ -2403,7 +3171,9 @@ export async function registerRoutes(
       });
     } catch (error: any) {
       console.error("ExpressFly connect error:", error);
-      res.status(500).json({ error: error.message || "Failed to connect ExpressFly" });
+      res
+        .status(500)
+        .json({ error: error.message || "Failed to connect ExpressFly" });
     }
   });
 
@@ -2411,12 +3181,13 @@ export async function registerRoutes(
   app.post("/api/expressfly/disconnect", async (req, res) => {
     try {
       const { storeId } = req.body;
-      
+
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
 
-      await db.update(stores)
+      await db
+        .update(stores)
         .set({
           expressflyEmail: null,
           expressflyToken: null,
@@ -2435,7 +3206,7 @@ export async function registerRoutes(
   app.get("/api/expressfly/status", async (req, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
-      
+
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
@@ -2446,8 +3217,8 @@ export async function registerRoutes(
       }
 
       const isConnected = !!(store as any).expressflyToken;
-      const isExpired = (store as any).expressflyTokenExpiresAt 
-        ? new Date((store as any).expressflyTokenExpiresAt) < new Date() 
+      const isExpired = (store as any).expressflyTokenExpiresAt
+        ? new Date((store as any).expressflyTokenExpiresAt) < new Date()
         : false;
 
       res.json({
@@ -2466,7 +3237,7 @@ export async function registerRoutes(
   app.post("/api/expressfly/sync", async (req, res) => {
     try {
       const { storeId } = req.body;
-      
+
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
@@ -2481,25 +3252,32 @@ export async function registerRoutes(
       }
 
       // Check if token expired
-      if ((store as any).expressflyTokenExpiresAt && new Date((store as any).expressflyTokenExpiresAt) < new Date()) {
-        return res.status(400).json({ error: "ExpressFly token expired. Please reconnect." });
+      if (
+        (store as any).expressflyTokenExpiresAt &&
+        new Date((store as any).expressflyTokenExpiresAt) < new Date()
+      ) {
+        return res
+          .status(400)
+          .json({ error: "ExpressFly token expired. Please reconnect." });
       }
 
       // Get orders that might need tracking updates
-      const storeOrders = await db.select({
-        id: orders.id,
-        trackingNumber: orders.trackingNumber,
-        orderNumber: orders.orderNumber,
-        status: orders.status,
-      })
+      const storeOrders = await db
+        .select({
+          id: orders.id,
+          trackingNumber: orders.trackingNumber,
+          orderNumber: orders.orderNumber,
+          status: orders.status,
+        })
         .from(orders)
         .where(eq(orders.storeId, storeId));
 
       // Filter orders that need tracking updates (not delivered/RTO/cancelled)
-      const ordersToSync = storeOrders.filter(o => 
-        o.status !== "Delivered" && 
-        o.status !== "RTO" && 
-        o.status !== "Cancelled"
+      const ordersToSync = storeOrders.filter(
+        (o) =>
+          o.status !== "Delivered" &&
+          o.status !== "RTO" &&
+          o.status !== "Cancelled",
       );
 
       if (ordersToSync.length === 0) {
@@ -2515,21 +3293,30 @@ export async function registerRoutes(
       const { syncOrdersWithExpressfly } = await import("./expressfly");
       const syncResult = await syncOrdersWithExpressfly(
         (store as any).expressflyToken,
-        ordersToSync.map(o => ({
+        ordersToSync.map((o) => ({
           id: o.id,
           trackingNumber: o.trackingNumber,
           orderNumber: o.orderNumber,
-        }))
+        })),
       );
 
       // Update orders with new statuses (respecting priority)
       for (const update of syncResult.updates) {
-        const [currentOrder] = await db.select({ statusSource: orders.statusSource, statusFromCsv: orders.statusFromCsv })
-          .from(orders).where(eq(orders.id, update.orderId));
-        const existingSource = currentOrder?.statusSource || currentOrder?.statusFromCsv || "shopify";
-        
+        const [currentOrder] = await db
+          .select({
+            statusSource: orders.statusSource,
+            statusFromCsv: orders.statusFromCsv,
+          })
+          .from(orders)
+          .where(eq(orders.id, update.orderId));
+        const existingSource =
+          currentOrder?.statusSource ||
+          currentOrder?.statusFromCsv ||
+          "shopify";
+
         if (canOverrideStatus(existingSource, "expressfly")) {
-          await db.update(orders)
+          await db
+            .update(orders)
             .set({
               status: update.status,
               trackingNumber: update.awb || undefined,
@@ -2543,7 +3330,8 @@ export async function registerRoutes(
       }
 
       // Update last synced timestamp
-      await db.update(stores)
+      await db
+        .update(stores)
         .set({ expressflyLastSyncedAt: new Date() })
         .where(eq(stores.id, storeId));
 
@@ -2569,33 +3357,44 @@ export async function registerRoutes(
 
       const { storeId, apiToken } = req.body;
       if (!storeId || !apiToken) {
-        return res.status(400).json({ error: "Store ID and API Token are required" });
+        return res
+          .status(400)
+          .json({ error: "Store ID and API Token are required" });
       }
 
       // Verify store ownership
-      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      const store = await db
+        .select()
+        .from(stores)
+        .where(eq(stores.id, storeId))
+        .limit(1);
       if (!store.length || store[0].userId !== req.session.userId.toString()) {
-        return res.status(403).json({ error: "Store not found or access denied" });
+        return res
+          .status(403)
+          .json({ error: "Store not found or access denied" });
       }
 
       // Validate token by attempting a tracking request
       const { validateApiToken } = await import("./delhivery");
       const validation = await validateApiToken(apiToken);
-      
+
       if (!validation.valid) {
-        return res.status(401).json({ error: validation.error || "Invalid API token" });
+        return res
+          .status(401)
+          .json({ error: validation.error || "Invalid API token" });
       }
 
       // Save token to store
-      await db.update(stores)
+      await db
+        .update(stores)
         .set({
           delhiveryApiToken: apiToken,
         })
         .where(eq(stores.id, storeId));
 
       // Trigger full background sync after successful connection (non-blocking)
-      syncSingleStore(storeId).catch(err => 
-        console.error("[sync] Background Delhivery sync failed:", err)
+      syncSingleStore(storeId).catch((err) =>
+        console.error("[sync] Background Delhivery sync failed:", err),
       );
 
       res.json({
@@ -2620,13 +3419,20 @@ export async function registerRoutes(
       }
 
       // Verify store ownership
-      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      const store = await db
+        .select()
+        .from(stores)
+        .where(eq(stores.id, storeId))
+        .limit(1);
       if (!store.length || store[0].userId !== req.session.userId.toString()) {
-        return res.status(403).json({ error: "Store not found or access denied" });
+        return res
+          .status(403)
+          .json({ error: "Store not found or access denied" });
       }
 
       // Clear Delhivery credentials
-      await db.update(stores)
+      await db
+        .update(stores)
         .set({
           delhiveryApiToken: null,
         })
@@ -2650,9 +3456,15 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Store ID is required" });
       }
 
-      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      const store = await db
+        .select()
+        .from(stores)
+        .where(eq(stores.id, storeId))
+        .limit(1);
       if (!store.length || store[0].userId !== req.session.userId.toString()) {
-        return res.status(403).json({ error: "Store not found or access denied" });
+        return res
+          .status(403)
+          .json({ error: "Store not found or access denied" });
       }
 
       const isConnected = !!(store[0] as any).delhiveryApiToken;
@@ -2677,9 +3489,15 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Store ID is required" });
       }
 
-      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      const store = await db
+        .select()
+        .from(stores)
+        .where(eq(stores.id, storeId))
+        .limit(1);
       if (!store.length || store[0].userId !== req.session.userId.toString()) {
-        return res.status(403).json({ error: "Store not found or access denied" });
+        return res
+          .status(403)
+          .json({ error: "Store not found or access denied" });
       }
 
       if (!(store[0] as any).delhiveryApiToken) {
@@ -2687,11 +3505,12 @@ export async function registerRoutes(
       }
 
       // Get orders with tracking numbers that are In Transit or pending
-      const ordersToSync = await db.select({
-        id: orders.id,
-        trackingNumber: orders.trackingNumber,
-        orderNumber: orders.orderNumber,
-      })
+      const ordersToSync = await db
+        .select({
+          id: orders.id,
+          trackingNumber: orders.trackingNumber,
+          orderNumber: orders.orderNumber,
+        })
         .from(orders)
         .where(
           and(
@@ -2699,10 +3518,10 @@ export async function registerRoutes(
             or(
               eq(orders.status, "In Transit"),
               eq(orders.status, "Pending"),
-              eq(orders.status, "Fulfilled")
+              eq(orders.status, "Fulfilled"),
             ),
-            isNotNull(orders.trackingNumber)
-          )
+            isNotNull(orders.trackingNumber),
+          ),
         )
         .limit(100);
 
@@ -2719,21 +3538,30 @@ export async function registerRoutes(
       const { syncOrdersWithDelhivery } = await import("./delhivery");
       const syncResult = await syncOrdersWithDelhivery(
         (store[0] as any).delhiveryApiToken,
-        ordersToSync.map(o => ({
+        ordersToSync.map((o) => ({
           id: o.id,
           trackingNumber: o.trackingNumber,
           orderNumber: o.orderNumber,
-        }))
+        })),
       );
 
       // Update orders with new statuses (respecting priority)
       for (const update of syncResult.updates) {
-        const [currentOrder] = await db.select({ statusSource: orders.statusSource, statusFromCsv: orders.statusFromCsv })
-          .from(orders).where(eq(orders.id, update.orderId));
-        const existingSource = currentOrder?.statusSource || currentOrder?.statusFromCsv || "shopify";
-        
+        const [currentOrder] = await db
+          .select({
+            statusSource: orders.statusSource,
+            statusFromCsv: orders.statusFromCsv,
+          })
+          .from(orders)
+          .where(eq(orders.id, update.orderId));
+        const existingSource =
+          currentOrder?.statusSource ||
+          currentOrder?.statusFromCsv ||
+          "shopify";
+
         if (canOverrideStatus(existingSource, "delhivery")) {
-          await db.update(orders)
+          await db
+            .update(orders)
             .set({
               status: update.status,
               trackingNumber: update.awb || undefined,
@@ -2747,7 +3575,8 @@ export async function registerRoutes(
       }
 
       // Update last synced timestamp
-      await db.update(stores)
+      await db
+        .update(stores)
         .set({ delhiveryLastSyncedAt: new Date() })
         .where(eq(stores.id, storeId));
 
@@ -2773,22 +3602,35 @@ export async function registerRoutes(
 
       const { storeId, accessToken, secretKey } = req.body;
       if (!storeId || !accessToken || !secretKey) {
-        return res.status(400).json({ error: "Store ID, Access Token, and Secret Key are required" });
+        return res
+          .status(400)
+          .json({
+            error: "Store ID, Access Token, and Secret Key are required",
+          });
       }
 
-      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      const store = await db
+        .select()
+        .from(stores)
+        .where(eq(stores.id, storeId))
+        .limit(1);
       if (!store.length || store[0].userId !== req.session.userId.toString()) {
-        return res.status(403).json({ error: "Store not found or access denied" });
+        return res
+          .status(403)
+          .json({ error: "Store not found or access denied" });
       }
 
       const { validateCredentials } = await import("./ithinklogistics");
       const validation = await validateCredentials(accessToken, secretKey);
-      
+
       if (!validation.valid) {
-        return res.status(401).json({ error: validation.error || "Invalid credentials" });
+        return res
+          .status(401)
+          .json({ error: validation.error || "Invalid credentials" });
       }
 
-      await db.update(stores)
+      await db
+        .update(stores)
         .set({
           ithinkAccessToken: accessToken,
           ithinkSecretKey: secretKey,
@@ -2796,8 +3638,8 @@ export async function registerRoutes(
         .where(eq(stores.id, storeId));
 
       // Trigger full background sync after successful connection (non-blocking)
-      syncSingleStore(storeId).catch(err => 
-        console.error("[sync] Background iThink sync failed:", err)
+      syncSingleStore(storeId).catch((err) =>
+        console.error("[sync] Background iThink sync failed:", err),
       );
 
       res.json({
@@ -2821,12 +3663,19 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Store ID is required" });
       }
 
-      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      const store = await db
+        .select()
+        .from(stores)
+        .where(eq(stores.id, storeId))
+        .limit(1);
       if (!store.length || store[0].userId !== req.session.userId.toString()) {
-        return res.status(403).json({ error: "Store not found or access denied" });
+        return res
+          .status(403)
+          .json({ error: "Store not found or access denied" });
       }
 
-      await db.update(stores)
+      await db
+        .update(stores)
         .set({
           ithinkAccessToken: null,
           ithinkSecretKey: null,
@@ -2851,12 +3700,20 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Store ID is required" });
       }
 
-      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      const store = await db
+        .select()
+        .from(stores)
+        .where(eq(stores.id, storeId))
+        .limit(1);
       if (!store.length || store[0].userId !== req.session.userId.toString()) {
-        return res.status(403).json({ error: "Store not found or access denied" });
+        return res
+          .status(403)
+          .json({ error: "Store not found or access denied" });
       }
 
-      const isConnected = !!(store[0] as any).ithinkAccessToken && !!(store[0] as any).ithinkSecretKey;
+      const isConnected =
+        !!(store[0] as any).ithinkAccessToken &&
+        !!(store[0] as any).ithinkSecretKey;
 
       res.json({
         connected: isConnected,
@@ -2878,20 +3735,30 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Store ID is required" });
       }
 
-      const store = await db.select().from(stores).where(eq(stores.id, storeId)).limit(1);
+      const store = await db
+        .select()
+        .from(stores)
+        .where(eq(stores.id, storeId))
+        .limit(1);
       if (!store.length || store[0].userId !== req.session.userId.toString()) {
-        return res.status(403).json({ error: "Store not found or access denied" });
+        return res
+          .status(403)
+          .json({ error: "Store not found or access denied" });
       }
 
-      if (!(store[0] as any).ithinkAccessToken || !(store[0] as any).ithinkSecretKey) {
+      if (
+        !(store[0] as any).ithinkAccessToken ||
+        !(store[0] as any).ithinkSecretKey
+      ) {
         return res.status(400).json({ error: "iThinkLogistics not connected" });
       }
 
-      const ordersToSync = await db.select({
-        id: orders.id,
-        trackingNumber: orders.trackingNumber,
-        orderNumber: orders.orderNumber,
-      })
+      const ordersToSync = await db
+        .select({
+          id: orders.id,
+          trackingNumber: orders.trackingNumber,
+          orderNumber: orders.orderNumber,
+        })
         .from(orders)
         .where(
           and(
@@ -2899,10 +3766,10 @@ export async function registerRoutes(
             or(
               eq(orders.status, "In Transit"),
               eq(orders.status, "Pending"),
-              eq(orders.status, "Fulfilled")
+              eq(orders.status, "Fulfilled"),
             ),
-            isNotNull(orders.trackingNumber)
-          )
+            isNotNull(orders.trackingNumber),
+          ),
         )
         .limit(100);
 
@@ -2919,21 +3786,30 @@ export async function registerRoutes(
       const syncResult = await syncOrdersWithIThink(
         (store[0] as any).ithinkAccessToken,
         (store[0] as any).ithinkSecretKey,
-        ordersToSync.map(o => ({
+        ordersToSync.map((o) => ({
           id: o.id,
           trackingNumber: o.trackingNumber,
           orderNumber: o.orderNumber,
-        }))
+        })),
       );
 
       // Update orders with new statuses (respecting priority)
       for (const update of syncResult.updates) {
-        const [currentOrder] = await db.select({ statusSource: orders.statusSource, statusFromCsv: orders.statusFromCsv })
-          .from(orders).where(eq(orders.id, update.orderId));
-        const existingSource = currentOrder?.statusSource || currentOrder?.statusFromCsv || "shopify";
-        
+        const [currentOrder] = await db
+          .select({
+            statusSource: orders.statusSource,
+            statusFromCsv: orders.statusFromCsv,
+          })
+          .from(orders)
+          .where(eq(orders.id, update.orderId));
+        const existingSource =
+          currentOrder?.statusSource ||
+          currentOrder?.statusFromCsv ||
+          "shopify";
+
         if (canOverrideStatus(existingSource, "ithinklogistics")) {
-          await db.update(orders)
+          await db
+            .update(orders)
             .set({
               status: update.status,
               trackingNumber: update.awb || undefined,
@@ -2947,7 +3823,8 @@ export async function registerRoutes(
       }
 
       // Update last synced timestamp
-      await db.update(stores)
+      await db
+        .update(stores)
         .set({ ithinkLastSyncedAt: new Date() })
         .where(eq(stores.id, storeId));
 
@@ -2968,49 +3845,57 @@ export async function registerRoutes(
   app.get("/api/auth/shopify", (req, res) => {
     const shop = req.query.shop as string;
     const storeId = req.query.storeId as string;
-    
+
     // Must be logged in
     if (!req.session.userId) {
       return res.redirect("/login?info=Please+login+first+to+connect+Shopify");
     }
-    
+
     if (!shop) {
-      return res.status(400).json({ error: "Shop parameter required (e.g., yourstore.myshopify.com)" });
+      return res
+        .status(400)
+        .json({
+          error: "Shop parameter required (e.g., yourstore.myshopify.com)",
+        });
     }
 
     // Normalize shop URL - strip protocol and trailing slashes first
-    let normalizedShop = shop.toLowerCase().trim()
-      .replace('https://', '')
-      .replace('http://', '')
-      .replace(/\/+$/, '');
-    
+    let normalizedShop = shop
+      .toLowerCase()
+      .trim()
+      .replace("https://", "")
+      .replace("http://", "")
+      .replace(/\/+$/, "");
+
     // Remove all occurrences of .myshopify.com to get the base store name
-    const baseName = normalizedShop.replace(/\.myshopify\.com/g, '');
-    
+    const baseName = normalizedShop.replace(/\.myshopify\.com/g, "");
+
     // Validate we have a store name
     if (!baseName || baseName.length === 0) {
       return res.status(400).json({ error: "Invalid shop name" });
     }
-    
+
     // Reconstruct with exactly one .myshopify.com suffix
     normalizedShop = `${baseName}.myshopify.com`;
 
-    const appUrl = process.env.APP_URL || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+    const appUrl =
+      process.env.APP_URL ||
+      `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
     const redirectUri = `${appUrl}/api/auth/shopify/callback`;
     const scopes = "read_products,read_orders,read_customers,read_fulfillments";
     const nonce = Math.random().toString(36).substring(7) + Date.now();
-    
+
     req.session.shopifyNonce = nonce;
     req.session.shopifyShop = normalizedShop;
     req.session.shopifyStoreId = storeId ? parseInt(storeId, 10) : null;
-    
+
     const clientId = process.env.SHOPIFY_API_KEY;
     if (!clientId) {
       return res.status(500).json({ error: "Shopify API Key not configured" });
     }
-    
+
     const shopifyUrl = `https://${normalizedShop}/admin/oauth/authorize?client_id=${clientId}&scope=${scopes}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${nonce}`;
-    
+
     // Save session before redirect
     req.session.save((err) => {
       if (err) {
@@ -3025,18 +3910,23 @@ export async function registerRoutes(
     const code = req.query.code as string;
     const shop = req.query.shop as string;
     const state = req.query.state as string;
-    
+
     console.log("[oauth callback] Received:", { shop, state, hasCode: !!code });
-    console.log("[oauth callback] Session:", { 
-      nonce: req.session.shopifyNonce, 
+    console.log("[oauth callback] Session:", {
+      nonce: req.session.shopifyNonce,
       userId: req.session.userId,
-      storeId: req.session.shopifyStoreId 
+      storeId: req.session.shopifyStoreId,
     });
-    
+
     // Verify state to prevent CSRF
     if (state !== req.session.shopifyNonce) {
-      console.error("[oauth callback] State mismatch:", { received: state, expected: req.session.shopifyNonce });
-      return res.redirect("/integrations?error=Invalid+state+parameter+-+session+may+have+expired");
+      console.error("[oauth callback] State mismatch:", {
+        received: state,
+        expected: req.session.shopifyNonce,
+      });
+      return res.redirect(
+        "/integrations?error=Invalid+state+parameter+-+session+may+have+expired",
+      );
     }
 
     if (!code || !shop) {
@@ -3053,9 +3943,11 @@ export async function registerRoutes(
     try {
       const clientId = process.env.SHOPIFY_API_KEY;
       const clientSecret = process.env.SHOPIFY_API_SECRET;
-      
+
       if (!clientId || !clientSecret) {
-        return res.redirect("/integrations?error=Shopify+credentials+not+configured");
+        return res.redirect(
+          "/integrations?error=Shopify+credentials+not+configured",
+        );
       }
 
       // Exchange code for access token
@@ -3078,7 +3970,7 @@ export async function registerRoutes(
       // Get or create store for this user
       let storeId = req.session.shopifyStoreId;
       const userId = req.session.userId;
-      
+
       if (!storeId) {
         // Get user's first store or create one
         const stores = await storage.getStoresByUserId(userId);
@@ -3087,7 +3979,7 @@ export async function registerRoutes(
         } else {
           const newStore = await storage.createStore({
             userId: userId,
-            name: shop.replace('.myshopify.com', ''),
+            name: shop.replace(".myshopify.com", ""),
           });
           storeId = newStore.id;
         }
@@ -3097,7 +3989,7 @@ export async function registerRoutes(
       await storage.updateStore(storeId, {
         shopifyUrl: shop,
         shopifyAccessToken: data.access_token,
-        name: shop.replace('.myshopify.com', ''),
+        name: shop.replace(".myshopify.com", ""),
       });
 
       // Clear session OAuth data
@@ -3107,7 +3999,9 @@ export async function registerRoutes(
 
       // Auto-register webhooks
       try {
-        const appUrl = process.env.APP_URL || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+        const appUrl =
+          process.env.APP_URL ||
+          `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
         await registerShopifyWebhooks(shop, data.access_token, appUrl);
         console.log(`[oauth] Registered webhooks for ${shop}`);
       } catch (webhookError) {
@@ -3129,9 +4023,9 @@ export async function registerRoutes(
     const scope = "openid profile email";
     const state = Math.random().toString(36).substring(7);
     req.session.googleState = state;
-    
+
     const googleUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${process.env.GOOGLE_CLIENT_ID || ""}&redirect_uri=${redirectUri}&response_type=code&scope=${scope}&state=${state}`;
-    
+
     // Save session before redirect
     req.session.save((err) => {
       if (err) {
@@ -3144,7 +4038,7 @@ export async function registerRoutes(
 
   app.get("/api/auth/google/callback", async (req, res) => {
     const { code, state } = req.query;
-    
+
     if (state !== req.session.googleState) {
       return res.status(400).json({ error: "Invalid state" });
     }
@@ -3171,9 +4065,12 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Failed to get access token" });
       }
 
-      const userResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
-        headers: { Authorization: `Bearer ${tokenData.access_token}` },
-      });
+      const userResponse = await fetch(
+        "https://www.googleapis.com/oauth2/v2/userinfo",
+        {
+          headers: { Authorization: `Bearer ${tokenData.access_token}` },
+        },
+      );
 
       const userData = await userResponse.json();
       if (!userData.email) {
@@ -3200,7 +4097,7 @@ export async function registerRoutes(
     if (!req.session.userId) {
       return res.status(401).json({ error: "Not authenticated" });
     }
-    
+
     try {
       const stores = await storage.getStoresByUserId(req.session.userId);
       const activeStoreId = await storage.getActiveStoreId(req.session.userId);
@@ -3216,20 +4113,20 @@ export async function registerRoutes(
     if (!req.session.userId) {
       return res.status(401).json({ error: "Not authenticated" });
     }
-    
+
     const { storeId } = req.body;
     if (!storeId) {
       return res.status(400).json({ error: "Store ID required" });
     }
-    
+
     try {
       // Verify user owns this store
       const stores = await storage.getStoresByUserId(req.session.userId);
-      const ownsStore = stores.some(s => s.id === storeId);
+      const ownsStore = stores.some((s) => s.id === storeId);
       if (!ownsStore) {
         return res.status(403).json({ error: "Store not found" });
       }
-      
+
       await storage.setActiveStore(req.session.userId, storeId);
       res.json({ success: true, activeStoreId: storeId });
     } catch (error) {
@@ -3243,12 +4140,12 @@ export async function registerRoutes(
     if (!req.session.userId) {
       return res.status(401).json({ error: "Not authenticated" });
     }
-    
+
     const { name, shopifyUrl, shopifyAccessToken } = req.body;
     if (!name) {
       return res.status(400).json({ error: "Store name required" });
     }
-    
+
     try {
       const store = await storage.createStore({
         userId: req.session.userId,
@@ -3256,10 +4153,10 @@ export async function registerRoutes(
         shopifyUrl: shopifyUrl || null,
         shopifyAccessToken: shopifyAccessToken || null,
       });
-      
+
       // Set as active store
       await storage.setActiveStore(req.session.userId, store.id);
-      
+
       res.json(store);
     } catch (error) {
       console.error("Error adding store:", error);
@@ -3272,7 +4169,7 @@ export async function registerRoutes(
     if (!req.session.userId) {
       return res.status(401).json({ error: "Not authenticated" });
     }
-    
+
     try {
       // Check if user has an active store set
       const activeStoreId = await storage.getActiveStoreId(req.session.userId);
@@ -3282,10 +4179,10 @@ export async function registerRoutes(
           return res.json(activeStore);
         }
       }
-      
+
       // Fallback: get first store for this user
       let store = await storage.getStoreByUserId(req.session.userId);
-      
+
       // If no store exists, create one for the user
       if (!store) {
         store = await storage.createStore({
@@ -3293,7 +4190,7 @@ export async function registerRoutes(
           name: `${req.session.username}'s Store`,
         });
       }
-      
+
       res.json(store);
     } catch (error) {
       console.error("Error getting user store:", error);
@@ -3320,7 +4217,9 @@ export async function registerRoutes(
   app.post("/api/stores", async (req, res) => {
     const result = insertStoreSchema.safeParse(req.body);
     if (!result.success) {
-      return res.status(400).json({ error: fromZodError(result.error).message });
+      return res
+        .status(400)
+        .json({ error: fromZodError(result.error).message });
     }
     const store = await storage.createStore(result.data);
     res.json(store);
@@ -3351,22 +4250,29 @@ export async function registerRoutes(
   app.post("/api/shopify/connect", async (req, res) => {
     try {
       const { storeId, shopifyUrl, accessToken, apiKey, apiSecret } = req.body;
-      
+
       if (!shopifyUrl || !accessToken) {
-        return res.status(400).json({ error: "Store URL and Access Token are required" });
+        return res
+          .status(400)
+          .json({ error: "Store URL and Access Token are required" });
       }
-      
+
       // Validate credentials before saving
-      const validation = await validateShopifyCredentials(shopifyUrl, accessToken);
+      const validation = await validateShopifyCredentials(
+        shopifyUrl,
+        accessToken,
+      );
       if (!validation.valid) {
-        return res.status(400).json({ error: validation.error || "Invalid Shopify credentials" });
+        return res
+          .status(400)
+          .json({ error: validation.error || "Invalid Shopify credentials" });
       }
-      
+
       // Clean up the store URL
       let cleanUrl = shopifyUrl.trim();
-      cleanUrl = cleanUrl.replace(/^https?:\/\//, '');
-      cleanUrl = cleanUrl.replace(/\/$/, '');
-      
+      cleanUrl = cleanUrl.replace(/^https?:\/\//, "");
+      cleanUrl = cleanUrl.replace(/\/$/, "");
+
       const store = await storage.updateStore(storeId, {
         shopifyUrl: cleanUrl,
         shopifyAccessToken: accessToken,
@@ -3377,38 +4283,56 @@ export async function registerRoutes(
       if (!store) {
         return res.status(404).json({ error: "Store not found" });
       }
-      
+
       // Register webhooks for real-time sync (non-blocking)
-      const protocol = req.protocol || 'https';
-      const host = req.get('host');
-      const webhookBaseUrl = process.env.APP_URL || (host ? `${protocol}://${host}` : 'https://localhost:5000');
-      
+      const protocol = req.protocol || "https";
+      const host = req.get("host");
+      const webhookBaseUrl =
+        process.env.APP_URL ||
+        (host ? `${protocol}://${host}` : "https://localhost:5000");
+
       (async () => {
         try {
-          console.log(`[webhooks] Registering webhooks for store ${storeId}...`);
-          const webhookResult = await registerShopifyWebhooks(cleanUrl, accessToken, webhookBaseUrl);
+          console.log(
+            `[webhooks] Registering webhooks for store ${storeId}...`,
+          );
+          const webhookResult = await registerShopifyWebhooks(
+            cleanUrl,
+            accessToken,
+            webhookBaseUrl,
+          );
           if (webhookResult.success) {
-            console.log(`[webhooks] Registered ${webhookResult.registered.length} webhooks for store ${storeId}`);
+            console.log(
+              `[webhooks] Registered ${webhookResult.registered.length} webhooks for store ${storeId}`,
+            );
           } else {
-            console.warn(`[webhooks] Some webhooks failed for store ${storeId}:`, webhookResult.errors);
+            console.warn(
+              `[webhooks] Some webhooks failed for store ${storeId}:`,
+              webhookResult.errors,
+            );
           }
         } catch (webhookErr) {
           console.error("[webhooks] Webhook registration failed:", webhookErr);
         }
       })();
-      
+
       // Trigger full background sync after Shopify connection (non-blocking)
       // This syncs orders, products, courier statuses, and Meta ads
       (async () => {
         try {
-          console.log(`[sync] Starting full sync for store ${storeId} after Shopify connection...`);
+          console.log(
+            `[sync] Starting full sync for store ${storeId} after Shopify connection...`,
+          );
           await syncSingleStore(storeId);
         } catch (syncErr) {
           console.error("[sync] Background Shopify sync failed:", syncErr);
         }
       })();
-      
-      res.json({ success: true, message: "Shopify integration connected successfully!" });
+
+      res.json({
+        success: true,
+        message: "Shopify integration connected successfully!",
+      });
     } catch (error) {
       console.error("Shopify connect error:", error);
       res.status(500).json({ error: "Failed to connect Shopify" });
@@ -3439,9 +4363,14 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Store not found" });
       }
       if (!store.shopifyUrl || !store.shopifyAccessToken) {
-        return res.status(400).json({ error: "Store not connected to Shopify" });
+        return res
+          .status(400)
+          .json({ error: "Store not connected to Shopify" });
       }
-      const shopInfo = await fetchShopifyShopInfo(store.shopifyUrl, store.shopifyAccessToken);
+      const shopInfo = await fetchShopifyShopInfo(
+        store.shopifyUrl,
+        store.shopifyAccessToken,
+      );
       res.json({ shopName: shopInfo.name, domain: shopInfo.domain });
     } catch (error) {
       console.error("Failed to fetch Shopify store info:", error);
@@ -3456,9 +4385,9 @@ export async function registerRoutes(
       return res.status(400).json({ error: "storeId is required" });
     }
 
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
     res.flushHeaders();
 
     const sendUpdate = () => {
@@ -3473,7 +4402,11 @@ export async function registerRoutes(
     const interval = setInterval(() => {
       sendUpdate();
       const status = getSyncStatus(storeId);
-      if (status.status === 'completed' || status.status === 'error' || status.status === 'idle') {
+      if (
+        status.status === "completed" ||
+        status.status === "error" ||
+        status.status === "idle"
+      ) {
         // Keep connection open for a bit after completion to ensure client gets final state
         setTimeout(() => {
           clearInterval(interval);
@@ -3482,7 +4415,7 @@ export async function registerRoutes(
       }
     }, 500);
 
-    req.on('close', () => {
+    req.on("close", () => {
       clearInterval(interval);
     });
   });
@@ -3494,12 +4427,12 @@ export async function registerRoutes(
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
-      
+
       const store = await storage.getStore(storeId);
       if (!store) {
         return res.status(404).json({ error: "Store not found" });
       }
-      
+
       // Clear all Shopify credentials
       await storage.updateStore(storeId, {
         shopifyUrl: null,
@@ -3508,11 +4441,11 @@ export async function registerRoutes(
         shopifyApiSecret: null,
         shopifyLastSyncedAt: null,
       });
-      
+
       // Invalidate cache
       invalidateCache(`orders:${storeId}`);
       invalidateCache(`kpis:${storeId}`);
-      
+
       res.json({ success: true, message: "Shopify disconnected successfully" });
     } catch (error) {
       console.error("Shopify disconnect error:", error);
@@ -3523,43 +4456,52 @@ export async function registerRoutes(
   // Background sync function - runs async after response is sent
   async function runBackgroundOrderSync(storeId: number, store: any) {
     try {
-      console.log(`[sync:bg] Starting background sync for store ${storeId} (newest first for fast revenue)`);
-      
+      console.log(
+        `[sync:bg] Starting background sync for store ${storeId} (newest first for fast revenue)`,
+      );
+
       // First fetch products from Shopify to get images
-      updateSyncStatus(storeId, { message: 'Fetching products...' });
-      const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
+      updateSyncStatus(storeId, { message: "Fetching products..." });
+      const shopifyProducts = await fetchShopifyProducts(
+        store.shopifyUrl,
+        store.shopifyAccessToken,
+      );
       const shopifyImageMap = buildProductImageMap(shopifyProducts);
-      
+
       // Also get our stored products for fallback images and COGS
       const storedProducts = await storage.getProducts(storeId);
-      storedProducts.forEach(p => {
+      storedProducts.forEach((p) => {
         if (p.productId && p.imageUrl && !shopifyImageMap.has(p.productId)) {
           shopifyImageMap.set(p.productId, p.imageUrl);
         }
       });
-      
+
       // Build product COGS map for efficient lookup
       const productCogsMap = new Map<string, number>();
-      storedProducts.forEach(p => {
+      storedProducts.forEach((p) => {
         if (p.productId && p.cogs) {
           productCogsMap.set(p.productId, parseFloat(p.cogs));
         }
       });
-      
+
       // Get cost settings
       const costSettings = await storage.getCostSettings(storeId);
       const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
       const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
-      const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+      const fixedShippingCost = parseFloat(
+        costSettings?.fixedShippingCost || "0",
+      );
       const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
-      
-      updateSyncStatus(storeId, { message: 'Syncing orders (newest first)...' });
-      
+
+      updateSyncStatus(storeId, {
+        message: "Syncing orders (newest first)...",
+      });
+
       let syncedCount = 0;
       let updatedCount = 0;
       let skippedCount = 0;
       let totalProcessed = 0;
-      
+
       // Use streaming API - processes page by page, NEWEST FIRST for fast revenue
       await fetchShopifyOrdersRESTStreaming(
         store.shopifyUrl,
@@ -3569,13 +4511,21 @@ export async function registerRoutes(
           for (const shopifyOrder of ordersPage) {
             try {
               const orderId = shopifyOrder.id.toString();
-              const existingOrder = await storage.getOrderByOrderId(storeId, orderId);
-              
+              const existingOrder = await storage.getOrderByOrderId(
+                storeId,
+                orderId,
+              );
+
               // Check if this is a finalized order (Delivered/RTO from courier)
-              const isFinalized = existingOrder && hasFinalCourierStatus(existingOrder);
-              
-              const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, shopifyImageMap);
-              
+              const isFinalized =
+                existingOrder && hasFinalCourierStatus(existingOrder);
+
+              const transformedOrder = transformShopifyOrder(
+                shopifyOrder,
+                storeId,
+                shopifyImageMap,
+              );
+
               // For finalized orders: ONLY update financial fields (refunds, subtotal, tax)
               // This allows refunds to sync even after delivery
               if (isFinalized) {
@@ -3587,11 +4537,17 @@ export async function registerRoutes(
                   totalShippingPrice: transformedOrder.totalShippingPrice,
                 };
                 // Only update if there are actual refunds (optimization)
-                const newRefunds = parseFloat(transformedOrder.totalRefunds || "0");
-                const existingRefunds = parseFloat((existingOrder as any).totalRefunds || "0");
+                const newRefunds = parseFloat(
+                  transformedOrder.totalRefunds || "0",
+                );
+                const existingRefunds = parseFloat(
+                  (existingOrder as any).totalRefunds || "0",
+                );
                 if (newRefunds > existingRefunds) {
                   await storage.updateOrder(existingOrder.id, financialUpdates);
-                  console.log(`[sync] Updated financial fields for finalized order ${transformedOrder.orderNumber}: refunds ₹${existingRefunds} -> ₹${newRefunds}`);
+                  console.log(
+                    `[sync] Updated financial fields for finalized order ${transformedOrder.orderNumber}: refunds ₹${existingRefunds} -> ₹${newRefunds}`,
+                  );
                   updatedCount++;
                 } else {
                   skippedCount++;
@@ -3599,11 +4555,14 @@ export async function registerRoutes(
                 totalProcessed++;
                 continue;
               }
-              
+
               // Calculate COGS
               const sellingPrice = parseFloat(transformedOrder.sellingPrice);
               let totalCogs = 0;
-              if (transformedOrder.items && Array.isArray(transformedOrder.items)) {
+              if (
+                transformedOrder.items &&
+                Array.isArray(transformedOrder.items)
+              ) {
                 for (const item of transformedOrder.items) {
                   const productCogs = productCogsMap.get(item.productId);
                   if (productCogs) {
@@ -3612,34 +4571,49 @@ export async function registerRoutes(
                     if (fallbackCogsType === "fixed") {
                       totalCogs += fallbackCogs * (item.quantity || 1);
                     } else {
-                      const itemPrice = (sellingPrice / (transformedOrder.items?.length || 1));
-                      totalCogs += (itemPrice * (fallbackCogs / 100));
+                      const itemPrice =
+                        sellingPrice / (transformedOrder.items?.length || 1);
+                      totalCogs += itemPrice * (fallbackCogs / 100);
                     }
                   }
                 }
               } else {
-                totalCogs = fallbackCogsType === "fixed" ? fallbackCogs : sellingPrice * (fallbackCogs / 100);
+                totalCogs =
+                  fallbackCogsType === "fixed"
+                    ? fallbackCogs
+                    : sellingPrice * (fallbackCogs / 100);
               }
               transformedOrder.cogs = totalCogs.toFixed(2);
-              
+
               // Shipping cost
-              const shippingCost = fixedShippingCost > 0 
-                ? fixedShippingCost 
-                : parseFloat(transformedOrder.shippingCost || "0");
+              const shippingCost =
+                fixedShippingCost > 0
+                  ? fixedShippingCost
+                  : parseFloat(transformedOrder.shippingCost || "0");
               transformedOrder.shippingCost = shippingCost.toFixed(2);
-              
+
               // Ad cost
               const orderDate = new Date(transformedOrder.orderDate);
-              const realAdCost = await storage.getAdCostForOrderDate(storeId, orderDate, adSpendPerOrder);
+              const realAdCost = await storage.getAdCostForOrderDate(
+                storeId,
+                orderDate,
+                adSpendPerOrder,
+              );
               transformedOrder.adCost = realAdCost.toFixed(2);
-              
+
               // Calculate profit
               const cogsValue = parseFloat(transformedOrder.cogs || "0");
               const status = transformedOrder.status.toLowerCase();
-              transformedOrder.profit = status === "delivered" 
-                ? (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2)
-                : "0";
-              
+              transformedOrder.profit =
+                status === "delivered"
+                  ? (
+                      sellingPrice -
+                      cogsValue -
+                      shippingCost -
+                      realAdCost
+                    ).toFixed(2)
+                  : "0";
+
               if (!existingOrder) {
                 await storage.createOrder(transformedOrder as any);
                 syncedCount++;
@@ -3648,9 +4622,15 @@ export async function registerRoutes(
                 const csvOverride = existingOrder.statusFromCsv === "true";
                 if (csvOverride) {
                   const existingStatus = existingOrder.status.toLowerCase();
-                  const orderProfit = existingStatus === "delivered" 
-                    ? (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2)
-                    : "0";
+                  const orderProfit =
+                    existingStatus === "delivered"
+                      ? (
+                          sellingPrice -
+                          cogsValue -
+                          shippingCost -
+                          realAdCost
+                        ).toFixed(2)
+                      : "0";
                   await storage.updateOrder(existingOrder.id, {
                     items: transformedOrder.items,
                     customerState: transformedOrder.customerState,
@@ -3661,15 +4641,22 @@ export async function registerRoutes(
                   });
                 } else {
                   const newStatus = transformedOrder.status;
-                  const orderProfit = newStatus.toLowerCase() === "delivered" 
-                    ? (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2)
-                    : "0";
+                  const orderProfit =
+                    newStatus.toLowerCase() === "delivered"
+                      ? (
+                          sellingPrice -
+                          cogsValue -
+                          shippingCost -
+                          realAdCost
+                        ).toFixed(2)
+                      : "0";
                   await storage.updateOrder(existingOrder.id, {
                     items: transformedOrder.items,
                     shippingCost: transformedOrder.shippingCost,
                     adCost: transformedOrder.adCost,
                     cogs: transformedOrder.cogs,
-                    status: newStatus.charAt(0).toUpperCase() + newStatus.slice(1),
+                    status:
+                      newStatus.charAt(0).toUpperCase() + newStatus.slice(1),
                     profit: orderProfit,
                     customerState: transformedOrder.customerState,
                   });
@@ -3681,59 +4668,63 @@ export async function registerRoutes(
               console.error(`[sync:bg] Error processing order:`, orderError);
             }
           }
-          
+
           // Update progress and broadcast after each page
           updateSyncStatus(storeId, {
-            status: 'syncing',
+            status: "syncing",
             processedOrders: totalProcessed,
             newOrders: syncedCount,
             updatedOrders: updatedCount,
-            message: `Syncing... ${totalProcessed} orders processed (${syncedCount} new, ${updatedCount} updated)`
+            message: `Syncing... ${totalProcessed} orders processed (${syncedCount} new, ${updatedCount} updated)`,
           });
-          
+
           // Invalidate cache periodically so dashboard updates
           if (pageNum % 5 === 0) {
             invalidateCache(`orders:${storeId}`);
             invalidateCache(`kpis:${storeId}`);
           }
-          
+
           // Log progress every 5 pages
           if (pageNum % 5 === 0) {
-            console.log(`[sync:bg] Page ${pageNum}: ${totalProcessed} processed, ${syncedCount} new, ${updatedCount} updated, ${skippedCount} skipped`);
+            console.log(
+              `[sync:bg] Page ${pageNum}: ${totalProcessed} processed, ${syncedCount} new, ${updatedCount} updated, ${skippedCount} skipped`,
+            );
           }
         },
-        { newestFirst: true } // NEWEST FIRST for fast revenue visibility
+        { newestFirst: true }, // NEWEST FIRST for fast revenue visibility
       );
-      
+
       // Final updates
       if (store.userId && syncedCount > 0) {
         await storage.incrementOrderCountBy(store.userId, syncedCount);
       }
-      
-      await db.update(stores)
+
+      await db
+        .update(stores)
         .set({ shopifyLastSyncedAt: new Date() })
         .where(eq(stores.id, storeId));
-      
+
       updateSyncStatus(storeId, {
-        status: 'completed',
+        status: "completed",
         processedOrders: totalProcessed,
         newOrders: syncedCount,
         updatedOrders: updatedCount,
         message: `Synced ${syncedCount} new, ${updatedCount} updated orders`,
         completedAt: new Date(),
       });
-      
+
       invalidateCache(`orders:${storeId}`);
       invalidateCache(`kpis:${storeId}`);
-      
-      console.log(`[sync:bg] Completed for store ${storeId}: ${syncedCount} new, ${updatedCount} updated, ${skippedCount} skipped`);
-      
+
+      console.log(
+        `[sync:bg] Completed for store ${storeId}: ${syncedCount} new, ${updatedCount} updated, ${skippedCount} skipped`,
+      );
     } catch (error) {
       console.error(`[sync:bg] Error for store ${storeId}:`, error);
       updateSyncStatus(storeId, {
-        status: 'error',
-        message: 'Sync failed',
-        error: error instanceof Error ? error.message : 'Unknown error',
+        status: "error",
+        message: "Sync failed",
+        error: error instanceof Error ? error.message : "Unknown error",
         completedAt: new Date(),
       });
     }
@@ -3743,63 +4734,73 @@ export async function registerRoutes(
     try {
       const { storeId } = req.body;
       const store = await storage.getStore(storeId);
-      
+
       if (!store) {
-        return res.status(400).json({ error: "Store not found. Please set up your store first." });
+        return res
+          .status(400)
+          .json({ error: "Store not found. Please set up your store first." });
       }
-      
+
       if (!store.shopifyUrl || !store.shopifyAccessToken) {
-        return res.status(400).json({ 
-          error: "Shopify not connected. Please go to the Integrations page and connect your Shopify store first." 
+        return res.status(400).json({
+          error:
+            "Shopify not connected. Please go to the Integrations page and connect your Shopify store first.",
         });
       }
-      
+
       // Check if sync is already in progress
       const currentStatus = getSyncStatus(storeId);
-      if (currentStatus.status === 'fetching' || currentStatus.status === 'syncing') {
-        return res.status(409).json({ 
+      if (
+        currentStatus.status === "fetching" ||
+        currentStatus.status === "syncing"
+      ) {
+        return res.status(409).json({
           error: "Sync already in progress",
-          status: currentStatus 
+          status: currentStatus,
         });
       }
-      
+
       // Initialize sync status
       updateSyncStatus(storeId, {
-        status: 'fetching',
+        status: "fetching",
         totalOrders: 0,
         processedOrders: 0,
         newOrders: 0,
         updatedOrders: 0,
-        message: 'Starting sync (newest orders first for fast revenue)...',
+        message: "Starting sync (newest orders first for fast revenue)...",
         startedAt: new Date(),
         completedAt: null,
         error: undefined,
       });
 
       // IMMEDIATELY return success - sync runs in background
-      res.json({ 
-        success: true, 
-        message: "Sync started! Orders are being synced newest-first for fast revenue visibility. Check progress in the Orders page.",
-        background: true
+      res.json({
+        success: true,
+        message:
+          "Sync started! Orders are being synced newest-first for fast revenue visibility. Check progress in the Orders page.",
+        background: true,
       });
 
       // Start background sync (doesn't block response)
-      runBackgroundOrderSync(storeId, store).catch(err => {
+      runBackgroundOrderSync(storeId, store).catch((err) => {
         console.error("[sync:bg] Unhandled error:", err);
       });
-      
     } catch (error) {
       console.error("Shopify sync error:", error);
       const storeId = req.body?.storeId;
       if (storeId) {
         updateSyncStatus(storeId, {
-          status: 'error',
-          message: 'Sync failed',
-          error: error instanceof Error ? error.message : 'Unknown error',
+          status: "error",
+          message: "Sync failed",
+          error: error instanceof Error ? error.message : "Unknown error",
           completedAt: new Date(),
         });
       }
-      res.status(500).json({ error: `Failed to sync orders: ${error instanceof Error ? error.message : 'Unknown error'}` });
+      res
+        .status(500)
+        .json({
+          error: `Failed to sync orders: ${error instanceof Error ? error.message : "Unknown error"}`,
+        });
     }
   });
 
@@ -3807,22 +4808,28 @@ export async function registerRoutes(
     try {
       const { storeId, shopifyOrderId } = req.body;
       const store = await storage.getStore(storeId);
-      
+
       if (!store || !store.shopifyAccessToken || !store.shopifyUrl) {
         return res.status(400).json({ error: "Shopify not connected" });
       }
-      
+
       // Check if this is a new order and user has hit the limit
-      const existingOrder = await storage.getOrderByOrderId(storeId, shopifyOrderId.toString());
+      const existingOrder = await storage.getOrderByOrderId(
+        storeId,
+        shopifyOrderId.toString(),
+      );
       if (!existingOrder && store.userId) {
         const user = await storage.getUser(store.userId);
         if (user) {
-          const canCreate = storage.canCreateOrder(user, user.monthlyOrderCount || 0);
+          const canCreate = storage.canCreateOrder(
+            user,
+            user.monthlyOrderCount || 0,
+          );
           if (!canCreate.allowed) {
-            return res.status(403).json({ 
-              error: "Order limit reached", 
+            return res.status(403).json({
+              error: "Order limit reached",
               message: canCreate.reason,
-              plan: storage.getEffectivePlan(user)
+              plan: storage.getEffectivePlan(user),
             });
           }
         }
@@ -3830,18 +4837,25 @@ export async function registerRoutes(
 
       // Fetch single order from Shopify API
       // Normalize store URL to avoid double protocol issues
-      let cleanStoreUrl = store.shopifyUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
-      
-      const response = await fetch(`https://${cleanStoreUrl}/admin/api/2024-10/orders/${shopifyOrderId}.json`, {
-        headers: {
-          "X-Shopify-Access-Token": store.shopifyAccessToken,
-          "Content-Type": "application/json",
+      let cleanStoreUrl = store.shopifyUrl
+        .replace(/^https?:\/\//, "")
+        .replace(/\/$/, "");
+
+      const response = await fetch(
+        `https://${cleanStoreUrl}/admin/api/2024-10/orders/${shopifyOrderId}.json`,
+        {
+          headers: {
+            "X-Shopify-Access-Token": store.shopifyAccessToken,
+            "Content-Type": "application/json",
+          },
         },
-      });
+      );
 
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) {
-          throw new Error(`Shopify API: Access denied - please check your access token permissions`);
+          throw new Error(
+            `Shopify API: Access denied - please check your access token permissions`,
+          );
         }
         throw new Error(`Shopify API error: ${response.statusText}`);
       }
@@ -3850,11 +4864,14 @@ export async function registerRoutes(
       const shopifyOrder = data.order;
 
       // Build product image map
-      const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
+      const shopifyProducts = await fetchShopifyProducts(
+        store.shopifyUrl,
+        store.shopifyAccessToken,
+      );
       const shopifyImageMap = buildProductImageMap(shopifyProducts);
-      
+
       const storedProducts = await storage.getProducts(storeId);
-      storedProducts.forEach(p => {
+      storedProducts.forEach((p) => {
         if (p.productId && p.imageUrl && !shopifyImageMap.has(p.productId)) {
           shopifyImageMap.set(p.productId, p.imageUrl);
         }
@@ -3864,12 +4881,21 @@ export async function registerRoutes(
       const costSettings = await storage.getCostSettings(storeId);
       const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
       const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
-      const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+      const fixedShippingCost = parseFloat(
+        costSettings?.fixedShippingCost || "0",
+      );
       const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
 
       // Re-fetch existing order after getting shopify data (already checked earlier for limit)
-      const existingOrderAfterFetch = await storage.getOrderByOrderId(storeId, shopifyOrderId.toString());
-      const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, shopifyImageMap);
+      const existingOrderAfterFetch = await storage.getOrderByOrderId(
+        storeId,
+        shopifyOrderId.toString(),
+      );
+      const transformedOrder = transformShopifyOrder(
+        shopifyOrder,
+        storeId,
+        shopifyImageMap,
+      );
 
       // Priority 1: Try to get accurate status from Fulfillment Events API
       let fulfillmentEventStatus: string | null = null;
@@ -3878,15 +4904,17 @@ export async function registerRoutes(
         // Fetch events for the most recent fulfillment
         for (const fulfillment of fulfillments) {
           const events = await fetchFulfillmentEvents(
-            store.shopifyUrl, 
-            store.shopifyAccessToken, 
-            shopifyOrderId.toString(), 
-            fulfillment.id.toString()
+            store.shopifyUrl,
+            store.shopifyAccessToken,
+            shopifyOrderId.toString(),
+            fulfillment.id.toString(),
           );
           const eventStatus = getStatusFromFulfillmentEvents(events);
           if (eventStatus) {
             fulfillmentEventStatus = eventStatus;
-            console.log(`Order ${shopifyOrder.name}: Got status "${eventStatus}" from fulfillment events`);
+            console.log(
+              `Order ${shopifyOrder.name}: Got status "${eventStatus}" from fulfillment events`,
+            );
             break;
           }
         }
@@ -3896,12 +4924,14 @@ export async function registerRoutes(
       if (fulfillmentEventStatus) {
         transformedOrder.status = fulfillmentEventStatus;
       }
-      console.log(`Order ${shopifyOrder.name}: Final status = "${transformedOrder.status}" (from ${fulfillmentEventStatus ? 'fulfillment events' : 'basic order API'})`);
+      console.log(
+        `Order ${shopifyOrder.name}: Final status = "${transformedOrder.status}" (from ${fulfillmentEventStatus ? "fulfillment events" : "basic order API"})`,
+      );
 
       // Calculate COGS using actual product COGS from Products page
       const sellingPrice = parseFloat(transformedOrder.sellingPrice);
       const productCogsMap = new Map<string, number>();
-      storedProducts.forEach(p => {
+      storedProducts.forEach((p) => {
         if (p.productId && p.cogs) {
           productCogsMap.set(p.productId, parseFloat(p.cogs));
         }
@@ -3919,8 +4949,9 @@ export async function registerRoutes(
             if (fallbackCogsType === "fixed") {
               totalCogs += fallbackCogs * (item.quantity || 1);
             } else {
-              const itemPrice = (sellingPrice / (transformedOrder.items?.length || 1));
-              totalCogs += (itemPrice * (fallbackCogs / 100));
+              const itemPrice =
+                sellingPrice / (transformedOrder.items?.length || 1);
+              totalCogs += itemPrice * (fallbackCogs / 100);
             }
           }
         }
@@ -3935,20 +4966,30 @@ export async function registerRoutes(
       transformedOrder.cogs = totalCogs.toFixed(2);
 
       // Use fixed shipping cost if configured
-      const shippingCost = fixedShippingCost > 0 
-        ? fixedShippingCost 
-        : parseFloat(transformedOrder.shippingCost || "0");
+      const shippingCost =
+        fixedShippingCost > 0
+          ? fixedShippingCost
+          : parseFloat(transformedOrder.shippingCost || "0");
       transformedOrder.shippingCost = shippingCost.toFixed(2);
 
       // Get real ad cost from Meta Ads if connected, otherwise use manual ad spend
       const orderDate = new Date(transformedOrder.orderDate);
-      const realAdCost = await storage.getAdCostForOrderDate(storeId, orderDate, adSpendPerOrder);
+      const realAdCost = await storage.getAdCostForOrderDate(
+        storeId,
+        orderDate,
+        adSpendPerOrder,
+      );
       transformedOrder.adCost = realAdCost.toFixed(2);
 
       const cogsValue = parseFloat(transformedOrder.cogs || "0");
       const status = transformedOrder.status.toLowerCase();
       if (status === "delivered") {
-        transformedOrder.profit = (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2);
+        transformedOrder.profit = (
+          sellingPrice -
+          cogsValue -
+          shippingCost -
+          realAdCost
+        ).toFixed(2);
       } else {
         // Created, In Transit, RTO, Cancelled, etc. all have profit = 0
         // For Created: only ad cost invested (order not shipped yet)
@@ -3961,20 +5002,28 @@ export async function registerRoutes(
         if (store.userId) {
           await storage.incrementOrderCount(store.userId);
         }
-        return res.json({ success: true, message: `Synced order ${shopifyOrder.name} (${transformedOrder.status})` });
+        return res.json({
+          success: true,
+          message: `Synced order ${shopifyOrder.name} (${transformedOrder.status})`,
+        });
       }
-      
+
       // Existing order - check if CSV has already set the status (CSV is final authority)
       const existingStatus = existingOrderAfterFetch.status.toLowerCase();
       const csvOverride = existingOrderAfterFetch.statusFromCsv === "true";
-      
+
       if (csvOverride) {
         // CSV is final authority - preserve status but UPDATE COSTS to stay synced
         let orderProfit = "0";
         if (existingStatus === "delivered") {
-          orderProfit = (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2);
+          orderProfit = (
+            sellingPrice -
+            cogsValue -
+            shippingCost -
+            realAdCost
+          ).toFixed(2);
         }
-        
+
         await storage.updateOrder(existingOrderAfterFetch.id, {
           items: transformedOrder.items,
           customerState: transformedOrder.customerState,
@@ -3983,15 +5032,23 @@ export async function registerRoutes(
           cogs: transformedOrder.cogs,
           profit: orderProfit,
         });
-        return res.json({ success: true, message: `Updated order ${shopifyOrder.name} (kept CSV status: ${existingOrderAfterFetch.status}, synced costs)` });
+        return res.json({
+          success: true,
+          message: `Updated order ${shopifyOrder.name} (kept CSV status: ${existingOrderAfterFetch.status}, synced costs)`,
+        });
       }
-      
+
       // No CSV override - use the new status from Shopify (Fulfillment Events or Basic API)
       const newStatus = transformedOrder.status;
-      
+
       let orderProfit = "0";
       if (newStatus.toLowerCase() === "delivered") {
-        orderProfit = (sellingPrice - cogsValue - shippingCost - realAdCost).toFixed(2);
+        orderProfit = (
+          sellingPrice -
+          cogsValue -
+          shippingCost -
+          realAdCost
+        ).toFixed(2);
       }
       // Created and other statuses have profit = 0 (only ad cost invested for Created)
 
@@ -4004,10 +5061,17 @@ export async function registerRoutes(
         profit: orderProfit,
         customerState: transformedOrder.customerState,
       });
-      return res.json({ success: true, message: `Updated order ${shopifyOrder.name} (${newStatus})` });
+      return res.json({
+        success: true,
+        message: `Updated order ${shopifyOrder.name} (${newStatus})`,
+      });
     } catch (error) {
       console.error("Single order sync error:", error);
-      res.status(500).json({ error: `Failed to sync order: ${error instanceof Error ? error.message : 'Unknown error'}` });
+      res
+        .status(500)
+        .json({
+          error: `Failed to sync order: ${error instanceof Error ? error.message : "Unknown error"}`,
+        });
     }
   });
 
@@ -4015,24 +5079,37 @@ export async function registerRoutes(
     try {
       const { storeId } = req.body;
       const store = await storage.getStore(storeId);
-      
+
       if (!store || !store.shopifyAccessToken || !store.shopifyUrl) {
         return res.status(400).json({ error: "Shopify not connected" });
       }
 
-      const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
-      
+      const shopifyProducts = await fetchShopifyProducts(
+        store.shopifyUrl,
+        store.shopifyAccessToken,
+      );
+
       let syncedCount = 0;
       for (const shopifyProduct of shopifyProducts) {
-        const transformedProduct = transformShopifyProduct(shopifyProduct, storeId);
+        const transformedProduct = transformShopifyProduct(
+          shopifyProduct,
+          storeId,
+        );
         await storage.createProduct(transformedProduct as any);
         syncedCount++;
       }
 
-      res.json({ success: true, message: `Synced ${syncedCount} products from Shopify` });
+      res.json({
+        success: true,
+        message: `Synced ${syncedCount} products from Shopify`,
+      });
     } catch (error) {
       console.error("Shopify sync error:", error);
-      res.status(500).json({ error: `Failed to sync products: ${error instanceof Error ? error.message : 'Unknown error'}` });
+      res
+        .status(500)
+        .json({
+          error: `Failed to sync products: ${error instanceof Error ? error.message : "Unknown error"}`,
+        });
     }
   });
 
@@ -4051,18 +5128,24 @@ export async function registerRoutes(
 
   app.post("/api/meta/connect", async (req, res) => {
     try {
-      const { storeId, accessToken, adAccountId, adAccountIds, adAccounts } = req.body;
-      
+      const { storeId, accessToken, adAccountId, adAccountIds, adAccounts } =
+        req.body;
+
       // Validate the token
       const validation = await validateMetaToken(accessToken);
       if (!validation.valid) {
-        return res.status(400).json({ error: validation.error || "Invalid Meta access token" });
+        return res
+          .status(400)
+          .json({ error: validation.error || "Invalid Meta access token" });
       }
 
       // Support multiple accounts - use adAccountIds array if provided
-      const accountIds = adAccountIds && adAccountIds.length > 0 ? adAccountIds : [adAccountId];
+      const accountIds =
+        adAccountIds && adAccountIds.length > 0 ? adAccountIds : [adAccountId];
       const primaryAccountId = accountIds[0];
-      const primaryAccount = adAccounts?.find((a: any) => a.id === primaryAccountId) || { id: primaryAccountId };
+      const primaryAccount = adAccounts?.find(
+        (a: any) => a.id === primaryAccountId,
+      ) || { id: primaryAccountId };
 
       // Delete existing connection for this store first (replace old connection)
       try {
@@ -4079,7 +5162,9 @@ export async function registerRoutes(
         adAccountId: primaryAccountId,
         adAccountName: primaryAccount.name || primaryAccountId,
         adAccountIds: accountIds,
-        adAccountsJson: JSON.stringify(adAccounts || [{ id: primaryAccountId }]),
+        adAccountsJson: JSON.stringify(
+          adAccounts || [{ id: primaryAccountId }],
+        ),
         accessToken,
         tokenExpiresAt: null,
         status: "active",
@@ -4090,23 +5175,27 @@ export async function registerRoutes(
         metaAccessToken: accessToken,
         metaAdAccountId: primaryAccountId,
       });
-      
+
       // Trigger background sync immediately after connection
       (async () => {
         try {
-          console.log(`[meta-sync] Starting auto-sync for store ${storeId} after connection...`);
+          console.log(
+            `[meta-sync] Starting auto-sync for store ${storeId} after connection...`,
+          );
           const { syncFullMetaHistory } = await import("./sync-service");
           const result = await syncFullMetaHistory(storeId);
-          console.log(`[meta-sync] Auto-sync complete: ${result.totalDays} days, ₹${result.totalSpend.toFixed(2)} total`);
+          console.log(
+            `[meta-sync] Auto-sync complete: ${result.totalDays} days, ₹${result.totalSpend.toFixed(2)} total`,
+          );
         } catch (syncErr) {
           console.error(`[meta-sync] Auto-sync failed:`, syncErr);
         }
       })();
-      
-      res.json({ 
-        success: true, 
-        message: `Connected ${accountIds.length} ad account${accountIds.length > 1 ? 's' : ''}. Syncing ad data in background...`,
-        accountCount: accountIds.length 
+
+      res.json({
+        success: true,
+        message: `Connected ${accountIds.length} ad account${accountIds.length > 1 ? "s" : ""}. Syncing ad data in background...`,
+        accountCount: accountIds.length,
       });
     } catch (error) {
       console.error("Meta connect error:", error);
@@ -4117,9 +5206,11 @@ export async function registerRoutes(
   app.post("/api/meta/auto-connect", async (req, res) => {
     try {
       const { storeId, appSecret, appId } = req.body;
-      
+
       if (!appSecret || !appId) {
-        return res.status(400).json({ error: "App Secret and App ID required" });
+        return res
+          .status(400)
+          .json({ error: "App Secret and App ID required" });
       }
 
       // For automatic auth using app credentials, we generate a system user token
@@ -4130,8 +5221,10 @@ export async function registerRoutes(
       }
 
       // Create a system user access token using the app credentials
-      const tokenRes = await fetch(`https://graph.facebook.com/v18.0/${appId}/accounts?access_token=${appId}|${appSecret}`);
-      
+      const tokenRes = await fetch(
+        `https://graph.facebook.com/v18.0/${appId}/accounts?access_token=${appId}|${appSecret}`,
+      );
+
       if (!tokenRes.ok) {
         throw new Error("Failed to generate system user token");
       }
@@ -4140,15 +5233,19 @@ export async function registerRoutes(
       const accounts = tokenData.data || [];
 
       if (accounts.length === 0) {
-        return res.status(400).json({ error: "No ad accounts found for this app" });
+        return res
+          .status(400)
+          .json({ error: "No ad accounts found for this app" });
       }
 
       // Use the first ad account by default
       const primaryAccount = accounts[0];
-      
+
       // Generate a long-lived system user token
-      const systemTokenRes = await fetch(`https://graph.facebook.com/v18.0/${appId}/system_users/${primaryAccount.id}/access_tokens?access_token=${appId}|${appSecret}`);
-      
+      const systemTokenRes = await fetch(
+        `https://graph.facebook.com/v18.0/${appId}/system_users/${primaryAccount.id}/access_tokens?access_token=${appId}|${appSecret}`,
+      );
+
       if (!systemTokenRes.ok) {
         throw new Error("Failed to generate system user token");
       }
@@ -4157,7 +5254,9 @@ export async function registerRoutes(
       const accessToken = systemToken.access_token;
 
       if (!accessToken) {
-        return res.status(400).json({ error: "Failed to generate system user access token" });
+        return res
+          .status(400)
+          .json({ error: "Failed to generate system user access token" });
       }
 
       // Update store with the auto-generated token and first ad account
@@ -4170,15 +5269,19 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Store not found" });
       }
 
-      res.json({ 
-        success: true, 
+      res.json({
+        success: true,
         message: "Automatically authenticated with Facebook",
         accountId: primaryAccount.id,
-        accountCount: accounts.length
+        accountCount: accounts.length,
       });
     } catch (error) {
       console.error("Meta auto-connect error:", error);
-      res.status(500).json({ error: `Failed to authenticate with Facebook: ${error instanceof Error ? error.message : 'Unknown error'}` });
+      res
+        .status(500)
+        .json({
+          error: `Failed to authenticate with Facebook: ${error instanceof Error ? error.message : "Unknown error"}`,
+        });
     }
   });
 
@@ -4193,7 +5296,11 @@ export async function registerRoutes(
       res.json(accounts);
     } catch (error) {
       console.error("Meta ad accounts error:", error);
-      res.status(500).json({ error: `Failed to fetch ad accounts: ${error instanceof Error ? error.message : 'Unknown error'}` });
+      res
+        .status(500)
+        .json({
+          error: `Failed to fetch ad accounts: ${error instanceof Error ? error.message : "Unknown error"}`,
+        });
     }
   });
 
@@ -4210,7 +5317,9 @@ export async function registerRoutes(
       }
 
       // Filter connections with valid credentials
-      const validConnections = connections.filter(c => c.accessToken && c.adAccountId);
+      const validConnections = connections.filter(
+        (c) => c.accessToken && c.adAccountId,
+      );
       if (validConnections.length === 0) {
         return res.json({ connected: false, balance: null });
       }
@@ -4228,7 +5337,7 @@ export async function registerRoutes(
         try {
           const balanceData = await getMetaAdAccountBalance(
             connection.accessToken,
-            connection.adAccountId
+            connection.adAccountId,
           );
 
           if (balanceData) {
@@ -4241,32 +5350,43 @@ export async function registerRoutes(
             successCount++;
           }
         } catch (err: any) {
-          const errorMessage = err?.message || '';
+          const errorMessage = err?.message || "";
           // Check for token expiration errors
-          if (errorMessage.includes('Session has expired') || 
-              errorMessage.includes('Error validating access token') ||
-              errorMessage.includes('access token') && errorMessage.includes('expired')) {
+          if (
+            errorMessage.includes("Session has expired") ||
+            errorMessage.includes("Error validating access token") ||
+            (errorMessage.includes("access token") &&
+              errorMessage.includes("expired"))
+          ) {
             tokenExpired = true;
             if (connection.adAccountName) {
               expiredAccounts.push(connection.adAccountName);
             }
           }
-          console.error(`Failed to fetch balance for account ${connection.adAccountId}:`, err);
+          console.error(
+            `Failed to fetch balance for account ${connection.adAccountId}:`,
+            err,
+          );
         }
       }
 
       if (successCount === 0 && tokenExpired) {
-        return res.json({ 
-          connected: true, 
-          balance: null, 
+        return res.json({
+          connected: true,
+          balance: null,
           tokenExpired: true,
           expiredAccounts,
-          error: "Meta access token has expired. Please reconnect your Meta account." 
+          error:
+            "Meta access token has expired. Please reconnect your Meta account.",
         });
       }
 
       if (successCount === 0) {
-        return res.json({ connected: true, balance: null, error: "Failed to fetch balance from any account" });
+        return res.json({
+          connected: true,
+          balance: null,
+          error: "Failed to fetch balance from any account",
+        });
       }
 
       res.json({
@@ -4277,7 +5397,8 @@ export async function registerRoutes(
         accountCount: successCount,
         accountNames: accountNames.length > 0 ? accountNames.join(", ") : null,
         tokenExpired: tokenExpired ? true : undefined,
-        expiredAccounts: expiredAccounts.length > 0 ? expiredAccounts : undefined,
+        expiredAccounts:
+          expiredAccounts.length > 0 ? expiredAccounts : undefined,
       });
     } catch (error) {
       console.error("Meta balance error:", error);
@@ -4288,21 +5409,23 @@ export async function registerRoutes(
   app.post("/api/meta/sync-spend", async (req, res) => {
     try {
       const { storeId } = req.body;
-      
+
       // Get all connected Meta accounts for this store
       const connections = await storage.getMetaConnections(storeId);
-      
+
       if (!connections || connections.length === 0) {
-        return res.status(400).json({ error: "No Meta Ads accounts connected" });
+        return res
+          .status(400)
+          .json({ error: "No Meta Ads accounts connected" });
       }
 
       // Sync last 90 days of ad spend for incremental updates
       const endDate = new Date();
       const startDate = new Date();
       startDate.setDate(startDate.getDate() - 90);
-      
-      const startDateStr = startDate.toISOString().split('T')[0];
-      const endDateStr = endDate.toISOString().split('T')[0];
+
+      const startDateStr = startDate.toISOString().split("T")[0];
+      const endDateStr = endDate.toISOString().split("T")[0];
 
       let totalSyncedDays = 0;
       let successfulAccounts = 0;
@@ -4312,13 +5435,13 @@ export async function registerRoutes(
         if (!connection.accessToken || !connection.adAccountId) {
           continue;
         }
-        
+
         try {
           const dailySpend = await getDailyAdSpend(
             connection.accessToken,
             connection.adAccountId,
             startDateStr,
-            endDateStr
+            endDateStr,
           );
 
           // Use incremental upsert for each account
@@ -4334,63 +5457,88 @@ export async function registerRoutes(
               totalSyncedDays++;
             }
           }
-          
+
           // Update last synced timestamp
-          await storage.updateMetaConnectionByAdAccount(storeId, connection.adAccountId, {
-            lastSyncedAt: new Date(),
-            status: "active",
-          });
-          
+          await storage.updateMetaConnectionByAdAccount(
+            storeId,
+            connection.adAccountId,
+            {
+              lastSyncedAt: new Date(),
+              status: "active",
+            },
+          );
+
           successfulAccounts++;
         } catch (accountError) {
-          console.error(`Meta sync error for account ${connection.adAccountId}:`, accountError);
+          console.error(
+            `Meta sync error for account ${connection.adAccountId}:`,
+            accountError,
+          );
           // Don't change status - connection is still valid, just sync failed temporarily
         }
       }
-      
+
       // Recompute monthly ad spend aggregations
       await storage.computeMonthlyAdSpend(storeId);
 
       // Background: Recalculate ad costs for all orders with new Meta data
       setImmediate(async () => {
         try {
-          console.log(`[meta-sync] Recalculating order ad costs for store ${storeId}...`);
+          console.log(
+            `[meta-sync] Recalculating order ad costs for store ${storeId}...`,
+          );
           const orders = await storage.getOrders(storeId);
           const settings = await storage.getCostSettings(storeId);
           const fallbackAdCost = Number(settings?.manualAdSpend || 0);
           const shippingCost = Number(settings?.fixedShippingCost || 0);
-          
+
           let updated = 0;
           for (const order of orders) {
-            const adCostPerOrder = await storage.getAdCostForOrderDate(storeId, new Date(order.orderDate), fallbackAdCost);
+            const adCostPerOrder = await storage.getAdCostForOrderDate(
+              storeId,
+              new Date(order.orderDate),
+              fallbackAdCost,
+            );
             const status = order.status.toLowerCase();
             const sellingPrice = Number(order.sellingPrice || 0);
             const cogs = Number(order.cogs || 0);
-            
+
             let profit = "0";
             if (status === "delivered") {
-              profit = (sellingPrice - cogs - shippingCost - adCostPerOrder).toFixed(2);
+              profit = (
+                sellingPrice -
+                cogs -
+                shippingCost -
+                adCostPerOrder
+              ).toFixed(2);
             }
-            
+
             await storage.updateOrder(order.id, {
               adCost: adCostPerOrder.toFixed(2),
-              profit: profit
+              profit: profit,
             });
             updated++;
           }
           console.log(`[meta-sync] Updated ad costs for ${updated} orders`);
         } catch (err) {
-          console.error("[meta-sync] Failed to recalculate order ad costs:", err);
+          console.error(
+            "[meta-sync] Failed to recalculate order ad costs:",
+            err,
+          );
         }
       });
 
-      res.json({ 
-        success: true, 
-        message: `Synced ${totalSyncedDays} days of ad spend from ${successfulAccounts}/${connections.length} account(s)` 
+      res.json({
+        success: true,
+        message: `Synced ${totalSyncedDays} days of ad spend from ${successfulAccounts}/${connections.length} account(s)`,
       });
     } catch (error) {
       console.error("Meta sync error:", error);
-      res.status(500).json({ error: `Failed to sync ad spend: ${error instanceof Error ? error.message : 'Unknown error'}` });
+      res
+        .status(500)
+        .json({
+          error: `Failed to sync ad spend: ${error instanceof Error ? error.message : "Unknown error"}`,
+        });
     }
   });
 
@@ -4401,20 +5549,20 @@ export async function registerRoutes(
       if (!req.session.userId) {
         return res.status(401).json({ error: "Authentication required" });
       }
-      
+
       const requestedStoreId = parseInt(req.body.storeId);
-      
+
       // Check if user owns this store (handles multi-store users)
       const userStores = await storage.getStoresByUserId(req.session.userId);
-      const userOwnsStore = userStores.some(s => s.id === requestedStoreId);
-      
+      const userOwnsStore = userStores.some((s) => s.id === requestedStoreId);
+
       if (!userOwnsStore) {
         return res.status(403).json({ error: "Unauthorized access to store" });
       }
-      
+
       const storeId = requestedStoreId;
       let adAccountId = req.body.adAccountId as string | undefined;
-      
+
       // Normalize adAccountId to include act_ prefix if provided
       if (adAccountId && !adAccountId.startsWith("act_")) {
         adAccountId = `act_${adAccountId}`;
@@ -4422,42 +5570,56 @@ export async function registerRoutes(
 
       // Get all connected Meta accounts for this store
       const connections = await storage.getMetaConnections(storeId);
-      
+
       if (!connections || connections.length === 0) {
-        return res.status(400).json({ error: "No Meta Ads accounts connected" });
+        return res
+          .status(400)
+          .json({ error: "No Meta Ads accounts connected" });
       }
 
       // Import the sync function
       const { syncFullMetaHistory } = await import("./sync-service");
-      
+
       // Run full historical sync (this may take a while)
       const result = await syncFullMetaHistory(storeId, adAccountId);
 
-      res.json({ 
-        success: true, 
+      res.json({
+        success: true,
         totalDays: result.totalDays,
         totalSpend: result.totalSpend,
-        message: `Synced ${result.totalDays} days of historical ad spend (₹${result.totalSpend.toFixed(2)} total)` 
+        message: `Synced ${result.totalDays} days of historical ad spend (₹${result.totalSpend.toFixed(2)} total)`,
       });
     } catch (error) {
       console.error("Full history sync error:", error);
-      res.status(500).json({ error: `Failed to sync historical data: ${error instanceof Error ? error.message : 'Unknown error'}` });
+      res
+        .status(500)
+        .json({
+          error: `Failed to sync historical data: ${error instanceof Error ? error.message : "Unknown error"}`,
+        });
     }
   });
 
   app.get("/api/meta/spend", async (req, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
-      const startDate = req.query.startDate ? new Date(req.query.startDate as string) : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-      const endDate = req.query.endDate ? new Date(req.query.endDate as string) : new Date();
-      
+      const startDate = req.query.startDate
+        ? new Date(req.query.startDate as string)
+        : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const endDate = req.query.endDate
+        ? new Date(req.query.endDate as string)
+        : new Date();
+
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
 
-      const totalSpend = await storage.getTotalAdSpend(storeId, startDate, endDate);
+      const totalSpend = await storage.getTotalAdSpend(
+        storeId,
+        startDate,
+        endDate,
+      );
       const dailySpend = await storage.getAdSpend(storeId, startDate, endDate);
-      
+
       res.json({ totalSpend, dailySpend });
     } catch (error) {
       console.error("Meta spend error:", error);
@@ -4466,21 +5628,34 @@ export async function registerRoutes(
   });
 
   // Meta OAuth Flow - Helper to create signed state
-  const createSignedState = (payload: { storeId: number; timestamp: number }) => {
-    const crypto = require('crypto');
-    const secret = process.env.SESSION_SECRET || 'default-session-secret';
+  const createSignedState = (payload: {
+    storeId: number;
+    timestamp: number;
+  }) => {
+    const crypto = require("crypto");
+    const secret = process.env.SESSION_SECRET || "default-session-secret";
     const data = JSON.stringify(payload);
-    const signature = crypto.createHmac('sha256', secret).update(data).digest('hex');
-    return Buffer.from(JSON.stringify({ data: payload, sig: signature })).toString('base64');
+    const signature = crypto
+      .createHmac("sha256", secret)
+      .update(data)
+      .digest("hex");
+    return Buffer.from(
+      JSON.stringify({ data: payload, sig: signature }),
+    ).toString("base64");
   };
 
-  const verifySignedState = (state: string): { storeId: number; timestamp: number } | null => {
-    const crypto = require('crypto');
-    const secret = process.env.SESSION_SECRET || 'default-session-secret';
+  const verifySignedState = (
+    state: string,
+  ): { storeId: number; timestamp: number } | null => {
+    const crypto = require("crypto");
+    const secret = process.env.SESSION_SECRET || "default-session-secret";
     try {
-      const parsed = JSON.parse(Buffer.from(state, 'base64').toString());
+      const parsed = JSON.parse(Buffer.from(state, "base64").toString());
       const { data, sig } = parsed;
-      const expectedSig = crypto.createHmac('sha256', secret).update(JSON.stringify(data)).digest('hex');
+      const expectedSig = crypto
+        .createHmac("sha256", secret)
+        .update(JSON.stringify(data))
+        .digest("hex");
       if (sig !== expectedSig) {
         console.error("[meta/oauth] State signature mismatch");
         return null;
@@ -4502,21 +5677,25 @@ export async function registerRoutes(
       const appId = process.env.META_APP_ID;
       if (!appId) {
         console.error("[meta/oauth/start] META_APP_ID not configured");
-        return res.status(500).json({ error: "Meta App ID not configured. Please contact support." });
+        return res
+          .status(500)
+          .json({
+            error: "Meta App ID not configured. Please contact support.",
+          });
       }
 
       // Get the app URL for redirect
-      const protocol = req.headers['x-forwarded-proto'] || 'https';
-      const host = req.headers['host'];
+      const protocol = req.headers["x-forwarded-proto"] || "https";
+      const host = req.headers["host"];
       const redirectUri = `${protocol}://${host}/api/meta/oauth/callback`;
 
       // Store storeId in session for callback
       req.session.metaOAuthStoreId = parseInt(storeId);
 
       // Generate signed state for CSRF protection - HMAC signed for security
-      const state = createSignedState({ 
-        storeId: parseInt(storeId), 
-        timestamp: Date.now() 
+      const state = createSignedState({
+        storeId: parseInt(storeId),
+        timestamp: Date.now(),
       });
       req.session.metaOAuthState = state;
 
@@ -4532,7 +5711,12 @@ export async function registerRoutes(
         });
       });
 
-      console.log("[meta/oauth/start] Starting OAuth for storeId:", storeId, "redirectUri:", redirectUri);
+      console.log(
+        "[meta/oauth/start] Starting OAuth for storeId:",
+        storeId,
+        "redirectUri:",
+        redirectUri,
+      );
 
       const { getMetaOAuthUrl } = await import("./meta-ads");
       const authUrl = getMetaOAuthUrl(appId, redirectUri, state);
@@ -4548,11 +5732,21 @@ export async function registerRoutes(
     try {
       const { code, state, error: oauthError, error_description } = req.query;
 
-      console.log("[meta/oauth/callback] Received callback with code:", !!code, "state:", !!state, "error:", oauthError);
+      console.log(
+        "[meta/oauth/callback] Received callback with code:",
+        !!code,
+        "state:",
+        !!state,
+        "error:",
+        oauthError,
+      );
 
       // Helper to send error via popup or redirect
       const sendPopupError = (errorMsg: string) => {
-        console.error("[meta/oauth/callback] Sending error to popup:", errorMsg);
+        console.error(
+          "[meta/oauth/callback] Sending error to popup:",
+          errorMsg,
+        );
         return res.send(`
           <!DOCTYPE html>
           <html>
@@ -4573,8 +5767,12 @@ export async function registerRoutes(
       };
 
       if (oauthError) {
-        console.error("[meta/oauth/callback] OAuth error from Meta:", oauthError, error_description);
-        return sendPopupError(error_description as string || 'OAuth failed');
+        console.error(
+          "[meta/oauth/callback] OAuth error from Meta:",
+          oauthError,
+          error_description,
+        );
+        return sendPopupError((error_description as string) || "OAuth failed");
       }
 
       if (!code || !state) {
@@ -4585,20 +5783,33 @@ export async function registerRoutes(
       // Verify state for CSRF protection
       const sessionState = req.session.metaOAuthState;
       const sessionStoreId = req.session.metaOAuthStoreId;
-      
-      console.log("[meta/oauth/callback] Session state match:", state === sessionState, "Session storeId:", sessionStoreId);
+
+      console.log(
+        "[meta/oauth/callback] Session state match:",
+        state === sessionState,
+        "Session storeId:",
+        sessionStoreId,
+      );
 
       // Verify the signed state (cryptographically secure)
       const verifiedState = verifySignedState(state as string);
       if (!verifiedState) {
-        console.error("[meta/oauth/callback] State signature verification failed");
-        return sendPopupError("Security verification failed. Please try again.");
+        console.error(
+          "[meta/oauth/callback] State signature verification failed",
+        );
+        return sendPopupError(
+          "Security verification failed. Please try again.",
+        );
       }
 
       // Strict session validation - if session has state, it must match exactly
       if (sessionState && state !== sessionState) {
-        console.error("[meta/oauth/callback] State mismatch - possible CSRF attack");
-        return sendPopupError("Security verification failed. Please try again.");
+        console.error(
+          "[meta/oauth/callback] State mismatch - possible CSRF attack",
+        );
+        return sendPopupError(
+          "Security verification failed. Please try again.",
+        );
       }
 
       // Use session storeId if available, otherwise fall back to verified state data
@@ -4607,36 +5818,50 @@ export async function registerRoutes(
         // Session was lost but state is cryptographically verified - check timestamp
         const stateAge = Date.now() - verifiedState.timestamp;
         const maxAge = 10 * 60 * 1000; // 10 minutes max age
-        
+
         if (stateAge > maxAge) {
           console.error("[meta/oauth/callback] State too old:", stateAge, "ms");
           return sendPopupError("Authorization expired. Please try again.");
         }
-        
-        console.log("[meta/oauth/callback] Using storeId from verified state (session missing, age:", stateAge, "ms):", verifiedState.storeId);
+
+        console.log(
+          "[meta/oauth/callback] Using storeId from verified state (session missing, age:",
+          stateAge,
+          "ms):",
+          verifiedState.storeId,
+        );
         storeId = verifiedState.storeId;
       }
 
       if (!storeId) {
-        console.error("[meta/oauth/callback] No storeId found in session or state");
-        return sendPopupError("Session expired. Please close this window and try again.");
+        console.error(
+          "[meta/oauth/callback] No storeId found in session or state",
+        );
+        return sendPopupError(
+          "Session expired. Please close this window and try again.",
+        );
       }
 
       const appId = process.env.META_APP_ID;
       const appSecret = process.env.META_APP_SECRET;
 
       if (!appId || !appSecret) {
-        console.error("[meta/oauth/callback] Meta App credentials not configured");
-        return sendPopupError("Meta App not configured. Please contact support.");
+        console.error(
+          "[meta/oauth/callback] Meta App credentials not configured",
+        );
+        return sendPopupError(
+          "Meta App not configured. Please contact support.",
+        );
       }
 
       console.log("[meta/oauth/callback] Exchanging code for token...");
 
-      const protocol = req.headers['x-forwarded-proto'] || 'https';
-      const host = req.headers['host'];
+      const protocol = req.headers["x-forwarded-proto"] || "https";
+      const host = req.headers["host"];
       const redirectUri = `${protocol}://${host}/api/meta/oauth/callback`;
 
-      const { exchangeCodeForToken, getLongLivedToken, getMetaAdAccounts } = await import("./meta-ads");
+      const { exchangeCodeForToken, getLongLivedToken, getMetaAdAccounts } =
+        await import("./meta-ads");
 
       // Exchange code for short-lived token
       let shortLivedResult;
@@ -4645,11 +5870,14 @@ export async function registerRoutes(
           code as string,
           appId,
           appSecret,
-          redirectUri
+          redirectUri,
         );
         console.log("[meta/oauth/callback] Short-lived token obtained");
       } catch (tokenError: any) {
-        console.error("[meta/oauth/callback] Token exchange failed:", tokenError.message);
+        console.error(
+          "[meta/oauth/callback] Token exchange failed:",
+          tokenError.message,
+        );
         return sendPopupError(`Token exchange failed: ${tokenError.message}`);
       }
 
@@ -4659,11 +5887,14 @@ export async function registerRoutes(
         longLivedResult = await getLongLivedToken(
           shortLivedResult.accessToken,
           appId,
-          appSecret
+          appSecret,
         );
         console.log("[meta/oauth/callback] Long-lived token obtained");
       } catch (tokenError: any) {
-        console.error("[meta/oauth/callback] Long-lived token exchange failed:", tokenError.message);
+        console.error(
+          "[meta/oauth/callback] Long-lived token exchange failed:",
+          tokenError.message,
+        );
         return sendPopupError(`Token refresh failed: ${tokenError.message}`);
       }
 
@@ -4671,31 +5902,49 @@ export async function registerRoutes(
       let userInfo;
       try {
         const userInfoResponse = await fetch(
-          `https://graph.facebook.com/v18.0/me?access_token=${longLivedResult.accessToken}`
+          `https://graph.facebook.com/v18.0/me?access_token=${longLivedResult.accessToken}`,
         );
         userInfo = await userInfoResponse.json();
         if (userInfo.error) {
           throw new Error(userInfo.error.message || "Failed to get user info");
         }
-        console.log("[meta/oauth/callback] User info retrieved:", userInfo.name);
+        console.log(
+          "[meta/oauth/callback] User info retrieved:",
+          userInfo.name,
+        );
       } catch (userError: any) {
-        console.error("[meta/oauth/callback] User info failed:", userError.message);
-        return sendPopupError(`Failed to get account info: ${userError.message}`);
+        console.error(
+          "[meta/oauth/callback] User info failed:",
+          userError.message,
+        );
+        return sendPopupError(
+          `Failed to get account info: ${userError.message}`,
+        );
       }
 
       // Get available ad accounts for selection
       let adAccounts;
       try {
         adAccounts = await getMetaAdAccounts(longLivedResult.accessToken);
-        console.log("[meta/oauth/callback] Found", adAccounts.length, "ad accounts");
+        console.log(
+          "[meta/oauth/callback] Found",
+          adAccounts.length,
+          "ad accounts",
+        );
       } catch (accountsError: any) {
-        console.error("[meta/oauth/callback] Failed to get ad accounts:", accountsError.message);
-        return sendPopupError(`Failed to retrieve ad accounts: ${accountsError.message}`);
+        console.error(
+          "[meta/oauth/callback] Failed to get ad accounts:",
+          accountsError.message,
+        );
+        return sendPopupError(
+          `Failed to retrieve ad accounts: ${accountsError.message}`,
+        );
       }
 
       // Store token temporarily in session for ad account selection
       req.session.metaTempToken = longLivedResult.accessToken;
-      req.session.metaTempTokenExpiry = Date.now() + (longLivedResult.expiresIn * 1000);
+      req.session.metaTempTokenExpiry =
+        Date.now() + longLivedResult.expiresIn * 1000;
       req.session.metaUserId = userInfo.id;
       req.session.metaUserName = userInfo.name;
 
@@ -4750,13 +5999,13 @@ export async function registerRoutes(
       // Pass OAuth data directly to the frontend via postMessage (avoids session issues)
       const oauthData = {
         accessToken: longLivedResult.accessToken,
-        tokenExpiry: Date.now() + (longLivedResult.expiresIn * 1000),
+        tokenExpiry: Date.now() + longLivedResult.expiresIn * 1000,
         userId: userInfo.id,
         userName: userInfo.name,
         storeId: storeId,
         accounts: adAccounts.map((a: any) => ({ id: a.id, name: a.name })),
       };
-      
+
       res.send(`
         <!DOCTYPE html>
         <html>
@@ -4779,7 +6028,8 @@ export async function registerRoutes(
       `);
     } catch (error) {
       console.error("Meta OAuth callback error:", error);
-      const errorMsg = error instanceof Error ? error.message : 'OAuth callback failed';
+      const errorMsg =
+        error instanceof Error ? error.message : "OAuth callback failed";
       res.send(`
         <!DOCTYPE html>
         <html>
@@ -4805,7 +6055,11 @@ export async function registerRoutes(
     try {
       const tempToken = req.session.metaTempToken;
       if (!tempToken) {
-        return res.status(400).json({ error: "No pending OAuth session. Please start OAuth flow again." });
+        return res
+          .status(400)
+          .json({
+            error: "No pending OAuth session. Please start OAuth flow again.",
+          });
       }
 
       const { getMetaAdAccounts } = await import("./meta-ads");
@@ -4826,9 +6080,9 @@ export async function registerRoutes(
   app.post("/api/meta/oauth/complete", async (req, res) => {
     try {
       console.log("[oauth/complete] Request body:", JSON.stringify(req.body));
-      const { 
-        adAccountId, 
-        adAccountName, 
+      const {
+        adAccountId,
+        adAccountName,
         // Multi-account support
         adAccountIds,
         adAccounts,
@@ -4839,7 +6093,7 @@ export async function registerRoutes(
         userName: directUserName,
         storeId: directStoreId,
       } = req.body || {};
-      
+
       // Try session first (for backward compat), then use direct data
       const storeId = req.session.metaOAuthStoreId || directStoreId;
       const tempToken = req.session.metaTempToken || directToken;
@@ -4861,26 +6115,46 @@ export async function registerRoutes(
       });
 
       if (!storeId || !tempToken) {
-        console.error("[oauth/complete] Session expired - missing storeId or tempToken");
-        return res.status(400).json({ error: "Session expired. Please start OAuth flow again." });
+        console.error(
+          "[oauth/complete] Session expired - missing storeId or tempToken",
+        );
+        return res
+          .status(400)
+          .json({ error: "Session expired. Please start OAuth flow again." });
       }
 
       // Support both single and multi-account selection
-      const selectedAccountIds = adAccountIds?.length ? adAccountIds : (adAccountId ? [adAccountId] : []);
-      const selectedAccounts = adAccounts?.length ? adAccounts : (adAccountId ? [{ id: adAccountId, name: adAccountName || adAccountId }] : []);
-      
+      const selectedAccountIds = adAccountIds?.length
+        ? adAccountIds
+        : adAccountId
+          ? [adAccountId]
+          : [];
+      const selectedAccounts = adAccounts?.length
+        ? adAccounts
+        : adAccountId
+          ? [{ id: adAccountId, name: adAccountName || adAccountId }]
+          : [];
+
       if (!selectedAccountIds.length) {
-        return res.status(400).json({ error: "At least one ad account is required" });
+        return res
+          .status(400)
+          .json({ error: "At least one ad account is required" });
       }
 
       // Validate the selected ad accounts are from the user's available accounts
       const { getMetaAdAccounts } = await import("./meta-ads");
       const availableAccounts = await getMetaAdAccounts(tempToken);
       const availableIds = new Set(availableAccounts.map((acc: any) => acc.id));
-      const invalidAccounts = selectedAccountIds.filter((id: string) => !availableIds.has(id));
-      
+      const invalidAccounts = selectedAccountIds.filter(
+        (id: string) => !availableIds.has(id),
+      );
+
       if (invalidAccounts.length > 0) {
-        return res.status(400).json({ error: `Invalid ad account selection: ${invalidAccounts.join(', ')}` });
+        return res
+          .status(400)
+          .json({
+            error: `Invalid ad account selection: ${invalidAccounts.join(", ")}`,
+          });
       }
 
       // Delete existing connections for this store (fresh connect)
@@ -4890,7 +6164,7 @@ export async function registerRoutes(
       for (const account of selectedAccounts) {
         const accountId = account.id;
         const accountName = account.name || accountId;
-        
+
         await storage.createMetaConnection({
           storeId,
           metaUserId: metaUserId || "",
@@ -4903,8 +6177,10 @@ export async function registerRoutes(
           tokenExpiresAt: tokenExpiry ? new Date(tokenExpiry) : null,
           status: "active",
         });
-        
-        console.log(`[oauth] Created connection for ad account: ${accountName} (${accountId})`);
+
+        console.log(
+          `[oauth] Created connection for ad account: ${accountName} (${accountId})`,
+        );
       }
 
       // Also update the store's legacy fields for backward compatibility (first account)
@@ -4923,23 +6199,34 @@ export async function registerRoutes(
 
       // Trigger full historical sync for all selected accounts (in background)
       const { syncFullMetaHistory } = await import("./sync-service");
-      
+
       // Sync all accounts in parallel
-      Promise.all(selectedAccountIds.map((accountId: string) => 
-        syncFullMetaHistory(storeId, accountId).then(result => {
-          console.log(`[oauth] Full history sync completed for account ${accountId}: ${result.totalDays} days, ₹${result.totalSpend.toFixed(2)}`);
-          return result;
-        }).catch(err => {
-          console.error(`[oauth] Full history sync failed for account ${accountId}:`, err);
-          return null;
-        })
-      )).then(results => {
-        const successful = results.filter(r => r !== null);
-        console.log(`[oauth] Synced ${successful.length}/${selectedAccountIds.length} accounts`);
+      Promise.all(
+        selectedAccountIds.map((accountId: string) =>
+          syncFullMetaHistory(storeId, accountId)
+            .then((result) => {
+              console.log(
+                `[oauth] Full history sync completed for account ${accountId}: ${result.totalDays} days, ₹${result.totalSpend.toFixed(2)}`,
+              );
+              return result;
+            })
+            .catch((err) => {
+              console.error(
+                `[oauth] Full history sync failed for account ${accountId}:`,
+                err,
+              );
+              return null;
+            }),
+        ),
+      ).then((results) => {
+        const successful = results.filter((r) => r !== null);
+        console.log(
+          `[oauth] Synced ${successful.length}/${selectedAccountIds.length} accounts`,
+        );
       });
 
-      res.json({ 
-        success: true, 
+      res.json({
+        success: true,
         message: `Meta Ads connected successfully. Syncing ${selectedAccountIds.length} account(s)...`,
         accountCount: selectedAccountIds.length,
       });
@@ -4959,13 +6246,13 @@ export async function registerRoutes(
 
       // Get ALL connections for this store (multiple ad accounts)
       const connections = await storage.getMetaConnections(storeId);
-      
+
       if (!connections || connections.length === 0) {
         return res.json({ connected: false });
       }
 
       // Build allAccounts array from all connections
-      const allAccounts: any[] = connections.map(conn => ({
+      const allAccounts: any[] = connections.map((conn) => ({
         id: conn.adAccountId,
         name: conn.adAccountName || conn.adAccountId,
         status: conn.status,
@@ -4973,16 +6260,19 @@ export async function registerRoutes(
       }));
 
       // Check if any connection is active
-      const activeConnections = connections.filter(conn => {
-        const isExpired = conn.tokenExpiresAt && new Date(conn.tokenExpiresAt) < new Date();
+      const activeConnections = connections.filter((conn) => {
+        const isExpired =
+          conn.tokenExpiresAt && new Date(conn.tokenExpiresAt) < new Date();
         return conn.status === "active" && !isExpired;
       });
-      
+
       const isConnected = activeConnections.length > 0;
-      
+
       // Use first connection for primary fields (for backward compatibility)
       const primaryConnection = connections[0];
-      const isExpired = primaryConnection.tokenExpiresAt && new Date(primaryConnection.tokenExpiresAt) < new Date();
+      const isExpired =
+        primaryConnection.tokenExpiresAt &&
+        new Date(primaryConnection.tokenExpiresAt) < new Date();
 
       res.json({
         connected: isConnected,
@@ -5005,35 +6295,49 @@ export async function registerRoutes(
   app.post("/api/meta/add-account", async (req, res) => {
     try {
       const { storeId, accessToken, adAccountId, adAccountName } = req.body;
-      
+
       if (!storeId || !accessToken || !adAccountId) {
-        return res.status(400).json({ error: "storeId, accessToken, and adAccountId are required" });
+        return res
+          .status(400)
+          .json({
+            error: "storeId, accessToken, and adAccountId are required",
+          });
       }
 
       // Check if this account is already connected
       const existingConnections = await storage.getMetaConnections(storeId);
-      const alreadyConnected = existingConnections.some(conn => conn.adAccountId === adAccountId);
-      
+      const alreadyConnected = existingConnections.some(
+        (conn) => conn.adAccountId === adAccountId,
+      );
+
       if (alreadyConnected) {
-        return res.status(400).json({ error: "This ad account is already connected" });
+        return res
+          .status(400)
+          .json({ error: "This ad account is already connected" });
       }
 
       // Validate token and get user info
-      const { getMetaAdAccounts, validateMetaToken } = await import("./meta-ads");
-      
+      const { getMetaAdAccounts, validateMetaToken } = await import(
+        "./meta-ads"
+      );
+
       // Validate the token first
       const tokenValidation = await validateMetaToken(accessToken);
       if (!tokenValidation.valid) {
-        return res.status(400).json({ error: tokenValidation.error || "Invalid access token" });
+        return res
+          .status(400)
+          .json({ error: tokenValidation.error || "Invalid access token" });
       }
-      
+
       // Get user info from the token
       let metaUserId = tokenValidation.userId || "";
       let metaUserName = "";
-      
+
       try {
         // Fetch user name
-        const userRes = await fetch(`https://graph.facebook.com/v21.0/me?fields=id,name&access_token=${accessToken}`);
+        const userRes = await fetch(
+          `https://graph.facebook.com/v21.0/me?fields=id,name&access_token=${accessToken}`,
+        );
         if (userRes.ok) {
           const userData = await userRes.json();
           metaUserId = userData.id || metaUserId;
@@ -5042,18 +6346,26 @@ export async function registerRoutes(
       } catch (e) {
         console.log("[meta] Could not fetch user name, continuing without it");
       }
-      
+
       // Validate the account exists and belongs to this user
       let accounts;
       try {
         accounts = await getMetaAdAccounts(accessToken);
-        const accountExists = accounts.some((acc: any) => acc.id === adAccountId);
+        const accountExists = accounts.some(
+          (acc: any) => acc.id === adAccountId,
+        );
         if (!accountExists) {
-          return res.status(400).json({ error: "Invalid ad account ID or insufficient permissions" });
+          return res
+            .status(400)
+            .json({
+              error: "Invalid ad account ID or insufficient permissions",
+            });
         }
       } catch (validationError) {
         console.error("Account validation error:", validationError);
-        return res.status(400).json({ error: "Failed to validate ad account access" });
+        return res
+          .status(400)
+          .json({ error: "Failed to validate ad account access" });
       }
 
       // Add the new account connection with proper metadata
@@ -5064,7 +6376,9 @@ export async function registerRoutes(
         adAccountId,
         adAccountName: adAccountName || adAccountId,
         adAccountIds: [adAccountId],
-        adAccountsJson: JSON.stringify([{ id: adAccountId, name: adAccountName || adAccountId }]),
+        adAccountsJson: JSON.stringify([
+          { id: adAccountId, name: adAccountName || adAccountId },
+        ]),
         accessToken,
         tokenExpiresAt: null, // Manual tokens don't have expiry info
         status: "active",
@@ -5073,21 +6387,31 @@ export async function registerRoutes(
       // Update store with latest access token (for sync compatibility)
       await storage.updateStore(storeId, {
         metaAccessToken: accessToken,
-        metaAdAccountId: existingConnections.length === 0 ? adAccountId : undefined,
+        metaAdAccountId:
+          existingConnections.length === 0 ? adAccountId : undefined,
       });
 
-      console.log(`[meta] Added new account: ${adAccountName} (${adAccountId}) for store ${storeId} by user ${metaUserName}`);
+      console.log(
+        `[meta] Added new account: ${adAccountName} (${adAccountId}) for store ${storeId} by user ${metaUserName}`,
+      );
 
       // Start sync in background
       const { syncFullMetaHistory } = await import("./sync-service");
-      syncFullMetaHistory(storeId, adAccountId).then(result => {
-        console.log(`[meta] Full history sync completed for new account ${adAccountId}: ${result.totalDays} days, ₹${result.totalSpend.toFixed(2)}`);
-      }).catch(err => {
-        console.error(`[meta] Full history sync failed for account ${adAccountId}:`, err);
-      });
+      syncFullMetaHistory(storeId, adAccountId)
+        .then((result) => {
+          console.log(
+            `[meta] Full history sync completed for new account ${adAccountId}: ${result.totalDays} days, ₹${result.totalSpend.toFixed(2)}`,
+          );
+        })
+        .catch((err) => {
+          console.error(
+            `[meta] Full history sync failed for account ${adAccountId}:`,
+            err,
+          );
+        });
 
-      res.json({ 
-        success: true, 
+      res.json({
+        success: true,
         message: `Added ${adAccountName || adAccountId} successfully. Syncing data...`,
       });
     } catch (error) {
@@ -5101,18 +6425,22 @@ export async function registerRoutes(
     try {
       const storeId = parseInt(req.query.storeId as string);
       const adAccountId = req.params.adAccountId;
-      
+
       if (!storeId || !adAccountId) {
-        return res.status(400).json({ error: "storeId and adAccountId are required" });
+        return res
+          .status(400)
+          .json({ error: "storeId and adAccountId are required" });
       }
 
       // Delete just this specific account connection
       await storage.deleteMetaConnectionByAdAccount(storeId, adAccountId);
-      
+
       // Delete ad spend data for this specific account
       await storage.deleteAdSpendByAccountId(storeId, adAccountId);
 
-      console.log(`[meta] Disconnected account ${adAccountId} from store ${storeId}`);
+      console.log(
+        `[meta] Disconnected account ${adAccountId} from store ${storeId}`,
+      );
 
       // Check if any accounts remain
       const remaining = await storage.getMetaConnections(storeId);
@@ -5125,8 +6453,11 @@ export async function registerRoutes(
       }
 
       // Recompute monthly ad spend aggregates in background (since daily data changed)
-      storage.computeMonthlyAdSpend(storeId).catch(err => {
-        console.error(`[meta] Failed to recompute monthly ad spend for store ${storeId}:`, err);
+      storage.computeMonthlyAdSpend(storeId).catch((err) => {
+        console.error(
+          `[meta] Failed to recompute monthly ad spend for store ${storeId}:`,
+          err,
+        );
       });
 
       res.json({ success: true, message: "Account disconnected" });
@@ -5140,14 +6471,14 @@ export async function registerRoutes(
   app.delete("/api/meta/connection", async (req, res) => {
     try {
       const storeId = parseInt(req.query.storeId as string);
-      
+
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
 
       // Delete Meta connection for the store
       await storage.deleteMetaConnection(storeId);
-      
+
       // Clear legacy fields on store
       await storage.updateStore(storeId, {
         metaAccessToken: null,
@@ -5157,7 +6488,10 @@ export async function registerRoutes(
       // Clear associated ad spend data from Meta
       await storage.deleteAdSpendBySource(storeId, "meta");
 
-      res.json({ success: true, message: "All Meta Ads accounts disconnected" });
+      res.json({
+        success: true,
+        message: "All Meta Ads accounts disconnected",
+      });
     } catch (error) {
       console.error("Meta disconnect error:", error);
       res.status(500).json({ error: "Failed to disconnect Meta" });
@@ -5169,22 +6503,24 @@ export async function registerRoutes(
   // Admin manages Meta ads for users who have Marketing Services enabled
 
   // Helper function to check if user is admin
-  async function canAccessOptimization(req: any): Promise<{ allowed: boolean; isAdmin: boolean; userId?: string }> {
+  async function canAccessOptimization(
+    req: any,
+  ): Promise<{ allowed: boolean; isAdmin: boolean; userId?: string }> {
     const userId = req.session?.userId;
     if (!userId) {
       return { allowed: false, isAdmin: false };
     }
-    
+
     const user = await storage.getUser(userId);
     if (!user) {
       return { allowed: false, isAdmin: false };
     }
-    
+
     // Only admin has access to optimization features
-    if (user.role === 'admin') {
+    if (user.role === "admin") {
       return { allowed: true, isAdmin: true, userId };
     }
-    
+
     return { allowed: false, isAdmin: false, userId };
   }
 
@@ -5198,17 +6534,19 @@ export async function registerRoutes(
 
       // Get all marketing wallets that are enabled and active
       const allWallets = await storage.getAllMarketingWallets();
-      const activeWallets = allWallets.filter(w => w.isEnabled && w.status === 'active');
+      const activeWallets = allWallets.filter(
+        (w) => w.isEnabled && w.status === "active",
+      );
 
       // For each active wallet, get the user and their store with Meta connections
       const storesWithMeta = await Promise.all(
         activeWallets.map(async (wallet) => {
           const user = await storage.getUser(wallet.userId);
           if (!user) return null;
-          
+
           const store = await storage.getStoreByUserId(user.id);
           if (!store) return null;
-          
+
           const metaConnections = await storage.getMetaConnections(store.id);
           if (metaConnections.length === 0) return null;
 
@@ -5217,17 +6555,20 @@ export async function registerRoutes(
             username: user.username,
             email: user.email,
             storeId: store.id,
-            storeName: store.shopifyUrl?.replace('.myshopify.com', '') || store.name || 'Unknown Store',
-            metaAccounts: metaConnections.map(mc => ({
+            storeName:
+              store.shopifyUrl?.replace(".myshopify.com", "") ||
+              store.name ||
+              "Unknown Store",
+            metaAccounts: metaConnections.map((mc) => ({
               adAccountId: mc.adAccountId,
               adAccountName: mc.adAccountName || mc.adAccountId,
             })),
           };
-        })
+        }),
       );
 
       // Filter out nulls
-      const validStores = storesWithMeta.filter(s => s !== null);
+      const validStores = storesWithMeta.filter((s) => s !== null);
       res.json(validStores);
     } catch (error) {
       console.error("Get marketing stores error:", error);
@@ -5240,7 +6581,9 @@ export async function registerRoutes(
     try {
       const access = await canAccessOptimization(req);
       if (!access.allowed) {
-        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+        return res
+          .status(403)
+          .json({ error: "Access denied. Marketing Services required." });
       }
 
       const storeId = parseInt(req.query.storeId as string);
@@ -5261,14 +6604,18 @@ export async function registerRoutes(
     try {
       const access = await canAccessOptimization(req);
       if (!access.allowed) {
-        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+        return res
+          .status(403)
+          .json({ error: "Access denied. Marketing Services required." });
       }
 
       const storeId = parseInt(req.query.storeId as string);
       const { adAccountId } = req.params;
-      
+
       if (!storeId || !adAccountId) {
-        return res.status(400).json({ error: "storeId and adAccountId are required" });
+        return res
+          .status(400)
+          .json({ error: "storeId and adAccountId are required" });
       }
 
       const rule = await storage.getMetaOptimizationRule(storeId, adAccountId);
@@ -5284,28 +6631,38 @@ export async function registerRoutes(
     try {
       const access = await canAccessOptimization(req);
       if (!access.allowed) {
-        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+        return res
+          .status(403)
+          .json({ error: "Access denied. Marketing Services required." });
       }
 
       const { storeId, adAccountId, ...ruleData } = req.body;
-      
+
       if (!storeId || !adAccountId) {
-        return res.status(400).json({ error: "storeId and adAccountId are required" });
+        return res
+          .status(400)
+          .json({ error: "storeId and adAccountId are required" });
       }
 
-      const existingRule = await storage.getMetaOptimizationRule(storeId, adAccountId);
-      
+      const existingRule = await storage.getMetaOptimizationRule(
+        storeId,
+        adAccountId,
+      );
+
       if (existingRule) {
-        const updated = await storage.updateMetaOptimizationRule(existingRule.id, ruleData);
+        const updated = await storage.updateMetaOptimizationRule(
+          existingRule.id,
+          ruleData,
+        );
         return res.json(updated);
       }
-      
+
       const created = await storage.createMetaOptimizationRule({
         storeId,
         adAccountId,
         ...ruleData,
       });
-      
+
       res.json(created);
     } catch (error) {
       console.error("Save optimization rule error:", error);
@@ -5318,22 +6675,33 @@ export async function registerRoutes(
     try {
       const access = await canAccessOptimization(req);
       if (!access.allowed) {
-        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+        return res
+          .status(403)
+          .json({ error: "Access denied. Marketing Services required." });
       }
 
       const { storeId, adAccountId, isEnabled } = req.body;
-      
-      if (!storeId || !adAccountId || typeof isEnabled !== 'boolean') {
-        return res.status(400).json({ error: "storeId, adAccountId, and isEnabled are required" });
+
+      if (!storeId || !adAccountId || typeof isEnabled !== "boolean") {
+        return res
+          .status(400)
+          .json({ error: "storeId, adAccountId, and isEnabled are required" });
       }
 
       const rule = await storage.getMetaOptimizationRule(storeId, adAccountId);
-      
+
       if (!rule) {
-        return res.status(404).json({ error: "Optimization rule not found. Please configure settings first." });
+        return res
+          .status(404)
+          .json({
+            error:
+              "Optimization rule not found. Please configure settings first.",
+          });
       }
-      
-      const updated = await storage.updateMetaOptimizationRule(rule.id, { isEnabled });
+
+      const updated = await storage.updateMetaOptimizationRule(rule.id, {
+        isEnabled,
+      });
       res.json(updated);
     } catch (error) {
       console.error("Toggle optimization error:", error);
@@ -5346,29 +6714,48 @@ export async function registerRoutes(
     try {
       const access = await canAccessOptimization(req);
       if (!access.allowed) {
-        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+        return res
+          .status(403)
+          .json({ error: "Access denied. Marketing Services required." });
       }
 
       const { storeId, adAccountId, campaignId, status } = req.body;
-      
+
       if (!storeId || !adAccountId || !campaignId || !status) {
-        return res.status(400).json({ error: "storeId, adAccountId, campaignId, and status are required" });
+        return res
+          .status(400)
+          .json({
+            error: "storeId, adAccountId, campaignId, and status are required",
+          });
       }
 
       if (status !== "ACTIVE" && status !== "PAUSED") {
-        return res.status(400).json({ error: "Status must be ACTIVE or PAUSED" });
+        return res
+          .status(400)
+          .json({ error: "Status must be ACTIVE or PAUSED" });
       }
 
-      const connection = await storage.getMetaConnectionByAdAccount(storeId, adAccountId);
+      const connection = await storage.getMetaConnectionByAdAccount(
+        storeId,
+        adAccountId,
+      );
       if (!connection) {
-        return res.status(400).json({ error: "No Meta connection found for this account" });
+        return res
+          .status(400)
+          .json({ error: "No Meta connection found for this account" });
       }
 
       const { updateCampaignStatus } = await import("./meta-ads");
-      const result = await updateCampaignStatus(connection.accessToken, campaignId, status);
-      
+      const result = await updateCampaignStatus(
+        connection.accessToken,
+        campaignId,
+        status,
+      );
+
       if (!result.success) {
-        return res.status(400).json({ error: result.error || "Failed to update campaign status" });
+        return res
+          .status(400)
+          .json({ error: result.error || "Failed to update campaign status" });
       }
 
       res.json({ success: true, campaignId, status });
@@ -5383,15 +6770,19 @@ export async function registerRoutes(
     try {
       const access = await canAccessOptimization(req);
       if (!access.allowed) {
-        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+        return res
+          .status(403)
+          .json({ error: "Access denied. Marketing Services required." });
       }
 
       const storeId = parseInt(req.query.storeId as string);
       const adAccountId = req.query.adAccountId as string;
       const limit = parseInt(req.query.limit as string) || 100;
-      
+
       if (!storeId || !adAccountId) {
-        return res.status(400).json({ error: "storeId and adAccountId are required" });
+        return res
+          .status(400)
+          .json({ error: "storeId and adAccountId are required" });
       }
 
       const rule = await storage.getMetaOptimizationRule(storeId, adAccountId);
@@ -5412,46 +6803,65 @@ export async function registerRoutes(
     try {
       const access = await canAccessOptimization(req);
       if (!access.allowed) {
-        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+        return res
+          .status(403)
+          .json({ error: "Access denied. Marketing Services required." });
       }
 
       const storeId = parseInt(req.query.storeId as string);
       const adAccountId = req.query.adAccountId as string;
-      
+
       if (!storeId || !adAccountId) {
-        return res.status(400).json({ error: "storeId and adAccountId are required" });
+        return res
+          .status(400)
+          .json({ error: "storeId and adAccountId are required" });
       }
 
       // Get the access token
-      const connection = await storage.getMetaConnectionByAdAccount(storeId, adAccountId);
+      const connection = await storage.getMetaConnectionByAdAccount(
+        storeId,
+        adAccountId,
+      );
       if (!connection) {
-        return res.status(400).json({ error: "No Meta connection found for this account" });
+        return res
+          .status(400)
+          .json({ error: "No Meta connection found for this account" });
       }
 
-      const { getMetaCampaigns, getCampaignInsightsForOptimization } = await import("./meta-ads");
-      
-      const campaigns = await getMetaCampaigns(connection.accessToken, adAccountId);
-      
-      // Include both ACTIVE and PAUSED campaigns (so users can toggle them)
-      const managableCampaigns = campaigns.filter(c => 
-        c.effective_status === 'ACTIVE' || c.effective_status === 'PAUSED'
+      const { getMetaCampaigns, getCampaignInsightsForOptimization } =
+        await import("./meta-ads");
+
+      const campaigns = await getMetaCampaigns(
+        connection.accessToken,
+        adAccountId,
       );
-      
+
+      // Include both ACTIVE and PAUSED campaigns (so users can toggle them)
+      const managableCampaigns = campaigns.filter(
+        (c) =>
+          c.effective_status === "ACTIVE" || c.effective_status === "PAUSED",
+      );
+
       // Get insights for each campaign
       const campaignsWithInsights = await Promise.all(
         managableCampaigns.map(async (campaign) => {
           const insights = await getCampaignInsightsForOptimization(
-            connection.accessToken, 
-            adAccountId, 
-            campaign.id
+            connection.accessToken,
+            adAccountId,
+            campaign.id,
           );
-          
-          const roas = insights.spend > 0 ? insights.revenue / insights.spend : 0;
-          const cpp = insights.purchases > 0 ? insights.spend / insights.purchases : 0;
-          const budget = campaign.daily_budget ? parseFloat(campaign.daily_budget) / 100 : 0;
+
+          const roas =
+            insights.spend > 0 ? insights.revenue / insights.spend : 0;
+          const cpp =
+            insights.purchases > 0 ? insights.spend / insights.purchases : 0;
+          const budget = campaign.daily_budget
+            ? parseFloat(campaign.daily_budget) / 100
+            : 0;
           const createdTime = new Date(campaign.created_time);
-          const hoursActive = (Date.now() - createdTime.getTime()) / (1000 * 60 * 60);
-          
+          const hoursActive =
+            (Date.now() - createdTime.getTime()) / (1000 * 60 * 60);
+
           return {
             ...campaign,
             spend: insights.spend,
@@ -5462,13 +6872,15 @@ export async function registerRoutes(
             budget,
             hoursActive,
           };
-        })
+        }),
       );
 
       res.json(campaignsWithInsights);
     } catch (error: any) {
       console.error("Get optimization campaigns error:", error);
-      res.status(500).json({ error: error.message || "Failed to fetch campaigns" });
+      res
+        .status(500)
+        .json({ error: error.message || "Failed to fetch campaigns" });
     }
   });
 
@@ -5477,13 +6889,17 @@ export async function registerRoutes(
     try {
       const access = await canAccessOptimization(req);
       if (!access.allowed) {
-        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+        return res
+          .status(403)
+          .json({ error: "Access denied. Marketing Services required." });
       }
 
       const { storeId, adAccountId, dryRun = true } = req.body;
-      
+
       if (!storeId || !adAccountId) {
-        return res.status(400).json({ error: "storeId and adAccountId are required" });
+        return res
+          .status(400)
+          .json({ error: "storeId and adAccountId are required" });
       }
 
       const rule = await storage.getMetaOptimizationRule(storeId, adAccountId);
@@ -5491,55 +6907,70 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Optimization rule not found" });
       }
 
-      const connection = await storage.getMetaConnectionByAdAccount(storeId, adAccountId);
+      const connection = await storage.getMetaConnectionByAdAccount(
+        storeId,
+        adAccountId,
+      );
       if (!connection) {
         return res.status(400).json({ error: "No Meta connection found" });
       }
 
-      const { 
-        getMetaCampaigns, 
-        getCampaignInsightsForOptimization, 
+      const {
+        getMetaCampaigns,
+        getCampaignInsightsForOptimization,
         determineOptimizationAction,
         updateCampaignBudget,
-        calculateCampaignScore
+        calculateCampaignScore,
       } = await import("./meta-ads");
-      
-      const campaigns = await getMetaCampaigns(connection.accessToken, adAccountId);
-      const activeCampaigns = campaigns.filter(c => c.effective_status === 'ACTIVE');
-      
-      const targetRoas = parseFloat(rule.targetRoas || '3.0');
-      const targetCpp = parseFloat(rule.targetCpp || '5.0');
-      const maxHourlyChange = parseFloat(rule.maxHourlyBudgetChange || '0.15');
-      const minBudget = parseFloat(rule.minCampaignBudget || '2.0');
+
+      const campaigns = await getMetaCampaigns(
+        connection.accessToken,
+        adAccountId,
+      );
+      const activeCampaigns = campaigns.filter(
+        (c) => c.effective_status === "ACTIVE",
+      );
+
+      const targetRoas = parseFloat(rule.targetRoas || "3.0");
+      const targetCpp = parseFloat(rule.targetCpp || "5.0");
+      const maxHourlyChange = parseFloat(rule.maxHourlyBudgetChange || "0.15");
+      const minBudget = parseFloat(rule.minCampaignBudget || "2.0");
       const protectionHours = rule.newCampaignProtectionHours || 48;
       const enableMomentum = rule.enableMomentumScaling;
       const enableProtection = rule.enableNewCampaignProtection;
-      
+
       const actions = [];
-      
+
       for (const campaign of activeCampaigns) {
         const insights = await getCampaignInsightsForOptimization(
-          connection.accessToken, 
-          adAccountId, 
-          campaign.id
+          connection.accessToken,
+          adAccountId,
+          campaign.id,
         );
-        
+
         const roas = insights.spend > 0 ? insights.revenue / insights.spend : 0;
-        const cpp = insights.purchases > 0 ? insights.spend / insights.purchases : 0;
-        const budget = campaign.daily_budget ? parseFloat(campaign.daily_budget) / 100 : 0;
+        const cpp =
+          insights.purchases > 0 ? insights.spend / insights.purchases : 0;
+        const budget = campaign.daily_budget
+          ? parseFloat(campaign.daily_budget) / 100
+          : 0;
         const createdTime = new Date(campaign.created_time);
-        const hoursActive = (Date.now() - createdTime.getTime()) / (1000 * 60 * 60);
-        
+        const hoursActive =
+          (Date.now() - createdTime.getTime()) / (1000 * 60 * 60);
+
         // Check if new campaign protection applies
         const isNewCampaign = enableProtection && hoursActive < protectionHours;
-        
+
         // Get momentum data
         let consecutiveHours = 0;
         if (enableMomentum) {
-          const momentum = await storage.getMetaRoasMomentum(rule.id, campaign.id);
+          const momentum = await storage.getMetaRoasMomentum(
+            rule.id,
+            campaign.id,
+          );
           consecutiveHours = momentum?.consecutiveHoursAboveTarget || 0;
         }
-        
+
         const campaignWithInsights = {
           ...campaign,
           spend: insights.spend,
@@ -5549,7 +6980,7 @@ export async function registerRoutes(
           cpp,
           hoursActive,
         };
-        
+
         const action = determineOptimizationAction(
           campaignWithInsights,
           budget,
@@ -5558,19 +6989,23 @@ export async function registerRoutes(
           maxHourlyChange,
           minBudget,
           isNewCampaign,
-          consecutiveHours
+          consecutiveHours,
         );
-        
+
         actions.push(action);
-        
+
         // If not dry run, execute the action
-        if (!dryRun && action.actionType !== 'skip' && action.actionType !== 'suggestion') {
+        if (
+          !dryRun &&
+          action.actionType !== "skip" &&
+          action.actionType !== "suggestion"
+        ) {
           const result = await updateCampaignBudget(
             connection.accessToken,
             campaign.id,
-            action.newBudget
+            action.newBudget,
           );
-          
+
           // Log the action
           await storage.createMetaOptimizationLog({
             ruleId: rule.id,
@@ -5586,7 +7021,7 @@ export async function registerRoutes(
             success: result.success,
             errorMessage: result.error,
           });
-          
+
           // Update momentum tracking
           if (enableMomentum && roas >= targetRoas) {
             await storage.upsertMetaRoasMomentum({
@@ -5613,27 +7048,38 @@ export async function registerRoutes(
           }
         }
       }
-      
+
       // Update last optimized timestamp
       if (!dryRun) {
-        await storage.updateMetaOptimizationRule(rule.id, { lastOptimizedAt: new Date() });
+        await storage.updateMetaOptimizationRule(rule.id, {
+          lastOptimizedAt: new Date(),
+        });
       }
-      
+
       res.json({
         dryRun,
         actions,
         summary: {
           total: actions.length,
-          increases: actions.filter(a => a.actionType === 'budget_increase' || a.actionType === 'momentum_adjust').length,
-          decreases: actions.filter(a => a.actionType === 'budget_decrease').length,
-          shutdowns: actions.filter(a => a.actionType === 'soft_shutdown').length,
-          skipped: actions.filter(a => a.actionType === 'skip').length,
-          suggestions: actions.filter(a => a.actionType === 'suggestion').length,
-        }
+          increases: actions.filter(
+            (a) =>
+              a.actionType === "budget_increase" ||
+              a.actionType === "momentum_adjust",
+          ).length,
+          decreases: actions.filter((a) => a.actionType === "budget_decrease")
+            .length,
+          shutdowns: actions.filter((a) => a.actionType === "soft_shutdown")
+            .length,
+          skipped: actions.filter((a) => a.actionType === "skip").length,
+          suggestions: actions.filter((a) => a.actionType === "suggestion")
+            .length,
+        },
       });
     } catch (error: any) {
       console.error("Run optimization error:", error);
-      res.status(500).json({ error: error.message || "Failed to run optimization" });
+      res
+        .status(500)
+        .json({ error: error.message || "Failed to run optimization" });
     }
   });
 
@@ -5642,11 +7088,13 @@ export async function registerRoutes(
     try {
       const access = await canAccessOptimization(req);
       if (!access.allowed) {
-        return res.status(403).json({ error: "Access denied. Marketing Services required." });
+        return res
+          .status(403)
+          .json({ error: "Access denied. Marketing Services required." });
       }
 
       const ruleId = parseInt(req.params.ruleId);
-      
+
       if (!ruleId) {
         return res.status(400).json({ error: "ruleId is required" });
       }
@@ -5665,22 +7113,26 @@ export async function registerRoutes(
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
     }
-    
+
     try {
       const products = await storage.getProducts(storeId);
-      
+
       // Get order counts per product - use recent orders only (last 90 days) to avoid 507 errors
       const endDate = new Date();
       const startDate = new Date(endDate.getTime() - 90 * 24 * 60 * 60 * 1000);
-      const orders = await storage.getOrdersByDateRange(storeId, startDate, endDate);
-      
+      const orders = await storage.getOrdersByDateRange(
+        storeId,
+        startDate,
+        endDate,
+      );
+
       const productOrderCounts: Record<string, number> = {};
       const productTitleCounts: Record<string, number> = {};
-      
+
       for (const order of orders) {
         let items = order.items as any;
         // Handle both string (JSON) and array formats
-        if (typeof items === 'string') {
+        if (typeof items === "string") {
           try {
             items = JSON.parse(items);
           } catch {
@@ -5692,30 +7144,34 @@ export async function registerRoutes(
             const productId = item.productId || item.product_id;
             const title = item.title || item.name;
             const qty = item.quantity || 1;
-            
+
             if (productId) {
-              productOrderCounts[String(productId)] = (productOrderCounts[String(productId)] || 0) + qty;
+              productOrderCounts[String(productId)] =
+                (productOrderCounts[String(productId)] || 0) + qty;
             }
             if (title) {
-              productTitleCounts[title.toLowerCase()] = (productTitleCounts[title.toLowerCase()] || 0) + qty;
+              productTitleCounts[title.toLowerCase()] =
+                (productTitleCounts[title.toLowerCase()] || 0) + qty;
             }
           }
         }
       }
-      
+
       // Add order counts to products and sort by order count (highest first)
       const productsWithCounts = products.map((product: any) => {
         // Try matching by shopifyProductId first, then by title
-        const countById = productOrderCounts[String(product.shopifyProductId)] || 0;
-        const countByTitle = productTitleCounts[product.title?.toLowerCase()] || 0;
+        const countById =
+          productOrderCounts[String(product.shopifyProductId)] || 0;
+        const countByTitle =
+          productTitleCounts[product.title?.toLowerCase()] || 0;
         return {
           ...product,
           orderCount: Math.max(countById, countByTitle),
         };
       });
-      
+
       productsWithCounts.sort((a: any, b: any) => b.orderCount - a.orderCount);
-      
+
       res.json(productsWithCounts);
     } catch (error) {
       console.error("Products fetch error:", error);
@@ -5735,7 +7191,9 @@ export async function registerRoutes(
   app.post("/api/products", async (req, res) => {
     const result = insertProductSchema.safeParse(req.body);
     if (!result.success) {
-      return res.status(400).json({ error: fromZodError(result.error).message });
+      return res
+        .status(400)
+        .json({ error: fromZodError(result.error).message });
     }
     const product = await storage.createProduct(result.data);
     res.json(product);
@@ -5747,21 +7205,21 @@ export async function registerRoutes(
       const productId = req.params.productId;
       const storeId = parseInt(req.query.storeId as string);
       const { cogs, name, image } = req.body;
-      
+
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
-      
+
       // Try to find existing product
       let product = await storage.getProductByProductId(storeId, productId);
-      
+
       if (product) {
         // Update existing product
         const oldCogs = product.cogs;
         product = await storage.updateProduct(product.id, { cogs });
-        
+
         res.json({ ...product, message: "COGS updated" });
-        
+
         // Recalculate orders in background if COGS changed
         if (cogs !== oldCogs) {
           recalculateOrdersForProduct(storage, product!);
@@ -5780,9 +7238,9 @@ export async function registerRoutes(
           status: "active",
           inventoryQuantity: 0,
         });
-        
+
         res.json({ ...newProduct, message: "Product created with COGS" });
-        
+
         // Recalculate orders for this newly tracked product
         recalculateOrdersForProduct(storage, newProduct);
       }
@@ -5799,40 +7257,53 @@ export async function registerRoutes(
     if (!product) {
       return res.status(404).json({ error: "Product not found" });
     }
-    
+
     // Send response immediately so UI is responsive
-    res.json({ ...product, message: "COGS updated. Order profits will be recalculated in the background." });
-    
+    res.json({
+      ...product,
+      message:
+        "COGS updated. Order profits will be recalculated in the background.",
+    });
+
     // If COGS was updated, recalculate profits for orders containing this product (in background)
-    if (req.body.cogs !== undefined && oldProduct && oldProduct.cogs !== req.body.cogs) {
+    if (
+      req.body.cogs !== undefined &&
+      oldProduct &&
+      oldProduct.cogs !== req.body.cogs
+    ) {
       setImmediate(async () => {
         try {
-          console.log(`[COGS Recalc] Starting background recalculation for product ${product.productId}`);
+          console.log(
+            `[COGS Recalc] Starting background recalculation for product ${product.productId}`,
+          );
           const orders = await storage.getOrders(product.storeId);
           const costSettings = await storage.getCostSettings(product.storeId);
           const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
-          const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
-          
+          const fallbackCogsType =
+            costSettings?.fallbackCogsType || "percentage";
+
           // Build product COGS map
           const allProducts = await storage.getProducts(product.storeId);
           const productCogsMap = new Map<string, number>();
-          allProducts.forEach(p => {
+          allProducts.forEach((p) => {
             if (p.productId && p.cogs) {
               productCogsMap.set(p.productId, parseFloat(p.cogs));
             }
           });
-          
+
           let updatedCount = 0;
           for (const order of orders) {
             // Check if this order contains the updated product
             const orderItems = order.items || [];
-            const hasProduct = orderItems.some((item: any) => item.productId === product.productId);
-            
+            const hasProduct = orderItems.some(
+              (item: any) => item.productId === product.productId,
+            );
+
             if (hasProduct) {
               // Recalculate COGS for this order
               const sellingPrice = parseFloat(order.sellingPrice);
               let totalCogs = 0;
-              
+
               for (const item of orderItems as any[]) {
                 const productCogs = productCogsMap.get(item.productId);
                 if (productCogs) {
@@ -5846,16 +7317,21 @@ export async function registerRoutes(
                   }
                 }
               }
-              
+
               // Recalculate profit
               const shippingCost = parseFloat(order.shippingCost);
               const adCost = parseFloat(order.adCost);
               const status = order.status.toLowerCase();
               let profit = "0";
               if (status === "delivered") {
-                profit = (sellingPrice - totalCogs - shippingCost - adCost).toFixed(2);
+                profit = (
+                  sellingPrice -
+                  totalCogs -
+                  shippingCost -
+                  adCost
+                ).toFixed(2);
               }
-              
+
               await storage.updateOrder(order.id, {
                 cogs: totalCogs.toFixed(2),
                 profit,
@@ -5863,8 +7339,10 @@ export async function registerRoutes(
               updatedCount++;
             }
           }
-          
-          console.log(`[COGS Recalc] Completed: ${updatedCount} orders updated for product ${product.productId}`);
+
+          console.log(
+            `[COGS Recalc] Completed: ${updatedCount} orders updated for product ${product.productId}`,
+          );
         } catch (error) {
           console.error("[COGS Recalc] Error recalculating orders:", error);
         }
@@ -5878,40 +7356,40 @@ export async function registerRoutes(
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
     }
-    
+
     // Get plan-based date restriction
     const userId = req.session?.userId;
     let planRestriction: PlanDateRestriction | null = null;
     if (userId) {
       planRestriction = await getPlanDateRestriction(userId);
     }
-    
+
     // Check for force refresh parameter
-    const forceRefresh = req.query.refresh === 'true';
-    
+    const forceRefresh = req.query.refresh === "true";
+
     const cacheKey = `orders:${storeId}:${planRestriction?.maxDays || 7}`;
     if (!forceRefresh) {
       const cached = getCached<any[]>(cacheKey);
       if (cached && cached.length > 0) {
-        res.setHeader('X-Cache', 'HIT');
-        res.setHeader('X-Plan-Days', String(planRestriction?.maxDays || 7));
+        res.setHeader("X-Cache", "HIT");
+        res.setHeader("X-Plan-Days", String(planRestriction?.maxDays || 7));
         return res.json(cached);
       }
     }
-    
+
     let orders = await storage.getOrders(storeId);
-    
+
     // Apply plan-based date restriction (paywall)
     if (planRestriction) {
       orders = applyDateRestriction(orders, planRestriction);
     }
-    
+
     // Only cache if we have orders (don't cache empty results)
     if (orders.length > 0) {
       setCache(cacheKey, orders, 15000); // Cache for 15 seconds
     }
-    res.setHeader('X-Cache', 'MISS');
-    res.setHeader('X-Plan-Days', String(planRestriction?.maxDays || 7));
+    res.setHeader("X-Cache", "MISS");
+    res.setHeader("X-Plan-Days", String(planRestriction?.maxDays || 7));
     res.json(orders);
   });
 
@@ -5924,8 +7402,8 @@ export async function registerRoutes(
       }
       const allOrders = await storage.getOrders(storeId);
       // Filter orders that have never been updated via CSV
-      const neverUpdatedOrders = allOrders.filter(order => 
-        order.statusFromCsv === "false" || !order.statusFromCsv
+      const neverUpdatedOrders = allOrders.filter(
+        (order) => order.statusFromCsv === "false" || !order.statusFromCsv,
       );
       res.json(neverUpdatedOrders);
     } catch (error) {
@@ -5955,7 +7433,9 @@ export async function registerRoutes(
       res.json(stats);
     } catch (error: any) {
       console.error("Get pending courier status error:", error);
-      res.status(500).json({ error: error.message || "Failed to get pending status count" });
+      res
+        .status(500)
+        .json({ error: error.message || "Failed to get pending status count" });
     }
   });
 
@@ -5992,9 +7472,14 @@ export async function registerRoutes(
       return res.status(400).json({ error: "storeId is required" });
     }
     if (!searchTerm || searchTerm.length < 2) {
-      return res.status(400).json({ error: "Search term must be at least 2 characters" });
+      return res
+        .status(400)
+        .json({ error: "Search term must be at least 2 characters" });
     }
-    const order = await storage.getOrderByOrderNumberOrTracking(storeId, searchTerm);
+    const order = await storage.getOrderByOrderNumberOrTracking(
+      storeId,
+      searchTerm,
+    );
     if (!order) {
       return res.status(404).json({ error: "Order not found" });
     }
@@ -6004,7 +7489,9 @@ export async function registerRoutes(
   app.post("/api/orders", async (req, res) => {
     const result = insertOrderSchema.safeParse(req.body);
     if (!result.success) {
-      return res.status(400).json({ error: fromZodError(result.error).message });
+      return res
+        .status(400)
+        .json({ error: fromZodError(result.error).message });
     }
     const order = await storage.createOrder(result.data);
     res.json(order);
@@ -6014,7 +7501,9 @@ export async function registerRoutes(
     const id = parseInt(req.params.id);
     const result = updateOrderSchema.safeParse(req.body);
     if (!result.success) {
-      return res.status(400).json({ error: fromZodError(result.error).message });
+      return res
+        .status(400)
+        .json({ error: fromZodError(result.error).message });
     }
     const order = await storage.updateOrder(id, result.data);
     if (!order) {
@@ -6033,7 +7522,10 @@ export async function registerRoutes(
         return res.status(400).json({ error: "storeId is required" });
       }
       const deletedCount = await storage.deleteDemoOrders(storeId);
-      res.json({ success: true, message: `Deleted ${deletedCount} demo orders` });
+      res.json({
+        success: true,
+        message: `Deleted ${deletedCount} demo orders`,
+      });
     } catch (error) {
       console.error("Error deleting demo data:", error);
       res.status(500).json({ error: "Failed to delete demo data" });
@@ -6050,7 +7542,7 @@ export async function registerRoutes(
       }
       res.json({
         lastCsvFilename: store.lastCsvFilename || null,
-        lastCsvUpdateDate: store.lastCsvUpdateDate || null
+        lastCsvUpdateDate: store.lastCsvUpdateDate || null,
       });
     } catch (error) {
       console.error("Error getting CSV info:", error);
@@ -6065,7 +7557,10 @@ export async function registerRoutes(
         return res.status(400).json({ error: "storeId is required" });
       }
       const deletedCount = await storage.deleteDemoProducts(storeId);
-      res.json({ success: true, message: `Deleted ${deletedCount} demo products` });
+      res.json({
+        success: true,
+        message: `Deleted ${deletedCount} demo products`,
+      });
     } catch (error) {
       console.error("Error deleting demo data:", error);
       res.status(500).json({ error: "Failed to delete demo data" });
@@ -6076,37 +7571,62 @@ export async function registerRoutes(
   app.post("/api/orders/auto-detect-columns", async (req, res) => {
     try {
       const { storeId, columnSamples } = req.body;
-      
+
       if (!storeId || !Array.isArray(columnSamples)) {
-        return res.status(400).json({ error: "storeId and columnSamples are required" });
+        return res
+          .status(400)
+          .json({ error: "storeId and columnSamples are required" });
       }
-      
+
       // Fetch actual order numbers from the database
       const orders = await storage.getOrders(storeId);
       const orderNumbers = new Set(
-        orders.map(o => {
-          // Normalize order numbers: remove #, spaces, lowercase
-          const num = String(o.orderNumber || '').replace(/^#/, '').trim().toLowerCase();
-          return num;
-        }).filter(n => n)
+        orders
+          .map((o) => {
+            // Normalize order numbers: remove #, spaces, lowercase
+            const num = String(o.orderNumber || "")
+              .replace(/^#/, "")
+              .trim()
+              .toLowerCase();
+            return num;
+          })
+          .filter((n) => n),
       );
-      
+
       // Also include orderId (Shopify ID) for matching
       const orderIds = new Set(
-        orders.map(o => String(o.orderId || '').trim().toLowerCase()).filter(n => n)
+        orders
+          .map((o) =>
+            String(o.orderId || "")
+              .trim()
+              .toLowerCase(),
+          )
+          .filter((n) => n),
       );
-      
+
       // Known status patterns for detection
       const statusPatterns = [
-        /delivered/i, /dlvd/i, /del$/i,
-        /rto/i, /return/i, /failed/i,
+        /delivered/i,
+        /dlvd/i,
+        /del$/i,
+        /rto/i,
+        /return/i,
+        /failed/i,
         /cancel/i,
-        /in\s*transit/i, /transit/i, /pending/i, /shipped/i, /dispatched/i,
-        /ndr/i, /attempted/i,
-        /created/i, /manifested/i, /booked/i,
-        /out\s*for\s*delivery/i, /ofd/i
+        /in\s*transit/i,
+        /transit/i,
+        /pending/i,
+        /shipped/i,
+        /dispatched/i,
+        /ndr/i,
+        /attempted/i,
+        /created/i,
+        /manifested/i,
+        /booked/i,
+        /out\s*for\s*delivery/i,
+        /ofd/i,
       ];
-      
+
       const results: {
         orderIdColumn: string | null;
         orderIdConfidence: number;
@@ -6126,18 +7646,18 @@ export async function registerRoutes(
         orderIdConfidence: 0,
         statusColumn: null,
         statusConfidence: 0,
-        columnScores: []
+        columnScores: [],
       };
-      
+
       for (const col of columnSamples) {
         const { column, values } = col;
         if (!column || !Array.isArray(values)) continue;
-        
+
         // Filter out empty values and take up to 200 samples
         const samples = values
-          .filter((v: any) => v != null && String(v).trim() !== '')
+          .filter((v: any) => v != null && String(v).trim() !== "")
           .slice(0, 200);
-        
+
         if (samples.length === 0) {
           results.columnScores.push({
             column,
@@ -6146,31 +7666,33 @@ export async function registerRoutes(
             orderIdTotal: 0,
             statusScore: 0,
             statusMatches: 0,
-            statusTotal: 0
+            statusTotal: 0,
           });
           continue;
         }
-        
+
         // Count order ID matches
         let orderIdMatches = 0;
         for (const val of samples) {
-          const normalized = String(val).replace(/^#/, '').trim().toLowerCase();
+          const normalized = String(val).replace(/^#/, "").trim().toLowerCase();
           if (orderNumbers.has(normalized) || orderIds.has(normalized)) {
             orderIdMatches++;
           }
         }
-        const orderIdScore = samples.length > 0 ? (orderIdMatches / samples.length) * 100 : 0;
-        
+        const orderIdScore =
+          samples.length > 0 ? (orderIdMatches / samples.length) * 100 : 0;
+
         // Count status pattern matches
         let statusMatches = 0;
         for (const val of samples) {
           const str = String(val).trim();
-          if (statusPatterns.some(pattern => pattern.test(str))) {
+          if (statusPatterns.some((pattern) => pattern.test(str))) {
             statusMatches++;
           }
         }
-        const statusScore = samples.length > 0 ? (statusMatches / samples.length) * 100 : 0;
-        
+        const statusScore =
+          samples.length > 0 ? (statusMatches / samples.length) * 100 : 0;
+
         results.columnScores.push({
           column,
           orderIdScore: Math.round(orderIdScore * 10) / 10,
@@ -6178,9 +7700,9 @@ export async function registerRoutes(
           orderIdTotal: samples.length,
           statusScore: Math.round(statusScore * 10) / 10,
           statusMatches,
-          statusTotal: samples.length
+          statusTotal: samples.length,
         });
-        
+
         // Track best matches
         if (orderIdScore > results.orderIdConfidence) {
           results.orderIdConfidence = orderIdScore;
@@ -6191,11 +7713,12 @@ export async function registerRoutes(
           results.statusColumn = column;
         }
       }
-      
+
       // Round final confidence scores
-      results.orderIdConfidence = Math.round(results.orderIdConfidence * 10) / 10;
+      results.orderIdConfidence =
+        Math.round(results.orderIdConfidence * 10) / 10;
       results.statusConfidence = Math.round(results.statusConfidence * 10) / 10;
-      
+
       res.json(results);
     } catch (error) {
       console.error("Error auto-detecting columns:", error);
@@ -6218,100 +7741,116 @@ export async function registerRoutes(
       if (!Array.isArray(updates)) {
         return res.status(400).json({ error: "updates must be an array" });
       }
-      
+
       const storeId = parseInt(reqStoreId);
       const updateTimestamp = new Date();
-      
+
       // Clone updates array to avoid mutation issues with concurrent requests
       const updatesToProcess = [...updates];
-      
+
       // Helper to normalize status properly - matches frontend normalization
       const normalizeStatus = (status: string): string | null => {
         const s = status.toLowerCase().trim();
-        
+
         // RTO mappings - CHECK FIRST so "RTO Delivered" is caught as RTO
-        if (s.includes('rto') || s.includes('return') || s.includes('failed') || 
-            s === 'rto_initiated' || s === 'rto_delivered' || s === 'returned') {
-          return 'RTO';
+        if (
+          s.includes("rto") ||
+          s.includes("return") ||
+          s.includes("failed") ||
+          s === "rto_initiated" ||
+          s === "rto_delivered" ||
+          s === "returned"
+        ) {
+          return "RTO";
         }
-        
+
         // Delivered mappings
-        if (s.includes('delivered') || s === 'dlvd' || s === 'del') {
-          return 'Delivered';
+        if (s.includes("delivered") || s === "dlvd" || s === "del") {
+          return "Delivered";
         }
-        
+
         // Cancelled mappings
-        if (s.includes('cancel') || s === 'cancelled' || s === 'canceled') {
-          return 'Cancelled';
+        if (s.includes("cancel") || s === "cancelled" || s === "canceled") {
+          return "Cancelled";
         }
-        
+
         // NDR (Not Delivered Ready / Attempted Delivery) mappings
-        if (s.includes('ndr') || s === 'ndr' || s.includes('attempted') || s === 'attempted') {
-          return 'NDR';
+        if (
+          s.includes("ndr") ||
+          s === "ndr" ||
+          s.includes("attempted") ||
+          s === "attempted"
+        ) {
+          return "NDR";
         }
-        
+
         // Created mappings (new orders, no tracking)
-        if (s.includes('created') || s === 'created') {
-          return 'Created';
+        if (s.includes("created") || s === "created") {
+          return "Created";
         }
-        
+
         // In Transit mappings
-        if (s.includes('in transit') || s.includes('transit') || s.includes('pending') || s === 'undelivered') {
-          return 'In Transit';
+        if (
+          s.includes("in transit") ||
+          s.includes("transit") ||
+          s.includes("pending") ||
+          s === "undelivered"
+        ) {
+          return "In Transit";
         }
-        
+
         // Lost mappings - complete loss of product
-        if (s === 'lost' || s.includes('lost') || s === 'missing') {
-          return 'Lost';
+        if (s === "lost" || s.includes("lost") || s === "missing") {
+          return "Lost";
         }
-        
+
         return null;
       };
-      
+
       // Background processing function
       const processUpdates = async () => {
         let success = 0;
         let failed = 0;
         let skippedCourier = 0; // Orders skipped because courier API already updated them
         const errors: string[] = [];
-        
+
         // Collect all unique storeIds from orders to fetch cost settings
         const storeSettingsCache = new Map<number, any>();
         const productsCacheByStore = new Map<number, Map<string, any>>();
-        
+
         // Initialize status
         if (storeId) {
           updateCsvImportStatus(storeId, {
-            status: 'processing',
+            status: "processing",
             totalOrders: updatesToProcess.length,
             processedOrders: 0,
             successCount: 0,
             failedCount: 0,
-            message: 'Starting CSV import...',
-            filename: filename || 'unknown.csv',
+            message: "Starting CSV import...",
+            filename: filename || "unknown.csv",
             startedAt: updateTimestamp,
             completedAt: null,
           });
         }
-        
+
         for (let i = 0; i < updatesToProcess.length; i++) {
           const update = updatesToProcess[i];
           try {
             const { orderNumber, status, courier, awb } = update;
-            
+
             // Must have status and AWB for matching
             if (!status) {
               failed++;
               errors.push(`Invalid update: missing status`);
               continue;
             }
-            
+
             if (!awb || !awb.trim()) {
               failed++;
               errors.push(`Invalid update: missing AWB (tracking number)`);
               continue;
             }
-            
+
             // Validate and normalize status
             const normalizedStatus = normalizeStatus(status);
             if (!normalizedStatus) {
@@ -6319,10 +7858,10 @@ export async function registerRoutes(
               errors.push(`${awb}: Invalid status "${status}"`);
               continue;
             }
-            
+
             // Match by AWB only (most reliable matching method)
             const orders = await storage.getOrdersByAWB(awb.trim());
-            
+
             if (orders.length === 0) {
               failed++;
               errors.push(`AWB ${awb} not found`);
@@ -6330,90 +7869,134 @@ export async function registerRoutes(
               // Update each matching order with CURRENT cost settings
               for (const order of orders) {
                 // Check if CSV is marking this as a final status (Delivered/RTO/Lost)
-                const isFinalStatusInCsv = ['delivered', 'rto', 'lost'].includes(normalizedStatus.toLowerCase());
-                
+                const isFinalStatusInCsv = [
+                  "delivered",
+                  "rto",
+                  "lost",
+                ].includes(normalizedStatus.toLowerCase());
+
                 // FINALIZED ORDER CHECK: Skip orders that are already finalized (is_final=true)
                 // UNLESS the CSV is marking them as Delivered/RTO (final status can be updated by CSV too)
                 // OR the order was auto_aged (automatically finalized due to age - can be overridden by CSV)
                 // Handle both camelCase (isFinal) and snake_case (is_final) from storage
-                const isFinalOrder = (order as any).isFinal === true || (order as any).is_final === true;
-                const finalSource = ((order as any).finalStatusSource || (order as any).final_status_source || "").toLowerCase();
+                const isFinalOrder =
+                  (order as any).isFinal === true ||
+                  (order as any).is_final === true;
+                const finalSource = (
+                  (order as any).finalStatusSource ||
+                  (order as any).final_status_source ||
+                  ""
+                ).toLowerCase();
                 const isAutoAged = finalSource === "auto_aged";
-                
+
                 if (isFinalOrder && !isFinalStatusInCsv && !isAutoAged) {
                   // Skip this order - it's finalized by courier/shipping and CSV isn't marking it as final status
-                  console.log(`[csv-import] Skipping ${order.orderNumber} (AWB: ${awb}) - order is finalized by ${finalSource}`);
+                  console.log(
+                    `[csv-import] Skipping ${order.orderNumber} (AWB: ${awb}) - order is finalized by ${finalSource}`,
+                  );
                   skippedCourier++;
                   continue;
                 }
-                
+
                 // PRIORITY CHECK: Skip orders already updated by courier/shipping APIs
                 // These have highest priority - CSV should NOT override them unless marking final status
-                const courierSources = ["shiprocket", "delhivery", "expressfly", "ithinklogistics", "webhook", "shipping_api"];
-                const existingSource = (order.statusSource || "shopify").toLowerCase();
-                if (courierSources.includes(existingSource) && !isFinalStatusInCsv) {
+                const courierSources = [
+                  "shiprocket",
+                  "delhivery",
+                  "expressfly",
+                  "ithinklogistics",
+                  "webhook",
+                  "shipping_api",
+                ];
+                const existingSource = (
+                  order.statusSource || "shopify"
+                ).toLowerCase();
+                if (
+                  courierSources.includes(existingSource) &&
+                  !isFinalStatusInCsv
+                ) {
                   // Skip this order - it was already updated by a courier API and CSV isn't marking final status
-                  console.log(`[csv-import] Skipping ${order.orderNumber} (AWB: ${awb}) - already updated by ${existingSource}`);
+                  console.log(
+                    `[csv-import] Skipping ${order.orderNumber} (AWB: ${awb}) - already updated by ${existingSource}`,
+                  );
                   skippedCourier++;
                   continue;
                 }
-                
+
                 const orderStoreId = order.storeId;
-                
+
                 // Cache cost settings per store
                 if (!storeSettingsCache.has(orderStoreId)) {
                   const settings = await storage.getCostSettings(orderStoreId);
-                  storeSettingsCache.set(orderStoreId, settings || {
-                    fixedShippingCost: "0",
-                    fallbackCogs: "30",
-                    fallbackCogsType: "percentage",
-                    manualAdSpend: "0"
-                  });
+                  storeSettingsCache.set(
+                    orderStoreId,
+                    settings || {
+                      fixedShippingCost: "0",
+                      fallbackCogs: "30",
+                      fallbackCogsType: "percentage",
+                      manualAdSpend: "0",
+                    },
+                  );
                   // Also cache products for COGS lookup
                   const products = await storage.getProducts(orderStoreId);
-                  const productMap = new Map(products.map(p => [p.productId, p]));
+                  const productMap = new Map(
+                    products.map((p) => [p.productId, p]),
+                  );
                   productsCacheByStore.set(orderStoreId, productMap);
                 }
-                
+
                 const settings = storeSettingsCache.get(orderStoreId)!;
                 const productMap = productsCacheByStore.get(orderStoreId)!;
-                
+
                 // Calculate COGS from products or fallback
                 let orderCogs = 0;
                 const sellingPrice = parseFloat(order.sellingPrice);
-                
-                if (order.items && Array.isArray(order.items) && order.items.length > 0) {
+
+                if (
+                  order.items &&
+                  Array.isArray(order.items) &&
+                  order.items.length > 0
+                ) {
                   for (const item of order.items as any[]) {
                     const product = productMap.get(item.productId?.toString());
                     if (product && product.cogs) {
                       orderCogs += Number(product.cogs) * (item.quantity || 1);
                     } else if (settings.fallbackCogs) {
-                      if (settings.fallbackCogsType === 'percentage') {
+                      if (settings.fallbackCogsType === "percentage") {
                         const itemPrice = Number(item.price || 0);
-                        orderCogs += (itemPrice * Number(settings.fallbackCogs) / 100) * (item.quantity || 1);
+                        orderCogs +=
+                          ((itemPrice * Number(settings.fallbackCogs)) / 100) *
+                          (item.quantity || 1);
                       } else {
-                        orderCogs += Number(settings.fallbackCogs) * (item.quantity || 1);
+                        orderCogs +=
+                          Number(settings.fallbackCogs) * (item.quantity || 1);
                       }
                     }
                   }
                 } else if (settings.fallbackCogs) {
-                  if (settings.fallbackCogsType === 'percentage') {
-                    orderCogs = sellingPrice * Number(settings.fallbackCogs) / 100;
+                  if (settings.fallbackCogsType === "percentage") {
+                    orderCogs =
+                      (sellingPrice * Number(settings.fallbackCogs)) / 100;
                   } else {
                     orderCogs = Number(settings.fallbackCogs);
                   }
                 }
-                
+
                 // Apply current cost settings
                 const shippingCost = Number(settings.fixedShippingCost || 0);
                 const adCost = Number(settings.manualAdSpend || 0);
-                
+
                 // Calculate profit based on new status
                 let profit = "0";
                 if (normalizedStatus.toLowerCase() === "delivered") {
-                  profit = (sellingPrice - orderCogs - shippingCost - adCost).toFixed(2);
+                  profit = (
+                    sellingPrice -
+                    orderCogs -
+                    shippingCost -
+                    adCost
+                  ).toFixed(2);
                 }
-                
+
                 await storage.updateOrder(order.id, {
                   status: normalizedStatus,
                   profit: profit,
@@ -6424,25 +8007,29 @@ export async function registerRoutes(
                   statusSource: "csv_import",
                   statusUpdatedAt: updateTimestamp,
                   // Mark as final if CSV is setting Delivered or RTO status
-                  ...(isFinalStatusInCsv && { 
-                    isFinal: true, 
-                    finalStatusSource: "csv_import" 
+                  ...(isFinalStatusInCsv && {
+                    isFinal: true,
+                    finalStatusSource: "csv_import",
                   }),
                   ...(courier && { trackingCompany: courier }),
-                  ...(awb && { trackingNumber: awb })
+                  ...(awb && { trackingNumber: awb }),
                 });
               }
               success++;
             }
           } catch (err) {
             failed++;
-            errors.push(`Error updating ${update.orderNumber}: ${err instanceof Error ? err.message : 'Unknown error'}`);
+            errors.push(
+              `Error updating ${update.orderNumber}: ${err instanceof Error ? err.message : "Unknown error"}`,
+            );
           }
-          
+
           // Update progress every 5 orders or on last order
           if (storeId && (i % 5 === 0 || i === updatesToProcess.length - 1)) {
             const processed = i + 1;
-            const percent = Math.round((processed / updatesToProcess.length) * 100);
+            const percent = Math.round(
+              (processed / updatesToProcess.length) * 100,
+            );
             updateCsvImportStatus(storeId, {
               processedOrders: processed,
               successCount: success,
@@ -6451,66 +8038,77 @@ export async function registerRoutes(
             });
           }
         }
-        
+
         // Update store with last CSV filename and update date if provided
         if (storeId && success > 0) {
           await storage.updateStore(storeId, {
             lastCsvFilename: filename || null,
             lastCsvUpdateDate: updateTimestamp,
-            csvLastImportedAt: new Date()
+            csvLastImportedAt: new Date(),
           });
         }
-        
+
         // Mark as completed
         if (storeId) {
-          const skippedMsg = skippedCourier > 0 ? `, ${skippedCourier} skipped (already from courier)` : '';
+          const skippedMsg =
+            skippedCourier > 0
+              ? `, ${skippedCourier} skipped (already from courier)`
+              : "";
           updateCsvImportStatus(storeId, {
-            status: 'completed',
+            status: "completed",
             processedOrders: updatesToProcess.length,
             successCount: success,
             failedCount: failed,
-            message: `Completed! Updated ${success} orders${failed > 0 ? `, ${failed} failed` : ''}${skippedMsg}`,
+            message: `Completed! Updated ${success} orders${failed > 0 ? `, ${failed} failed` : ""}${skippedMsg}`,
             completedAt: new Date(),
           });
-          
+
           // Send completion notification
-          broadcastNotification('csv_import_complete', {
+          broadcastNotification("csv_import_complete", {
             storeId,
             success,
             failed,
             skippedCourier,
             filename,
           });
-          
+
           // Invalidate cache after CSV import
           invalidateCache(`orders:${storeId}`);
           invalidateCache(`kpis:${storeId}`);
         }
-        
+
         if (skippedCourier > 0) {
-          console.log(`[csv-import] Skipped ${skippedCourier} orders - already updated by courier APIs`);
+          console.log(
+            `[csv-import] Skipped ${skippedCourier} orders - already updated by courier APIs`,
+          );
         }
-        
-        return { success, failed, skipped: skippedCourier, errors, lastUpdated: updateTimestamp };
+
+        return {
+          success,
+          failed,
+          skipped: skippedCourier,
+          errors,
+          lastUpdated: updateTimestamp,
+        };
       };
-      
+
       // If background mode, start processing and return immediately
       if (background && storeId) {
         // Start processing in background (don't await)
-        processUpdates().catch(err => {
+        processUpdates().catch((err) => {
           console.error("Background CSV import error:", err);
           updateCsvImportStatus(storeId, {
-            status: 'error',
-            message: `Error: ${err instanceof Error ? err.message : 'Unknown error'}`,
+            status: "error",
+            message: `Error: ${err instanceof Error ? err.message : "Unknown error"}`,
             completedAt: new Date(),
-            error: err instanceof Error ? err.message : 'Unknown error',
+            error: err instanceof Error ? err.message : "Unknown error",
           });
         });
-        
+
         // Return immediately with started status
-        res.json({ 
-          started: true, 
-          message: 'CSV import started in background',
+        res.json({
+          started: true,
+          message: "CSV import started in background",
           totalOrders: updatesToProcess.length,
         });
       } else {
@@ -6531,7 +8129,7 @@ export async function registerRoutes(
       return res.status(400).json({ error: "storeId is required" });
     }
     let settings = await storage.getCostSettings(storeId);
-    
+
     // Create default settings if they don't exist
     if (!settings) {
       try {
@@ -6540,13 +8138,15 @@ export async function registerRoutes(
           fixedShippingCost: "100",
           fallbackCogs: "30",
           fallbackCogsType: "percentage",
-          manualAdSpend: "0"
+          manualAdSpend: "0",
         });
       } catch (e) {
         // If creation fails (race condition), try fetching again
         settings = await storage.getCostSettings(storeId);
         if (!settings) {
-          return res.status(500).json({ error: "Failed to create cost settings" });
+          return res
+            .status(500)
+            .json({ error: "Failed to create cost settings" });
         }
       }
     }
@@ -6556,7 +8156,9 @@ export async function registerRoutes(
   app.post("/api/cost-settings", async (req, res) => {
     const result = insertCostSettingsSchema.safeParse(req.body);
     if (!result.success) {
-      return res.status(400).json({ error: fromZodError(result.error).message });
+      return res
+        .status(400)
+        .json({ error: fromZodError(result.error).message });
     }
     const settings = await storage.createCostSettings(result.data);
     res.json(settings);
@@ -6569,80 +8171,107 @@ export async function registerRoutes(
     }
     const result = updateCostSettingsSchema.safeParse(req.body);
     if (!result.success) {
-      return res.status(400).json({ error: fromZodError(result.error).message });
+      return res
+        .status(400)
+        .json({ error: fromZodError(result.error).message });
     }
     const settings = await storage.updateCostSettings(storeId, result.data);
     if (!settings) {
       return res.status(404).json({ error: "Cost settings not found" });
     }
-    
+
     // Send response immediately - settings are saved
     res.json(settings);
-    
+
     // Auto-sync in background (non-blocking) - apply new cost settings to all orders
     setImmediate(async () => {
       try {
-        console.log(`[cost-settings] Starting background sync for store ${storeId}...`);
+        console.log(
+          `[cost-settings] Starting background sync for store ${storeId}...`,
+        );
         const orders = await storage.getOrders(storeId);
         const products = await storage.getProducts(storeId);
-        const productMap = new Map(products.map(p => [p.productId, p]));
-        
+        const productMap = new Map(products.map((p) => [p.productId, p]));
+
         const BATCH_SIZE = 50;
         for (let i = 0; i < orders.length; i += BATCH_SIZE) {
           const batch = orders.slice(i, i + BATCH_SIZE);
-          
-          await Promise.all(batch.map(async (order) => {
-            // Get product COGS or use fallback
-            let orderCogs = Number(order.cogs) || 0;
-            
-            // If order has items, recalculate COGS from products
-            if (order.items && Array.isArray(order.items) && order.items.length > 0) {
-              let totalCogs = 0;
-              for (const item of order.items as any[]) {
-                const product = productMap.get(item.productId?.toString());
-                if (product && product.cogs) {
-                  totalCogs += Number(product.cogs) * (item.quantity || 1);
-                } else if (settings.fallbackCogs) {
-                  if (settings.fallbackCogsType === 'percentage') {
-                    const itemPrice = Number(item.price || 0);
-                    totalCogs += (itemPrice * Number(settings.fallbackCogs) / 100) * (item.quantity || 1);
-                  } else {
-                    totalCogs += Number(settings.fallbackCogs) * (item.quantity || 1);
+
+          await Promise.all(
+            batch.map(async (order) => {
+              // Get product COGS or use fallback
+              let orderCogs = Number(order.cogs) || 0;
+
+              // If order has items, recalculate COGS from products
+              if (
+                order.items &&
+                Array.isArray(order.items) &&
+                order.items.length > 0
+              ) {
+                let totalCogs = 0;
+                for (const item of order.items as any[]) {
+                  const product = productMap.get(item.productId?.toString());
+                  if (product && product.cogs) {
+                    totalCogs += Number(product.cogs) * (item.quantity || 1);
+                  } else if (settings.fallbackCogs) {
+                    if (settings.fallbackCogsType === "percentage") {
+                      const itemPrice = Number(item.price || 0);
+                      totalCogs +=
+                        ((itemPrice * Number(settings.fallbackCogs)) / 100) *
+                        (item.quantity || 1);
+                    } else {
+                      totalCogs +=
+                        Number(settings.fallbackCogs) * (item.quantity || 1);
+                    }
                   }
                 }
+                orderCogs = totalCogs;
+              } else if (!order.cogs && settings.fallbackCogs) {
+                if (settings.fallbackCogsType === "percentage") {
+                  orderCogs =
+                    (Number(order.sellingPrice) *
+                      Number(settings.fallbackCogs)) /
+                    100;
+                } else {
+                  orderCogs = Number(settings.fallbackCogs);
+                }
               }
-              orderCogs = totalCogs;
-            } else if (!order.cogs && settings.fallbackCogs) {
-              if (settings.fallbackCogsType === 'percentage') {
-                orderCogs = Number(order.sellingPrice) * Number(settings.fallbackCogs) / 100;
-              } else {
-                orderCogs = Number(settings.fallbackCogs);
+
+              const fallbackAdCost = Number(settings.manualAdSpend || 0);
+              // Use computed Meta ad cost if available, otherwise fallback
+              const adCostPerOrder = await storage.getAdCostForOrderDate(
+                storeId,
+                new Date(order.orderDate),
+                fallbackAdCost,
+              );
+              const shippingCost = Number(settings.fixedShippingCost || 0);
+
+              const status = order.status.toLowerCase();
+              const sellingPrice = Number(order.sellingPrice || 0);
+              let profit = "0";
+
+              if (status === "delivered") {
+                profit = (
+                  sellingPrice -
+                  orderCogs -
+                  shippingCost -
+                  adCostPerOrder
+                ).toFixed(2);
               }
-            }
-            
-            const fallbackAdCost = Number(settings.manualAdSpend || 0);
-            // Use computed Meta ad cost if available, otherwise fallback
-            const adCostPerOrder = await storage.getAdCostForOrderDate(storeId, new Date(order.orderDate), fallbackAdCost);
-            const shippingCost = Number(settings.fixedShippingCost || 0);
-            
-            const status = order.status.toLowerCase();
-            const sellingPrice = Number(order.sellingPrice || 0);
-            let profit = "0";
-            
-            if (status === "delivered") {
-              profit = (sellingPrice - orderCogs - shippingCost - adCostPerOrder).toFixed(2);
-            }
-            
-            await storage.updateOrder(order.id, {
-              shippingCost: shippingCost.toFixed(2),
-              adCost: adCostPerOrder.toFixed(2),
-              cogs: orderCogs.toFixed(2),
-              profit: profit
-            });
-          }));
+
+              await storage.updateOrder(order.id, {
+                shippingCost: shippingCost.toFixed(2),
+                adCost: adCostPerOrder.toFixed(2),
+                cogs: orderCogs.toFixed(2),
+                profit: profit,
+              });
+            }),
+          );
         }
-        
-        console.log(`[cost-settings] Background sync completed: ${orders.length} orders updated`);
+
+        console.log(
+          `[cost-settings] Background sync completed: ${orders.length} orders updated`,
+        );
       } catch (syncError) {
         console.error("[cost-settings] Background sync error:", syncError);
       }
@@ -6655,76 +8284,100 @@ export async function registerRoutes(
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
     }
-    
+
     try {
       const settings = await storage.getCostSettings(storeId);
       if (!settings) {
-        return res.status(404).json({ error: "Cost settings not found. Please save settings first." });
+        return res
+          .status(404)
+          .json({
+            error: "Cost settings not found. Please save settings first.",
+          });
       }
-      
+
       const orders = await storage.getOrders(storeId);
       const products = await storage.getProducts(storeId);
-      const productMap = new Map(products.map(p => [p.productId, p]));
-      
+      const productMap = new Map(products.map((p) => [p.productId, p]));
+
       let syncedCount = 0;
       const BATCH_SIZE = 50;
-      
+
       for (let i = 0; i < orders.length; i += BATCH_SIZE) {
         const batch = orders.slice(i, i + BATCH_SIZE);
-        
-        await Promise.all(batch.map(async (order) => {
-          // Get product COGS or use fallback
-          let orderCogs = Number(order.cogs) || 0;
-          
-          // If order has items, recalculate COGS from products
-          if (order.items && Array.isArray(order.items) && order.items.length > 0) {
-            let totalCogs = 0;
-            for (const item of order.items as any[]) {
-              const product = productMap.get(item.productId?.toString());
-              if (product && product.cogs) {
-                totalCogs += Number(product.cogs) * (item.quantity || 1);
-              } else if (settings.fallbackCogs) {
-                if (settings.fallbackCogsType === 'percentage') {
-                  const itemPrice = Number(item.price || 0);
-                  totalCogs += (itemPrice * Number(settings.fallbackCogs) / 100) * (item.quantity || 1);
-                } else {
-                  totalCogs += Number(settings.fallbackCogs) * (item.quantity || 1);
+
+        await Promise.all(
+          batch.map(async (order) => {
+            // Get product COGS or use fallback
+            let orderCogs = Number(order.cogs) || 0;
+
+            // If order has items, recalculate COGS from products
+            if (
+              order.items &&
+              Array.isArray(order.items) &&
+              order.items.length > 0
+            ) {
+              let totalCogs = 0;
+              for (const item of order.items as any[]) {
+                const product = productMap.get(item.productId?.toString());
+                if (product && product.cogs) {
+                  totalCogs += Number(product.cogs) * (item.quantity || 1);
+                } else if (settings.fallbackCogs) {
+                  if (settings.fallbackCogsType === "percentage") {
+                    const itemPrice = Number(item.price || 0);
+                    totalCogs +=
+                      ((itemPrice * Number(settings.fallbackCogs)) / 100) *
+                      (item.quantity || 1);
+                  } else {
+                    totalCogs +=
+                      Number(settings.fallbackCogs) * (item.quantity || 1);
+                  }
                 }
               }
+              orderCogs = totalCogs;
+            } else if (!order.cogs && settings.fallbackCogs) {
+              if (settings.fallbackCogsType === "percentage") {
+                orderCogs =
+                  (Number(order.sellingPrice) * Number(settings.fallbackCogs)) /
+                  100;
+              } else {
+                orderCogs = Number(settings.fallbackCogs);
+              }
             }
-            orderCogs = totalCogs;
-          } else if (!order.cogs && settings.fallbackCogs) {
-            if (settings.fallbackCogsType === 'percentage') {
-              orderCogs = Number(order.sellingPrice) * Number(settings.fallbackCogs) / 100;
-            } else {
-              orderCogs = Number(settings.fallbackCogs);
+
+            const fallbackAdCost = Number(settings.manualAdSpend || 0);
+            // Use computed Meta ad cost if available, otherwise fallback
+            const adCostPerOrder = await storage.getAdCostForOrderDate(
+              storeId,
+              new Date(order.orderDate),
+              fallbackAdCost,
+            );
+            const shippingCost = Number(settings.fixedShippingCost || 0);
+
+            // Recalculate profit based on status
+            const status = order.status.toLowerCase();
+            const sellingPrice = Number(order.sellingPrice || 0);
+            let profit = "0";
+
+            if (status === "delivered") {
+              profit = (
+                sellingPrice -
+                orderCogs -
+                shippingCost -
+                adCostPerOrder
+              ).toFixed(2);
             }
-          }
-          
-          const fallbackAdCost = Number(settings.manualAdSpend || 0);
-          // Use computed Meta ad cost if available, otherwise fallback
-          const adCostPerOrder = await storage.getAdCostForOrderDate(storeId, new Date(order.orderDate), fallbackAdCost);
-          const shippingCost = Number(settings.fixedShippingCost || 0);
-          
-          // Recalculate profit based on status
-          const status = order.status.toLowerCase();
-          const sellingPrice = Number(order.sellingPrice || 0);
-          let profit = "0";
-          
-          if (status === "delivered") {
-            profit = (sellingPrice - orderCogs - shippingCost - adCostPerOrder).toFixed(2);
-          }
-          
-          await storage.updateOrder(order.id, {
-            shippingCost: shippingCost.toFixed(2),
-            adCost: adCostPerOrder.toFixed(2),
-            cogs: orderCogs.toFixed(2),
-            profit: profit
-          });
-          syncedCount++;
-        }));
+
+            await storage.updateOrder(order.id, {
+              shippingCost: shippingCost.toFixed(2),
+              adCost: adCostPerOrder.toFixed(2),
+              cogs: orderCogs.toFixed(2),
+              profit: profit,
+            });
+            syncedCount++;
+          }),
+        );
       }
-      
+
       console.log(`[cost-settings] Manual sync: synced ${syncedCount} orders`);
       res.json({ success: true, count: syncedCount });
     } catch (error) {
@@ -6762,7 +8415,9 @@ export async function registerRoutes(
   app.post("/api/packing-logs", async (req, res) => {
     const result = insertPackingLogSchema.safeParse(req.body);
     if (!result.success) {
-      return res.status(400).json({ error: fromZodError(result.error).message });
+      return res
+        .status(400)
+        .json({ error: fromZodError(result.error).message });
     }
     const log = await storage.createPackingLog(result.data);
     res.json(log);
@@ -6773,23 +8428,28 @@ export async function registerRoutes(
     try {
       const storeId = parseInt(req.query.storeId as string);
       const days = parseInt(req.query.days as string) || 30; // Default to last 30 days
-      
+
       if (!storeId) {
         return res.status(400).json({ error: "storeId is required" });
       }
-      
+
       const allOrders = await storage.getOrders(storeId);
-      
+
       // Filter orders by date range (last N days)
       const cutoffDate = new Date();
       cutoffDate.setDate(cutoffDate.getDate() - days);
-      
-      const orders = allOrders.filter(o => new Date(o.orderDate) >= cutoffDate);
-      
-      const delivered = orders.filter(o => o.status.toLowerCase() === "delivered").length;
-      const rto = orders.filter(o => o.status.toLowerCase() === "rto").length;
-      const deliveryRate = delivered + rto > 0 ? (delivered / (delivered + rto)) * 100 : 0;
-      
+
+      const orders = allOrders.filter(
+        (o) => new Date(o.orderDate) >= cutoffDate,
+      );
+
+      const delivered = orders.filter(
+        (o) => o.status.toLowerCase() === "delivered",
+      ).length;
+      const rto = orders.filter((o) => o.status.toLowerCase() === "rto").length;
+      const deliveryRate =
+        delivered + rto > 0 ? (delivered / (delivered + rto)) * 100 : 0;
+
       res.json({
         delivered,
         rto,
@@ -6819,33 +8479,33 @@ export async function registerRoutes(
     const storeId = parseInt(req.query.storeId as string);
     const startDate = req.query.startDate as string;
     const endDate = req.query.endDate as string;
-    
+
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
     }
-    
+
     // Get plan-based date restriction
     const userId = req.session?.userId;
     let planRestriction: PlanDateRestriction | null = null;
     if (userId) {
       planRestriction = await getPlanDateRestriction(userId);
     }
-    
+
     let allOrders = await storage.getOrders(storeId);
-    
+
     // Apply plan-based date restriction (paywall)
     if (planRestriction) {
       allOrders = applyDateRestriction(allOrders, planRestriction);
     }
-    
+
     // Helper to convert UTC date to IST date string (YYYY-MM-DD)
     const getISTDateString = (utcDate: Date): string => {
       // Add 5 hours 30 minutes to convert UTC to IST
       const istOffset = 5.5 * 60 * 60 * 1000; // 5:30 in milliseconds
       const istDate = new Date(utcDate.getTime() + istOffset);
-      return istDate.toISOString().split('T')[0]; // YYYY-MM-DD
+      return istDate.toISOString().split("T")[0]; // YYYY-MM-DD
     };
-    
+
     // Clamp client-provided date range to plan restriction (paywall enforcement)
     let effectiveStartDate = startDate;
     let effectiveEndDate = endDate;
@@ -6855,98 +8515,139 @@ export async function registerRoutes(
         effectiveStartDate = planRestriction.earliestDate.toISOString();
       }
     }
-    
+
     // Apply date filtering if provided
     // IMPORTANT: Shopify stores display dates in India timezone (IST, UTC+5:30)
     // We need to filter using IST boundaries to match Shopify's "Today" definition
     let start: Date | null = null;
     let end: Date | null = null;
     let orders = allOrders;
-    
+
     if (effectiveStartDate && effectiveEndDate) {
       // Parse dates - these come from frontend as ISO strings representing user's local dates
       start = new Date(effectiveStartDate);
       end = new Date(effectiveEndDate);
-      
+
       // Extract just the date parts (YYYY-MM-DD) for comparison (using effective dates for paywall)
-      const startDateStr = effectiveStartDate.split('T')[0];
-      const endDateStr = effectiveEndDate.split('T')[0];
-      
-      orders = allOrders.filter(o => {
+      const startDateStr = effectiveStartDate.split("T")[0];
+      const endDateStr = effectiveEndDate.split("T")[0];
+
+      orders = allOrders.filter((o) => {
         // Convert order's UTC date to IST and extract date string
         const orderDateIST = getISTDateString(new Date(o.orderDate));
         // Compare date strings: order date in IST should be within [startDate, endDate]
         return orderDateIST >= startDateStr && orderDateIST <= endDateStr;
       });
     }
-    
+
     // Calculate previous period for comparison (same duration, shifted back)
     let previousOrders: any[] = [];
     if (start && end && effectiveStartDate && effectiveEndDate) {
-      const startDateStr = effectiveStartDate.split('T')[0];
-      const endDateStr = effectiveEndDate.split('T')[0];
-      
+      const startDateStr = effectiveStartDate.split("T")[0];
+      const endDateStr = effectiveEndDate.split("T")[0];
+
       // Calculate number of days in range
-      const startParts = startDateStr.split('-').map(Number);
-      const endParts = endDateStr.split('-').map(Number);
-      const startMs = new Date(startParts[0], startParts[1] - 1, startParts[2]).getTime();
-      const endMs = new Date(endParts[0], endParts[1] - 1, endParts[2]).getTime();
-      const rangeDays = Math.ceil((endMs - startMs) / (1000 * 60 * 60 * 24)) + 1;
-      
+      const startParts = startDateStr.split("-").map(Number);
+      const endParts = endDateStr.split("-").map(Number);
+      const startMs = new Date(
+        startParts[0],
+        startParts[1] - 1,
+        startParts[2],
+      ).getTime();
+      const endMs = new Date(
+        endParts[0],
+        endParts[1] - 1,
+        endParts[2],
+      ).getTime();
+      const rangeDays =
+        Math.ceil((endMs - startMs) / (1000 * 60 * 60 * 24)) + 1;
+
       // Previous period ends day before start, same duration
       const prevEnd = new Date(startMs - 24 * 60 * 60 * 1000);
-      const prevStart = new Date(prevEnd.getTime() - (rangeDays - 1) * 24 * 60 * 60 * 1000);
-      const prevStartStr = prevStart.toISOString().split('T')[0];
-      const prevEndStr = prevEnd.toISOString().split('T')[0];
-      
-      previousOrders = allOrders.filter(o => {
+      const prevStart = new Date(
+        prevEnd.getTime() - (rangeDays - 1) * 24 * 60 * 60 * 1000,
+      );
+      const prevStartStr = prevStart.toISOString().split("T")[0];
+      const prevEndStr = prevEnd.toISOString().split("T")[0];
+
+      previousOrders = allOrders.filter((o) => {
         const orderDateIST = getISTDateString(new Date(o.orderDate));
         return orderDateIST >= prevStartStr && orderDateIST <= prevEndStr;
       });
     }
-    
+
     // Calculate number of days in date range for run rates
     let daysInRange = 30; // default fallback
-    
+
     // Detect "All time" mode: when sentinel dates 1970-01-01 to 2099-12-31 are used
-    const isAllTimeMode = startDate?.includes('1970-01-01') || endDate?.includes('2099-12-31');
-    
+    const isAllTimeMode =
+      startDate?.includes("1970-01-01") || endDate?.includes("2099-12-31");
+
     if (isAllTimeMode && orders.length > 0) {
       // "All time" mode - calculate from actual order history instead of sentinel dates
-      const orderDates = orders.map(o => new Date(o.orderDate).getTime());
+      const orderDates = orders.map((o) => new Date(o.orderDate).getTime());
       const firstOrderTime = Math.min(...orderDates);
       const lastOrderTime = Math.max(...orderDates);
-      daysInRange = Math.max(1, Math.ceil((lastOrderTime - firstOrderTime) / (1000 * 60 * 60 * 24)) + 1);
+      daysInRange = Math.max(
+        1,
+        Math.ceil((lastOrderTime - firstOrderTime) / (1000 * 60 * 60 * 24)) + 1,
+      );
     } else if (effectiveStartDate && effectiveEndDate) {
       // Use effective dates (clamped by paywall) for accurate day count
-      const startDateStr = effectiveStartDate.split('T')[0];
-      const endDateStr = effectiveEndDate.split('T')[0];
-      const startParts = startDateStr.split('-').map(Number);
-      const endParts = endDateStr.split('-').map(Number);
-      const startMs = new Date(startParts[0], startParts[1] - 1, startParts[2]).getTime();
-      const endMs = new Date(endParts[0], endParts[1] - 1, endParts[2]).getTime();
+      const startDateStr = effectiveStartDate.split("T")[0];
+      const endDateStr = effectiveEndDate.split("T")[0];
+      const startParts = startDateStr.split("-").map(Number);
+      const endParts = endDateStr.split("-").map(Number);
+      const startMs = new Date(
+        startParts[0],
+        startParts[1] - 1,
+        startParts[2],
+      ).getTime();
+      const endMs = new Date(
+        endParts[0],
+        endParts[1] - 1,
+        endParts[2],
+      ).getTime();
       // Add 1 to include both start and end days (inclusive range)
-      daysInRange = Math.max(1, Math.ceil((endMs - startMs) / (1000 * 60 * 60 * 24)) + 1);
+      daysInRange = Math.max(
+        1,
+        Math.ceil((endMs - startMs) / (1000 * 60 * 60 * 24)) + 1,
+      );
     } else if (orders.length > 0) {
       // Fallback for any other "all time" scenario
-      const orderDates = orders.map(o => new Date(o.orderDate).getTime());
+      const orderDates = orders.map((o) => new Date(o.orderDate).getTime());
       const firstOrderTime = Math.min(...orderDates);
       const lastOrderTime = Math.max(...orderDates);
-      daysInRange = Math.max(1, Math.ceil((lastOrderTime - firstOrderTime) / (1000 * 60 * 60 * 24)) + 1);
+      daysInRange = Math.max(
+        1,
+        Math.ceil((lastOrderTime - firstOrderTime) / (1000 * 60 * 60 * 24)) + 1,
+      );
     }
-    
+
     // Separate cancelled orders - Shopify excludes cancelled from Total Sales and Order count
-    const nonCancelledOrders = orders.filter(o => o.status.toLowerCase() !== "cancelled");
-    const cancelledOrders = orders.filter(o => o.status.toLowerCase() === "cancelled");
-    
-    const deliveredOrders = orders.filter(o => o.status.toLowerCase() === "delivered");
-    const rtoOrders = orders.filter(o => o.status.toLowerCase() === "rto");
-    const lostOrders = orders.filter(o => o.status.toLowerCase() === "lost");
-    const inTransitOrders = orders.filter(o => o.status.toLowerCase() === "in transit");
-    const ndrOrders = orders.filter(o => o.status.toLowerCase() === "ndr");
-    const createdOrders = orders.filter(o => o.status.toLowerCase() === "created");
-    const manifestedOrders = orders.filter(o => o.status.toLowerCase() === "manifested");
-    
+    const nonCancelledOrders = orders.filter(
+      (o) => o.status.toLowerCase() !== "cancelled",
+    );
+    const cancelledOrders = orders.filter(
+      (o) => o.status.toLowerCase() === "cancelled",
+    );
+
+    const deliveredOrders = orders.filter(
+      (o) => o.status.toLowerCase() === "delivered",
+    );
+    const rtoOrders = orders.filter((o) => o.status.toLowerCase() === "rto");
+    const lostOrders = orders.filter((o) => o.status.toLowerCase() === "lost");
+    const inTransitOrders = orders.filter(
+      (o) => o.status.toLowerCase() === "in transit",
+    );
+    const ndrOrders = orders.filter((o) => o.status.toLowerCase() === "ndr");
+    const createdOrders = orders.filter(
+      (o) => o.status.toLowerCase() === "created",
+    );
+    const manifestedOrders = orders.filter(
+      (o) => o.status.toLowerCase() === "manifested",
+    );
+
     const delivered = deliveredOrders.length;
     const rto = rtoOrders.length;
     const lost = lostOrders.length;
@@ -6955,21 +8656,27 @@ export async function registerRoutes(
     const ndr = ndrOrders.length;
     const created = createdOrders.length;
     const manifested = manifestedOrders.length;
-    
+
     // COD/Prepaid breakdown (using non-cancelled orders to match other metrics)
-    const codOrders = nonCancelledOrders.filter(o => {
-      const pm = (o.paymentMethod || '').toLowerCase();
-      return pm.includes('cod') || pm.includes('cash');
+    const codOrders = nonCancelledOrders.filter((o) => {
+      const pm = (o.paymentMethod || "").toLowerCase();
+      return pm.includes("cod") || pm.includes("cash");
     });
-    const prepaidOrders = nonCancelledOrders.filter(o => {
-      const pm = (o.paymentMethod || '').toLowerCase();
-      return !pm.includes('cod') && !pm.includes('cash');
+    const prepaidOrders = nonCancelledOrders.filter((o) => {
+      const pm = (o.paymentMethod || "").toLowerCase();
+      return !pm.includes("cod") && !pm.includes("cash");
     });
     const codCount = codOrders.length;
     const prepaidCount = prepaidOrders.length;
-    const codPercent = nonCancelledOrders.length > 0 ? Math.round((codCount / nonCancelledOrders.length) * 100) : 0;
-    const prepaidPercent = nonCancelledOrders.length > 0 ? Math.round((prepaidCount / nonCancelledOrders.length) * 100) : 0;
-    
+    const codPercent =
+      nonCancelledOrders.length > 0
+        ? Math.round((codCount / nonCancelledOrders.length) * 100)
+        : 0;
+    const prepaidPercent =
+      nonCancelledOrders.length > 0
+        ? Math.round((prepaidCount / nonCancelledOrders.length) * 100)
+        : 0;
+
     // REVENUE METRICS (Matching Shopify Analytics exactly):
     // All metrics from NON-CANCELLED orders only to match Shopify analytics
     //
@@ -6980,24 +8687,35 @@ export async function registerRoutes(
     // - Net Sales = Gross Sales - Discounts - Returns
     // - Taxes = total tax collected
     // - Total Sales = Net Sales + Taxes (final amount)
-    
+
     // Calculate totals from non-cancelled orders
-    const totalTax = nonCancelledOrders.reduce((acc, o) => acc + Number(o.totalTax || 0), 0);
-    const totalShippingRevenue = nonCancelledOrders.reduce((acc, o) => acc + Number(o.totalShippingPrice || 0), 0);
-    
+    const totalTax = nonCancelledOrders.reduce(
+      (acc, o) => acc + Number(o.totalTax || 0),
+      0,
+    );
+    const totalShippingRevenue = nonCancelledOrders.reduce(
+      (acc, o) => acc + Number(o.totalShippingPrice || 0),
+      0,
+    );
+
     // Calculate cancelled revenue FIRST (orders cancelled on this date by cancelled_at timestamp)
     // Shopify's "Returns" are counted based on when the cancellation/refund happened, not when order was placed
     // Returns net returns (product value without tax) and taxes returned separately to match Shopify's breakdown
     let netReturns = 0;
     let taxesReturned = 0;
     if (effectiveStartDate && effectiveEndDate) {
-      const startDateStr = effectiveStartDate.split('T')[0];
-      const endDateStr = effectiveEndDate.split('T')[0];
-      const cancelledResult = await storage.getCancelledRevenueByCancellationDate(storeId, startDateStr, endDateStr);
+      const startDateStr = effectiveStartDate.split("T")[0];
+      const endDateStr = effectiveEndDate.split("T")[0];
+      const cancelledResult =
+        await storage.getCancelledRevenueByCancellationDate(
+          storeId,
+          startDateStr,
+          endDateStr,
+        );
       netReturns = cancelledResult.netReturns;
       taxesReturned = cancelledResult.taxesReturned;
     }
-    
+
     // Calculate metrics per order (gross sales and discounts) from non-cancelled orders
     // Shopify's formula (for tax-inclusive stores like India):
     // Gross Sales = sum of (subtotal - tax + discounts) = product prices before discounts, excluding taxes
@@ -7006,62 +8724,65 @@ export async function registerRoutes(
     let grossSales = 0;
     let totalDiscounts = 0;
     let netSales = 0;
-    
+
     for (const o of nonCancelledOrders) {
       const subtotalVal = Number(o.subtotalPrice || 0);
       const sellingVal = Number(o.sellingPrice || 0);
       const subtotal = subtotalVal > 0 ? subtotalVal : sellingVal;
       const discounts = Number(o.totalDiscounts || 0);
       const tax = Number(o.totalTax || 0);
-      
+
       // Gross sales = subtotal + discounts - tax (for tax-inclusive stores, subtotal includes tax)
       // This gives us product prices before discounts, excluding taxes (matches Shopify)
       const orderGross = subtotal + discounts - tax;
       grossSales += orderGross;
-      
+
       totalDiscounts += discounts;
-      
+
       // Net sales for this order = gross - discounts (returns subtracted at the end)
       netSales += orderGross - discounts;
     }
-    
+
     // Subtract net returns from net sales (Shopify counts cancellations as "Returns")
     // This matches Shopify's formula: Net Sales = Gross Sales - Discounts - Returns
     // Note: netReturns excludes taxes (matches Shopify's "Returns" line exactly)
     netSales = netSales - netReturns;
-    
+
     // totalReturns = netReturns (matches Shopify's "Returns" line which excludes taxes)
     // cancelledRevenue includes both netReturns + taxesReturned for reference
     const totalReturns = netReturns;
     const cancelledRevenue = netReturns + taxesReturned;
-    
+
     // Adjust taxes: Shopify's "Taxes" line = taxes from orders - taxes returned
     // This ensures the Taxes line matches Shopify exactly
     const adjustedTax = totalTax - taxesReturned;
-    
+
     // Total Sales = Net Sales + Adjusted Taxes (final amount matching Shopify's "Total sales" card)
     const totalSalesShopify = netSales + adjustedTax;
-    
+
     // Total Orders = All orders (including cancelled) to match Orders page
     const totalOrders = orders.length;
-    
+
     // Non-cancelled orders count (for reference)
     const activeOrders = nonCancelledOrders.length;
-    
+
     // Legacy: Total Sales (now using Shopify's formula)
     const totalSales = totalSalesShopify;
-    
+
     // Net Revenue = Total Sales (matching Shopify's "Total sales" card)
     // Total Sales = subtotal - refunds + shipping (tax already in subtotal for tax-inclusive stores)
     // This is what customers actually pay for their orders
     const netRevenue = totalSalesShopify;
-    
+
     // Delivered Revenue = only delivered orders
-    const deliveredRevenue = deliveredOrders.reduce((acc, o) => acc + Number(o.sellingPrice), 0);
-    
+    const deliveredRevenue = deliveredOrders.reduce(
+      (acc, o) => acc + Number(o.sellingPrice),
+      0,
+    );
+
     // Keep revenue for backward compatibility (same as deliveredRevenue)
     const revenue = deliveredRevenue;
-    
+
     // Profit from delivered orders ONLY
     // profit = selling_price - cogs - shipping_cost - ad_cost
     const profit = deliveredOrders.reduce((acc, o) => {
@@ -7069,16 +8790,25 @@ export async function registerRoutes(
       const cogs = Number(o.cogs || 0);
       const shippingCost = Number(o.shippingCost);
       const adCost = Number(o.adCost);
-      return acc + calculateOrderProfit("delivered", sellingPrice, cogs, shippingCost, adCost);
+      return (
+        acc +
+        calculateOrderProfit(
+          "delivered",
+          sellingPrice,
+          cogs,
+          shippingCost,
+          adCost,
+        )
+      );
     }, 0);
-    
+
     // Loss from RTO orders (shipping + ad cost - product returned)
     const rtoLoss = rtoOrders.reduce((acc, o) => {
       const shippingCost = Number(o.shippingCost);
       const adCost = Number(o.adCost);
       return acc + shippingCost + adCost;
     }, 0);
-    
+
     // Loss from Lost orders (COGS + shipping + ad cost - product is gone)
     const lostLoss = lostOrders.reduce((acc, o) => {
       const cogs = Number(o.cogs || 0);
@@ -7086,9 +8816,9 @@ export async function registerRoutes(
       const adCost = Number(o.adCost);
       return acc + cogs + shippingCost + adCost;
     }, 0);
-    
+
     const loss = rtoLoss + lostLoss;
-    
+
     // Unutilized Costs: sunk costs that haven't resulted in delivery or RTO yet
     // Created orders: only ad cost invested (order not yet shipped)
     // The ad spend brought the customer, but shipping hasn't happened yet
@@ -7096,33 +8826,42 @@ export async function registerRoutes(
       const adCost = Number(o.adCost);
       return acc + adCost; // Created: only ad cost invested
     }, 0);
-    
+
     // Cancelled orders: only ad cost (order never shipped)
     const cancelledUnused = cancelledOrders.reduce((acc, o) => {
       const adCost = Number(o.adCost);
       return acc + adCost;
     }, 0);
-    
+
     // Other non-finalized orders (shipped but incomplete): shipping + ad costs
-    const otherNonFinalizedOrders = [...inTransitOrders, ...ndrOrders, ...manifestedOrders];
+    const otherNonFinalizedOrders = [
+      ...inTransitOrders,
+      ...ndrOrders,
+      ...manifestedOrders,
+    ];
     const otherUnused = otherNonFinalizedOrders.reduce((acc, o) => {
       const shippingCost = Number(o.shippingCost);
       const adCost = Number(o.adCost);
       return acc + shippingCost + adCost;
     }, 0);
-    
+
     const unutilizedCosts = createdUnused + cancelledUnused + otherUnused;
-    
+
     // Pipeline Investment: COGS + Shipping + Ad Cost for incomplete orders
     // Incomplete orders = In Transit + NDR + Created + Manifested (not yet Delivered or RTO)
-    const incompleteOrders = [...inTransitOrders, ...ndrOrders, ...createdOrders, ...manifestedOrders];
+    const incompleteOrders = [
+      ...inTransitOrders,
+      ...ndrOrders,
+      ...createdOrders,
+      ...manifestedOrders,
+    ];
     const pipelineInvestment = incompleteOrders.reduce((acc, o) => {
       const cogs = Number(o.cogs || 0);
       const shippingCost = Number(o.shippingCost || 0);
       const adCost = Number(o.adCost || 0);
       return acc + cogs + shippingCost + adCost;
     }, 0);
-    
+
     // Average Order Value (AOV) - Shopify's formula: (Gross Sales - Discounts) / Non-Cancelled Orders
     // This excludes post-order adjustments (returns) per Shopify's methodology
     // For tax-inclusive stores (India), subtotal includes taxes, so we subtract them
@@ -7136,115 +8875,184 @@ export async function registerRoutes(
       // Gross = subtotal + discounts - tax (for tax-inclusive stores, subtotal already has tax)
       return acc + subtotal + discounts - tax;
     }, 0);
-    
-    const aov = activeOrders > 0 ? (aovGross - totalDiscounts) / activeOrders : 0;
-    
+
+    const aov =
+      activeOrders > 0 ? (aovGross - totalDiscounts) / activeOrders : 0;
+
     // ACTUAL Meta Ad Spend from ad_spend table (synced from connected Meta accounts)
     // This is the real ad spend from Facebook, not the distributed per-order cost
     let actualMetaAdSpend = 0;
     let prevActualMetaAdSpend = 0;
-    
+
     if (start && end) {
       // Fetch actual Meta spend for the selected date range
       actualMetaAdSpend = await storage.getTotalAdSpend(storeId, start, end);
-      
+
       // Fetch previous period's Meta spend for comparison
-      const rangeDays = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+      const rangeDays = Math.ceil(
+        (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24),
+      );
       const prevEnd = new Date(start);
       prevEnd.setMilliseconds(-1);
       const prevStart = new Date(prevEnd);
       prevStart.setDate(prevStart.getDate() - rangeDays + 1);
       prevStart.setHours(0, 0, 0, 0);
-      prevActualMetaAdSpend = await storage.getTotalAdSpend(storeId, prevStart, prevEnd);
+      prevActualMetaAdSpend = await storage.getTotalAdSpend(
+        storeId,
+        prevStart,
+        prevEnd,
+      );
     } else {
       // All time - get all ad spend
-      const allTimeStart = new Date('2020-01-01');
+      const allTimeStart = new Date("2020-01-01");
       const allTimeEnd = new Date();
-      actualMetaAdSpend = await storage.getTotalAdSpend(storeId, allTimeStart, allTimeEnd);
+      actualMetaAdSpend = await storage.getTotalAdSpend(
+        storeId,
+        allTimeStart,
+        allTimeEnd,
+      );
     }
-    
+
     // Use actual Meta spend if available, otherwise fall back to per-order calculated spend
-    const orderBasedAdSpend = deliveredOrders.reduce((acc, o) => acc + Number(o.adCost), 0);
-    const totalAdSpend = actualMetaAdSpend > 0 ? actualMetaAdSpend : orderBasedAdSpend;
-    
+    const orderBasedAdSpend = deliveredOrders.reduce(
+      (acc, o) => acc + Number(o.adCost),
+      0,
+    );
+    const totalAdSpend =
+      actualMetaAdSpend > 0 ? actualMetaAdSpend : orderBasedAdSpend;
+
     // ROAS (Return on Ad Spend) - Net Revenue / Actual Meta Spend
     // Using Net Revenue (total order value from non-cancelled orders) for accurate ROAS
     const roas = totalAdSpend > 0 ? netRevenue / totalAdSpend : 0;
-    const prevRoas = prevActualMetaAdSpend > 0 ? (previousOrders.reduce((acc, o) => {
-      if (o.status.toLowerCase() !== 'cancelled') {
-        const subtotalVal = Number(o.subtotalPrice || 0);
-        const sellingVal = Number(o.sellingPrice || 0);
-        return acc + (subtotalVal > 0 ? subtotalVal : sellingVal);
-      }
-      return acc;
-    }, 0) / prevActualMetaAdSpend) : 0;
-    
+    const prevRoas =
+      prevActualMetaAdSpend > 0
+        ? previousOrders.reduce((acc, o) => {
+            if (o.status.toLowerCase() !== "cancelled") {
+              const subtotalVal = Number(o.subtotalPrice || 0);
+              const sellingVal = Number(o.sellingPrice || 0);
+              return acc + (subtotalVal > 0 ? subtotalVal : sellingVal);
+            }
+            return acc;
+          }, 0) / prevActualMetaAdSpend
+        : 0;
+
     // Total ad spend including RTO (for loss calculations)
     const countedOrders = [...deliveredOrders, ...rtoOrders];
-    
+
     // Delivery rate = delivered / (delivered + rto + lost) * 100
     const deliveryDenominator = delivered + rto + lost;
-    const deliveryRate = deliveryDenominator > 0 ? (delivered / deliveryDenominator) * 100 : 0;
-    
+    const deliveryRate =
+      deliveryDenominator > 0 ? (delivered / deliveryDenominator) * 100 : 0;
+
     // Average profit per delivered order
     const profitPerDelivered = delivered > 0 ? profit / delivered : 0;
-    
+
     // Net profit = Delivered Profit - RTO Loss (without pipeline costs)
     // Pipeline costs are shown separately and only deducted in Conservative Mode on frontend
     const netProfit = profit - loss;
-    
+
     // Average net profit per order (total orders)
     const profitPerOrder = totalOrders > 0 ? netProfit / totalOrders : 0;
-    
+
     // Total COGS from delivered orders only
-    const totalCogs = deliveredOrders.reduce((acc, o) => acc + Number(o.cogs), 0);
-    
+    const totalCogs = deliveredOrders.reduce(
+      (acc, o) => acc + Number(o.cogs),
+      0,
+    );
+
     // Delivered orders shipping cost (for profit breakdown waterfall)
-    const deliveredShipping = deliveredOrders.reduce((acc, o) => acc + Number(o.shippingCost), 0);
-    
+    const deliveredShipping = deliveredOrders.reduce(
+      (acc, o) => acc + Number(o.shippingCost),
+      0,
+    );
+
     // Delivered orders ad cost (for profit breakdown waterfall)
-    const deliveredAdCost = deliveredOrders.reduce((acc, o) => acc + Number(o.adCost), 0);
-    
+    const deliveredAdCost = deliveredOrders.reduce(
+      (acc, o) => acc + Number(o.adCost),
+      0,
+    );
+
     // Total Shipping Cost from all orders (for reference)
-    const totalShipping = orders.reduce((acc, o) => acc + Number(o.shippingCost), 0);
-    
+    const totalShipping = orders.reduce(
+      (acc, o) => acc + Number(o.shippingCost),
+      0,
+    );
+
     // Inventory Stuck in Cycle: COGS of shipped but incomplete orders (Manifested, In Transit, NDR)
-    const shippedIncompleteOrders = [...manifestedOrders, ...inTransitOrders, ...ndrOrders];
-    const inventoryStuckInCycle = shippedIncompleteOrders.reduce((acc, o) => acc + Number(o.cogs || 0), 0);
-    
+    const shippedIncompleteOrders = [
+      ...manifestedOrders,
+      ...inTransitOrders,
+      ...ndrOrders,
+    ];
+    const inventoryStuckInCycle = shippedIncompleteOrders.reduce(
+      (acc, o) => acc + Number(o.cogs || 0),
+      0,
+    );
+
     // State-wise delivery analytics with profit
-    const stateDeliveryMap = new Map<string, { delivered: number; rto: number; ndr: number; lost: number; total: number; profit: number; loss: number }>();
-    const finalizedOrders = [...deliveredOrders, ...rtoOrders, ...lostOrders, ...ndrOrders];
-    finalizedOrders.forEach((o: any) => {
-      let state = o.customerState || '';
-      if (!state) {
-        const customer = o.customer || '';
-        const stateMatch = customer.match(/(?:,\s*)([A-Za-z\s]+)(?:\s*-?\s*\d{6})?$/);
-        state = stateMatch ? stateMatch[1].trim() : 'Unknown';
+    const stateDeliveryMap = new Map<
+      string,
+      {
+        delivered: number;
+        rto: number;
+        ndr: number;
+        lost: number;
+        total: number;
+        profit: number;
+        loss: number;
       }
-      if (state.length < 2) state = 'Unknown';
-      
-      const current = stateDeliveryMap.get(state) || { delivered: 0, rto: 0, ndr: 0, lost: 0, total: 0, profit: 0, loss: 0 };
-      if (o.status.toLowerCase() === 'delivered') {
+    >();
+    const finalizedOrders = [
+      ...deliveredOrders,
+      ...rtoOrders,
+      ...lostOrders,
+      ...ndrOrders,
+    ];
+    finalizedOrders.forEach((o: any) => {
+      let state = o.customerState || "";
+      if (!state) {
+        const customer = o.customer || "";
+        const stateMatch = customer.match(
+          /(?:,\s*)([A-Za-z\s]+)(?:\s*-?\s*\d{6})?$/,
+        );
+        state = stateMatch ? stateMatch[1].trim() : "Unknown";
+      }
+      if (state.length < 2) state = "Unknown";
+
+      const current = stateDeliveryMap.get(state) || {
+        delivered: 0,
+        rto: 0,
+        ndr: 0,
+        lost: 0,
+        total: 0,
+        profit: 0,
+        loss: 0,
+      };
+      if (o.status.toLowerCase() === "delivered") {
         current.delivered += 1;
-        const orderProfit = Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost);
+        const orderProfit =
+          Number(o.sellingPrice) -
+          Number(o.cogs || 0) -
+          Number(o.shippingCost) -
+          Number(o.adCost);
         current.profit += orderProfit;
-      } else if (o.status.toLowerCase() === 'rto') {
+      } else if (o.status.toLowerCase() === "rto") {
         current.rto += 1;
         const orderLoss = Number(o.shippingCost) + Number(o.adCost);
         current.loss += orderLoss;
-      } else if (o.status.toLowerCase() === 'ndr') {
+      } else if (o.status.toLowerCase() === "ndr") {
         current.ndr += 1;
         // NDR orders have no profit/loss yet - still in delivery attempts
-      } else if (o.status.toLowerCase() === 'lost') {
+      } else if (o.status.toLowerCase() === "lost") {
         current.lost += 1;
-        const orderLoss = Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost);
+        const orderLoss =
+          Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost);
         current.loss += orderLoss;
       }
       current.total += 1;
       stateDeliveryMap.set(state, current);
     });
-    
+
     const stateWiseDeliveryAll = Array.from(stateDeliveryMap.entries())
       .map(([state, data]) => ({
         state,
@@ -7253,50 +9061,86 @@ export async function registerRoutes(
         ndr: data.ndr,
         lost: data.lost,
         total: data.total,
-        deliveryRate: (data.delivered + data.rto) > 0 ? (data.delivered / (data.delivered + data.rto)) * 100 : 0,
-        rtoRate: (data.delivered + data.rto) > 0 ? (data.rto / (data.delivered + data.rto)) * 100 : 0,
+        deliveryRate:
+          data.delivered + data.rto > 0
+            ? (data.delivered / (data.delivered + data.rto)) * 100
+            : 0,
+        rtoRate:
+          data.delivered + data.rto > 0
+            ? (data.rto / (data.delivered + data.rto)) * 100
+            : 0,
         ndrRate: data.total > 0 ? (data.ndr / data.total) * 100 : 0,
         lostRate: data.total > 0 ? (data.lost / data.total) * 100 : 0,
         profit: data.profit,
         loss: data.loss,
-        netProfit: data.profit - data.loss
+        netProfit: data.profit - data.loss,
       }))
       .sort((a, b) => b.total - a.total);
-    
+
     const stateWiseDelivery = stateWiseDeliveryAll.slice(0, 8); // Top 8 for dashboard
-    
+
     // Product-wise delivery analytics with profit
-    const productDeliveryMap = new Map<string, { name: string; image: string; delivered: number; rto: number; ndr: number; lost: number; total: number; profit: number; loss: number }>();
+    const productDeliveryMap = new Map<
+      string,
+      {
+        name: string;
+        image: string;
+        delivered: number;
+        rto: number;
+        ndr: number;
+        lost: number;
+        total: number;
+        profit: number;
+        loss: number;
+      }
+    >();
     finalizedOrders.forEach((o: any) => {
       const items = o.items || [];
       const itemCount = items.length || 1;
       const statusLower = o.status.toLowerCase();
-      const orderProfit = statusLower === 'delivered' 
-        ? (Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost)) / itemCount
-        : 0;
+      const orderProfit =
+        statusLower === "delivered"
+          ? (Number(o.sellingPrice) -
+              Number(o.cogs || 0) -
+              Number(o.shippingCost) -
+              Number(o.adCost)) /
+            itemCount
+          : 0;
       let orderLoss = 0;
-      if (statusLower === 'rto') {
+      if (statusLower === "rto") {
         orderLoss = (Number(o.shippingCost) + Number(o.adCost)) / itemCount;
-      } else if (statusLower === 'lost') {
-        orderLoss = (Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost)) / itemCount;
+      } else if (statusLower === "lost") {
+        orderLoss =
+          (Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost)) /
+          itemCount;
       }
-      
+
       items.forEach((item: any) => {
-        const productId = item.productId || item.name || 'Unknown';
-        const productName = item.name || 'Unknown Product';
-        const productImage = item.image || '';
-        
-        const current = productDeliveryMap.get(productId) || { name: productName, image: productImage, delivered: 0, rto: 0, ndr: 0, lost: 0, total: 0, profit: 0, loss: 0 };
-        if (statusLower === 'delivered') {
+        const productId = item.productId || item.name || "Unknown";
+        const productName = item.name || "Unknown Product";
+        const productImage = item.image || "";
+
+        const current = productDeliveryMap.get(productId) || {
+          name: productName,
+          image: productImage,
+          delivered: 0,
+          rto: 0,
+          ndr: 0,
+          lost: 0,
+          total: 0,
+          profit: 0,
+          loss: 0,
+        };
+        if (statusLower === "delivered") {
           current.delivered += 1;
           current.profit += orderProfit;
-        } else if (statusLower === 'rto') {
+        } else if (statusLower === "rto") {
           current.rto += 1;
           current.loss += orderLoss;
-        } else if (statusLower === 'ndr') {
+        } else if (statusLower === "ndr") {
           current.ndr += 1;
           // NDR orders have no profit/loss yet
-        } else if (statusLower === 'lost') {
+        } else if (statusLower === "lost") {
           current.lost += 1;
           current.loss += orderLoss;
         }
@@ -7305,7 +9149,7 @@ export async function registerRoutes(
         productDeliveryMap.set(productId, current);
       });
     });
-    
+
     const productWiseDeliveryAll = Array.from(productDeliveryMap.entries())
       .map(([productId, data]) => ({
         productId,
@@ -7316,38 +9160,59 @@ export async function registerRoutes(
         ndr: data.ndr,
         lost: data.lost,
         total: data.total,
-        deliveryRate: (data.delivered + data.rto) > 0 ? (data.delivered / (data.delivered + data.rto)) * 100 : 0,
-        rtoRate: (data.delivered + data.rto) > 0 ? (data.rto / (data.delivered + data.rto)) * 100 : 0,
+        deliveryRate:
+          data.delivered + data.rto > 0
+            ? (data.delivered / (data.delivered + data.rto)) * 100
+            : 0,
+        rtoRate:
+          data.delivered + data.rto > 0
+            ? (data.rto / (data.delivered + data.rto)) * 100
+            : 0,
         ndrRate: data.total > 0 ? (data.ndr / data.total) * 100 : 0,
         lostRate: data.total > 0 ? (data.lost / data.total) * 100 : 0,
         profit: data.profit,
         loss: data.loss,
-        netProfit: data.profit - data.loss
+        netProfit: data.profit - data.loss,
       }))
       .sort((a, b) => b.total - a.total);
-    
+
     const productWiseDelivery = productWiseDeliveryAll.slice(0, 8); // Top 8 for dashboard
 
     // Courier-wise performance grouping
-    const courierDeliveryMap = new Map<string, { delivered: number; rto: number; ndr: number; lost: number; total: number }>();
+    const courierDeliveryMap = new Map<
+      string,
+      {
+        delivered: number;
+        rto: number;
+        ndr: number;
+        lost: number;
+        total: number;
+      }
+    >();
     orders.forEach((o: any) => {
-      const courier = o.trackingCompany || 'Not Assigned';
+      const courier = o.trackingCompany || "Not Assigned";
       const statusLower = o.status.toLowerCase();
-      
-      const current = courierDeliveryMap.get(courier) || { delivered: 0, rto: 0, ndr: 0, lost: 0, total: 0 };
-      if (statusLower === 'delivered') {
+
+      const current = courierDeliveryMap.get(courier) || {
+        delivered: 0,
+        rto: 0,
+        ndr: 0,
+        lost: 0,
+        total: 0,
+      };
+      if (statusLower === "delivered") {
         current.delivered += 1;
-      } else if (statusLower === 'rto') {
+      } else if (statusLower === "rto") {
         current.rto += 1;
-      } else if (statusLower === 'ndr') {
+      } else if (statusLower === "ndr") {
         current.ndr += 1;
-      } else if (statusLower === 'lost') {
+      } else if (statusLower === "lost") {
         current.lost += 1;
       }
       current.total += 1;
       courierDeliveryMap.set(courier, current);
     });
-    
+
     const courierWiseDeliveryAll = Array.from(courierDeliveryMap.entries())
       .map(([courier, data]) => ({
         courier,
@@ -7356,32 +9221,51 @@ export async function registerRoutes(
         ndr: data.ndr,
         lost: data.lost,
         total: data.total,
-        deliveryRate: (data.delivered + data.rto) > 0 ? (data.delivered / (data.delivered + data.rto)) * 100 : 0,
-        rtoRate: (data.delivered + data.rto) > 0 ? (data.rto / (data.delivered + data.rto)) * 100 : 0,
+        deliveryRate:
+          data.delivered + data.rto > 0
+            ? (data.delivered / (data.delivered + data.rto)) * 100
+            : 0,
+        rtoRate:
+          data.delivered + data.rto > 0
+            ? (data.rto / (data.delivered + data.rto)) * 100
+            : 0,
       }))
       .sort((a, b) => b.total - a.total);
-    
+
     // Run Rate Calculations
     const dailyOrdersRunRate = daysInRange > 0 ? totalOrders / daysInRange : 0;
     const dailySalesRunRate = daysInRange > 0 ? grossSales / daysInRange : 0;
-    
+
     // Calculate previous period metrics for comparison
-    const calculateChange = (current: number, previous: number): number | null => {
+    const calculateChange = (
+      current: number,
+      previous: number,
+    ): number | null => {
       if (!previous || previous === 0) return null;
       return ((current - previous) / previous) * 100;
     };
-    
+
     let comparisons: any = {};
     if (previousOrders.length > 0) {
       // Previous period calculations
-      const prevNonCancelled = previousOrders.filter(o => o.status.toLowerCase() !== "cancelled");
-      const prevCancelled = previousOrders.filter(o => o.status.toLowerCase() === "cancelled");
-      const prevDelivered = previousOrders.filter(o => o.status.toLowerCase() === "delivered");
-      const prevRto = previousOrders.filter(o => o.status.toLowerCase() === "rto");
-      const prevIncomplete = previousOrders.filter(o => 
-        ['in transit', 'ndr', 'created', 'manifested'].includes(o.status.toLowerCase())
+      const prevNonCancelled = previousOrders.filter(
+        (o) => o.status.toLowerCase() !== "cancelled",
       );
-      
+      const prevCancelled = previousOrders.filter(
+        (o) => o.status.toLowerCase() === "cancelled",
+      );
+      const prevDelivered = previousOrders.filter(
+        (o) => o.status.toLowerCase() === "delivered",
+      );
+      const prevRto = previousOrders.filter(
+        (o) => o.status.toLowerCase() === "rto",
+      );
+      const prevIncomplete = previousOrders.filter((o) =>
+        ["in transit", "ndr", "created", "manifested"].includes(
+          o.status.toLowerCase(),
+        ),
+      );
+
       // Previous Gross Sales (ALL orders including cancelled)
       const prevGrossSales = previousOrders.reduce((acc, o) => {
         const subtotalVal = Number(o.subtotalPrice || 0);
@@ -7390,7 +9274,7 @@ export async function registerRoutes(
         const discounts = Number(o.totalDiscounts || 0);
         return acc + subtotal + discounts;
       }, 0);
-      
+
       // Previous Cancelled Revenue
       const prevCancelledRevenue = prevCancelled.reduce((acc, o) => {
         const subtotalVal = Number(o.subtotalPrice || 0);
@@ -7399,38 +9283,52 @@ export async function registerRoutes(
         const discounts = Number(o.totalDiscounts || 0);
         return acc + subtotal + discounts;
       }, 0);
-      
+
       // Previous Net Sales = Gross - Cancelled
       const prevNetSales = prevGrossSales - prevCancelledRevenue;
-      
+
       // Previous Total Orders
       const prevTotalOrders = prevNonCancelled.length;
-      
+
       // Previous AOV
       const prevAov = prevTotalOrders > 0 ? prevNetSales / prevTotalOrders : 0;
-      
+
       // Previous Profit
       const prevProfit = prevDelivered.reduce((acc, o) => {
-        return acc + (Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost));
+        return (
+          acc +
+          (Number(o.sellingPrice) -
+            Number(o.cogs || 0) -
+            Number(o.shippingCost) -
+            Number(o.adCost))
+        );
       }, 0);
-      
+
       // Previous Loss
       const prevLoss = prevRto.reduce((acc, o) => {
         return acc + Number(o.shippingCost) + Number(o.adCost);
       }, 0);
-      
+
       // Previous Net Profit
       const prevNetProfit = prevProfit - prevLoss;
-      
+
       // Previous Delivery Rate
       const prevDeliveryDenom = prevDelivered.length + prevRto.length;
-      const prevDeliveryRate = prevDeliveryDenom > 0 ? (prevDelivered.length / prevDeliveryDenom) * 100 : 0;
-      
+      const prevDeliveryRate =
+        prevDeliveryDenom > 0
+          ? (prevDelivered.length / prevDeliveryDenom) * 100
+          : 0;
+
       // Previous Pipeline Investment
       const prevPipelineInvestment = prevIncomplete.reduce((acc, o) => {
-        return acc + Number(o.cogs || 0) + Number(o.shippingCost || 0) + Number(o.adCost || 0);
+        return (
+          acc +
+          Number(o.cogs || 0) +
+          Number(o.shippingCost || 0) +
+          Number(o.adCost || 0)
+        );
       }, 0);
-      
+
       // Calculate all comparisons
       comparisons = {
         grossSalesChange: calculateChange(grossSales, prevGrossSales),
@@ -7440,31 +9338,40 @@ export async function registerRoutes(
         profitChange: calculateChange(profit, prevProfit),
         netProfitChange: calculateChange(netProfit, prevNetProfit),
         deliveryRateChange: calculateChange(deliveryRate, prevDeliveryRate),
-        pipelineInvestmentChange: calculateChange(pipelineInvestment, prevPipelineInvestment),
-        dailyOrdersRunRateChange: calculateChange(dailyOrdersRunRate, prevTotalOrders > 0 ? prevTotalOrders / daysInRange : 0),
-        dailySalesRunRateChange: calculateChange(dailySalesRunRate, prevGrossSales > 0 ? prevGrossSales / daysInRange : 0),
+        pipelineInvestmentChange: calculateChange(
+          pipelineInvestment,
+          prevPipelineInvestment,
+        ),
+        dailyOrdersRunRateChange: calculateChange(
+          dailyOrdersRunRate,
+          prevTotalOrders > 0 ? prevTotalOrders / daysInRange : 0,
+        ),
+        dailySalesRunRateChange: calculateChange(
+          dailySalesRunRate,
+          prevGrossSales > 0 ? prevGrossSales / daysInRange : 0,
+        ),
       };
     }
-    
+
     res.json({
       // Shopify-matching metrics (primary)
       grossSales,
       netSales,
       totalOrders,
       aov,
-      
+
       // Run rates
       dailyOrdersRunRate,
       dailySalesRunRate,
       daysInRange,
-      
+
       // Legacy/backward compatibility
       totalSales,
       cancelledRevenue,
       netRevenue,
       deliveredRevenue,
       revenue, // backward compatibility
-      
+
       // Order status counts
       delivered,
       rto,
@@ -7475,17 +9382,17 @@ export async function registerRoutes(
       created,
       manifested,
       activeOrders, // non-cancelled orders
-      
+
       // COD/Prepaid breakdown
       codCount,
       prepaidCount,
       codPercent,
       prepaidPercent,
-      
+
       // Finalized vs Incomplete order counts
       finalized: delivered + rto + lost, // Orders with final delivery outcome
       incomplete: inTransit + ndr + created + manifested, // Orders still in process
-      
+
       // Profit metrics (Storevix logic)
       profit,
       loss,
@@ -7493,10 +9400,10 @@ export async function registerRoutes(
       pipelineInvestment,
       netProfit,
       totalAdSpend,
-      actualMetaAdSpend,  // Real Meta spend from connected accounts
-      prevActualMetaAdSpend,  // Previous period Meta spend for comparison
+      actualMetaAdSpend, // Real Meta spend from connected accounts
+      prevActualMetaAdSpend, // Previous period Meta spend for comparison
       roas,
-      prevRoas,  // Previous period ROAS for comparison
+      prevRoas, // Previous period ROAS for comparison
       deliveryRate,
       profitPerDelivered,
       profitPerOrder,
@@ -7506,21 +9413,21 @@ export async function registerRoutes(
       deliveredAdCost,
       totalShippingRevenue,
       totalDiscounts,
-      totalReturns,  // Matches Shopify's "Returns" line (net returns, excludes taxes)
+      totalReturns, // Matches Shopify's "Returns" line (net returns, excludes taxes)
       taxesReturned, // Taxes from returned orders (for transparency)
-      totalTax,  // Gross taxes collected (from non-cancelled orders)
-      adjustedTax,  // Net taxes = totalTax - taxesReturned (matches Shopify's "Taxes" line)
+      totalTax, // Gross taxes collected (from non-cancelled orders)
+      adjustedTax, // Net taxes = totalTax - taxesReturned (matches Shopify's "Taxes" line)
       cancelledRevenue, // Total cancelled order value including taxes (for reference)
       netSales, // Matches Shopify's "Net sales" line
       inventoryStuckInCycle,
-      
+
       // Analytics breakdowns
       stateWiseDelivery,
       productWiseDelivery,
       stateWiseDeliveryAll,
       productWiseDeliveryAll,
       courierWiseDeliveryAll,
-      
+
       // Comparisons with previous period
       comparisons,
     });
@@ -7531,39 +9438,50 @@ export async function registerRoutes(
     const storeId = parseInt(req.query.storeId as string);
     const startDate = req.query.startDate as string;
     const endDate = req.query.endDate as string;
-    
+
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
     }
-    
+
     try {
       const start = startDate ? new Date(startDate) : undefined;
       const end = endDate ? new Date(endDate) : undefined;
-      
+
       const kpis = await storage.getOrderKPIsSQL(storeId, start, end);
-      
+
       // Get actual Meta ad spend
       let actualMetaAdSpend = 0;
       if (start && end) {
         actualMetaAdSpend = await storage.getTotalAdSpend(storeId, start, end);
       } else {
-        const allTimeStart = new Date('2020-01-01');
+        const allTimeStart = new Date("2020-01-01");
         const allTimeEnd = new Date();
-        actualMetaAdSpend = await storage.getTotalAdSpend(storeId, allTimeStart, allTimeEnd);
+        actualMetaAdSpend = await storage.getTotalAdSpend(
+          storeId,
+          allTimeStart,
+          allTimeEnd,
+        );
       }
-      
-      const totalAdSpend = actualMetaAdSpend > 0 ? actualMetaAdSpend : kpis.totalAdCost;
+
+      const totalAdSpend =
+        actualMetaAdSpend > 0 ? actualMetaAdSpend : kpis.totalAdCost;
       const roas = totalAdSpend > 0 ? kpis.netRevenue / totalAdSpend : 0;
-      
+
       res.json({
         ...kpis,
         totalAdSpend,
         actualMetaAdSpend,
         roas,
-        profitPerDelivered: kpis.deliveredCount > 0 ? kpis.deliveredProfit / kpis.deliveredCount : 0,
-        profitPerOrder: kpis.totalOrders > 0 ? kpis.netProfit / kpis.totalOrders : 0,
-        dailyOrdersRunRate: kpis.daysInRange > 0 ? kpis.totalOrders / kpis.daysInRange : 0,
-        dailySalesRunRate: kpis.daysInRange > 0 ? kpis.grossSales / kpis.daysInRange : 0,
+        profitPerDelivered:
+          kpis.deliveredCount > 0
+            ? kpis.deliveredProfit / kpis.deliveredCount
+            : 0,
+        profitPerOrder:
+          kpis.totalOrders > 0 ? kpis.netProfit / kpis.totalOrders : 0,
+        dailyOrdersRunRate:
+          kpis.daysInRange > 0 ? kpis.totalOrders / kpis.daysInRange : 0,
+        dailySalesRunRate:
+          kpis.daysInRange > 0 ? kpis.grossSales / kpis.daysInRange : 0,
         delivered: kpis.deliveredCount,
         rto: kpis.rtoCount,
         lost: kpis.lostCount,
@@ -7590,13 +9508,13 @@ export async function registerRoutes(
     const search = req.query.search as string;
     const startDate = req.query.startDate as string;
     const endDate = req.query.endDate as string;
-    const sortBy = req.query.sortBy as string || 'orderDate';
-    const sortOrder = (req.query.sortOrder as 'asc' | 'desc') || 'desc';
-    
+    const sortBy = (req.query.sortBy as string) || "orderDate";
+    const sortOrder = (req.query.sortOrder as "asc" | "desc") || "desc";
+
     if (!storeId) {
       return res.status(400).json({ error: "storeId is required" });
     }
-    
+
     try {
       const result = await storage.getOrdersPaginated(storeId, {
         page,
@@ -7608,7 +9526,7 @@ export async function registerRoutes(
         sortBy,
         sortOrder,
       });
-      
+
       res.json(result);
     } catch (error) {
       console.error("Paginated orders error:", error);
@@ -7621,23 +9539,29 @@ export async function registerRoutes(
     const storeIdStr = req.query.storeId as string;
     const startDate = req.query.startDate as string;
     const endDate = req.query.endDate as string;
-    
+
     if (!storeIdStr) {
       return res.status(400).json({ error: "Store ID is required" });
     }
-    
+
     const storeId = parseInt(storeIdStr, 10);
-    
+
     try {
       const start = startDate ? new Date(startDate) : undefined;
       const end = endDate ? new Date(endDate) : undefined;
       if (end) end.setHours(23, 59, 59, 999);
-      
-      const analytics = await storage.getProductDeliveryAnalytics(storeId, start, end);
+
+      const analytics = await storage.getProductDeliveryAnalytics(
+        storeId,
+        start,
+        end,
+      );
       res.json(analytics);
     } catch (error) {
       console.error("Product delivery analytics error:", error);
-      res.status(500).json({ error: "Failed to fetch product delivery analytics" });
+      res
+        .status(500)
+        .json({ error: "Failed to fetch product delivery analytics" });
     }
   });
 
@@ -7646,100 +9570,153 @@ export async function registerRoutes(
     const storeIdStr = req.query.storeId as string;
     const startDate = req.query.startDate as string;
     const endDate = req.query.endDate as string;
-    
+
     if (!storeIdStr) {
       return res.status(400).json({ error: "Store ID is required" });
     }
-    
+
     const storeId = parseInt(storeIdStr, 10);
-    
+
     try {
       let orders = await storage.getOrders(storeId);
-      
+
       if (startDate) {
         const start = new Date(startDate);
-        orders = orders.filter(o => new Date(o.orderDate) >= start);
+        orders = orders.filter((o) => new Date(o.orderDate) >= start);
       }
       if (endDate) {
         const end = new Date(endDate);
         end.setHours(23, 59, 59, 999);
-        orders = orders.filter(o => new Date(o.orderDate) <= end);
+        orders = orders.filter((o) => new Date(o.orderDate) <= end);
       }
-      
-      const finalizedOrders = orders.filter(o => 
-        ['delivered', 'rto', 'ndr', 'lost'].includes(o.status.toLowerCase())
+
+      const finalizedOrders = orders.filter((o) =>
+        ["delivered", "rto", "ndr", "lost"].includes(o.status.toLowerCase()),
       );
-      
+
       // State-level aggregation with nested product breakdown
-      const stateMap = new Map<string, { 
-        delivered: number; rto: number; ndr: number; lost: number; total: number; profit: number; loss: number;
-        products: Map<string, { name: string; image: string; delivered: number; rto: number; ndr: number; total: number; profit: number; loss: number }>;
-      }>();
-      
-      finalizedOrders.forEach((o: any) => {
-        let state = o.customerState || '';
-        if (!state) {
-          const customer = o.customer || '';
-          const stateMatch = customer.match(/(?:,\s*)([A-Za-z\s]+)(?:\s*-?\s*\d{6})?$/);
-          state = stateMatch ? stateMatch[1].trim() : 'Unknown';
+      const stateMap = new Map<
+        string,
+        {
+          delivered: number;
+          rto: number;
+          ndr: number;
+          lost: number;
+          total: number;
+          profit: number;
+          loss: number;
+          products: Map<
+            string,
+            {
+              name: string;
+              image: string;
+              delivered: number;
+              rto: number;
+              ndr: number;
+              total: number;
+              profit: number;
+              loss: number;
+            }
+          >;
         }
-        if (state.length < 2) state = 'Unknown';
-        
-        const current = stateMap.get(state) || { delivered: 0, rto: 0, ndr: 0, lost: 0, total: 0, profit: 0, loss: 0, products: new Map() };
+      >();
+
+      finalizedOrders.forEach((o: any) => {
+        let state = o.customerState || "";
+        if (!state) {
+          const customer = o.customer || "";
+          const stateMatch = customer.match(
+            /(?:,\s*)([A-Za-z\s]+)(?:\s*-?\s*\d{6})?$/,
+          );
+          state = stateMatch ? stateMatch[1].trim() : "Unknown";
+        }
+        if (state.length < 2) state = "Unknown";
+
+        const current = stateMap.get(state) || {
+          delivered: 0,
+          rto: 0,
+          ndr: 0,
+          lost: 0,
+          total: 0,
+          profit: 0,
+          loss: 0,
+          products: new Map(),
+        };
         const statusLower = o.status.toLowerCase();
         const items = o.items || [];
         const itemCount = items.length || 1;
-        
-        const orderProfit = statusLower === 'delivered' 
-          ? (Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost)) / itemCount
-          : 0;
+
+        const orderProfit =
+          statusLower === "delivered"
+            ? (Number(o.sellingPrice) -
+                Number(o.cogs || 0) -
+                Number(o.shippingCost) -
+                Number(o.adCost)) /
+              itemCount
+            : 0;
         let orderLoss = 0;
-        if (statusLower === 'rto') {
+        if (statusLower === "rto") {
           orderLoss = (Number(o.shippingCost) + Number(o.adCost)) / itemCount;
-        } else if (statusLower === 'lost') {
-          orderLoss = (Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost)) / itemCount;
+        } else if (statusLower === "lost") {
+          orderLoss =
+            (Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost)) /
+            itemCount;
         }
-        
+
         // Update state-level stats
-        if (statusLower === 'delivered') {
+        if (statusLower === "delivered") {
           current.delivered += 1;
-          current.profit += Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost);
-        } else if (statusLower === 'rto') {
+          current.profit +=
+            Number(o.sellingPrice) -
+            Number(o.cogs || 0) -
+            Number(o.shippingCost) -
+            Number(o.adCost);
+        } else if (statusLower === "rto") {
           current.rto += 1;
           current.loss += Number(o.shippingCost) + Number(o.adCost);
-        } else if (statusLower === 'ndr') {
+        } else if (statusLower === "ndr") {
           current.ndr += 1;
-        } else if (statusLower === 'lost') {
+        } else if (statusLower === "lost") {
           current.lost += 1;
-          current.loss += Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost);
+          current.loss +=
+            Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost);
         }
         current.total += 1;
-        
+
         // Update product breakdown within state
         items.forEach((item: any) => {
-          const productId = item.productId || item.name || 'Unknown';
-          const productName = item.name || 'Unknown Product';
-          const productImage = item.image || '';
-          
-          const prod = current.products.get(productId) || { name: productName, image: productImage, delivered: 0, rto: 0, ndr: 0, total: 0, profit: 0, loss: 0 };
-          
-          if (statusLower === 'delivered') {
+          const productId = item.productId || item.name || "Unknown";
+          const productName = item.name || "Unknown Product";
+          const productImage = item.image || "";
+
+          const prod = current.products.get(productId) || {
+            name: productName,
+            image: productImage,
+            delivered: 0,
+            rto: 0,
+            ndr: 0,
+            total: 0,
+            profit: 0,
+            loss: 0,
+          };
+
+          if (statusLower === "delivered") {
             prod.delivered += 1;
             prod.profit += orderProfit;
-          } else if (statusLower === 'rto') {
+          } else if (statusLower === "rto") {
             prod.rto += 1;
             prod.loss += orderLoss;
-          } else if (statusLower === 'ndr') {
+          } else if (statusLower === "ndr") {
             prod.ndr += 1;
           }
           prod.total += 1;
           if (!prod.image && productImage) prod.image = productImage;
           current.products.set(productId, prod);
         });
-        
+
         stateMap.set(state, current);
       });
-      
+
       const result = Array.from(stateMap.entries())
         .map(([state, data]) => ({
           state,
@@ -7750,8 +9727,14 @@ export async function registerRoutes(
           total: data.total,
           profit: data.profit,
           loss: data.loss,
-          deliveryRate: (data.delivered + data.rto) > 0 ? (data.delivered / (data.delivered + data.rto)) * 100 : 0,
-          rtoRate: (data.delivered + data.rto) > 0 ? (data.rto / (data.delivered + data.rto)) * 100 : 0,
+          deliveryRate:
+            data.delivered + data.rto > 0
+              ? (data.delivered / (data.delivered + data.rto)) * 100
+              : 0,
+          rtoRate:
+            data.delivered + data.rto > 0
+              ? (data.rto / (data.delivered + data.rto)) * 100
+              : 0,
           ndrRate: data.total > 0 ? (data.ndr / data.total) * 100 : 0,
           lostRate: data.total > 0 ? (data.lost / data.total) * 100 : 0,
           netProfit: data.profit - data.loss,
@@ -7764,13 +9747,16 @@ export async function registerRoutes(
               rto: p.rto,
               ndr: p.ndr,
               total: p.total,
-              deliveryRate: (p.delivered + p.rto) > 0 ? (p.delivered / (p.delivered + p.rto)) * 100 : 0,
-              netProfit: p.profit - p.loss
+              deliveryRate:
+                p.delivered + p.rto > 0
+                  ? (p.delivered / (p.delivered + p.rto)) * 100
+                  : 0,
+              netProfit: p.profit - p.loss,
             }))
-            .sort((a, b) => b.total - a.total)
+            .sort((a, b) => b.total - a.total),
         }))
         .sort((a, b) => b.total - a.total);
-      
+
       res.json(result);
     } catch (error) {
       console.error("State performance error:", error);
@@ -7783,108 +9769,171 @@ export async function registerRoutes(
     const storeIdStr = req.query.storeId as string;
     const startDateParam = req.query.startDate as string;
     const endDateParam = req.query.endDate as string;
-    
+
     if (!storeIdStr) {
       return res.status(400).json({ error: "Store ID is required" });
     }
-    
+
     const storeId = parseInt(storeIdStr, 10);
-    
+
     try {
       // Use date range filtering at database level to avoid 507 errors
       const endDate = endDateParam ? new Date(endDateParam) : new Date();
       endDate.setHours(23, 59, 59, 999);
       // Default to 90 days if no start date provided
-      const startDate = startDateParam ? new Date(startDateParam) : new Date(endDate.getTime() - 90 * 24 * 60 * 60 * 1000);
-      
-      const orders = await storage.getOrdersByDateRange(storeId, startDate, endDate);
+      const startDate = startDateParam
+        ? new Date(startDateParam)
+        : new Date(endDate.getTime() - 90 * 24 * 60 * 60 * 1000);
+
+      const orders = await storage.getOrdersByDateRange(
+        storeId,
+        startDate,
+        endDate,
+      );
       const productCogsMap = await storage.getProductCogsMap(storeId);
-      
+
       // Product-level aggregation with nested state breakdown - count ALL orders
-      const productMap = new Map<string, { 
-        name: string; image: string; 
-        created: number; manifested: number; inTransit: number; delivered: number; rto: number; ndr: number; cancelled: number; lost: number; 
-        total: number; profit: number; loss: number;
-        states: Map<string, { delivered: number; rto: number; ndr: number; total: number; profit: number; loss: number }>;
-      }>();
-      
+      const productMap = new Map<
+        string,
+        {
+          name: string;
+          image: string;
+          created: number;
+          manifested: number;
+          inTransit: number;
+          delivered: number;
+          rto: number;
+          ndr: number;
+          cancelled: number;
+          lost: number;
+          total: number;
+          profit: number;
+          loss: number;
+          states: Map<
+            string,
+            {
+              delivered: number;
+              rto: number;
+              ndr: number;
+              total: number;
+              profit: number;
+              loss: number;
+            }
+          >;
+        }
+      >();
+
       orders.forEach((o: any) => {
         const items = o.items || [];
         const itemCount = items.length || 1;
         const statusLower = o.status.toLowerCase();
-        
-        let state = o.customerState || '';
+
+        let state = o.customerState || "";
         if (!state) {
-          const customer = o.customer || '';
-          const stateMatch = customer.match(/(?:,\s*)([A-Za-z\s]+)(?:\s*-?\s*\d{6})?$/);
-          state = stateMatch ? stateMatch[1].trim() : 'Unknown';
+          const customer = o.customer || "";
+          const stateMatch = customer.match(
+            /(?:,\s*)([A-Za-z\s]+)(?:\s*-?\s*\d{6})?$/,
+          );
+          state = stateMatch ? stateMatch[1].trim() : "Unknown";
         }
-        if (state.length < 2) state = 'Unknown';
-        
-        const orderProfit = statusLower === 'delivered' 
-          ? (Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost)) / itemCount
-          : 0;
+        if (state.length < 2) state = "Unknown";
+
+        const orderProfit =
+          statusLower === "delivered"
+            ? (Number(o.sellingPrice) -
+                Number(o.cogs || 0) -
+                Number(o.shippingCost) -
+                Number(o.adCost)) /
+              itemCount
+            : 0;
         let orderLoss = 0;
-        if (statusLower === 'rto') {
+        if (statusLower === "rto") {
           orderLoss = (Number(o.shippingCost) + Number(o.adCost)) / itemCount;
-        } else if (statusLower === 'lost') {
-          orderLoss = (Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost)) / itemCount;
+        } else if (statusLower === "lost") {
+          orderLoss =
+            (Number(o.cogs || 0) + Number(o.shippingCost) + Number(o.adCost)) /
+            itemCount;
         }
-        
+
         items.forEach((item: any) => {
-          const productId = item.productId || item.name || 'Unknown';
-          const productName = item.name || 'Unknown Product';
-          const productImage = item.image || '';
-          
-          const current = productMap.get(productId) || { 
-            name: productName, image: productImage, 
-            created: 0, manifested: 0, inTransit: 0, delivered: 0, rto: 0, ndr: 0, cancelled: 0, lost: 0, 
-            total: 0, profit: 0, loss: 0,
-            states: new Map()
+          const productId = item.productId || item.name || "Unknown";
+          const productName = item.name || "Unknown Product";
+          const productImage = item.image || "";
+
+          const current = productMap.get(productId) || {
+            name: productName,
+            image: productImage,
+            created: 0,
+            manifested: 0,
+            inTransit: 0,
+            delivered: 0,
+            rto: 0,
+            ndr: 0,
+            cancelled: 0,
+            lost: 0,
+            total: 0,
+            profit: 0,
+            loss: 0,
+            states: new Map(),
           };
-          
+
           // Update product-level stats for ALL statuses
-          if (statusLower === 'delivered') {
+          if (statusLower === "delivered") {
             current.delivered += 1;
             current.profit += orderProfit;
-          } else if (statusLower === 'rto') {
+          } else if (statusLower === "rto") {
             current.rto += 1;
             current.loss += orderLoss;
-          } else if (statusLower === 'ndr') {
+          } else if (statusLower === "ndr") {
             current.ndr += 1;
-          } else if (statusLower === 'lost') {
+          } else if (statusLower === "lost") {
             current.lost += 1;
             current.loss += orderLoss;
-          } else if (statusLower === 'created' || statusLower === 'unfulfilled') {
+          } else if (
+            statusLower === "created" ||
+            statusLower === "unfulfilled"
+          ) {
             current.created += 1;
-          } else if (statusLower === 'manifested') {
+          } else if (statusLower === "manifested") {
             current.manifested += 1;
-          } else if (statusLower === 'in transit' || statusLower === 'in_transit' || statusLower === 'intransit' || statusLower === 'fulfilled') {
+          } else if (
+            statusLower === "in transit" ||
+            statusLower === "in_transit" ||
+            statusLower === "intransit" ||
+            statusLower === "fulfilled"
+          ) {
             current.inTransit += 1;
-          } else if (statusLower === 'cancelled') {
+          } else if (statusLower === "cancelled") {
             current.cancelled += 1;
           }
           current.total += 1;
           if (!current.image && productImage) current.image = productImage;
-          
+
           // Update state breakdown within product
-          const stateData = current.states.get(state) || { delivered: 0, rto: 0, ndr: 0, total: 0, profit: 0, loss: 0 };
-          if (statusLower === 'delivered') {
+          const stateData = current.states.get(state) || {
+            delivered: 0,
+            rto: 0,
+            ndr: 0,
+            total: 0,
+            profit: 0,
+            loss: 0,
+          };
+          if (statusLower === "delivered") {
             stateData.delivered += 1;
             stateData.profit += orderProfit;
-          } else if (statusLower === 'rto') {
+          } else if (statusLower === "rto") {
             stateData.rto += 1;
             stateData.loss += orderLoss;
-          } else if (statusLower === 'ndr') {
+          } else if (statusLower === "ndr") {
             stateData.ndr += 1;
           }
           stateData.total += 1;
           current.states.set(state, stateData);
-          
+
           productMap.set(productId, current);
         });
       });
-      
+
       const result = Array.from(productMap.entries())
         .map(([productId, data]) => ({
           productId,
@@ -7902,8 +9951,14 @@ export async function registerRoutes(
           total: data.total,
           profit: data.profit,
           loss: data.loss,
-          deliveryRate: (data.delivered + data.rto) > 0 ? (data.delivered / (data.delivered + data.rto)) * 100 : 0,
-          rtoRate: (data.delivered + data.rto) > 0 ? (data.rto / (data.delivered + data.rto)) * 100 : 0,
+          deliveryRate:
+            data.delivered + data.rto > 0
+              ? (data.delivered / (data.delivered + data.rto)) * 100
+              : 0,
+          rtoRate:
+            data.delivered + data.rto > 0
+              ? (data.rto / (data.delivered + data.rto)) * 100
+              : 0,
           ndrRate: data.total > 0 ? (data.ndr / data.total) * 100 : 0,
           lostRate: data.total > 0 ? (data.lost / data.total) * 100 : 0,
           netProfit: data.profit - data.loss,
@@ -7914,13 +9969,16 @@ export async function registerRoutes(
               rto: s.rto,
               ndr: s.ndr,
               total: s.total,
-              deliveryRate: (s.delivered + s.rto) > 0 ? (s.delivered / (s.delivered + s.rto)) * 100 : 0,
-              netProfit: s.profit - s.loss
+              deliveryRate:
+                s.delivered + s.rto > 0
+                  ? (s.delivered / (s.delivered + s.rto)) * 100
+                  : 0,
+              netProfit: s.profit - s.loss,
             }))
-            .sort((a, b) => b.total - a.total)
+            .sort((a, b) => b.total - a.total),
         }))
         .sort((a, b) => b.total - a.total);
-      
+
       res.json(result);
     } catch (error) {
       console.error("Product performance error:", error);
@@ -7934,90 +9992,105 @@ export async function registerRoutes(
     const storeIdStr = req.query.storeId as string;
     const startDate = req.query.startDate as string;
     const endDate = req.query.endDate as string;
-    
+
     if (!storeIdStr) {
       return res.status(400).json({ error: "Store ID is required" });
     }
-    
+
     const storeId = parseInt(storeIdStr, 10);
-    
+
     try {
       let orders = await storage.getOrders(storeId);
       const products = await storage.getProducts(storeId);
-      
+
       // Set date range boundaries
       const end = endDate ? new Date(endDate) : new Date();
       end.setHours(23, 59, 59, 999);
-      
+
       // Default to last 7 days if no startDate provided
-      const start = startDate ? new Date(startDate) : new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
+      const start = startDate
+        ? new Date(startDate)
+        : new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000);
       start.setHours(0, 0, 0, 0);
-      
+
       // Calculate the number of days in the selected period
-      const periodDays = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
-      
+      const periodDays = Math.max(
+        1,
+        Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) +
+          1,
+      );
+
       // Track orders within the date range per product/variant
       const productOrderCount = new Map<string, number>();
       const variantOrderCount = new Map<string, number>();
-      
+
       orders.forEach((o: any) => {
         const orderDate = new Date(o.orderDate);
         // Only count orders within the date range
         if (orderDate < start || orderDate > end) return;
-        
+
         const items = o.items || [];
         items.forEach((item: any) => {
-          const productId = item.productId || '';
-          const variantName = item.variant || 'Default';
+          const productId = item.productId || "";
+          const variantName = item.variant || "Default";
           const qty = item.quantity || 1;
-          
+
           if (productId) {
-            productOrderCount.set(productId, (productOrderCount.get(productId) || 0) + qty);
-            
+            productOrderCount.set(
+              productId,
+              (productOrderCount.get(productId) || 0) + qty,
+            );
+
             const variantKey = `${productId}::${variantName}`;
-            variantOrderCount.set(variantKey, (variantOrderCount.get(variantKey) || 0) + qty);
+            variantOrderCount.set(
+              variantKey,
+              (variantOrderCount.get(variantKey) || 0) + qty,
+            );
           }
         });
       });
-      
+
       // Group products by productId to find variants
       const productGroups = new Map<string, typeof products>();
-      products.forEach(p => {
+      products.forEach((p) => {
         const existing = productGroups.get(p.productId) || [];
         existing.push(p);
         productGroups.set(p.productId, existing);
       });
-      
+
       // Build inventory data with variant breakdown
       const result: any[] = [];
-      
+
       productGroups.forEach((variants, productId) => {
         const totalOrders = productOrderCount.get(productId) || 0;
         if (totalOrders === 0) return;
-        
+
         const mainProduct = variants[0];
-        const productName = mainProduct.title?.includes(' - ') 
-          ? mainProduct.title.split(' - ')[0] 
+        const productName = mainProduct.title?.includes(" - ")
+          ? mainProduct.title.split(" - ")[0]
           : mainProduct.title;
-        
+
         // Build variant data from orders within date range
         const variantMap = new Map<string, { title: string; orders: number }>();
         orders.forEach((o: any) => {
           const orderDate = new Date(o.orderDate);
           // Only count orders within the date range
           if (orderDate < start || orderDate > end) return;
-          
+
           const items = o.items || [];
           items.forEach((item: any) => {
             if (item.productId === productId) {
-              const variantName = item.variant || 'Default';
-              const existing = variantMap.get(variantName) || { title: variantName, orders: 0 };
+              const variantName = item.variant || "Default";
+              const existing = variantMap.get(variantName) || {
+                title: variantName,
+                orders: 0,
+              };
               existing.orders += item.quantity || 1;
               variantMap.set(variantName, existing);
             }
           });
         });
-        
+
         const variantData = Array.from(variantMap.entries())
           .map(([title, data]) => {
             // Use the period days for daily rate calculation
@@ -8027,18 +10100,18 @@ export async function registerRoutes(
               ordersInPeriod: data.orders,
               dailyRate: Math.round(dailyRate * 100) / 100,
               nextWeek: Math.round(dailyRate * 7),
-              twoWeeks: Math.round(dailyRate * 14)
+              twoWeeks: Math.round(dailyRate * 14),
             };
           })
           .sort((a, b) => b.ordersInPeriod - a.ordersInPeriod);
-        
+
         // Daily rate based on the selected period, not all-time
         const totalDailyRate = totalOrders / periodDays;
-        
+
         result.push({
           productId,
           name: productName,
-          image: mainProduct.imageUrl || '',
+          image: mainProduct.imageUrl || "",
           ordersInPeriod: totalOrders,
           daysInPeriod: periodDays,
           dailyRate: Math.round(totalDailyRate * 100) / 100,
@@ -8046,13 +10119,13 @@ export async function registerRoutes(
           twoWeeks: Math.round(totalDailyRate * 14),
           hasVariants: variantData.length > 1,
           variants: variantData.length > 1 ? variantData : [],
-          cogs: mainProduct.cogs || null
+          cogs: mainProduct.cogs || null,
         });
       });
-      
+
       // Sort by daily rate descending
       result.sort((a, b) => b.dailyRate - a.dailyRate);
-      
+
       res.json(result);
     } catch (error) {
       console.error("Inventory planner error:", error);
@@ -8063,48 +10136,53 @@ export async function registerRoutes(
   // Get products missing COGS (for nudge modal)
   app.get("/api/analytics/products-missing-cogs", async (req, res) => {
     const storeIdStr = req.query.storeId as string;
-    
+
     if (!storeIdStr) {
       return res.status(400).json({ error: "Store ID is required" });
     }
-    
+
     const storeId = parseInt(storeIdStr, 10);
-    
+
     try {
       const products = await storage.getProducts(storeId);
       const orders = await storage.getOrders(storeId);
-      
+
       // Count orders per product in last 30 days
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-      
-      const recentOrders = orders.filter(o => new Date(o.orderDate) >= thirtyDaysAgo);
+
+      const recentOrders = orders.filter(
+        (o) => new Date(o.orderDate) >= thirtyDaysAgo,
+      );
       const productOrderCount = new Map<string, number>();
-      
+
       recentOrders.forEach((o: any) => {
         const items = o.items || [];
         items.forEach((item: any) => {
-          const productId = item.productId || '';
+          const productId = item.productId || "";
           if (productId) {
-            productOrderCount.set(productId, (productOrderCount.get(productId) || 0) + 1);
+            productOrderCount.set(
+              productId,
+              (productOrderCount.get(productId) || 0) + 1,
+            );
           }
         });
       });
-      
+
       // Find products missing COGS, sorted by order count
       const missingCogs = products
-        .filter(p => !p.cogs || p.cogs === '0' || p.cogs === '0.00')
-        .map(p => ({
+        .filter((p) => !p.cogs || p.cogs === "0" || p.cogs === "0.00")
+        .map((p) => ({
           id: p.id,
           productId: p.productId,
           name: p.name,
-          image: p.imageUrl || '',
+          image: p.imageUrl || "",
           price: p.price,
-          orderCount: productOrderCount.get(p.productId) || 0
+          orderCount: productOrderCount.get(p.productId) || 0,
         }))
-        .filter(p => p.orderCount > 0)
+        .filter((p) => p.orderCount > 0)
         .sort((a, b) => b.orderCount - a.orderCount);
-      
+
       res.json(missingCogs);
     } catch (error) {
       console.error("Products missing COGS error:", error);
@@ -8118,88 +10196,116 @@ export async function registerRoutes(
     const startDate = req.query.startDate as string;
     const endDate = req.query.endDate as string;
     const status = req.query.status as string;
-    
+
     if (!storeIdStr) {
       return res.status(400).json({ error: "Store ID is required" });
     }
-    
+
     const storeId = parseInt(storeIdStr, 10);
-    
+
     try {
       let orders = await storage.getOrders(storeId);
-      
+
       // Apply date filters
       if (startDate) {
         const start = new Date(startDate);
-        orders = orders.filter(o => new Date(o.orderDate) >= start);
+        orders = orders.filter((o) => new Date(o.orderDate) >= start);
       }
       if (endDate) {
         const end = new Date(endDate);
         end.setHours(23, 59, 59, 999);
-        orders = orders.filter(o => new Date(o.orderDate) <= end);
+        orders = orders.filter((o) => new Date(o.orderDate) <= end);
       }
-      
+
       // Apply status filter
-      if (status && status !== 'all') {
-        orders = orders.filter(o => o.status.toLowerCase() === status.toLowerCase());
+      if (status && status !== "all") {
+        orders = orders.filter(
+          (o) => o.status.toLowerCase() === status.toLowerCase(),
+        );
       }
-      
+
       // Only consider finalized orders (delivered + RTO) for suggestions
-      const finalizedOrders = orders.filter(o => 
-        ['delivered', 'rto'].includes(o.status.toLowerCase())
+      const finalizedOrders = orders.filter((o) =>
+        ["delivered", "rto"].includes(o.status.toLowerCase()),
       );
-      
+
       // Build product-state combination map
-      const productStateMap = new Map<string, Map<string, { 
-        delivered: number; 
-        rto: number; 
-        total: number;
-        profit: number;
-        loss: number;
-      }>>();
-      
+      const productStateMap = new Map<
+        string,
+        Map<
+          string,
+          {
+            delivered: number;
+            rto: number;
+            total: number;
+            profit: number;
+            loss: number;
+          }
+        >
+      >();
+
       // Also track overall product stats
-      const productStatsMap = new Map<string, { 
-        name: string; 
-        image: string; 
-        delivered: number; 
-        rto: number; 
-        total: number;
-        profit: number;
-        loss: number;
-      }>();
-      
+      const productStatsMap = new Map<
+        string,
+        {
+          name: string;
+          image: string;
+          delivered: number;
+          rto: number;
+          total: number;
+          profit: number;
+          loss: number;
+        }
+      >();
+
       // Track state stats
-      const stateStatsMap = new Map<string, { 
-        delivered: number; 
-        rto: number; 
-        total: number;
-        profit: number;
-        loss: number;
-      }>();
-      
+      const stateStatsMap = new Map<
+        string,
+        {
+          delivered: number;
+          rto: number;
+          total: number;
+          profit: number;
+          loss: number;
+        }
+      >();
+
       finalizedOrders.forEach((o: any) => {
         // Get state
-        let state = o.customerState || '';
+        let state = o.customerState || "";
         if (!state) {
-          const customer = o.customer || '';
-          const stateMatch = customer.match(/(?:,\s*)([A-Za-z\s]+)(?:\s*-?\s*\d{6})?$/);
-          state = stateMatch ? stateMatch[1].trim() : 'Unknown';
+          const customer = o.customer || "";
+          const stateMatch = customer.match(
+            /(?:,\s*)([A-Za-z\s]+)(?:\s*-?\s*\d{6})?$/,
+          );
+          state = stateMatch ? stateMatch[1].trim() : "Unknown";
         }
-        if (state.length < 2) state = 'Unknown';
-        
+        if (state.length < 2) state = "Unknown";
+
         const items = o.items || [];
         const itemCount = items.length || 1;
-        const orderProfit = o.status.toLowerCase() === 'delivered' 
-          ? (Number(o.sellingPrice) - Number(o.cogs || 0) - Number(o.shippingCost) - Number(o.adCost)) / itemCount
-          : 0;
-        const orderLoss = o.status.toLowerCase() === 'rto'
-          ? (Number(o.shippingCost) + Number(o.adCost)) / itemCount
-          : 0;
-        
+        const orderProfit =
+          o.status.toLowerCase() === "delivered"
+            ? (Number(o.sellingPrice) -
+                Number(o.cogs || 0) -
+                Number(o.shippingCost) -
+                Number(o.adCost)) /
+              itemCount
+            : 0;
+        const orderLoss =
+          o.status.toLowerCase() === "rto"
+            ? (Number(o.shippingCost) + Number(o.adCost)) / itemCount
+            : 0;
+
         // Update state stats
-        const stateStats = stateStatsMap.get(state) || { delivered: 0, rto: 0, total: 0, profit: 0, loss: 0 };
-        if (o.status.toLowerCase() === 'delivered') {
+        const stateStats = stateStatsMap.get(state) || {
+          delivered: 0,
+          rto: 0,
+          total: 0,
+          profit: 0,
+          loss: 0,
+        };
+        if (o.status.toLowerCase() === "delivered") {
           stateStats.delivered += 1;
           stateStats.profit += orderProfit * itemCount;
         } else {
@@ -8208,15 +10314,23 @@ export async function registerRoutes(
         }
         stateStats.total += 1;
         stateStatsMap.set(state, stateStats);
-        
+
         items.forEach((item: any) => {
-          const productId = item.productId || item.name || 'Unknown';
-          const productName = item.name || 'Unknown Product';
-          const productImage = item.image || '';
-          
+          const productId = item.productId || item.name || "Unknown";
+          const productName = item.name || "Unknown Product";
+          const productImage = item.image || "";
+
           // Update overall product stats
-          const productStats = productStatsMap.get(productId) || { name: productName, image: productImage, delivered: 0, rto: 0, total: 0, profit: 0, loss: 0 };
-          if (o.status.toLowerCase() === 'delivered') {
+          const productStats = productStatsMap.get(productId) || {
+            name: productName,
+            image: productImage,
+            delivered: 0,
+            rto: 0,
+            total: 0,
+            profit: 0,
+            loss: 0,
+          };
+          if (o.status.toLowerCase() === "delivered") {
             productStats.delivered += 1;
             productStats.profit += orderProfit;
           } else {
@@ -8224,17 +10338,24 @@ export async function registerRoutes(
             productStats.loss += orderLoss;
           }
           productStats.total += 1;
-          if (!productStats.image && productImage) productStats.image = productImage;
+          if (!productStats.image && productImage)
+            productStats.image = productImage;
           productStatsMap.set(productId, productStats);
-          
+
           // Update product-state combination
           if (!productStateMap.has(productId)) {
             productStateMap.set(productId, new Map());
           }
           const stateMap = productStateMap.get(productId)!;
-          const current = stateMap.get(state) || { delivered: 0, rto: 0, total: 0, profit: 0, loss: 0 };
-          
-          if (o.status.toLowerCase() === 'delivered') {
+          const current = stateMap.get(state) || {
+            delivered: 0,
+            rto: 0,
+            total: 0,
+            profit: 0,
+            loss: 0,
+          };
+
+          if (o.status.toLowerCase() === "delivered") {
             current.delivered += 1;
             current.profit += orderProfit;
           } else {
@@ -8245,11 +10366,11 @@ export async function registerRoutes(
           stateMap.set(state, current);
         });
       });
-      
+
       // Generate suggestions
       const suggestions: Array<{
-        type: 'scale' | 'avoid' | 'opportunity' | 'state_insight';
-        priority: 'high' | 'medium' | 'low';
+        type: "scale" | "avoid" | "opportunity" | "state_insight";
+        priority: "high" | "medium" | "low";
         productId?: string;
         productName?: string;
         productImage?: string;
@@ -8259,35 +10380,42 @@ export async function registerRoutes(
         message: string;
         action: string;
       }> = [];
-      
+
       // 1. Find best performing products in their best states (SCALE recommendations)
       productStateMap.forEach((stateMap, productId) => {
         const productStats = productStatsMap.get(productId);
         if (!productStats || productStats.total < 3) return; // Need minimum 3 orders
-        
-        const productDeliveryRate = productStats.total > 0 
-          ? (productStats.delivered / productStats.total) * 100 : 0;
-        
+
+        const productDeliveryRate =
+          productStats.total > 0
+            ? (productStats.delivered / productStats.total) * 100
+            : 0;
+
         // Find best state for this product
-        let bestState = '';
+        let bestState = "";
         let bestStateRate = 0;
         let bestStateOrders = 0;
-        
+
         stateMap.forEach((data, state) => {
-          if (data.total >= 2) { // Minimum 2 orders in state
-            const stateRate = data.total > 0 ? (data.delivered / data.total) * 100 : 0;
-            if (stateRate > bestStateRate || (stateRate === bestStateRate && data.total > bestStateOrders)) {
+          if (data.total >= 2) {
+            // Minimum 2 orders in state
+            const stateRate =
+              data.total > 0 ? (data.delivered / data.total) * 100 : 0;
+            if (
+              stateRate > bestStateRate ||
+              (stateRate === bestStateRate && data.total > bestStateOrders)
+            ) {
               bestState = state;
               bestStateRate = stateRate;
               bestStateOrders = data.total;
             }
           }
         });
-        
+
         if (bestState && bestStateRate >= 70 && productDeliveryRate >= 60) {
           suggestions.push({
-            type: 'scale',
-            priority: bestStateRate >= 85 ? 'high' : 'medium',
+            type: "scale",
+            priority: bestStateRate >= 85 ? "high" : "medium",
             productId,
             productName: productStats.name,
             productImage: productStats.image,
@@ -8295,18 +10423,20 @@ export async function registerRoutes(
             deliveryRate: Math.round(bestStateRate),
             totalOrders: bestStateOrders,
             message: `${productStats.name} is performing great with ${Math.round(bestStateRate)}% delivery rate in ${bestState}`,
-            action: `Scale your ads for this product in ${bestState} to maximize profits`
+            action: `Scale your ads for this product in ${bestState} to maximize profits`,
           });
         }
-        
+
         // Find worst state for this product (AVOID recommendations)
-        let worstState = '';
+        let worstState = "";
         let worstStateRate = 100;
         let worstStateOrders = 0;
-        
+
         stateMap.forEach((data, state) => {
-          if (data.total >= 3) { // Need minimum 3 orders to judge
-            const stateRate = data.total > 0 ? (data.delivered / data.total) * 100 : 0;
+          if (data.total >= 3) {
+            // Need minimum 3 orders to judge
+            const stateRate =
+              data.total > 0 ? (data.delivered / data.total) * 100 : 0;
             if (stateRate < worstStateRate) {
               worstState = state;
               worstStateRate = stateRate;
@@ -8314,11 +10444,11 @@ export async function registerRoutes(
             }
           }
         });
-        
+
         if (worstState && worstStateRate < 50 && worstStateOrders >= 3) {
           suggestions.push({
-            type: 'avoid',
-            priority: worstStateRate < 30 ? 'high' : 'medium',
+            type: "avoid",
+            priority: worstStateRate < 30 ? "high" : "medium",
             productId,
             productName: productStats.name,
             productImage: productStats.image,
@@ -8326,40 +10456,40 @@ export async function registerRoutes(
             deliveryRate: Math.round(worstStateRate),
             totalOrders: worstStateOrders,
             message: `${productStats.name} has only ${Math.round(worstStateRate)}% delivery rate in ${worstState}`,
-            action: `Consider reducing ad spend for this product in ${worstState} or exclude this region`
+            action: `Consider reducing ad spend for this product in ${worstState} or exclude this region`,
           });
         }
       });
-      
+
       // 2. Find overall good states (STATE INSIGHTS)
       stateStatsMap.forEach((stats, state) => {
         if (stats.total < 5) return; // Need minimum 5 orders
-        
+
         const deliveryRate = (stats.delivered / stats.total) * 100;
-        
+
         if (deliveryRate >= 70) {
           suggestions.push({
-            type: 'state_insight',
-            priority: deliveryRate >= 85 ? 'high' : 'medium',
+            type: "state_insight",
+            priority: deliveryRate >= 85 ? "high" : "medium",
             state,
             deliveryRate: Math.round(deliveryRate),
             totalOrders: stats.total,
             message: `${state} has ${Math.round(deliveryRate)}% overall delivery rate across ${stats.total} orders`,
-            action: `Great region for ad targeting - consider increasing budget for ${state}`
+            action: `Great region for ad targeting - consider increasing budget for ${state}`,
           });
         } else if (deliveryRate < 45) {
           suggestions.push({
-            type: 'avoid',
-            priority: 'medium',
+            type: "avoid",
+            priority: "medium",
             state,
             deliveryRate: Math.round(deliveryRate),
             totalOrders: stats.total,
             message: `${state} has only ${Math.round(deliveryRate)}% delivery rate with ${stats.rto} RTOs`,
-            action: `Consider excluding ${state} from your targeting or investigate delivery issues`
+            action: `Consider excluding ${state} from your targeting or investigate delivery issues`,
           });
         }
       });
-      
+
       // Sort suggestions: high priority first, then by delivery rate
       suggestions.sort((a, b) => {
         const priorityOrder = { high: 0, medium: 1, low: 2 };
@@ -8367,20 +10497,19 @@ export async function registerRoutes(
           return priorityOrder[a.priority] - priorityOrder[b.priority];
         }
         // For scale, higher rate is better; for avoid, lower rate is worse
-        if (a.type === 'scale' && b.type === 'scale') {
+        if (a.type === "scale" && b.type === "scale") {
           return b.deliveryRate - a.deliveryRate;
         }
         return a.deliveryRate - b.deliveryRate;
       });
-      
+
       // Return top 15 suggestions
       res.json({
         suggestions: suggestions.slice(0, 15),
         totalProducts: productStatsMap.size,
         totalStates: stateStatsMap.size,
-        totalOrders: finalizedOrders.length
+        totalOrders: finalizedOrders.length,
       });
-      
     } catch (error) {
       console.error("Suggestions error:", error);
       res.status(500).json({ error: "Failed to generate suggestions" });
@@ -8392,29 +10521,35 @@ export async function registerRoutes(
     if (!req.session?.isAdmin) {
       return res.status(403).json({ error: "Admin access required" });
     }
-    
+
     try {
-      const webhookBaseUrl = process.env.APP_URL || 'https://storevix.com';
+      const webhookBaseUrl = process.env.APP_URL || "https://storevix.com";
       const stores = await storage.getStores();
-      const results: { storeId: number; storeName: string; success: boolean; registered: number; errors?: string[] }[] = [];
-      
+      const results: {
+        storeId: number;
+        storeName: string;
+        success: boolean;
+        registered: number;
+        errors?: string[];
+      }[] = [];
+
       for (const store of stores) {
         if (!store.shopifyUrl || !store.shopifyAccessToken) {
           continue; // Skip stores without Shopify connection
         }
-        
+
         try {
           const result = await registerShopifyWebhooks(
             store.shopifyUrl,
             store.shopifyAccessToken,
-            webhookBaseUrl
+            webhookBaseUrl,
           );
           results.push({
             storeId: store.id,
             storeName: store.name,
             success: result.success,
             registered: result.registered.length,
-            errors: result.errors.length > 0 ? result.errors : undefined
+            errors: result.errors.length > 0 ? result.errors : undefined,
           });
         } catch (err) {
           results.push({
@@ -8422,14 +10557,14 @@ export async function registerRoutes(
             storeName: store.name,
             success: false,
             registered: 0,
-            errors: [err instanceof Error ? err.message : 'Unknown error']
+            errors: [err instanceof Error ? err.message : "Unknown error"],
           });
         }
       }
-      
+
       res.json({
         message: `Processed ${results.length} stores`,
-        results
+        results,
       });
     } catch (error) {
       console.error("Register all webhooks error:", error);
@@ -8442,14 +10577,18 @@ export async function registerRoutes(
   app.post("/api/admin/auth/send-otp", async (req, res) => {
     const result = emailSchema.safeParse(req.body);
     if (!result.success) {
-      return res.status(400).json({ error: fromZodError(result.error).message });
+      return res
+        .status(400)
+        .json({ error: fromZodError(result.error).message });
     }
 
     const { email } = result.data;
 
     // Only allow the admin email
     if (email !== ADMIN_EMAIL) {
-      return res.status(403).json({ error: "This email is not authorized for admin access" });
+      return res
+        .status(403)
+        .json({ error: "This email is not authorized for admin access" });
     }
 
     try {
@@ -8473,14 +10612,18 @@ export async function registerRoutes(
   app.post("/api/admin/auth/verify-otp", async (req, res) => {
     const result = otpVerifySchema.safeParse(req.body);
     if (!result.success) {
-      return res.status(400).json({ error: fromZodError(result.error).message });
+      return res
+        .status(400)
+        .json({ error: fromZodError(result.error).message });
     }
 
     const { email, code } = result.data;
 
     // Only allow the admin email
     if (email !== ADMIN_EMAIL) {
-      return res.status(403).json({ error: "This email is not authorized for admin access" });
+      return res
+        .status(403)
+        .json({ error: "This email is not authorized for admin access" });
     }
 
     try {
@@ -8499,9 +10642,9 @@ export async function registerRoutes(
       }
 
       // Ensure admin role is set
-      if (user.role !== 'admin') {
-        await storage.updateUserRole(user.id, 'admin');
-        user = { ...user, role: 'admin' };
+      if (user.role !== "admin") {
+        await storage.updateUserRole(user.id, "admin");
+        user = { ...user, role: "admin" };
       }
 
       req.session.userId = user.id;
@@ -8520,14 +10663,16 @@ export async function registerRoutes(
     if (!req.session.userId) {
       return res.status(401).json({ error: "Not authenticated" });
     }
-    
+
     // Block admin access while impersonating
     if (req.session.impersonating) {
-      return res.status(403).json({ error: "Return to admin to access this page" });
+      return res
+        .status(403)
+        .json({ error: "Return to admin to access this page" });
     }
-    
+
     const user = await storage.getUser(req.session.userId);
-    if (!user || user.role !== 'admin' || user.email !== ADMIN_EMAIL) {
+    if (!user || user.role !== "admin" || user.email !== ADMIN_EMAIL) {
       return res.status(403).json({ error: "Admin access required" });
     }
     next();
@@ -8562,23 +10707,25 @@ export async function registerRoutes(
     await requireAdmin(req, res, async () => {
       try {
         const users = await storage.getAllUsers();
-        
+
         // Map users with additional details
         const usersWithDetails = await Promise.all(
           users.map(async (user) => {
             const store = await storage.getStoreByUserId(user.id);
             let orderCount = 0;
             let hasShopifyConnected = false;
-            
+
             if (store) {
               const orders = await storage.getOrders(store.id);
               orderCount = orders.length;
-              hasShopifyConnected = !!(store.shopifyUrl && store.shopifyAccessToken);
+              hasShopifyConnected = !!(
+                store.shopifyUrl && store.shopifyAccessToken
+              );
             }
-            
+
             const effectivePlan = storage.getEffectivePlan(user);
             const isOnTrial = storage.isUserOnTrial(user);
-            
+
             return {
               id: user.id,
               email: user.email,
@@ -8597,9 +10744,9 @@ export async function registerRoutes(
               bonusDays: user.bonusDays || 0,
               createdAt: user.createdAt,
             };
-          })
+          }),
         );
-        
+
         res.json(usersWithDetails);
       } catch (error) {
         console.error("Admin users list error:", error);
@@ -8613,15 +10760,15 @@ export async function registerRoutes(
       try {
         const { userId } = req.params;
         const userDetails = await storage.getUserWithDetails(userId);
-        
+
         if (!userDetails) {
           return res.status(404).json({ error: "User not found" });
         }
-        
+
         const { user, store, orderCount } = userDetails;
         const effectivePlan = storage.getEffectivePlan(user);
         const isOnTrial = storage.isUserOnTrial(user);
-        
+
         res.json({
           id: user.id,
           username: user.username,
@@ -8635,7 +10782,9 @@ export async function registerRoutes(
           totalOrders: orderCount,
           storeId: store?.id,
           shopifyUrl: store?.shopifyUrl,
-          hasShopifyConnected: !!(store?.shopifyUrl && store?.shopifyAccessToken),
+          hasShopifyConnected: !!(
+            store?.shopifyUrl && store?.shopifyAccessToken
+          ),
           createdAt: user.createdAt,
         });
       } catch (error) {
@@ -8650,16 +10799,20 @@ export async function registerRoutes(
       try {
         const { userId } = req.params;
         const { plan } = req.body;
-        
-        if (!['free', 'starter', 'pro'].includes(plan)) {
-          return res.status(400).json({ error: "Invalid plan. Must be 'free', 'starter', or 'pro'" });
+
+        if (!["free", "starter", "pro"].includes(plan)) {
+          return res
+            .status(400)
+            .json({
+              error: "Invalid plan. Must be 'free', 'starter', or 'pro'",
+            });
         }
-        
+
         const updated = await storage.updateUserPlanByAdmin(userId, plan);
         if (!updated) {
           return res.status(404).json({ error: "User not found" });
         }
-        
+
         res.json({ success: true, plan: updated.plan });
       } catch (error) {
         console.error("Admin update plan error:", error);
@@ -8673,21 +10826,25 @@ export async function registerRoutes(
       try {
         const { userId } = req.params;
         const { role } = req.body;
-        
-        if (!['user', 'admin'].includes(role)) {
-          return res.status(400).json({ error: "Invalid role. Must be 'user' or 'admin'" });
+
+        if (!["user", "admin"].includes(role)) {
+          return res
+            .status(400)
+            .json({ error: "Invalid role. Must be 'user' or 'admin'" });
         }
-        
+
         // Prevent removing admin from self
-        if (req.session.userId === userId && role !== 'admin') {
-          return res.status(400).json({ error: "Cannot remove admin role from yourself" });
+        if (req.session.userId === userId && role !== "admin") {
+          return res
+            .status(400)
+            .json({ error: "Cannot remove admin role from yourself" });
         }
-        
+
         const updated = await storage.updateUserRole(userId, role);
         if (!updated) {
           return res.status(404).json({ error: "User not found" });
         }
-        
+
         res.json({ success: true, role: updated.role });
       } catch (error) {
         console.error("Admin update role error:", error);
@@ -8702,20 +10859,30 @@ export async function registerRoutes(
       try {
         const { userId } = req.params;
         const { canUseTokenConnection } = req.body;
-        
-        if (typeof canUseTokenConnection !== 'boolean') {
-          return res.status(400).json({ error: "canUseTokenConnection must be a boolean" });
+
+        if (typeof canUseTokenConnection !== "boolean") {
+          return res
+            .status(400)
+            .json({ error: "canUseTokenConnection must be a boolean" });
         }
-        
-        const updated = await storage.updateUserTokenPermission(userId, canUseTokenConnection);
+
+        const updated = await storage.updateUserTokenPermission(
+          userId,
+          canUseTokenConnection,
+        );
         if (!updated) {
           return res.status(404).json({ error: "User not found" });
         }
-        
-        res.json({ success: true, canUseTokenConnection: updated.canUseTokenConnection });
+
+        res.json({
+          success: true,
+          canUseTokenConnection: updated.canUseTokenConnection,
+        });
       } catch (error) {
         console.error("Admin update token permission error:", error);
-        res.status(500).json({ error: "Failed to update token connection permission" });
+        res
+          .status(500)
+          .json({ error: "Failed to update token connection permission" });
       }
     });
   });
@@ -8726,16 +10893,18 @@ export async function registerRoutes(
       try {
         const { userId } = req.params;
         const { bonusDays } = req.body;
-        
-        if (typeof bonusDays !== 'number' || bonusDays < 0) {
-          return res.status(400).json({ error: "bonusDays must be a non-negative number" });
+
+        if (typeof bonusDays !== "number" || bonusDays < 0) {
+          return res
+            .status(400)
+            .json({ error: "bonusDays must be a non-negative number" });
         }
-        
+
         const updated = await storage.updateUser(userId, { bonusDays });
         if (!updated) {
           return res.status(404).json({ error: "User not found" });
         }
-        
+
         res.json({ success: true, bonusDays: updated.bonusDays });
       } catch (error) {
         console.error("Admin update bonus days error:", error);
@@ -8749,25 +10918,28 @@ export async function registerRoutes(
     await requireAdmin(req, res, async () => {
       try {
         const { userId } = req.params;
-        
+
         // Prevent deleting self
         if (req.session.userId === userId) {
           return res.status(400).json({ error: "Cannot delete yourself" });
         }
-        
+
         const user = await storage.getUser(userId);
         if (!user) {
           return res.status(404).json({ error: "User not found" });
         }
-        
+
         // Prevent deleting other admins
-        if (user.role === 'admin') {
+        if (user.role === "admin") {
           return res.status(400).json({ error: "Cannot delete admin users" });
         }
-        
+
         await storage.deleteUser(userId);
-        
-        res.json({ success: true, message: "User and all their data deleted successfully" });
+
+        res.json({
+          success: true,
+          message: "User and all their data deleted successfully",
+        });
       } catch (error) {
         console.error("Admin delete user error:", error);
         res.status(500).json({ error: "Failed to delete user" });
@@ -8781,31 +10953,31 @@ export async function registerRoutes(
       try {
         const { userId } = req.params;
         const targetUser = await storage.getUser(userId);
-        
+
         if (!targetUser) {
           return res.status(404).json({ error: "User not found" });
         }
-        
+
         // Store original admin session for return
         const originalAdminId = req.session.userId;
-        
+
         // Set session to target user
         req.session.userId = targetUser.id;
         req.session.impersonating = true;
         req.session.originalAdminId = originalAdminId;
-        
+
         req.session.save((err: any) => {
           if (err) {
             return res.status(500).json({ error: "Failed to save session" });
           }
-          res.json({ 
-            success: true, 
-            user: { 
-              id: targetUser.id, 
+          res.json({
+            success: true,
+            user: {
+              id: targetUser.id,
               email: targetUser.email,
               role: targetUser.role,
-              plan: targetUser.plan
-            }
+              plan: targetUser.plan,
+            },
           });
         });
       } catch (error) {
@@ -8825,22 +10997,26 @@ export async function registerRoutes(
       if (!req.session.userId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
-      
+
       // Must be actively impersonating
       if (!req.session.impersonating || !req.session.originalAdminId) {
         return res.status(400).json({ error: "Not currently impersonating" });
       }
-      
+
       // Verify the original admin is still valid before restoring
       const originalAdmin = await storage.getUser(req.session.originalAdminId);
-      if (!originalAdmin || originalAdmin.role !== 'admin' || originalAdmin.email !== ADMIN_EMAIL) {
+      if (
+        !originalAdmin ||
+        originalAdmin.role !== "admin" ||
+        originalAdmin.email !== ADMIN_EMAIL
+      ) {
         return res.status(403).json({ error: "Invalid admin session" });
       }
-      
+
       req.session.userId = req.session.originalAdminId;
       req.session.impersonating = false;
       req.session.originalAdminId = undefined;
-      
+
       req.session.save((err: any) => {
         if (err) {
           return res.status(500).json({ error: "Failed to save session" });
@@ -8861,7 +11037,7 @@ export async function registerRoutes(
     }
     res.json({
       impersonating: !!req.session.impersonating,
-      originalAdminId: req.session.originalAdminId
+      originalAdminId: req.session.originalAdminId,
     });
   });
 
@@ -8870,20 +11046,25 @@ export async function registerRoutes(
     await requireAdmin(req, res, async () => {
       try {
         const { userId } = req.params;
-        const { shopifyUrl, shopifyAccessToken, shopifyApiKey, shopifyApiSecret } = req.body;
-        
+        const {
+          shopifyUrl,
+          shopifyAccessToken,
+          shopifyApiKey,
+          shopifyApiSecret,
+        } = req.body;
+
         const store = await storage.getStoreByUserId(userId);
         if (!store) {
           return res.status(404).json({ error: "Store not found for user" });
         }
-        
+
         const updated = await storage.updateStore(store.id, {
           shopifyUrl,
           shopifyAccessToken,
           shopifyApiKey,
           shopifyApiSecret,
         });
-        
+
         res.json({ success: true, store: updated });
       } catch (error) {
         console.error("Update store error:", error);
@@ -8898,11 +11079,11 @@ export async function registerRoutes(
       try {
         const { userId } = req.params;
         const store = await storage.getStoreByUserId(userId);
-        
+
         if (!store) {
           return res.json({ store: null });
         }
-        
+
         // Mask sensitive data
         res.json({
           store: {
@@ -8910,11 +11091,12 @@ export async function registerRoutes(
             name: store.name,
             shopifyUrl: store.shopifyUrl,
             hasAccessToken: !!store.shopifyAccessToken,
-            accessTokenPreview: store.shopifyAccessToken ? 
-              `${store.shopifyAccessToken.substring(0, 8)}...${store.shopifyAccessToken.slice(-4)}` : null,
+            accessTokenPreview: store.shopifyAccessToken
+              ? `${store.shopifyAccessToken.substring(0, 8)}...${store.shopifyAccessToken.slice(-4)}`
+              : null,
             hasApiKey: !!store.shopifyApiKey,
             hasApiSecret: !!store.shopifyApiSecret,
-          }
+          },
         });
       } catch (error) {
         console.error("Get store error:", error);
@@ -8929,18 +11111,18 @@ export async function registerRoutes(
       try {
         const { userId } = req.params;
         const stores = await storage.getStoresByUserId(userId);
-        
+
         // Get existing ACTIVE wallets for this user to check which stores have active marketing
         const wallets = await storage.getMarketingWalletsByUserId(userId);
         // Only consider wallets that are actually enabled (not disabled ones)
         const storeIdsWithActiveWallets = new Set(
           wallets
-            .filter(w => w.storeId && w.isEnabled && w.status !== 'disabled')
-            .map(w => w.storeId)
+            .filter((w) => w.storeId && w.isEnabled && w.status !== "disabled")
+            .map((w) => w.storeId),
         );
-        
+
         res.json({
-          stores: stores.map(store => ({
+          stores: stores.map((store) => ({
             id: store.id,
             name: store.name !== "My Store" ? store.name : null,
             shopifyStoreName: store.shopifyStoreName,
@@ -8948,7 +11130,7 @@ export async function registerRoutes(
             hasShopify: !!store.shopifyUrl && !!store.shopifyAccessToken,
             hasWallet: storeIdsWithActiveWallets.has(store.id),
             lastSyncedAt: store.shopifyLastSyncedAt,
-          }))
+          })),
         });
       } catch (error) {
         console.error("Get stores error:", error);
@@ -9115,7 +11297,7 @@ export async function registerRoutes(
               userEmail: user?.email,
               userName: user?.username,
             };
-          })
+          }),
         );
         res.json(walletsWithUsers);
       } catch (error) {
@@ -9187,7 +11369,8 @@ export async function registerRoutes(
   app.post("/api/admin/marketing/enable-with-config", async (req, res) => {
     await requireAdmin(req, res, async () => {
       try {
-        const { userId, storeId, walletStartDate, minimumFee, customSlabs } = req.body;
+        const { userId, storeId, walletStartDate, minimumFee, customSlabs } =
+          req.body;
 
         // Validate required fields
         if (!userId) {
@@ -9196,7 +11379,9 @@ export async function registerRoutes(
 
         // storeId is now required for per-store billing
         if (!storeId) {
-          return res.status(400).json({ error: "Store ID is required for per-store billing" });
+          return res
+            .status(400)
+            .json({ error: "Store ID is required for per-store billing" });
         }
 
         const numericStoreId = parseInt(storeId);
@@ -9205,7 +11390,9 @@ export async function registerRoutes(
         }
 
         if (!walletStartDate) {
-          return res.status(400).json({ error: "Wallet start date is required" });
+          return res
+            .status(400)
+            .json({ error: "Wallet start date is required" });
         }
 
         const startDate = new Date(walletStartDate);
@@ -9216,14 +11403,36 @@ export async function registerRoutes(
         // Validate custom slabs if provided
         if (customSlabs && Array.isArray(customSlabs)) {
           for (const slab of customSlabs) {
-            if (typeof slab.minRevenue !== 'number' || slab.minRevenue < 0) {
-              return res.status(400).json({ error: "Invalid slab: minRevenue must be a non-negative number" });
+            if (typeof slab.minRevenue !== "number" || slab.minRevenue < 0) {
+              return res
+                .status(400)
+                .json({
+                  error:
+                    "Invalid slab: minRevenue must be a non-negative number",
+                });
             }
-            if (slab.maxRevenue !== null && (typeof slab.maxRevenue !== 'number' || slab.maxRevenue < slab.minRevenue)) {
-              return res.status(400).json({ error: "Invalid slab: maxRevenue must be greater than minRevenue" });
+            if (
+              slab.maxRevenue !== null &&
+              (typeof slab.maxRevenue !== "number" ||
+                slab.maxRevenue < slab.minRevenue)
+            ) {
+              return res
+                .status(400)
+                .json({
+                  error:
+                    "Invalid slab: maxRevenue must be greater than minRevenue",
+                });
             }
-            if (typeof slab.feePercent !== 'number' || slab.feePercent < 0 || slab.feePercent > 100) {
-              return res.status(400).json({ error: "Invalid slab: feePercent must be between 0 and 100" });
+            if (
+              typeof slab.feePercent !== "number" ||
+              slab.feePercent < 0 ||
+              slab.feePercent > 100
+            ) {
+              return res
+                .status(400)
+                .json({
+                  error: "Invalid slab: feePercent must be between 0 and 100",
+                });
             }
           }
         }
@@ -9231,17 +11440,20 @@ export async function registerRoutes(
         const validMinFee = minimumFee || "20000";
 
         // Per-store billing: lookup by storeId (storeId is now required)
-        let existingWallet = await storage.getMarketingWalletByStoreId(numericStoreId);
-        const existingOverride = await storage.getSlabOverrideByStoreId(numericStoreId);
+        let existingWallet =
+          await storage.getMarketingWalletByStoreId(numericStoreId);
+        const existingOverride =
+          await storage.getSlabOverrideByStoreId(numericStoreId);
         const wasNewWallet = !existingWallet;
         const wasEnabled = existingWallet?.isEnabled || false;
         const previousMinFee = existingWallet?.minimumFee;
         const previousStartDate = existingWallet?.walletStartDate;
         const previousSlabs = existingOverride?.customSlabs || null;
-        const previousOverrideMinFee = existingOverride?.customMinimumFee || null;
+        const previousOverrideMinFee =
+          existingOverride?.customMinimumFee || null;
         let wallet = existingWallet;
         let walletCreatedInThisCall = false;
-        
+
         try {
           // Step 1: Create or update wallet (with storeId for per-store billing)
           if (!wallet) {
@@ -9267,16 +11479,26 @@ export async function registerRoutes(
           // Step 2: Set custom slabs - if this fails, rollback wallet changes
           // Pass storeId for per-store slab overrides
           if (customSlabs && customSlabs.length > 0) {
-            await storage.setUserSlabOverride(userId, customSlabs, validMinFee, numericStoreId || undefined);
+            await storage.setUserSlabOverride(
+              userId,
+              customSlabs,
+              validMinFee,
+              numericStoreId || undefined,
+            );
           } else {
-            await storage.setUserSlabOverride(userId, null, validMinFee, numericStoreId || undefined);
+            await storage.setUserSlabOverride(
+              userId,
+              null,
+              validMinFee,
+              numericStoreId || undefined,
+            );
           }
 
           res.json({ success: true, wallet });
         } catch (innerError) {
           // Rollback: restore wallet and slabs to previous state
           console.error("Wizard step failed, attempting rollback:", innerError);
-          
+
           try {
             if (walletCreatedInThisCall && wallet) {
               // If we created a new wallet, disable it and mark as failed setup
@@ -9284,7 +11506,10 @@ export async function registerRoutes(
                 isEnabled: false,
                 status: "disabled",
               });
-              console.log("Rollback: disabled newly created wallet:", wallet.id);
+              console.log(
+                "Rollback: disabled newly created wallet:",
+                wallet.id,
+              );
             } else if (wallet) {
               // Restore previous wallet state
               await storage.updateMarketingWallet(wallet.id, {
@@ -9293,18 +11518,28 @@ export async function registerRoutes(
                 minimumFee: previousMinFee || "20000",
                 walletStartDate: previousStartDate || null,
               });
-              console.log("Rollback: restored previous wallet state:", wallet.id);
+              console.log(
+                "Rollback: restored previous wallet state:",
+                wallet.id,
+              );
             }
-            
+
             // Restore previous slab override state
             if (existingOverride) {
-              await storage.setUserSlabOverride(userId, previousSlabs, previousOverrideMinFee);
-              console.log("Rollback: restored previous slab overrides for user:", userId);
+              await storage.setUserSlabOverride(
+                userId,
+                previousSlabs,
+                previousOverrideMinFee,
+              );
+              console.log(
+                "Rollback: restored previous slab overrides for user:",
+                userId,
+              );
             }
           } catch (rollbackError) {
             console.error("Rollback failed:", rollbackError);
           }
-          
+
           throw innerError;
         }
       } catch (error) {
@@ -9343,22 +11578,28 @@ export async function registerRoutes(
         if (isNaN(storeId) || storeId <= 0) {
           return res.status(400).json({ error: "Invalid store ID" });
         }
-        
+
         const wallet = await storage.getMarketingWalletByStoreId(storeId);
         if (!wallet) {
-          return res.status(404).json({ error: "No marketing wallet found for this store" });
+          return res
+            .status(404)
+            .json({ error: "No marketing wallet found for this store" });
         }
-        
+
         const updated = await storage.updateMarketingWallet(wallet.id, {
           isEnabled: false,
           status: "disabled",
         });
-        
-        console.log(`Removed store ${storeId} from marketing services (wallet ${wallet.id})`);
+
+        console.log(
+          `Removed store ${storeId} from marketing services (wallet ${wallet.id})`,
+        );
         res.json({ success: true, wallet: updated });
       } catch (error) {
         console.error("Remove store from marketing error:", error);
-        res.status(500).json({ error: "Failed to remove store from marketing" });
+        res
+          .status(500)
+          .json({ error: "Failed to remove store from marketing" });
       }
     });
   });
@@ -9385,15 +11626,18 @@ export async function registerRoutes(
           amount,
           "credit",
           reason || "Admin recharge",
-          adminId
+          adminId,
         );
 
         // Resume paused wallet after recharge if balance is now sufficient
         if (wallet.status === "paused") {
           const newBalance = parseFloat(wallet.balance) + parseFloat(amount);
           const minFee = parseFloat(wallet.minimumFee || "20000");
-          if (newBalance >= minFee / 30) { // At least one day's worth
-            await storage.updateMarketingWallet(wallet.id, { status: "active" });
+          if (newBalance >= minFee / 30) {
+            // At least one day's worth
+            await storage.updateMarketingWallet(wallet.id, {
+              status: "active",
+            });
           }
         }
 
@@ -9428,7 +11672,7 @@ export async function registerRoutes(
           amount,
           "debit",
           reason || "Admin deduction",
-          adminId
+          adminId,
         );
 
         const updatedWallet = await storage.getMarketingWalletById(wallet.id);
@@ -9441,22 +11685,25 @@ export async function registerRoutes(
   });
 
   // Get wallet transactions
-  app.get("/api/admin/marketing/wallet/:userId/transactions", async (req, res) => {
-    await requireAdmin(req, res, async () => {
-      try {
-        const { userId } = req.params;
-        const wallet = await storage.getMarketingWallet(userId);
-        if (!wallet) {
-          return res.status(404).json({ error: "Wallet not found" });
+  app.get(
+    "/api/admin/marketing/wallet/:userId/transactions",
+    async (req, res) => {
+      await requireAdmin(req, res, async () => {
+        try {
+          const { userId } = req.params;
+          const wallet = await storage.getMarketingWallet(userId);
+          if (!wallet) {
+            return res.status(404).json({ error: "Wallet not found" });
+          }
+          const transactions = await storage.getWalletTransactions(wallet.id);
+          res.json(transactions);
+        } catch (error) {
+          console.error("Get transactions error:", error);
+          res.status(500).json({ error: "Failed to get transactions" });
         }
-        const transactions = await storage.getWalletTransactions(wallet.id);
-        res.json(transactions);
-      } catch (error) {
-        console.error("Get transactions error:", error);
-        res.status(500).json({ error: "Failed to get transactions" });
-      }
-    });
-  });
+      });
+    },
+  );
 
   // Get global revenue slabs
   app.get("/api/admin/marketing/slabs", async (req, res) => {
@@ -9516,7 +11763,7 @@ export async function registerRoutes(
         const override = await storage.setUserSlabOverride(
           userId,
           customSlabs || null,
-          customMinimumFee ? customMinimumFee.toString() : null
+          customMinimumFee ? customMinimumFee.toString() : null,
         );
 
         res.json(override);
@@ -9542,183 +11789,210 @@ export async function registerRoutes(
   });
 
   // Update wallet minimum fee
-  app.patch("/api/admin/marketing/wallet/:userId/minimum-fee", async (req, res) => {
-    await requireAdmin(req, res, async () => {
-      try {
-        const { userId } = req.params;
-        const { minimumFee } = req.body;
+  app.patch(
+    "/api/admin/marketing/wallet/:userId/minimum-fee",
+    async (req, res) => {
+      await requireAdmin(req, res, async () => {
+        try {
+          const { userId } = req.params;
+          const { minimumFee } = req.body;
 
-        const wallet = await storage.getMarketingWallet(userId);
-        if (!wallet) {
-          return res.status(404).json({ error: "Wallet not found" });
+          const wallet = await storage.getMarketingWallet(userId);
+          if (!wallet) {
+            return res.status(404).json({ error: "Wallet not found" });
+          }
+
+          const updated = await storage.updateMarketingWallet(wallet.id, {
+            minimumFee: minimumFee.toString(),
+          });
+
+          res.json(updated);
+        } catch (error) {
+          console.error("Update minimum fee error:", error);
+          res.status(500).json({ error: "Failed to update minimum fee" });
         }
-
-        const updated = await storage.updateMarketingWallet(wallet.id, {
-          minimumFee: minimumFee.toString(),
-        });
-
-        res.json(updated);
-      } catch (error) {
-        console.error("Update minimum fee error:", error);
-        res.status(500).json({ error: "Failed to update minimum fee" });
-      }
-    });
-  });
+      });
+    },
+  );
 
   // Update wallet start date
-  app.patch("/api/admin/marketing/wallet/:userId/start-date", async (req, res) => {
-    await requireAdmin(req, res, async () => {
-      try {
-        const { userId } = req.params;
-        const { walletStartDate } = req.body;
+  app.patch(
+    "/api/admin/marketing/wallet/:userId/start-date",
+    async (req, res) => {
+      await requireAdmin(req, res, async () => {
+        try {
+          const { userId } = req.params;
+          const { walletStartDate } = req.body;
 
-        const wallet = await storage.getMarketingWallet(userId);
-        if (!wallet) {
-          return res.status(404).json({ error: "Wallet not found" });
+          const wallet = await storage.getMarketingWallet(userId);
+          if (!wallet) {
+            return res.status(404).json({ error: "Wallet not found" });
+          }
+
+          const updated = await storage.updateMarketingWallet(wallet.id, {
+            walletStartDate: walletStartDate ? new Date(walletStartDate) : null,
+          });
+
+          res.json(updated);
+        } catch (error) {
+          console.error("Update wallet start date error:", error);
+          res.status(500).json({ error: "Failed to update wallet start date" });
         }
-
-        const updated = await storage.updateMarketingWallet(wallet.id, {
-          walletStartDate: walletStartDate ? new Date(walletStartDate) : null,
-        });
-
-        res.json(updated);
-      } catch (error) {
-        console.error("Update wallet start date error:", error);
-        res.status(500).json({ error: "Failed to update wallet start date" });
-      }
-    });
-  });
+      });
+    },
+  );
 
   // Get billing logs for a wallet (with auto-backfill)
-  app.get("/api/admin/marketing/wallet/:userId/billing-logs", async (req, res) => {
-    await requireAdmin(req, res, async () => {
-      try {
-        const { userId } = req.params;
-        const { month } = req.query;
+  app.get(
+    "/api/admin/marketing/wallet/:userId/billing-logs",
+    async (req, res) => {
+      await requireAdmin(req, res, async () => {
+        try {
+          const { userId } = req.params;
+          const { month } = req.query;
 
-        const wallet = await storage.getMarketingWallet(userId);
-        if (!wallet) {
-          return res.status(404).json({ error: "Wallet not found" });
-        }
+          const wallet = await storage.getMarketingWallet(userId);
+          if (!wallet) {
+            return res.status(404).json({ error: "Wallet not found" });
+          }
 
-        const monthStart = month ? new Date(month as string) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-        
-        // Auto-backfill missing entries from wallet start date
-        if (wallet.walletStartDate) {
-          const { backfillBillingEntries } = await import("./billing-service");
-          await backfillBillingEntries(wallet, monthStart);
+          const monthStart = month
+            ? new Date(month as string)
+            : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+
+          // Auto-backfill missing entries from wallet start date
+          if (wallet.walletStartDate) {
+            const { backfillBillingEntries } = await import(
+              "./billing-service"
+            );
+            await backfillBillingEntries(wallet, monthStart);
+          }
+
+          const logs = await storage.getDailyBillingLogs(wallet.id, monthStart);
+          res.json(logs);
+        } catch (error) {
+          console.error("Get billing logs error:", error);
+          res.status(500).json({ error: "Failed to get billing logs" });
         }
-        
-        const logs = await storage.getDailyBillingLogs(wallet.id, monthStart);
-        res.json(logs);
-      } catch (error) {
-        console.error("Get billing logs error:", error);
-        res.status(500).json({ error: "Failed to get billing logs" });
-      }
-    });
-  });
+      });
+    },
+  );
 
   // Get reconciliation records for a wallet
-  app.get("/api/admin/marketing/wallet/:userId/reconciliation", async (req, res) => {
-    await requireAdmin(req, res, async () => {
-      try {
-        const { userId } = req.params;
-        const { month } = req.query;
+  app.get(
+    "/api/admin/marketing/wallet/:userId/reconciliation",
+    async (req, res) => {
+      await requireAdmin(req, res, async () => {
+        try {
+          const { userId } = req.params;
+          const { month } = req.query;
 
-        const wallet = await storage.getMarketingWallet(userId);
-        if (!wallet) {
-          return res.status(404).json({ error: "Wallet not found" });
+          const wallet = await storage.getMarketingWallet(userId);
+          if (!wallet) {
+            return res.status(404).json({ error: "Wallet not found" });
+          }
+
+          const monthStart = month
+            ? new Date(month as string)
+            : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+          const reconciliation = await storage.getMonthlyReconciliation(
+            wallet.id,
+            monthStart,
+          );
+          res.json(reconciliation || null);
+        } catch (error) {
+          console.error("Get reconciliation error:", error);
+          res.status(500).json({ error: "Failed to get reconciliation" });
         }
-
-        const monthStart = month ? new Date(month as string) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-        const reconciliation = await storage.getMonthlyReconciliation(wallet.id, monthStart);
-        res.json(reconciliation || null);
-      } catch (error) {
-        console.error("Get reconciliation error:", error);
-        res.status(500).json({ error: "Failed to get reconciliation" });
-      }
-    });
-  });
+      });
+    },
+  );
 
   // Admin endpoint to adjust billing log revenue (for reconciliation)
-  app.post("/api/admin/marketing/billing-log/:logId/adjust", async (req, res) => {
-    await requireAdmin(req, res, async () => {
-      try {
-        const { logId } = req.params;
-        const { adjustedRevenue, reason } = req.body;
+  app.post(
+    "/api/admin/marketing/billing-log/:logId/adjust",
+    async (req, res) => {
+      await requireAdmin(req, res, async () => {
+        try {
+          const { logId } = req.params;
+          const { adjustedRevenue, reason } = req.body;
 
-        if (typeof adjustedRevenue !== 'number' || adjustedRevenue < 0) {
-          return res.status(400).json({ error: "Valid adjusted revenue amount is required" });
-        }
-
-        // Get the billing log
-        const log = await storage.getDailyBillingLogById(parseInt(logId));
-        if (!log) {
-          return res.status(404).json({ error: "Billing log not found" });
-        }
-
-        const wallet = await storage.getMarketingWalletById(log.walletId);
-        if (!wallet) {
-          return res.status(404).json({ error: "Wallet not found" });
-        }
-
-        // Calculate old and new fees
-        const oldRevenue = parseFloat(log.mtdRevenue || "0");
-        const feePercent = parseFloat(log.feePercent || "0");
-        const oldFee = oldRevenue * (feePercent / 100);
-        const newFee = adjustedRevenue * (feePercent / 100);
-        const feeDifference = newFee - oldFee;
-        const oldDeduction = parseFloat(log.dailyDeduction || "0");
-
-        // Update the billing log with adjusted revenue
-        await storage.updateDailyBillingLog(log.id, {
-          mtdRevenue: adjustedRevenue.toFixed(2),
-          feeDue: newFee.toFixed(2),
-          note: `Adjusted by admin from ₹${oldRevenue.toLocaleString('en-IN')} to ₹${adjustedRevenue.toLocaleString('en-IN')}${reason ? ': ' + reason : ''}`,
-        });
-
-        // If there's a fee difference and the original had a deduction, adjust the wallet
-        let walletAdjustment = 0;
-        if (oldDeduction > 0 && feeDifference !== 0) {
-          if (feeDifference < 0) {
-            // New fee is less - credit back to wallet
-            walletAdjustment = Math.abs(feeDifference);
-            await storage.updateWalletBalance(
-              wallet.id,
-              walletAdjustment.toFixed(2),
-              "adjustment_credit",
-              `Revenue adjustment credit: ${reason || 'Admin correction'}`
-            );
-          } else {
-            // New fee is more - debit from wallet
-            walletAdjustment = -feeDifference;
-            await storage.updateWalletBalance(
-              wallet.id,
-              feeDifference.toFixed(2),
-              "adjustment_debit",
-              `Revenue adjustment debit: ${reason || 'Admin correction'}`
-            );
+          if (typeof adjustedRevenue !== "number" || adjustedRevenue < 0) {
+            return res
+              .status(400)
+              .json({ error: "Valid adjusted revenue amount is required" });
           }
-        }
 
-        res.json({
-          success: true,
-          oldRevenue,
-          newRevenue: adjustedRevenue,
-          oldFee,
-          newFee,
-          feeDifference,
-          walletAdjustment,
-          message: walletAdjustment !== 0 
-            ? `Wallet ${walletAdjustment > 0 ? 'credited' : 'debited'} ₹${Math.abs(walletAdjustment).toLocaleString('en-IN')}`
-            : 'Revenue updated, no wallet adjustment needed',
-        });
-      } catch (error) {
-        console.error("Adjust billing log error:", error);
-        res.status(500).json({ error: "Failed to adjust billing log" });
-      }
-    });
-  });
+          // Get the billing log
+          const log = await storage.getDailyBillingLogById(parseInt(logId));
+          if (!log) {
+            return res.status(404).json({ error: "Billing log not found" });
+          }
+
+          const wallet = await storage.getMarketingWalletById(log.walletId);
+          if (!wallet) {
+            return res.status(404).json({ error: "Wallet not found" });
+          }
+
+          // Calculate old and new fees
+          const oldRevenue = parseFloat(log.mtdRevenue || "0");
+          const feePercent = parseFloat(log.feePercent || "0");
+          const oldFee = oldRevenue * (feePercent / 100);
+          const newFee = adjustedRevenue * (feePercent / 100);
+          const feeDifference = newFee - oldFee;
+          const oldDeduction = parseFloat(log.dailyDeduction || "0");
+
+          // Update the billing log with adjusted revenue
+          await storage.updateDailyBillingLog(log.id, {
+            mtdRevenue: adjustedRevenue.toFixed(2),
+            feeDue: newFee.toFixed(2),
+            note: `Adjusted by admin from ₹${oldRevenue.toLocaleString("en-IN")} to ₹${adjustedRevenue.toLocaleString("en-IN")}${reason ? ": " + reason : ""}`,
+          });
+
+          // If there's a fee difference and the original had a deduction, adjust the wallet
+          let walletAdjustment = 0;
+          if (oldDeduction > 0 && feeDifference !== 0) {
+            if (feeDifference < 0) {
+              // New fee is less - credit back to wallet
+              walletAdjustment = Math.abs(feeDifference);
+              await storage.updateWalletBalance(
+                wallet.id,
+                walletAdjustment.toFixed(2),
+                "adjustment_credit",
+                `Revenue adjustment credit: ${reason || "Admin correction"}`,
+              );
+            } else {
+              // New fee is more - debit from wallet
+              walletAdjustment = -feeDifference;
+              await storage.updateWalletBalance(
+                wallet.id,
+                feeDifference.toFixed(2),
+                "adjustment_debit",
+                `Revenue adjustment debit: ${reason || "Admin correction"}`,
+              );
+            }
+          }
+
+          res.json({
+            success: true,
+            oldRevenue,
+            newRevenue: adjustedRevenue,
+            oldFee,
+            newFee,
+            feeDifference,
+            walletAdjustment,
+            message:
+              walletAdjustment !== 0
+                ? `Wallet ${walletAdjustment > 0 ? "credited" : "debited"} ₹${Math.abs(walletAdjustment).toLocaleString("en-IN")}`
+                : "Revenue updated, no wallet adjustment needed",
+          });
+        } catch (error) {
+          console.error("Adjust billing log error:", error);
+          res.status(500).json({ error: "Failed to adjust billing log" });
+        }
+      });
+    },
+  );
 
   // User endpoint to view their own wallet (if enabled)
   app.get("/api/marketing/my-wallet", async (req, res) => {
@@ -9780,14 +12054,16 @@ export async function registerRoutes(
       }
 
       const { month } = req.query;
-      const monthStart = month ? new Date(month as string) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-      
+      const monthStart = month
+        ? new Date(month as string)
+        : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+
       // Auto-backfill missing entries from wallet start date
       if (wallet.walletStartDate) {
         const { backfillBillingEntries } = await import("./billing-service");
         await backfillBillingEntries(wallet, monthStart);
       }
-      
+
       const logs = await storage.getDailyBillingLogs(wallet.id, monthStart);
       res.json({
         enabled: true,
@@ -9812,19 +12088,27 @@ export async function registerRoutes(
       }
 
       const calculation = await calculateDailyFee(req.session.userId);
-      
+
       const now = new Date();
-      const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      const daysInMonth = new Date(
+        now.getFullYear(),
+        now.getMonth() + 1,
+        0,
+      ).getDate();
       const currentDay = now.getDate();
       const remainingDays = Math.max(1, daysInMonth - currentDay + 1);
-      
+
       const currentBalance = parseFloat(wallet.balance || "0");
       const minimumFee = parseFloat(wallet.minimumFee || "20000");
-      
+
       const mtdRevenue = Number(calculation?.mtdRevenue || 0);
       const feePercent = Number(calculation?.feePercent || 0);
-      const expectedMonthlyFee = Number(calculation?.expectedMonthlyFee || minimumFee);
-      const cumulativeDeductions = Number(calculation?.cumulativeDeductions || 0);
+      const expectedMonthlyFee = Number(
+        calculation?.expectedMonthlyFee || minimumFee,
+      );
+      const cumulativeDeductions = Number(
+        calculation?.cumulativeDeductions || 0,
+      );
       const dailyDeduction = Number(calculation?.dailyDeduction || 0);
       const finalFee = Math.max(expectedMonthlyFee, minimumFee);
 
@@ -9855,7 +12139,9 @@ export async function registerRoutes(
         const { userId } = req.params;
         const log = await processDailyBilling(userId);
         if (!log) {
-          return res.status(404).json({ error: "User not found or marketing not enabled" });
+          return res
+            .status(404)
+            .json({ error: "User not found or marketing not enabled" });
         }
         res.json(log);
       } catch (error) {
@@ -9879,21 +12165,26 @@ export async function registerRoutes(
   });
 
   // Admin - Run month-end reconciliation for a user
-  app.post("/api/admin/marketing/reconciliation/run/:userId", async (req, res) => {
-    await requireAdmin(req, res, async () => {
-      try {
-        const { userId } = req.params;
-        const result = await runMonthEndReconciliation(userId);
-        if (!result) {
-          return res.status(404).json({ error: "User not found or marketing not enabled" });
+  app.post(
+    "/api/admin/marketing/reconciliation/run/:userId",
+    async (req, res) => {
+      await requireAdmin(req, res, async () => {
+        try {
+          const { userId } = req.params;
+          const result = await runMonthEndReconciliation(userId);
+          if (!result) {
+            return res
+              .status(404)
+              .json({ error: "User not found or marketing not enabled" });
+          }
+          res.json(result);
+        } catch (error) {
+          console.error("Run reconciliation error:", error);
+          res.status(500).json({ error: "Failed to run reconciliation" });
         }
-        res.json(result);
-      } catch (error) {
-        console.error("Run reconciliation error:", error);
-        res.status(500).json({ error: "Failed to run reconciliation" });
-      }
-    });
-  });
+      });
+    },
+  );
 
   // Admin - Run month-end reconciliation for all users
   app.post("/api/admin/marketing/reconciliation/run-all", async (req, res) => {
@@ -9903,7 +12194,9 @@ export async function registerRoutes(
         res.json(result);
       } catch (error) {
         console.error("Run all reconciliation error:", error);
-        res.status(500).json({ error: "Failed to run reconciliation for all users" });
+        res
+          .status(500)
+          .json({ error: "Failed to run reconciliation for all users" });
       }
     });
   });
@@ -9914,7 +12207,9 @@ export async function registerRoutes(
       try {
         console.log("[admin] Starting sync for all marketing clients...");
         const result = await syncAllMarketingClients();
-        console.log(`[admin] Sync complete: ${result.successful}/${result.processed} successful`);
+        console.log(
+          `[admin] Sync complete: ${result.successful}/${result.processed} successful`,
+        );
         res.json(result);
       } catch (error) {
         console.error("Sync all marketing clients error:", error);
@@ -9929,7 +12224,9 @@ export async function registerRoutes(
       try {
         console.log("[admin] Starting month-end process with sync...");
         const result = await runMonthEndWithSync();
-        console.log(`[admin] Month-end complete: Sync ${result.syncResults.successful}/${result.syncResults.processed}, Billing ${result.billingResults.successful}/${result.billingResults.processed}`);
+        console.log(
+          `[admin] Month-end complete: Sync ${result.syncResults.successful}/${result.syncResults.processed}, Billing ${result.billingResults.successful}/${result.billingResults.processed}`,
+        );
         res.json(result);
       } catch (error) {
         console.error("Month-end with sync error:", error);
@@ -9943,37 +12240,47 @@ export async function registerRoutes(
     await requireAdmin(req, res, async () => {
       try {
         const { userId } = req.params;
-        
+
         const wallet = await storage.getMarketingWallet(userId);
         if (!wallet) {
           return res.status(404).json({ error: "Wallet not found" });
         }
-        
+
         const calculation = await calculateDailyFee(userId);
-        
+
         const now = new Date();
-        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        const daysInMonth = new Date(
+          now.getFullYear(),
+          now.getMonth() + 1,
+          0,
+        ).getDate();
         const currentDay = now.getDate();
         const remainingDays = Math.max(1, daysInMonth - currentDay + 1);
-        
+
         const currentBalance = parseFloat(wallet.balance || "0");
         const minimumFee = parseFloat(wallet.minimumFee || "20000");
-        
+
         // Build rich preview response with numeric values
         const mtdRevenue = Number(calculation?.mtdRevenue || 0);
         const feePercent = Number(calculation?.feePercent || 0);
-        const expectedMonthlyFee = Number(calculation?.expectedMonthlyFee || minimumFee);
-        const cumulativeDeductions = Number(calculation?.cumulativeDeductions || 0);
+        const expectedMonthlyFee = Number(
+          calculation?.expectedMonthlyFee || minimumFee,
+        );
+        const cumulativeDeductions = Number(
+          calculation?.cumulativeDeductions || 0,
+        );
         const dailyDeduction = Number(calculation?.dailyDeduction || 0);
         const finalFee = Math.max(expectedMonthlyFee, minimumFee);
-        
+
         const preview = {
           mtdRevenue,
-          applicableSlab: calculation ? {
-            feePercent: feePercent.toString(),
-            minRevenue: "0",
-            maxRevenue: null,
-          } : null,
+          applicableSlab: calculation
+            ? {
+                feePercent: feePercent.toString(),
+                minRevenue: "0",
+                maxRevenue: null,
+              }
+            : null,
           expectedMonthlyFee,
           minimumFee,
           finalFee,
@@ -9983,7 +12290,7 @@ export async function registerRoutes(
           currentBalance,
           canDeduct: currentBalance >= dailyDeduction,
         };
-        
+
         res.json(preview);
       } catch (error) {
         console.error("Preview billing error:", error);
@@ -9998,61 +12305,81 @@ export async function registerRoutes(
       try {
         const { startDate, endDate } = req.query;
         const now = new Date();
-        
+
         // Parse date range (defaults to this month if not provided)
         let filterStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        let filterEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
-        
-        if (startDate && typeof startDate === 'string') {
+        let filterEnd = new Date(
+          now.getFullYear(),
+          now.getMonth() + 1,
+          0,
+          23,
+          59,
+          59,
+        );
+
+        if (startDate && typeof startDate === "string") {
           filterStart = new Date(startDate);
         }
-        if (endDate && typeof endDate === 'string') {
+        if (endDate && typeof endDate === "string") {
           filterEnd = new Date(endDate);
           filterEnd.setHours(23, 59, 59, 999);
         }
-        
+
         // Fetch wallets and slabs once (outside the loop)
         const [wallets, slabs] = await Promise.all([
           storage.getAllMarketingWallets(),
-          storage.getRevenueSlabs()
+          storage.getRevenueSlabs(),
         ]);
-        const enabledWallets = wallets.filter(w => w.isEnabled);
-        
+        const enabledWallets = wallets.filter((w) => w.isEnabled);
+
         // OPTIMIZED: Batch fetch all users and stores in 2 queries instead of 2N queries
-        const userIds = enabledWallets.map(w => w.userId);
-        const storeIds = enabledWallets.map(w => w.storeId).filter((id): id is number => id !== null);
+        const userIds = enabledWallets.map((w) => w.userId);
+        const storeIds = enabledWallets
+          .map((w) => w.storeId)
+          .filter((id): id is number => id !== null);
         const [allUsers, allStores, allSlabOverrides] = await Promise.all([
           storage.getUsersByIds(userIds),
           storage.getStoresByIds(storeIds),
-          storage.getAllUserSlabOverrides()
+          storage.getAllUserSlabOverrides(),
         ]);
-        
+
         // Create lookup maps for O(1) access - use storeId for stores, not userId
-        const usersMap = new Map(allUsers.map(u => [u.id, u]));
-        const storesMap = new Map(allStores.map(s => [s.id, s])); // Keyed by store.id
-        const slabOverridesMap = new Map(allSlabOverrides.map(o => [o.userId, o]));
-        
+        const usersMap = new Map(allUsers.map((u) => [u.id, u]));
+        const storesMap = new Map(allStores.map((s) => [s.id, s])); // Keyed by store.id
+        const slabOverridesMap = new Map(
+          allSlabOverrides.map((o) => [o.userId, o]),
+        );
+
         // Build wallet data using maps - use wallet.storeId to find the store
         const validWalletData = enabledWallets
-          .map(wallet => ({
+          .map((wallet) => ({
             wallet,
             user: usersMap.get(wallet.userId),
             store: wallet.storeId ? storesMap.get(wallet.storeId) : undefined,
-            slabOverride: slabOverridesMap.get(wallet.userId)
+            slabOverride: slabOverridesMap.get(wallet.userId),
           }))
-          .filter(d => d.user && d.store);
-        
+          .filter((d) => d.user && d.store);
+
         // Get all store IDs for SQL aggregation
-        const validStoreIds = validWalletData.map(d => d.store!.id);
-        
+        const validStoreIds = validWalletData.map((d) => d.store!.id);
+
         // Fast SQL aggregation - single query for all stores
-        const aggregatedStats = await storage.getMarketingAnalyticsAggregated(validStoreIds, filterStart, filterEnd);
-        const statsMap = new Map(aggregatedStats.map(s => [s.storeId, s]));
-        
+        const aggregatedStats = await storage.getMarketingAnalyticsAggregated(
+          validStoreIds,
+          filterStart,
+          filterEnd,
+        );
+        const statsMap = new Map(aggregatedStats.map((s) => [s.storeId, s]));
+
         // Determine stale clients (not synced in last 6 hours)
         const staleThreshold = 6 * 60 * 60 * 1000; // 6 hours
-        const staleClients: Array<{ userId: string; storeId: number; storeName: string; lastSyncedAt: string | null }> = [];
-        
+        const staleClients: Array<{
+          userId: string;
+          storeId: number;
+          storeName: string;
+          lastSyncedAt: string | null;
+        }> = [];
+
         let totalRevenue = 0;
         let totalAdSpend = 0;
         let totalFees = 0;
@@ -10060,111 +12387,139 @@ export async function registerRoutes(
         let activeClients = 0;
         let pausedClients = 0;
         let mtdFeesThisMonth = 0;
-        
+
         // Build client list from aggregated data
-        const clients = validWalletData.map(({ wallet, user, store, slabOverride }) => {
-          const stats = statsMap.get(store!.id) || { revenue: 0, adSpend: 0, orderCount: 0, deliveredCount: 0 };
-          const clientRevenue = stats.revenue;
-          const clientAdSpend = stats.adSpend;
-          const clientRoas = clientAdSpend > 0 ? clientRevenue / clientAdSpend : 0;
-          const balance = parseFloat(wallet.balance || "0");
-          
-          // Check if this client is stale
-          const lastSynced = store!.shopifyLastSyncedAt;
-          const isStale = !lastSynced || (now.getTime() - new Date(lastSynced).getTime() > staleThreshold);
-          // Determine display name: user override > Shopify API name > Shopify URL subdomain > email
-          // Extract store name from Shopify URL (e.g., "radiantsarees.myshopify.com" → "Radiantsarees")
-          let shopifyUrlName: string | null = null;
-          if (store!.shopifyUrl) {
-            const subdomain = store!.shopifyUrl.replace(/\.myshopify\.com$/, '').replace(/-/g, ' ');
-            shopifyUrlName = subdomain.charAt(0).toUpperCase() + subdomain.slice(1);
-          }
-          const displayName = (store!.name !== "My Store" ? store!.name : null) 
-            || store!.shopifyStoreName 
-            || shopifyUrlName
-            || user!.email?.split('@')[0]
-            || user!.username 
-            || "Unknown Store";
-            
-          if (isStale) {
-            staleClients.push({
+        const clients = validWalletData.map(
+          ({ wallet, user, store, slabOverride }) => {
+            const stats = statsMap.get(store!.id) || {
+              revenue: 0,
+              adSpend: 0,
+              orderCount: 0,
+              deliveredCount: 0,
+            };
+            const clientRevenue = stats.revenue;
+            const clientAdSpend = stats.adSpend;
+            const clientRoas =
+              clientAdSpend > 0 ? clientRevenue / clientAdSpend : 0;
+            const balance = parseFloat(wallet.balance || "0");
+
+            // Check if this client is stale
+            const lastSynced = store!.shopifyLastSyncedAt;
+            const isStale =
+              !lastSynced ||
+              now.getTime() - new Date(lastSynced).getTime() > staleThreshold;
+            // Determine display name: user override > Shopify API name > Shopify URL subdomain > email
+            // Extract store name from Shopify URL (e.g., "radiantsarees.myshopify.com" → "Radiantsarees")
+            let shopifyUrlName: string | null = null;
+            if (store!.shopifyUrl) {
+              const subdomain = store!.shopifyUrl
+                .replace(/\.myshopify\.com$/, "")
+                .replace(/-/g, " ");
+              shopifyUrlName =
+                subdomain.charAt(0).toUpperCase() + subdomain.slice(1);
+            }
+            const displayName =
+              (store!.name !== "My Store" ? store!.name : null) ||
+              store!.shopifyStoreName ||
+              shopifyUrlName ||
+              user!.email?.split("@")[0] ||
+              user!.username ||
+              "Unknown Store";
+
+            if (isStale) {
+              staleClients.push({
+                userId: wallet.userId,
+                storeId: store!.id,
+                storeName: displayName,
+                lastSyncedAt: lastSynced ? lastSynced.toISOString() : null,
+              });
+            }
+
+            // Calculate fees using custom slabs if available, otherwise global slabs
+            let applicableFeePercent = 3;
+            const userSlabs = slabOverride?.customSlabs || null;
+
+            if (userSlabs && userSlabs.length > 0) {
+              // Use custom slabs for this user
+              for (const slab of userSlabs) {
+                const min = slab.minRevenue || 0;
+                const max =
+                  slab.maxRevenue !== null ? slab.maxRevenue : Infinity;
+                if (clientRevenue >= min && clientRevenue < max) {
+                  applicableFeePercent = slab.feePercent;
+                  break;
+                }
+              }
+            } else {
+              // Use global slabs
+              for (const slab of slabs) {
+                const min = parseFloat(slab.minRevenue || "0");
+                const max = slab.maxRevenue
+                  ? parseFloat(slab.maxRevenue)
+                  : Infinity;
+                if (clientRevenue >= min && clientRevenue < max) {
+                  applicableFeePercent = parseFloat(slab.feePercent);
+                  break;
+                }
+              }
+            }
+            const clientFees = clientRevenue * (applicableFeePercent / 100);
+            // Use custom minimum fee from slab override if available, fallback to wallet or default
+            const minimumFee = parseFloat(
+              slabOverride?.customMinimumFee || wallet.minimumFee || "20000",
+            );
+            const finalFees = Math.max(clientFees, minimumFee);
+
+            // Aggregate totals
+            totalRevenue += clientRevenue;
+            totalAdSpend += clientAdSpend;
+            totalFees += finalFees;
+            totalBalance += balance;
+            mtdFeesThisMonth += finalFees;
+            if (wallet.status === "active") activeClients++;
+            if (wallet.status === "paused") pausedClients++;
+
+            return {
               userId: wallet.userId,
-              storeId: store!.id,
+              email: user!.email || "",
+              username: user!.username || "",
               storeName: displayName,
-              lastSyncedAt: lastSynced ? lastSynced.toISOString() : null
-            });
-          }
-          
-          // Calculate fees using custom slabs if available, otherwise global slabs
-          let applicableFeePercent = 3;
-          const userSlabs = slabOverride?.customSlabs || null;
-          
-          if (userSlabs && userSlabs.length > 0) {
-            // Use custom slabs for this user
-            for (const slab of userSlabs) {
-              const min = slab.minRevenue || 0;
-              const max = slab.maxRevenue !== null ? slab.maxRevenue : Infinity;
-              if (clientRevenue >= min && clientRevenue < max) {
-                applicableFeePercent = slab.feePercent;
-                break;
-              }
-            }
-          } else {
-            // Use global slabs
-            for (const slab of slabs) {
-              const min = parseFloat(slab.minRevenue || '0');
-              const max = slab.maxRevenue ? parseFloat(slab.maxRevenue) : Infinity;
-              if (clientRevenue >= min && clientRevenue < max) {
-                applicableFeePercent = parseFloat(slab.feePercent);
-                break;
-              }
-            }
-          }
-          const clientFees = clientRevenue * (applicableFeePercent / 100);
-          // Use custom minimum fee from slab override if available, fallback to wallet or default
-          const minimumFee = parseFloat(slabOverride?.customMinimumFee || wallet.minimumFee || "20000");
-          const finalFees = Math.max(clientFees, minimumFee);
-          
-          // Aggregate totals
-          totalRevenue += clientRevenue;
-          totalAdSpend += clientAdSpend;
-          totalFees += finalFees;
-          totalBalance += balance;
-          mtdFeesThisMonth += finalFees;
-          if (wallet.status === "active") activeClients++;
-          if (wallet.status === "paused") pausedClients++;
-          
-          return {
-            userId: wallet.userId,
-            email: user!.email || "",
-            username: user!.username || "",
-            storeName: displayName,
-            storeId: store!.id,
-            revenue: clientRevenue,
-            adSpend: clientAdSpend,
-            roas: clientRoas,
-            fees: finalFees,
-            minimumFee,
-            cumulativeDeductions: 0,
-            balance,
-            status: wallet.status || "active",
-            feePercent: applicableFeePercent,
-            isActive: wallet.status === "active",
-            isPaused: wallet.status === "paused",
-            lastSyncedAt: store!.shopifyLastSyncedAt ? store!.shopifyLastSyncedAt.toISOString() : null,
-            isStale,
-            walletStartDate: wallet.walletStartDate ? wallet.walletStartDate.toISOString() : null,
-          };
-        });
-        
+              storeId: store!.id,
+              revenue: clientRevenue,
+              adSpend: clientAdSpend,
+              roas: clientRoas,
+              fees: finalFees,
+              minimumFee,
+              cumulativeDeductions: 0,
+              balance,
+              status: wallet.status || "active",
+              feePercent: applicableFeePercent,
+              isActive: wallet.status === "active",
+              isPaused: wallet.status === "paused",
+              lastSyncedAt: store!.shopifyLastSyncedAt
+                ? store!.shopifyLastSyncedAt.toISOString()
+                : null,
+              isStale,
+              walletStartDate: wallet.walletStartDate
+                ? wallet.walletStartDate.toISOString()
+                : null,
+            };
+          },
+        );
+
         // Calculate weighted average ROAS
         const avgRoas = totalAdSpend > 0 ? totalRevenue / totalAdSpend : 0;
-        
+
         // Calculate predicted fees for this month
         const dayOfMonth = now.getDate();
-        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-        const predictedMonthlyFees = dayOfMonth > 0 ? (mtdFeesThisMonth / dayOfMonth) * daysInMonth : 0;
-        
+        const daysInMonth = new Date(
+          now.getFullYear(),
+          now.getMonth() + 1,
+          0,
+        ).getDate();
+        const predictedMonthlyFees =
+          dayOfMonth > 0 ? (mtdFeesThisMonth / dayOfMonth) * daysInMonth : 0;
+
         res.json({
           summary: {
             totalClients: enabledWallets.length,
@@ -10195,19 +12550,22 @@ export async function registerRoutes(
 
   // Admin - Background sync for stale marketing clients
   // In-memory tracking for active syncs
-  const activeSyncs = new Map<number, { status: string; startedAt: Date; progress?: string }>();
+  const activeSyncs = new Map<
+    number,
+    { status: string; startedAt: Date; progress?: string }
+  >();
 
   app.post("/api/admin/marketing-sync-stale", async (req, res) => {
     await requireAdmin(req, res, async () => {
       try {
         const { storeIds } = req.body;
-        
+
         if (!storeIds || !Array.isArray(storeIds) || storeIds.length === 0) {
           return res.status(400).json({ error: "Store IDs required" });
         }
 
         // Return immediately, sync in background
-        res.json({ 
+        res.json({
           message: `Starting background sync for ${storeIds.length} stores`,
           syncing: storeIds,
         });
@@ -10216,37 +12574,60 @@ export async function registerRoutes(
         (async () => {
           for (const storeId of storeIds) {
             try {
-              activeSyncs.set(storeId, { status: 'syncing', startedAt: new Date(), progress: 'fetching orders' });
-              
+              activeSyncs.set(storeId, {
+                status: "syncing",
+                startedAt: new Date(),
+                progress: "fetching orders",
+              });
+
               const store = await storage.getStore(storeId);
-              if (!store || !store.shopifyUrl || !store.shopifyAccessToken) continue;
+              if (!store || !store.shopifyUrl || !store.shopifyAccessToken)
+                continue;
 
               const costSettings = await storage.getCostSettings(storeId);
-              const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "30");
-              const fallbackCogsType = costSettings?.fallbackCogsType || "percentage";
-              const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
-              const adSpendPerOrder = parseFloat(costSettings?.manualAdSpend || "0");
+              const fallbackCogs = parseFloat(
+                costSettings?.fallbackCogs || "30",
+              );
+              const fallbackCogsType =
+                costSettings?.fallbackCogsType || "percentage";
+              const fixedShippingCost = parseFloat(
+                costSettings?.fixedShippingCost || "0",
+              );
+              const adSpendPerOrder = parseFloat(
+                costSettings?.manualAdSpend || "0",
+              );
 
               // Fetch products for COGS and image mapping
               const storedProducts = await storage.getProducts(storeId);
               const productImageMap = buildProductImageMap(storedProducts);
               const productCogsMap = new Map<string, number>();
-              storedProducts.forEach(p => {
+              storedProducts.forEach((p) => {
                 if (p.productId && p.cogs !== null) {
                   productCogsMap.set(p.productId, parseFloat(p.cogs));
                 }
               });
 
               // Fetch Shopify orders
-              const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
-              
+              const shopifyOrders = await fetchShopifyOrders(
+                store.shopifyUrl,
+                store.shopifyAccessToken,
+              );
+
               if (shopifyOrders.length > 0) {
-                activeSyncs.set(storeId, { status: 'syncing', startedAt: new Date(), progress: `processing ${shopifyOrders.length} orders` });
-                
+                activeSyncs.set(storeId, {
+                  status: "syncing",
+                  startedAt: new Date(),
+                  progress: `processing ${shopifyOrders.length} orders`,
+                });
+
                 for (const shopifyOrder of shopifyOrders) {
                   // Transform order using standard function (3 params: order, storeId, imageMap)
-                  const transformedOrder = transformShopifyOrder(shopifyOrder, storeId, productImageMap);
-                  
+                  const transformedOrder = transformShopifyOrder(
+                    shopifyOrder,
+                    storeId,
+                    productImageMap,
+                  );
+
                   // Calculate COGS
                   let totalCogs = 0;
                   for (const item of transformedOrder.items || []) {
@@ -10255,15 +12636,18 @@ export async function registerRoutes(
                       totalCogs += productCogs * item.quantity;
                     } else {
                       // Fallback COGS
-                      const itemPrice = parseFloat(transformedOrder.sellingPrice) / (transformedOrder.items?.length || 1);
-                      if (fallbackCogsType === 'percentage') {
-                        totalCogs += (itemPrice * fallbackCogs / 100) * item.quantity;
+                      const itemPrice =
+                        parseFloat(transformedOrder.sellingPrice) /
+                        (transformedOrder.items?.length || 1);
+                      if (fallbackCogsType === "percentage") {
+                        totalCogs +=
+                          ((itemPrice * fallbackCogs) / 100) * item.quantity;
                       } else {
                         totalCogs += fallbackCogs * item.quantity;
                       }
                     }
                   }
-                  
+
                   // Build complete order with costs
                   // Note: For marketing analytics sync, we only need revenue - profit is optional
                   // We skip profit calculation here to avoid errors and speed up sync
@@ -10273,13 +12657,16 @@ export async function registerRoutes(
                     shippingCost: fixedShippingCost.toFixed(2),
                     adCost: adSpendPerOrder.toFixed(2),
                   };
-                  
-                  const existing = await storage.getOrderByOrderId(storeId, orderToSave.orderId);
+
+                  const existing = await storage.getOrderByOrderId(
+                    storeId,
+                    orderToSave.orderId,
+                  );
                   if (existing) {
                     // Preserve CSV status if manually set
-                    if (existing.statusFromCsv === 'true') {
+                    if (existing.statusFromCsv === "true") {
                       orderToSave.status = existing.status;
-                      orderToSave.statusFromCsv = 'true';
+                      orderToSave.statusFromCsv = "true";
                     }
                     await storage.updateOrder(existing.id, orderToSave);
                   } else {
@@ -10290,17 +12677,32 @@ export async function registerRoutes(
                 // Recalculate ad attribution
                 const ninetyDaysAgo = new Date();
                 ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
-                await storage.recalculateDailyAdAttribution(storeId, ninetyDaysAgo, new Date());
+                await storage.recalculateDailyAdAttribution(
+                  storeId,
+                  ninetyDaysAgo,
+                  new Date(),
+                );
               }
 
               // Update last synced timestamp
-              await storage.updateStore(storeId, { shopifyLastSyncedAt: new Date() });
-              activeSyncs.set(storeId, { status: 'completed', startedAt: new Date() });
-              
-              console.log(`Background sync completed for store ${storeId}: ${shopifyOrders.length} orders`);
+              await storage.updateStore(storeId, {
+                shopifyLastSyncedAt: new Date(),
+              });
+              activeSyncs.set(storeId, {
+                status: "completed",
+                startedAt: new Date(),
+              });
+
+              console.log(
+                `Background sync completed for store ${storeId}: ${shopifyOrders.length} orders`,
+              );
             } catch (err) {
               console.error(`Background sync error for store ${storeId}:`, err);
-              activeSyncs.set(storeId, { status: 'error', startedAt: new Date(), progress: String(err) });
+              activeSyncs.set(storeId, {
+                status: "error",
+                startedAt: new Date(),
+                progress: String(err),
+              });
             }
           }
         })();
@@ -10314,7 +12716,8 @@ export async function registerRoutes(
   // Admin - Check sync status for stores
   app.get("/api/admin/marketing-sync-status", async (req, res) => {
     await requireAdmin(req, res, async () => {
-      const statuses: Record<string, { status: string; progress?: string }> = {};
+      const statuses: Record<string, { status: string; progress?: string }> =
+        {};
       activeSyncs.forEach((value, key) => {
         statuses[key] = { status: value.status, progress: value.progress };
       });
@@ -10327,24 +12730,29 @@ export async function registerRoutes(
     await requireAdmin(req, res, async () => {
       try {
         const { storeId } = req.body;
-        
-        if (!storeId || typeof storeId !== 'number') {
+
+        if (!storeId || typeof storeId !== "number") {
           return res.status(400).json({ error: "Store ID required" });
         }
 
         const store = await storage.getStore(storeId);
         if (!store || !store.shopifyUrl || !store.shopifyAccessToken) {
-          return res.status(404).json({ error: "Store not found or not connected to Shopify" });
+          return res
+            .status(404)
+            .json({ error: "Store not found or not connected to Shopify" });
         }
 
         // Check if already syncing
         const existingSync = activeSyncs.get(storeId);
-        if (existingSync && existingSync.status === 'syncing') {
-          return res.json({ message: "Sync already in progress", syncing: true });
+        if (existingSync && existingSync.status === "syncing") {
+          return res.json({
+            message: "Sync already in progress",
+            syncing: true,
+          });
         }
 
         // Return immediately, sync in background
-        res.json({ 
+        res.json({
           message: `Starting sync for store ${storeId}`,
           syncing: true,
           storeId,
@@ -10353,43 +12761,70 @@ export async function registerRoutes(
         // Background sync - same logic as marketing-sync-stale but for single store
         (async () => {
           try {
-            activeSyncs.set(storeId, { status: 'syncing', startedAt: new Date(), progress: 'fetching orders' });
-            
+            activeSyncs.set(storeId, {
+              status: "syncing",
+              startedAt: new Date(),
+              progress: "fetching orders",
+            });
+
             // Get cost settings for the store
-            const costSettings = await storage.getCostSettingsByStoreId(storeId);
-            const fixedShippingCost = parseFloat(costSettings?.fixedShippingCost || "0");
+            const costSettings =
+              await storage.getCostSettingsByStoreId(storeId);
+            const fixedShippingCost = parseFloat(
+              costSettings?.fixedShippingCost || "0",
+            );
             const fallbackCogs = parseFloat(costSettings?.fallbackCogs || "0");
-            const fallbackCogsType = costSettings?.fallbackCogsType || 'percentage';
+            const fallbackCogsType =
+              costSettings?.fallbackCogsType || "percentage";
 
             // Fetch all Shopify orders
-            const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl!, store.shopifyAccessToken!, 250);
-            activeSyncs.set(storeId, { status: 'syncing', startedAt: new Date(), progress: `processing ${shopifyOrders.length} orders` });
+            const shopifyOrders = await fetchShopifyOrders(
+              store.shopifyUrl!,
+              store.shopifyAccessToken!,
+              250,
+            );
+            activeSyncs.set(storeId, {
+              status: "syncing",
+              startedAt: new Date(),
+              progress: `processing ${shopifyOrders.length} orders`,
+            });
 
             if (shopifyOrders.length > 0) {
               // Get products for COGS lookup
               const products = await storage.getProducts(storeId);
-              const productMap = new Map(products.map(p => [p.productId, p]));
+              const productMap = new Map(products.map((p) => [p.productId, p]));
 
               // Get ad spend for attribution
               const adSpendData = await storage.getAdSpendByStoreId(storeId);
               const adSpendByDate = new Map<string, number>();
               for (const ad of adSpendData) {
-                const dateKey = ad.date.toISOString().split('T')[0];
-                adSpendByDate.set(dateKey, (adSpendByDate.get(dateKey) || 0) + parseFloat(ad.spend));
+                const dateKey = ad.date.toISOString().split("T")[0];
+                adSpendByDate.set(
+                  dateKey,
+                  (adSpendByDate.get(dateKey) || 0) + parseFloat(ad.spend),
+                );
               }
 
               // Count orders per day for ad attribution
               const ordersPerDay = new Map<string, number>();
               for (const order of shopifyOrders) {
-                const dateKey = new Date(order.created_at).toISOString().split('T')[0];
+                const dateKey = new Date(order.created_at)
+                  .toISOString()
+                  .split("T")[0];
                 ordersPerDay.set(dateKey, (ordersPerDay.get(dateKey) || 0) + 1);
               }
 
               // Process orders
               for (const order of shopifyOrders) {
-                const transformedOrder = await transformShopifyOrder(order, storeId, store.shopifyUrl!);
-                const orderDateKey = new Date(order.created_at).toISOString().split('T')[0];
-                
+                const transformedOrder = await transformShopifyOrder(
+                  order,
+                  storeId,
+                  store.shopifyUrl!,
+                );
+                const orderDateKey = new Date(order.created_at)
+                  .toISOString()
+                  .split("T")[0];
+
                 // Calculate ad cost per order
                 const dailyAdSpend = adSpendByDate.get(orderDateKey) || 0;
                 const dailyOrderCount = ordersPerDay.get(orderDateKey) || 1;
@@ -10399,20 +12834,26 @@ export async function registerRoutes(
                 let totalCogs = 0;
                 for (const item of transformedOrder.items || []) {
                   const product = productMap.get(item.product_id?.toString());
-                  const productCogs = product?.cogs !== undefined ? parseFloat(product.cogs) : undefined;
-                  
+                  const productCogs =
+                    product?.cogs !== undefined
+                      ? parseFloat(product.cogs)
+                      : undefined;
+
                   if (productCogs !== undefined) {
                     totalCogs += productCogs * item.quantity;
                   } else {
-                    const itemPrice = parseFloat(transformedOrder.sellingPrice) / (transformedOrder.items?.length || 1);
-                    if (fallbackCogsType === 'percentage') {
-                      totalCogs += (itemPrice * fallbackCogs / 100) * item.quantity;
+                    const itemPrice =
+                      parseFloat(transformedOrder.sellingPrice) /
+                      (transformedOrder.items?.length || 1);
+                    if (fallbackCogsType === "percentage") {
+                      totalCogs +=
+                        ((itemPrice * fallbackCogs) / 100) * item.quantity;
                     } else {
                       totalCogs += fallbackCogs * item.quantity;
                     }
                   }
                 }
-                
+
                 // Skip profit calculation for marketing sync - only need revenue for ROAS
                 const orderToSave = {
                   ...transformedOrder,
@@ -10420,12 +12861,15 @@ export async function registerRoutes(
                   shippingCost: fixedShippingCost.toFixed(2),
                   adCost: adSpendPerOrder.toFixed(2),
                 };
-                
-                const existing = await storage.getOrderByOrderId(storeId, orderToSave.orderId);
+
+                const existing = await storage.getOrderByOrderId(
+                  storeId,
+                  orderToSave.orderId,
+                );
                 if (existing) {
-                  if (existing.statusFromCsv === 'true') {
+                  if (existing.statusFromCsv === "true") {
                     orderToSave.status = existing.status;
-                    orderToSave.statusFromCsv = 'true';
+                    orderToSave.statusFromCsv = "true";
                   }
                   await storage.updateOrder(existing.id, orderToSave);
                 } else {
@@ -10436,17 +12880,32 @@ export async function registerRoutes(
               // Recalculate ad attribution
               const ninetyDaysAgo = new Date();
               ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
-              await storage.recalculateDailyAdAttribution(storeId, ninetyDaysAgo, new Date());
+              await storage.recalculateDailyAdAttribution(
+                storeId,
+                ninetyDaysAgo,
+                new Date(),
+              );
             }
 
             // Update last synced timestamp
-            await storage.updateStore(storeId, { shopifyLastSyncedAt: new Date() });
-            activeSyncs.set(storeId, { status: 'completed', startedAt: new Date() });
-            
-            console.log(`Admin sync completed for store ${storeId}: ${shopifyOrders.length} orders`);
+            await storage.updateStore(storeId, {
+              shopifyLastSyncedAt: new Date(),
+            });
+            activeSyncs.set(storeId, {
+              status: "completed",
+              startedAt: new Date(),
+            });
+
+            console.log(
+              `Admin sync completed for store ${storeId}: ${shopifyOrders.length} orders`,
+            );
           } catch (err) {
             console.error(`Admin sync error for store ${storeId}:`, err);
-            activeSyncs.set(storeId, { status: 'error', startedAt: new Date(), progress: String(err) });
+            activeSyncs.set(storeId, {
+              status: "error",
+              startedAt: new Date(),
+              progress: String(err),
+            });
           }
         })();
       } catch (error) {
@@ -10457,7 +12916,7 @@ export async function registerRoutes(
   });
 
   // ========== REFRESH SHOPIFY STORE NAMES ==========
-  
+
   // Admin - Refresh store names from Shopify API for all connected stores
   app.post("/api/admin/refresh-store-names", async (req, res) => {
     await requireAdmin(req, res, async () => {
@@ -10465,13 +12924,18 @@ export async function registerRoutes(
         const stores = await storage.getStores();
         const updated: string[] = [];
         const errors: string[] = [];
-        
+
         for (const store of stores) {
           if (store.shopifyUrl && store.shopifyAccessToken) {
             try {
-              const shopInfo = await fetchShopifyShopInfo(store.shopifyUrl, store.shopifyAccessToken);
+              const shopInfo = await fetchShopifyShopInfo(
+                store.shopifyUrl,
+                store.shopifyAccessToken,
+              );
               if (shopInfo.name && shopInfo.name !== store.shopifyShopName) {
-                await storage.updateStore(store.id, { shopifyShopName: shopInfo.name });
+                await storage.updateStore(store.id, {
+                  shopifyShopName: shopInfo.name,
+                });
                 updated.push(`${store.id}: ${shopInfo.name}`);
               }
             } catch (err) {
@@ -10479,12 +12943,12 @@ export async function registerRoutes(
             }
           }
         }
-        
-        res.json({ 
-          success: true, 
+
+        res.json({
+          success: true,
           updated: updated.length,
           updatedStores: updated,
-          errors 
+          errors,
         });
       } catch (error) {
         console.error("Refresh store names error:", error);
@@ -10494,26 +12958,26 @@ export async function registerRoutes(
   });
 
   // ========== RECHARGE REQUESTS ==========
-  
+
   // User - Submit recharge request
   app.post("/api/recharge-requests", async (req, res) => {
     try {
       if (!req.session.userId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
-      
+
       const { amount, screenshotUrl } = req.body;
       if (!amount || amount <= 0) {
         return res.status(400).json({ error: "Valid amount required" });
       }
-      
+
       const request = await storage.createRechargeRequest({
         userId: req.session.userId,
         amount: String(amount),
         screenshotUrl: screenshotUrl || null,
         status: "pending",
       });
-      
+
       res.json({ success: true, request });
     } catch (error) {
       console.error("Create recharge request error:", error);
@@ -10527,8 +12991,10 @@ export async function registerRoutes(
       if (!req.session.userId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
-      
-      const requests = await storage.getRechargeRequestsByUser(req.session.userId);
+
+      const requests = await storage.getRechargeRequestsByUser(
+        req.session.userId,
+      );
       res.json({ requests });
     } catch (error) {
       console.error("Get recharge requests error:", error);
@@ -10541,17 +13007,17 @@ export async function registerRoutes(
     await requireAdmin(req, res, async () => {
       try {
         const requests = await storage.getPendingRechargeRequests();
-        
+
         // Enrich with user info
-        const userIds = [...new Set(requests.map(r => r.userId))];
+        const userIds = [...new Set(requests.map((r) => r.userId))];
         const users = await storage.getUsersByIds(userIds);
-        const userMap = new Map(users.map(u => [u.id, u]));
-        
-        const enriched = requests.map(req => ({
+        const userMap = new Map(users.map((u) => [u.id, u]));
+
+        const enriched = requests.map((req) => ({
           ...req,
           user: userMap.get(req.userId),
         }));
-        
+
         res.json({ requests: enriched });
       } catch (error) {
         console.error("Get pending recharge requests error:", error);
@@ -10565,17 +13031,17 @@ export async function registerRoutes(
     await requireAdmin(req, res, async () => {
       try {
         const requests = await storage.getAllRechargeRequests();
-        
+
         // Enrich with user info
-        const userIds = [...new Set(requests.map(r => r.userId))];
+        const userIds = [...new Set(requests.map((r) => r.userId))];
         const users = await storage.getUsersByIds(userIds);
-        const userMap = new Map(users.map(u => [u.id, u]));
-        
-        const enriched = requests.map(req => ({
+        const userMap = new Map(users.map((u) => [u.id, u]));
+
+        const enriched = requests.map((req) => ({
           ...req,
           user: userMap.get(req.userId),
         }));
-        
+
         res.json({ requests: enriched });
       } catch (error) {
         console.error("Get all recharge requests error:", error);
@@ -10590,19 +13056,19 @@ export async function registerRoutes(
       try {
         const requestId = parseInt(req.params.id);
         const { adminNote } = req.body;
-        
+
         // Get the request
         const requests = await storage.getAllRechargeRequests();
-        const request = requests.find(r => r.id === requestId);
-        
+        const request = requests.find((r) => r.id === requestId);
+
         if (!request) {
           return res.status(404).json({ error: "Request not found" });
         }
-        
+
         if (request.status !== "pending") {
           return res.status(400).json({ error: "Request already processed" });
         }
-        
+
         // Get or create wallet for user
         let wallet = await storage.getMarketingWalletByUserId(request.userId);
         if (!wallet) {
@@ -10612,15 +13078,15 @@ export async function registerRoutes(
             status: "active",
           });
         }
-        
+
         // Recharge wallet
         const amount = parseFloat(request.amount);
         await storage.rechargeMarketingWallet(
           wallet.id,
           amount,
-          `Recharge request #${requestId} approved`
+          `Recharge request #${requestId} approved`,
         );
-        
+
         // Update request status
         await storage.updateRechargeRequest(requestId, {
           status: "approved",
@@ -10628,8 +13094,11 @@ export async function registerRoutes(
           processedBy: req.session.userId,
           processedAt: new Date(),
         });
-        
-        res.json({ success: true, message: `Approved and credited ₹${amount}` });
+
+        res.json({
+          success: true,
+          message: `Approved and credited ₹${amount}`,
+        });
       } catch (error) {
         console.error("Approve recharge request error:", error);
         res.status(500).json({ error: "Failed to approve request" });
@@ -10643,19 +13112,19 @@ export async function registerRoutes(
       try {
         const requestId = parseInt(req.params.id);
         const { adminNote } = req.body;
-        
+
         // Get the request
         const requests = await storage.getAllRechargeRequests();
-        const request = requests.find(r => r.id === requestId);
-        
+        const request = requests.find((r) => r.id === requestId);
+
         if (!request) {
           return res.status(404).json({ error: "Request not found" });
         }
-        
+
         if (request.status !== "pending") {
           return res.status(400).json({ error: "Request already processed" });
         }
-        
+
         // Update request status
         await storage.updateRechargeRequest(requestId, {
           status: "rejected",
@@ -10663,7 +13132,7 @@ export async function registerRoutes(
           processedBy: req.session.userId,
           processedAt: new Date(),
         });
-        
+
         res.json({ success: true, message: "Request rejected" });
       } catch (error) {
         console.error("Reject recharge request error:", error);
@@ -10692,36 +13161,44 @@ export async function registerRoutes(
       }
 
       if (!store.shopifyAccessToken || !store.shopifyUrl) {
-        return res.status(400).json({ error: "Shopify not connected for this store" });
+        return res
+          .status(400)
+          .json({ error: "Shopify not connected for this store" });
       }
 
       // If ?full=true, reset the last sync timestamp to force a full sync
-      const forceFullSync = req.query.full === 'true';
+      const forceFullSync = req.query.full === "true";
       if (forceFullSync) {
-        console.log(`[manual-sync] Forcing full sync for store ${storeId} - resetting shopifyLastSyncedAt`);
+        console.log(
+          `[manual-sync] Forcing full sync for store ${storeId} - resetting shopifyLastSyncedAt`,
+        );
         await storage.updateStore(storeId, { shopifyLastSyncedAt: null });
         store = await storage.getStore(storeId);
       }
 
       // Get order stats before sync
       const orderStats = await storage.getActiveOrdersCount(storeId);
-      
-      console.log(`[manual-sync] Starting ${forceFullSync ? 'FULL' : 'incremental'} sync for store ${storeId} (${store!.name})`);
-      console.log(`[manual-sync] Order stats: ${orderStats.finalized} finalized (will skip), ${orderStats.active} active (will sync)`);
+
+      console.log(
+        `[manual-sync] Starting ${forceFullSync ? "FULL" : "incremental"} sync for store ${storeId} (${store!.name})`,
+      );
+      console.log(
+        `[manual-sync] Order stats: ${orderStats.finalized} finalized (will skip), ${orderStats.active} active (will sync)`,
+      );
 
       // Import dynamically to avoid circular dependency
       const { syncShopifyForStore } = await import("./sync-service");
       await syncShopifyForStore(store!);
 
-      res.json({ 
-        success: true, 
-        message: `${forceFullSync ? 'Full sync' : 'Sync'} complete for ${store!.name}`,
+      res.json({
+        success: true,
+        message: `${forceFullSync ? "Full sync" : "Sync"} complete for ${store!.name}`,
         fullSync: forceFullSync,
         stats: {
           finalized: orderStats.finalized,
           active: orderStats.active,
-          total: orderStats.total
-        }
+          total: orderStats.total,
+        },
       });
     } catch (error) {
       console.error("Manual sync error:", error);
@@ -10751,55 +13228,76 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Shopify not connected" });
       }
 
-      console.log(`[refund-sync] Starting refund sync for store ${storeId} (${store.name})`);
+      console.log(
+        `[refund-sync] Starting refund sync for store ${storeId} (${store.name})`,
+      );
 
       // Fetch orders from Shopify with refund data
-      const { fetchShopifyOrders, transformShopifyOrder } = await import("./shopify");
-      const shopifyOrders = await fetchShopifyOrders(store.shopifyUrl, store.shopifyAccessToken);
-      
+      const { fetchShopifyOrders, transformShopifyOrder } = await import(
+        "./shopify"
+      );
+      const shopifyOrders = await fetchShopifyOrders(
+        store.shopifyUrl,
+        store.shopifyAccessToken,
+      );
+
       let updatedCount = 0;
       let totalRefundsFound = 0;
 
       // Log first few orders to debug refund data
       let debugCount = 0;
-      
+
       for (const order of shopifyOrders) {
         const transformed = transformShopifyOrder(order, storeId);
         const totalRefunds = parseFloat(transformed.totalRefunds || "0");
-        
+
         // Debug: log first 3 orders with refunds in raw data
-        if (debugCount < 3 && (order.total_refunded || order.current_total_price)) {
-          console.log(`[refund-sync] Debug order ${order.name}: total_refunded=${order.total_refunded}, current_total_price=${order.current_total_price}, transformed.totalRefunds=${transformed.totalRefunds}`);
+        if (
+          debugCount < 3 &&
+          (order.total_refunded || order.current_total_price)
+        ) {
+          console.log(
+            `[refund-sync] Debug order ${order.name}: total_refunded=${order.total_refunded}, current_total_price=${order.current_total_price}, transformed.totalRefunds=${transformed.totalRefunds}`,
+          );
           debugCount++;
         }
-        
+
         if (totalRefunds > 0) {
           totalRefundsFound++;
           // Find and update the order in our database
-          const existingOrder = await storage.getOrderByOrderId(storeId, transformed.orderId);
+          const existingOrder = await storage.getOrderByOrderId(
+            storeId,
+            transformed.orderId,
+          );
           if (existingOrder) {
-            const currentRefunds = parseFloat(existingOrder.totalRefunds || "0");
+            const currentRefunds = parseFloat(
+              existingOrder.totalRefunds || "0",
+            );
             if (currentRefunds !== totalRefunds) {
-              await storage.updateOrder(existingOrder.id, { 
-                totalRefunds: totalRefunds.toString() 
+              await storage.updateOrder(existingOrder.id, {
+                totalRefunds: totalRefunds.toString(),
               });
               updatedCount++;
-              console.log(`[refund-sync] Updated ${transformed.orderNumber}: ₹${currentRefunds} → ₹${totalRefunds}`);
+              console.log(
+                `[refund-sync] Updated ${transformed.orderNumber}: ₹${currentRefunds} → ₹${totalRefunds}`,
+              );
             }
           }
         }
       }
 
-      console.log(`[refund-sync] Complete: Found ${totalRefundsFound} orders with refunds, updated ${updatedCount}`);
+      console.log(
+        `[refund-sync] Complete: Found ${totalRefundsFound} orders with refunds, updated ${updatedCount}`,
+      );
 
-      res.json({ 
-        success: true, 
+      res.json({
+        success: true,
         message: `Refund sync complete`,
         stats: {
           ordersProcessed: shopifyOrders.length,
           refundsFound: totalRefundsFound,
-          updated: updatedCount
-        }
+          updated: updatedCount,
+        },
       });
     } catch (error) {
       console.error("Refund sync error:", error);
@@ -10830,24 +13328,37 @@ export async function registerRoutes(
       }
 
       // Get count of orders missing cancelled_at before backfill
-      const missingBefore = await storage.getCancelledOrdersWithoutDate(storeId);
-      console.log(`[backfill] Store ${storeId} has ${missingBefore} cancelled orders missing cancelled_at dates`);
+      const missingBefore =
+        await storage.getCancelledOrdersWithoutDate(storeId);
+      console.log(
+        `[backfill] Store ${storeId} has ${missingBefore} cancelled orders missing cancelled_at dates`,
+      );
 
       if (missingBefore === 0) {
         return res.json({
           success: true,
           message: "All cancelled orders already have cancellation dates",
-          stats: { updated: 0, skipped: 0, totalMissing: 0 }
+          stats: { updated: 0, skipped: 0, totalMissing: 0 },
         });
       }
 
       // Fetch cancelled orders with dates from Shopify
-      console.log(`[backfill] Fetching cancelled order dates from Shopify for store ${storeId}...`);
-      const cancelledOrders = await fetchCancelledOrderDates(store.shopifyUrl, store.shopifyAccessToken);
-      console.log(`[backfill] Found ${cancelledOrders.length} cancelled orders in Shopify with dates`);
+      console.log(
+        `[backfill] Fetching cancelled order dates from Shopify for store ${storeId}...`,
+      );
+      const cancelledOrders = await fetchCancelledOrderDates(
+        store.shopifyUrl,
+        store.shopifyAccessToken,
+      );
+      console.log(
+        `[backfill] Found ${cancelledOrders.length} cancelled orders in Shopify with dates`,
+      );
 
       // Update cancelled_at dates in our database
-      const result = await storage.bulkUpdateCancelledAtDates(storeId, cancelledOrders);
+      const result = await storage.bulkUpdateCancelledAtDates(
+        storeId,
+        cancelledOrders,
+      );
 
       // Get remaining count after backfill
       const missingAfter = await storage.getCancelledOrdersWithoutDate(storeId);
@@ -10860,8 +13371,8 @@ export async function registerRoutes(
           updated: result.updated,
           skipped: result.skipped,
           missingBefore,
-          missingAfter
-        }
+          missingAfter,
+        },
       });
     } catch (error: any) {
       console.error("Backfill cancelled dates error:", error);
@@ -10899,30 +13410,47 @@ export async function registerRoutes(
       // 1. Sync Shopify Orders (using hybrid incremental sync)
       if (store.shopifyUrl && store.shopifyAccessToken) {
         try {
-          console.log(`[sync-all] Starting Shopify sync for store ${storeId} (${store.name})`);
+          console.log(
+            `[sync-all] Starting Shopify sync for store ${storeId} (${store.name})`,
+          );
           const { syncShopifyForStore } = await import("./sync-service");
           await syncShopifyForStore(store);
-          results.shopifyOrders = { synced: 0, message: `Sync completed (hybrid incremental)` };
+          results.shopifyOrders = {
+            synced: 0,
+            message: `Sync completed (hybrid incremental)`,
+          };
         } catch (error: any) {
           results.errors.push(`Shopify orders: ${error.message}`);
         }
 
         // 2. Sync Shopify Products
         try {
-          const shopifyProducts = await fetchShopifyProducts(store.shopifyUrl, store.shopifyAccessToken);
+          const shopifyProducts = await fetchShopifyProducts(
+            store.shopifyUrl,
+            store.shopifyAccessToken,
+          );
           let productCount = 0;
 
           for (const product of shopifyProducts) {
             const transformed = transformShopifyProduct(product, storeId);
-            const existing = await storage.getProductByProductId(storeId, transformed.productId);
+            const existing = await storage.getProductByProductId(
+              storeId,
+              transformed.productId,
+            );
             if (existing) {
-              await storage.updateProduct(existing.id, { ...transformed, cogs: existing.cogs });
+              await storage.updateProduct(existing.id, {
+                ...transformed,
+                cogs: existing.cogs,
+              });
             } else {
               await storage.createProduct(transformed as any);
             }
             productCount++;
           }
-          results.shopifyProducts = { synced: productCount, message: `Synced ${productCount} products` };
+          results.shopifyProducts = {
+            synced: productCount,
+            message: `Synced ${productCount} products`,
+          };
         } catch (error: any) {
           results.errors.push(`Shopify products: ${error.message}`);
         }
@@ -10931,7 +13459,8 @@ export async function registerRoutes(
       // 3. Sync Shiprocket if connected
       if (store.shiprocketEmail && store.shiprocketToken) {
         try {
-          const ordersWithTracking = await storage.getOrdersWithTrackingNumber(storeId);
+          const ordersWithTracking =
+            await storage.getOrdersWithTrackingNumber(storeId);
           let syncedCount = 0;
 
           for (const order of ordersWithTracking) {
@@ -10941,8 +13470,8 @@ export async function registerRoutes(
               const trackingRes = await fetch(
                 `https://apiv2.shiprocket.in/v1/external/courier/track/awb/${order.trackingNumber}`,
                 {
-                  headers: { Authorization: `Bearer ${store.shiprocketToken}` }
-                }
+                  headers: { Authorization: `Bearer ${store.shiprocketToken}` },
+                },
               );
               if (!trackingRes.ok) continue;
 
@@ -10951,39 +13480,64 @@ export async function registerRoutes(
               if (!trackingData?.shipment_track?.[0]) continue;
 
               const shipment = trackingData.shipment_track[0];
-              const currentStatus = shipment.current_status?.toLowerCase() || "";
+              const currentStatus =
+                shipment.current_status?.toLowerCase() || "";
 
               let newStatus = order.status;
               if (currentStatus.includes("delivered")) {
                 newStatus = "Delivered";
-              } else if (currentStatus.includes("rto") || currentStatus.includes("returned")) {
+              } else if (
+                currentStatus.includes("rto") ||
+                currentStatus.includes("returned")
+              ) {
                 newStatus = "RTO";
-              } else if (currentStatus.includes("ndr") || currentStatus.includes("undelivered")) {
+              } else if (
+                currentStatus.includes("ndr") ||
+                currentStatus.includes("undelivered")
+              ) {
                 newStatus = "NDR";
-              } else if (currentStatus.includes("transit") || currentStatus.includes("shipped")) {
+              } else if (
+                currentStatus.includes("transit") ||
+                currentStatus.includes("shipped")
+              ) {
                 newStatus = "In Transit";
-              } else if (currentStatus.includes("pickup") || currentStatus.includes("manifested")) {
+              } else if (
+                currentStatus.includes("pickup") ||
+                currentStatus.includes("manifested")
+              ) {
                 newStatus = "Manifested";
               }
 
               // Extract courier name from Shiprocket response
-              const courierName = shipment.courier_name || data.tracking_data?.courier_name || null;
-              
-              if (newStatus !== order.status || (courierName && !order.trackingCompany)) {
+              const courierName =
+                shipment.courier_name ||
+                data.tracking_data?.courier_name ||
+                null;
+
+              if (
+                newStatus !== order.status ||
+                (courierName && !order.trackingCompany)
+              ) {
                 const existingSource = order.statusSource || "shopify";
-                if (canOverrideStatus(existingSource, "shiprocket") || (courierName && !order.trackingCompany)) {
-                  await storage.updateOrder(order.id, { 
-                    status: newStatus, 
+                if (
+                  canOverrideStatus(existingSource, "shiprocket") ||
+                  (courierName && !order.trackingCompany)
+                ) {
+                  await storage.updateOrder(order.id, {
+                    status: newStatus,
                     statusSource: "shiprocket",
                     statusUpdatedAt: new Date(),
-                    ...(courierName && { trackingCompany: courierName })
+                    ...(courierName && { trackingCompany: courierName }),
                   });
                   syncedCount++;
                 }
               }
             } catch {}
           }
-          results.shiprocket = { synced: syncedCount, message: `Updated ${syncedCount} orders` };
+          results.shiprocket = {
+            synced: syncedCount,
+            message: `Updated ${syncedCount} orders`,
+          };
         } catch (error: any) {
           results.errors.push(`Shiprocket: ${error.message}`);
         }
@@ -10992,7 +13546,8 @@ export async function registerRoutes(
       // 4. Sync Delhivery if connected
       if (store.delhiveryApiKey) {
         try {
-          const ordersWithTracking = await storage.getOrdersWithTrackingNumber(storeId);
+          const ordersWithTracking =
+            await storage.getOrdersWithTrackingNumber(storeId);
           let syncedCount = 0;
 
           for (const order of ordersWithTracking) {
@@ -11002,8 +13557,8 @@ export async function registerRoutes(
               const trackingRes = await fetch(
                 `https://track.delhivery.com/api/v1/packages/json/?waybill=${order.trackingNumber}`,
                 {
-                  headers: { Authorization: `Token ${store.delhiveryApiKey}` }
-                }
+                  headers: { Authorization: `Token ${store.delhiveryApiKey}` },
+                },
               );
               if (!trackingRes.ok) continue;
 
@@ -11016,34 +13571,54 @@ export async function registerRoutes(
               let newStatus = order.status;
               if (status.includes("delivered")) {
                 newStatus = "Delivered";
-              } else if (status.includes("rto") || status.includes("returned")) {
+              } else if (
+                status.includes("rto") ||
+                status.includes("returned")
+              ) {
                 newStatus = "RTO";
-              } else if (status.includes("pending") || status.includes("undelivered")) {
+              } else if (
+                status.includes("pending") ||
+                status.includes("undelivered")
+              ) {
                 newStatus = "NDR";
-              } else if (status.includes("transit") || status.includes("dispatched")) {
+              } else if (
+                status.includes("transit") ||
+                status.includes("dispatched")
+              ) {
                 newStatus = "In Transit";
-              } else if (status.includes("manifested") || status.includes("pickup")) {
+              } else if (
+                status.includes("manifested") ||
+                status.includes("pickup")
+              ) {
                 newStatus = "Manifested";
               }
 
               // Delhivery courier name is always "Delhivery"
               const courierName = "Delhivery";
-              
+
               if (newStatus !== order.status || !order.trackingCompany) {
                 const existingSource = order.statusSource || "shopify";
-                if (canOverrideStatus(existingSource, "delhivery") || !order.trackingCompany) {
-                  await storage.updateOrder(order.id, { 
-                    status: newStatus, 
+                if (
+                  canOverrideStatus(existingSource, "delhivery") ||
+                  !order.trackingCompany
+                ) {
+                  await storage.updateOrder(order.id, {
+                    status: newStatus,
                     statusSource: "delhivery",
                     statusUpdatedAt: new Date(),
-                    ...((!order.trackingCompany) && { trackingCompany: courierName })
+                    ...(!order.trackingCompany && {
+                      trackingCompany: courierName,
+                    }),
                   });
                   syncedCount++;
                 }
               }
             } catch {}
           }
-          results.delhivery = { synced: syncedCount, message: `Updated ${syncedCount} orders` };
+          results.delhivery = {
+            synced: syncedCount,
+            message: `Updated ${syncedCount} orders`,
+          };
         } catch (error: any) {
           results.errors.push(`Delhivery: ${error.message}`);
         }
@@ -11052,7 +13627,8 @@ export async function registerRoutes(
       // 5. Sync ExpressFly if connected
       if (store.expressflyApiKey) {
         try {
-          const ordersWithTracking = await storage.getOrdersWithTrackingNumber(storeId);
+          const ordersWithTracking =
+            await storage.getOrdersWithTrackingNumber(storeId);
           let syncedCount = 0;
 
           for (const order of ordersWithTracking) {
@@ -11062,8 +13638,8 @@ export async function registerRoutes(
               const trackingRes = await fetch(
                 `https://api.expressfly.in/api/v1/track/${order.trackingNumber}`,
                 {
-                  headers: { "X-API-Key": store.expressflyApiKey }
-                }
+                  headers: { "X-API-Key": store.expressflyApiKey },
+                },
               );
               if (!trackingRes.ok) continue;
 
@@ -11073,34 +13649,54 @@ export async function registerRoutes(
               let newStatus = order.status;
               if (status.includes("delivered")) {
                 newStatus = "Delivered";
-              } else if (status.includes("rto") || status.includes("returned")) {
+              } else if (
+                status.includes("rto") ||
+                status.includes("returned")
+              ) {
                 newStatus = "RTO";
-              } else if (status.includes("ndr") || status.includes("undelivered")) {
+              } else if (
+                status.includes("ndr") ||
+                status.includes("undelivered")
+              ) {
                 newStatus = "NDR";
-              } else if (status.includes("transit") || status.includes("shipped")) {
+              } else if (
+                status.includes("transit") ||
+                status.includes("shipped")
+              ) {
                 newStatus = "In Transit";
-              } else if (status.includes("manifested") || status.includes("pickup")) {
+              } else if (
+                status.includes("manifested") ||
+                status.includes("pickup")
+              ) {
                 newStatus = "Manifested";
               }
 
               // ExpressFly courier name from response or default
               const courierName = data.courier_name || "ExpressFly";
-              
+
               if (newStatus !== order.status || !order.trackingCompany) {
                 const existingSource = order.statusSource || "shopify";
-                if (canOverrideStatus(existingSource, "expressfly") || !order.trackingCompany) {
-                  await storage.updateOrder(order.id, { 
-                    status: newStatus, 
+                if (
+                  canOverrideStatus(existingSource, "expressfly") ||
+                  !order.trackingCompany
+                ) {
+                  await storage.updateOrder(order.id, {
+                    status: newStatus,
                     statusSource: "expressfly",
                     statusUpdatedAt: new Date(),
-                    ...((!order.trackingCompany) && { trackingCompany: courierName })
+                    ...(!order.trackingCompany && {
+                      trackingCompany: courierName,
+                    }),
                   });
                   syncedCount++;
                 }
               }
             } catch {}
           }
-          results.expressfly = { synced: syncedCount, message: `Updated ${syncedCount} orders` };
+          results.expressfly = {
+            synced: syncedCount,
+            message: `Updated ${syncedCount} orders`,
+          };
         } catch (error: any) {
           results.errors.push(`ExpressFly: ${error.message}`);
         }
@@ -11109,7 +13705,8 @@ export async function registerRoutes(
       // 6. Sync iThinkLogistics if connected
       if (store.ithinkApiKey && store.ithinkSecretKey) {
         try {
-          const ordersWithTracking = await storage.getOrdersWithTrackingNumber(storeId);
+          const ordersWithTracking =
+            await storage.getOrdersWithTrackingNumber(storeId);
           let syncedCount = 0;
 
           for (const order of ordersWithTracking) {
@@ -11125,10 +13722,10 @@ export async function registerRoutes(
                     data: {
                       awb_number_list: order.trackingNumber,
                       access_token: store.ithinkApiKey,
-                      secret_key: store.ithinkSecretKey
-                    }
-                  })
-                }
+                      secret_key: store.ithinkSecretKey,
+                    },
+                  }),
+                },
               );
               if (!trackingRes.ok) continue;
 
@@ -11141,34 +13738,55 @@ export async function registerRoutes(
               let newStatus = order.status;
               if (status.includes("delivered")) {
                 newStatus = "Delivered";
-              } else if (status.includes("rto") || status.includes("returned")) {
+              } else if (
+                status.includes("rto") ||
+                status.includes("returned")
+              ) {
                 newStatus = "RTO";
-              } else if (status.includes("ndr") || status.includes("undelivered")) {
+              } else if (
+                status.includes("ndr") ||
+                status.includes("undelivered")
+              ) {
                 newStatus = "NDR";
-              } else if (status.includes("transit") || status.includes("shipped")) {
+              } else if (
+                status.includes("transit") ||
+                status.includes("shipped")
+              ) {
                 newStatus = "In Transit";
-              } else if (status.includes("manifested") || status.includes("pickup")) {
+              } else if (
+                status.includes("manifested") ||
+                status.includes("pickup")
+              ) {
                 newStatus = "Manifested";
               }
 
               // iThink courier name from response
-              const courierName = trackingInfo.courier_name || "iThink Logistics";
-              
+              const courierName =
+                trackingInfo.courier_name || "iThink Logistics";
+
               if (newStatus !== order.status || !order.trackingCompany) {
                 const existingSource = order.statusSource || "shopify";
-                if (canOverrideStatus(existingSource, "ithinklogistics") || !order.trackingCompany) {
-                  await storage.updateOrder(order.id, { 
-                    status: newStatus, 
+                if (
+                  canOverrideStatus(existingSource, "ithinklogistics") ||
+                  !order.trackingCompany
+                ) {
+                  await storage.updateOrder(order.id, {
+                    status: newStatus,
                     statusSource: "ithinklogistics",
                     statusUpdatedAt: new Date(),
-                    ...((!order.trackingCompany) && { trackingCompany: courierName })
+                    ...(!order.trackingCompany && {
+                      trackingCompany: courierName,
+                    }),
                   });
                   syncedCount++;
                 }
               }
             } catch {}
           }
-          results.ithinklogistics = { synced: syncedCount, message: `Updated ${syncedCount} orders` };
+          results.ithinklogistics = {
+            synced: syncedCount,
+            message: `Updated ${syncedCount} orders`,
+          };
         } catch (error: any) {
           results.errors.push(`iThinkLogistics: ${error.message}`);
         }
@@ -11191,9 +13809,10 @@ export async function registerRoutes(
       if (results.ithinklogistics) {
         syncTimestampUpdates.ithinkLastSyncedAt = new Date();
       }
-      
+
       if (Object.keys(syncTimestampUpdates).length > 0) {
-        await db.update(stores)
+        await db
+          .update(stores)
           .set(syncTimestampUpdates)
           .where(eq(stores.id, storeId));
       }
@@ -11201,7 +13820,7 @@ export async function registerRoutes(
       res.json({
         success: true,
         results,
-        message: `Sync completed${results.errors.length > 0 ? ` with ${results.errors.length} errors` : ""}`
+        message: `Sync completed${results.errors.length > 0 ? ` with ${results.errors.length} errors` : ""}`,
       });
     } catch (error: any) {
       console.error("Sync all error:", error);
@@ -11236,7 +13855,9 @@ export async function registerRoutes(
       });
     } catch (error: any) {
       console.error("Get sync times error:", error);
-      res.status(500).json({ error: error.message || "Failed to get sync times" });
+      res
+        .status(500)
+        .json({ error: error.message || "Failed to get sync times" });
     }
   });
 
@@ -11259,15 +13880,17 @@ export async function registerRoutes(
 
       // Trigger background sync and return immediately
       triggerBackgroundSync(storeId, syncType);
-      
-      res.json({ 
-        success: true, 
+
+      res.json({
+        success: true,
         message: "Sync started in background",
-        syncType 
+        syncType,
       });
     } catch (error: any) {
       console.error("Background sync error:", error);
-      res.status(500).json({ error: error.message || "Failed to start background sync" });
+      res
+        .status(500)
+        .json({ error: error.message || "Failed to start background sync" });
     }
   });
 
