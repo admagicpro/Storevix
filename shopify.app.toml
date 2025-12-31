@@ -17,22 +17,10 @@ redirect_urls = [
 api_version = "2024-10"
 
 # Mandatory GDPR Compliance Webhooks - Required for App Store
+# All 3 topics use single endpoint that routes based on X-Shopify-Topic header
 [[webhooks.subscriptions]]
-topics = ["customers/data_request"]
-uri = "https://storevix.com/api/webhooks/shopify/customers/data_request"
-
-[[webhooks.subscriptions]]
-topics = ["customers/redact"]
-uri = "https://storevix.com/api/webhooks/shopify/customers/redact"
-
-[[webhooks.subscriptions]]
-topics = ["shop/redact"]
-uri = "https://storevix.com/api/webhooks/shopify/shop/redact"
-
-[privacy_compliance]
-customer_data_request_url = "https://storevix.com/api/webhooks/shopify/customers/data_request"
-customer_deletion_url = "https://storevix.com/api/webhooks/shopify/customers/redact"
-shop_deletion_url = "https://storevix.com/api/webhooks/shopify/shop/redact"
+compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+uri = "https://storevix.com/api/webhooks/shopify/gdpr"
 
 [pos]
 embedded = false
