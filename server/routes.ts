@@ -1172,6 +1172,63 @@ export async function registerRoutes(
     }
   });
 
+  // Webhook handler for APP_SUBSCRIPTIONS_UPDATE events from Shopify
+  app.post("/api/webhooks/shopify/subscriptions", async (req, res) => {
+    try {
+      const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
+      const rawBody = req.rawBody as Buffer | string;
+      const webhookSecret = process.env.SHOPIFY_APP_SHARED_SECRET || process.env.SHOPIFY_WEBHOOK_SECRET || "";
+
+      if (!hmacHeader || !verifyShopifyWebhookSignature(rawBody, hmacHeader, webhookSecret)) {
+        console.warn("[billing-webhook] Invalid signature");
+        return res.status(401).json({ error: "Invalid signature" });
+      }
+
+      const subscription = req.body;
+      const shopDomain = req.headers["x-shopify-shop-domain"] as string;
+
+      console.log(`[billing-webhook] Subscription update from ${shopDomain}:`, JSON.stringify(subscription, null, 2));
+
+      const stores = await storage.getStores();
+      const store = stores.find(s => s.shopifyUrl?.includes(shopDomain.replace(".myshopify.com", "")));
+
+      if (!store || !store.userId) {
+        console.log(`[billing-webhook] Store not found for ${shopDomain}`);
+        return res.json({ success: true });
+      }
+
+      const status = subscription.status?.toLowerCase();
+      const subscriptionId = subscription.admin_graphql_api_id;
+
+      if (status === "cancelled" || status === "expired" || status === "declined") {
+        console.log(`[billing-webhook] User ${store.userId} subscription ${status}`);
+        await storage.updateUser(store.userId, {
+          plan: "free",
+          planPriceInr: 0,
+          shopifySubscriptionId: null,
+          shopifyChargeId: null,
+        });
+      } else if (status === "active") {
+        const { getPlanFromSubscriptionName } = await import("./shopify-billing");
+        const planId = getPlanFromSubscriptionName(subscription.name);
+        const { PRICING_PLANS } = await import("@shared/pricing");
+        const plan = PRICING_PLANS.find(p => p.id === planId);
+
+        console.log(`[billing-webhook] User ${store.userId} subscription active, plan: ${planId}`);
+        await storage.updateUser(store.userId, {
+          plan: planId,
+          planPriceInr: plan?.priceInr || 0,
+          shopifySubscriptionId: subscriptionId,
+        });
+      }
+
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("[billing-webhook] Error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // ==== END SHOPIFY BILLING ENDPOINTS ====
 
   // Shopify Webhook for Fulfillment Events
