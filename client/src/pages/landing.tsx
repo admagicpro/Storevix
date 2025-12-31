@@ -584,7 +584,8 @@ export default function Landing() {
             {[
               {
                 name: "Free",
-                price: "₹0",
+                priceInr: "₹0",
+                priceUsd: "$0",
                 period: "/month",
                 description: "Try it out",
                 orderLimit: "100 orders/month",
@@ -600,7 +601,8 @@ export default function Landing() {
               },
               {
                 name: "Basic",
-                price: "₹999",
+                priceInr: "₹999",
+                priceUsd: "$10",
                 period: "/month",
                 description: "For small stores",
                 orderLimit: "400 orders/month",
@@ -616,7 +618,8 @@ export default function Landing() {
               },
               {
                 name: "Growth",
-                price: "₹2,499",
+                priceInr: "₹2,499",
+                priceUsd: "$25",
                 period: "/month",
                 description: "For growing brands",
                 orderLimit: "1,500 orders/month",
@@ -633,7 +636,8 @@ export default function Landing() {
               },
               {
                 name: "Pro",
-                price: "₹4,999",
+                priceInr: "₹4,999",
+                priceUsd: "$50",
                 period: "/month",
                 description: "For scaling operations",
                 orderLimit: "5,000 orders/month",
@@ -666,8 +670,11 @@ export default function Landing() {
                     <h3 className="text-lg font-bold mb-1">{plan.name}</h3>
                     <p className="text-xs text-muted-foreground mb-3">{plan.description}</p>
                     <div className="mb-1">
-                      <span className="text-3xl font-bold font-display">{plan.price}</span>
+                      <span className="text-3xl font-bold font-display">{plan.priceInr}</span>
                       <span className="text-muted-foreground text-sm ml-1">{plan.period}</span>
+                      {plan.priceUsd !== "$0" && (
+                        <span className="text-muted-foreground text-sm ml-2">({plan.priceUsd})</span>
+                      )}
                     </div>
                     <div className="text-sm font-medium text-primary">
                       {plan.orderLimit}
@@ -700,7 +707,10 @@ export default function Landing() {
             ))}
           </div>
           
-          <div className="text-center mt-8">
+          <div className="text-center mt-8 space-y-2">
+            <p className="text-xs text-muted-foreground">
+              Billed securely via Shopify Billing. Charged monthly through your Shopify account.
+            </p>
             <p className="text-sm text-muted-foreground">
               Need more than 5,000 orders/month? <Link href="/contact" className="text-primary underline">Contact us</Link> for a custom plan.
             </p>
