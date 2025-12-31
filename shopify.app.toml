@@ -2,7 +2,7 @@
 # This file configures compliance webhooks required for Shopify App Store
 
 name = "Storevix"
-client_id = ""
+client_id = "38f39a897c75635d601ff117bfbe8899"
 
 [access_scopes]
 scopes = "read_orders,read_products,read_fulfillments,write_fulfillments"
