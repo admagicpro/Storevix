@@ -48,8 +48,6 @@ import type {
   InsertDailyBillingLog,
   MonthlyBillingReconciliation,
   InsertMonthlyReconciliation,
-  PaygicPayment,
-  InsertPaygicPayment,
 } from "@shared/schema";
 
 const sql = neon(process.env.DATABASE_URL!);
@@ -317,12 +315,6 @@ export interface IStorage {
   // Meta Optimization Logs
   createMetaOptimizationLog(log: schema.InsertMetaOptimizationLog): Promise<schema.MetaOptimizationLog>;
   getMetaOptimizationLogs(ruleId: number, limit?: number): Promise<schema.MetaOptimizationLog[]>;
-
-  // Paygic Payments
-  createPaygicPayment(payment: InsertPaygicPayment): Promise<PaygicPayment>;
-  getPaygicPaymentByOrderId(orderId: string): Promise<PaygicPayment | undefined>;
-  getPaygicPaymentsByUserId(userId: string): Promise<PaygicPayment[]>;
-  updatePaygicPayment(id: number, updates: Partial<InsertPaygicPayment>): Promise<PaygicPayment | undefined>;
 
   // Marketing Wallet helpers
   getMarketingWalletByUserId(userId: string): Promise<MarketingWallet | undefined>;
@@ -2957,36 +2949,6 @@ export class DatabaseStorage implements IStorage {
       .where(eq(schema.metaOptimizationLogs.ruleId, ruleId))
       .orderBy(desc(schema.metaOptimizationLogs.createdAt))
       .limit(limit);
-  }
-
-  // Paygic Payments
-  async createPaygicPayment(payment: InsertPaygicPayment): Promise<PaygicPayment> {
-    const [created] = await db.insert(schema.paygicPayments)
-      .values(payment)
-      .returning();
-    return created;
-  }
-
-  async getPaygicPaymentByOrderId(orderId: string): Promise<PaygicPayment | undefined> {
-    const [payment] = await db.select()
-      .from(schema.paygicPayments)
-      .where(eq(schema.paygicPayments.paygicOrderId, orderId));
-    return payment;
-  }
-
-  async getPaygicPaymentsByUserId(userId: string): Promise<PaygicPayment[]> {
-    return db.select()
-      .from(schema.paygicPayments)
-      .where(eq(schema.paygicPayments.userId, userId))
-      .orderBy(desc(schema.paygicPayments.createdAt));
-  }
-
-  async updatePaygicPayment(id: number, updates: Partial<InsertPaygicPayment>): Promise<PaygicPayment | undefined> {
-    const [updated] = await db.update(schema.paygicPayments)
-      .set({ ...updates, updatedAt: new Date() })
-      .where(eq(schema.paygicPayments.id, id))
-      .returning();
-    return updated;
   }
 
   // Marketing Wallet helpers

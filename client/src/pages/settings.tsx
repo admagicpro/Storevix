@@ -229,7 +229,7 @@ export default function Settings() {
           </div>
 
           <p className="text-xs text-muted-foreground mt-4 text-center">
-            Payments are processed securely via Paygic. Subscriptions are manual (no auto-renewal).
+            Payments are processed securely. Subscriptions are manual (no auto-renewal).
           </p>
         </CardContent>
       </Card>
