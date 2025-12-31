@@ -16,9 +16,23 @@ redirect_urls = [
 [webhooks]
 api_version = "2024-10"
 
+# Mandatory GDPR Compliance Webhooks - Required for App Store
 [[webhooks.subscriptions]]
-compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
-uri = "https://storevix.com/api/webhooks/shopify/gdpr"
+topics = ["customers/data_request"]
+uri = "https://storevix.com/api/webhooks/shopify/customers/data_request"
+
+[[webhooks.subscriptions]]
+topics = ["customers/redact"]
+uri = "https://storevix.com/api/webhooks/shopify/customers/redact"
+
+[[webhooks.subscriptions]]
+topics = ["shop/redact"]
+uri = "https://storevix.com/api/webhooks/shopify/shop/redact"
+
+[privacy_compliance]
+customer_data_request_url = "https://storevix.com/api/webhooks/shopify/customers/data_request"
+customer_deletion_url = "https://storevix.com/api/webhooks/shopify/customers/redact"
+shop_deletion_url = "https://storevix.com/api/webhooks/shopify/shop/redact"
 
 [pos]
 embedded = false
