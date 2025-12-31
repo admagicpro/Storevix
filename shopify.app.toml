@@ -3,14 +3,16 @@
 
 name = "Storevix"
 client_id = "38f39a897c75635d601ff117bfbe8899"
+application_url = "https://storevix.com"
+embedded = false
 
 [access_scopes]
 scopes = "read_orders,read_products,read_fulfillments,write_fulfillments"
 
 [auth]
 redirect_urls = [
-  "https://storevix.com/api/shopify/callback",
-  "https://storevix.replit.app/api/shopify/callback"
+  "https://storevix.com/api/auth/shopify/callback",
+  "https://storevix.replit.app/api/auth/shopify/callback"
 ]
 
 [webhooks]
