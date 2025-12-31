@@ -1321,7 +1321,7 @@ export async function registerRoutes(
     try {
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
       const rawBody = req.rawBody as Buffer | string;
-      const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || "";
+      const webhookSecret = process.env.SHOPIFY_APP_SHARED_SECRET || process.env.SHOPIFY_WEBHOOK_SECRET || "";
 
       // Verify webhook signature for security
       if (
@@ -1420,7 +1420,7 @@ export async function registerRoutes(
     try {
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
       const rawBody = req.rawBody as Buffer | string;
-      const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || "";
+      const webhookSecret = process.env.SHOPIFY_APP_SHARED_SECRET || process.env.SHOPIFY_WEBHOOK_SECRET || "";
 
       // Verify webhook signature for security (skip in development if no secret)
       if (
@@ -1583,7 +1583,7 @@ export async function registerRoutes(
     try {
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
       const rawBody = req.rawBody as Buffer | string;
-      const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || "";
+      const webhookSecret = process.env.SHOPIFY_APP_SHARED_SECRET || process.env.SHOPIFY_WEBHOOK_SECRET || "";
 
       if (
         webhookSecret &&
@@ -1794,7 +1794,7 @@ export async function registerRoutes(
     try {
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
       const rawBody = req.rawBody as Buffer | string;
-      const webhookSecret = process.env.SHOPIFY_WEBHOOK_SECRET || "";
+      const webhookSecret = process.env.SHOPIFY_APP_SHARED_SECRET || process.env.SHOPIFY_WEBHOOK_SECRET || "";
 
       if (
         webhookSecret &&
@@ -1918,6 +1918,7 @@ export async function registerRoutes(
         const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
         const rawBody = req.rawBody as Buffer | string;
         const webhookSecret =
+          process.env.SHOPIFY_APP_SHARED_SECRET ||
           process.env.SHOPIFY_WEBHOOK_SECRET ||
           process.env.SHOPIFY_API_SECRET ||
           "";
@@ -1976,6 +1977,7 @@ export async function registerRoutes(
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
       const rawBody = req.rawBody as Buffer | string;
       const webhookSecret =
+        process.env.SHOPIFY_APP_SHARED_SECRET ||
         process.env.SHOPIFY_WEBHOOK_SECRET ||
         process.env.SHOPIFY_API_SECRET ||
         "";
@@ -2035,6 +2037,7 @@ export async function registerRoutes(
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
       const rawBody = req.rawBody as Buffer | string;
       const webhookSecret =
+        process.env.SHOPIFY_APP_SHARED_SECRET ||
         process.env.SHOPIFY_WEBHOOK_SECRET ||
         process.env.SHOPIFY_API_SECRET ||
         "";
@@ -2087,6 +2090,7 @@ export async function registerRoutes(
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
       const rawBody = req.rawBody as Buffer | string;
       const webhookSecret =
+        process.env.SHOPIFY_APP_SHARED_SECRET ||
         process.env.SHOPIFY_WEBHOOK_SECRET ||
         process.env.SHOPIFY_API_SECRET ||
         "";
@@ -2141,6 +2145,7 @@ export async function registerRoutes(
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
       const rawBody = req.rawBody as Buffer | string;
       const webhookSecret =
+        process.env.SHOPIFY_APP_SHARED_SECRET ||
         process.env.SHOPIFY_WEBHOOK_SECRET ||
         process.env.SHOPIFY_API_SECRET ||
         "";
@@ -2249,6 +2254,7 @@ export async function registerRoutes(
       const hmacHeader = req.headers["x-shopify-hmac-sha256"] as string;
       const rawBody = req.rawBody as Buffer | string;
       const webhookSecret =
+        process.env.SHOPIFY_APP_SHARED_SECRET ||
         process.env.SHOPIFY_WEBHOOK_SECRET ||
         process.env.SHOPIFY_API_SECRET ||
         "";
@@ -2361,6 +2367,7 @@ export async function registerRoutes(
       const topic = req.headers["x-shopify-topic"] as string;
       const rawBody = req.rawBody as Buffer | string;
       const webhookSecret =
+        process.env.SHOPIFY_APP_SHARED_SECRET ||
         process.env.SHOPIFY_WEBHOOK_SECRET ||
         process.env.SHOPIFY_API_SECRET ||
         "";
