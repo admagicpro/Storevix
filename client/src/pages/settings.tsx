@@ -164,6 +164,11 @@ export default function Settings() {
                         {plan.priceInr === 0 ? "Free" : `₹${plan.priceInr.toLocaleString()}`}
                       </span>
                       {plan.priceInr > 0 && <span className="text-muted-foreground text-sm">/month</span>}
+                      {plan.priceUsd > 0 && (
+                        <div className="text-sm text-muted-foreground">
+                          (${plan.priceUsd}/month)
+                        </div>
+                      )}
                     </div>
                   </CardHeader>
                   <CardContent className="space-y-3 pt-0">
@@ -229,7 +234,7 @@ export default function Settings() {
           </div>
 
           <p className="text-xs text-muted-foreground mt-4 text-center">
-            Payments are processed securely. Subscriptions are manual (no auto-renewal).
+            Payments are processed securely via Shopify Billing. Billed monthly through your Shopify account.
           </p>
         </CardContent>
       </Card>

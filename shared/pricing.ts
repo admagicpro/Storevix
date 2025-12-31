@@ -2,6 +2,7 @@ export interface PlanConfig {
   id: string;
   name: string;
   priceInr: number;
+  priceUsd: number;
   orderLimit: number | null;
   description: string;
   popular?: boolean;
@@ -13,6 +14,7 @@ export const PRICING_PLANS: PlanConfig[] = [
     id: "free",
     name: "Free",
     priceInr: 0,
+    priceUsd: 0,
     orderLimit: 100,
     description: "100 orders/month",
   },
@@ -20,6 +22,7 @@ export const PRICING_PLANS: PlanConfig[] = [
     id: "basic",
     name: "Basic",
     priceInr: 999,
+    priceUsd: 12,
     orderLimit: 400,
     description: "400 orders/month",
   },
@@ -27,6 +30,7 @@ export const PRICING_PLANS: PlanConfig[] = [
     id: "growth",
     name: "Growth",
     priceInr: 2499,
+    priceUsd: 30,
     orderLimit: 1500,
     description: "1,500 orders/month",
     popular: true,
@@ -35,6 +39,7 @@ export const PRICING_PLANS: PlanConfig[] = [
     id: "pro",
     name: "Pro",
     priceInr: 4999,
+    priceUsd: 60,
     orderLimit: 5000,
     description: "5,000 orders/month",
     fairUsage: true,
@@ -45,6 +50,7 @@ export const CUSTOM_PLAN: PlanConfig = {
   id: "custom",
   name: "Custom",
   priceInr: 0,
+  priceUsd: 0,
   orderLimit: null,
   description: "Contact Sales",
 };
