@@ -11,6 +11,7 @@ interface Plan {
   id: string;
   name: string;
   priceInr: number;
+  priceUsd: number;
   orderLimit: number;
   description: string;
   popular?: boolean;
@@ -31,20 +32,24 @@ export default function Settings() {
   });
 
   const { data: plansData } = useQuery({
-    queryKey: ["payment-plans"],
+    queryKey: ["billing-plans"],
     queryFn: async () => {
-      const res = await fetch("/api/payments/plans");
+      const res = await fetch("/api/billing/plans");
       if (!res.ok) throw new Error("Failed to fetch plans");
       return res.json();
     },
   });
 
   const upgradeMutation = useMutation({
-    mutationFn: async (plan: string) => {
-      const res = await fetch("/api/payments/upgrade-plan", {
+    mutationFn: async (planId: string) => {
+      const activeStoreId = user?.activeStoreId;
+      if (!activeStoreId) {
+        throw new Error("Please connect a Shopify store first");
+      }
+      const res = await fetch("/api/billing/create-subscription", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({ planId, storeId: activeStoreId }),
       });
       if (!res.ok) {
         const error = await res.json();
@@ -53,8 +58,8 @@ export default function Settings() {
       return res.json();
     },
     onSuccess: (data) => {
-      if (data.paymentUrl) {
-        window.location.href = data.paymentUrl;
+      if (data.confirmationUrl) {
+        window.location.href = data.confirmationUrl;
       }
     },
     onError: (error: Error) => {

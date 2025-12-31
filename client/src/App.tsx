@@ -35,6 +35,7 @@ import ShopifyAuth from "@/pages/shopify-auth";
 import NotFound from "@/pages/not-found";
 import { RefundPolicy, TermsAndConditions, ShippingPolicy, PrivacyPolicy, ContactUs } from "@/pages/policy";
 import PaymentCallback from "@/pages/payment-callback";
+import BillingCallback from "@/pages/billing-callback";
 import { cn } from "@/lib/utils";
 import { clearStoreCache, useStoreId } from "@/lib/store";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -616,6 +617,7 @@ function AuthenticatedApp() {
         <Route path="/privacy-policy" component={PrivacyPolicy} />
         <Route path="/contact" component={ContactUs} />
         <Route path="/payment-callback" component={PaymentCallback} />
+        <Route path="/billing-callback" component={BillingCallback} />
         <Route path="/blog/:id" component={Blog} />
         <Route path="/blog" component={Blog} />
         <Route path="/" component={Landing} />
@@ -1052,6 +1054,7 @@ function AuthenticatedContent({
               <Route path="/meta-ads" component={MetaAdsManager} />
               <Route path="/admin" component={Admin} />
               <Route path="/payment-callback" component={PaymentCallback} />
+              <Route path="/billing-callback" component={BillingCallback} />
               <Route component={NotFound} />
             </Switch>
           </div>
