@@ -1021,6 +1021,159 @@ export async function registerRoutes(
     }
   });
 
+  // ==== SHOPIFY BILLING ENDPOINTS ====
+
+  // Get available billing plans
+  app.get("/api/billing/plans", async (req, res) => {
+    const { PRICING_PLANS, CUSTOM_PLAN } = await import("@shared/pricing");
+    res.json({
+      plans: PRICING_PLANS,
+      customPlan: CUSTOM_PLAN,
+    });
+  });
+
+  // Create subscription for plan upgrade
+  app.post("/api/billing/create-subscription", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+
+    try {
+      const { planId, storeId } = req.body;
+
+      if (!planId || !["basic", "growth", "pro"].includes(planId)) {
+        return res.status(400).json({ error: "Invalid plan. Choose basic, growth, or pro." });
+      }
+
+      if (!storeId) {
+        return res.status(400).json({ error: "Store ID is required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store || store.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Store not found or access denied" });
+      }
+
+      if (!store.shopifyUrl || !store.shopifyAccessToken) {
+        return res.status(400).json({ error: "Store not connected to Shopify" });
+      }
+
+      const { createAppSubscription } = await import("./shopify-billing");
+
+      const appUrl = process.env.APP_URL || `https://${req.headers.host}`;
+      const returnUrl = `${appUrl}/billing-callback?plan=${planId}`;
+      const isTest = process.env.NODE_ENV !== "production";
+
+      const result = await createAppSubscription(
+        store.shopifyUrl,
+        store.shopifyAccessToken,
+        planId,
+        returnUrl,
+        isTest
+      );
+
+      if (result.success && result.confirmationUrl) {
+        res.json({
+          success: true,
+          confirmationUrl: result.confirmationUrl,
+          subscriptionId: result.subscriptionId,
+        });
+      } else {
+        res.status(500).json({ error: result.error || "Failed to create subscription" });
+      }
+    } catch (error: any) {
+      console.error("Create subscription error:", error);
+      res.status(500).json({ error: error.message || "Failed to create subscription" });
+    }
+  });
+
+  // Check current subscription status
+  app.get("/api/billing/status", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Not authenticated" });
+    }
+
+    try {
+      const storeId = req.query.storeId ? parseInt(req.query.storeId as string) : null;
+
+      if (!storeId) {
+        return res.status(400).json({ error: "Store ID is required" });
+      }
+
+      const store = await storage.getStore(storeId);
+      if (!store || store.userId !== req.session.userId) {
+        return res.status(403).json({ error: "Store not found or access denied" });
+      }
+
+      if (!store.shopifyUrl || !store.shopifyAccessToken) {
+        return res.json({ active: false, plan: "free" });
+      }
+
+      const { getActiveSubscription } = await import("./shopify-billing");
+      const status = await getActiveSubscription(store.shopifyUrl, store.shopifyAccessToken);
+
+      res.json(status);
+    } catch (error: any) {
+      console.error("Check subscription status error:", error);
+      res.status(500).json({ error: error.message || "Failed to check subscription" });
+    }
+  });
+
+  // Handle billing callback after user approves subscription
+  app.get("/api/billing/confirm", async (req, res) => {
+    if (!req.session.userId) {
+      return res.redirect("/login?info=Please+login+to+continue");
+    }
+
+    try {
+      const chargeId = req.query.charge_id as string;
+      const planId = req.query.plan as string;
+
+      if (!chargeId || !planId) {
+        return res.redirect("/settings?error=Missing+billing+parameters");
+      }
+
+      const user = await storage.getUser(req.session.userId);
+      if (!user || !user.activeStoreId) {
+        return res.redirect("/settings?error=No+active+store");
+      }
+
+      const store = await storage.getStore(user.activeStoreId);
+      if (!store || !store.shopifyUrl || !store.shopifyAccessToken) {
+        return res.redirect("/settings?error=Store+not+connected");
+      }
+
+      const { getActiveSubscription, getPlanFromSubscriptionName } = await import("./shopify-billing");
+      const status = await getActiveSubscription(store.shopifyUrl, store.shopifyAccessToken);
+
+      if (status.active) {
+        const { PRICING_PLANS } = await import("@shared/pricing");
+        const plan = PRICING_PLANS.find(p => p.id === planId);
+
+        const expiresAt = status.currentPeriodEnd || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+        await storage.updateUser(req.session.userId, {
+          plan: planId,
+          planPriceInr: plan?.priceInr || 0,
+          planExpiresAt: expiresAt,
+          shopifySubscriptionId: status.chargeId,
+          shopifyChargeId: chargeId,
+          lastPaymentAt: new Date(),
+        });
+
+        console.log(`[billing] User ${req.session.userId} upgraded to ${planId} plan`);
+        res.redirect("/settings?success=Subscription+activated!+Welcome+to+" + planId + "+plan");
+      } else {
+        res.redirect("/settings?error=Subscription+not+active");
+      }
+    } catch (error: any) {
+      console.error("Billing confirm error:", error);
+      res.redirect("/settings?error=Failed+to+confirm+subscription");
+    }
+  });
+
+  // ==== END SHOPIFY BILLING ENDPOINTS ====
+
   // Shopify Webhook for Fulfillment Events
   app.post("/api/webhooks/shopify/fulfillments", async (req, res) => {
     try {

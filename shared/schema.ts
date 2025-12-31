@@ -14,8 +14,10 @@ export const users = pgTable("users", {
   planExpiresAt: timestamp("plan_expires_at"), // When current plan period expires (null=free/no expiry)
   trialEndsAt: timestamp("trial_ends_at"), // null if no trial or trial ended
   subscriptionEndsAt: timestamp("subscription_ends_at"), // null if free tier
-  lastPaymentId: text("last_payment_id"), // Paygic payment reference ID
+  lastPaymentId: text("last_payment_id"), // Payment reference ID
   lastPaymentAt: timestamp("last_payment_at"), // When last payment was made
+  shopifySubscriptionId: text("shopify_subscription_id"), // Shopify Billing subscription ID
+  shopifyChargeId: text("shopify_charge_id"), // Shopify Billing charge ID
   monthlyOrderCount: integer("monthly_order_count").default(0).notNull(),
   orderCountResetAt: timestamp("order_count_reset_at").defaultNow().notNull(),
   tourCompleted: boolean("tour_completed").default(false).notNull(),
