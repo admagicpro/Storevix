@@ -117,9 +117,14 @@ interface ProductData {
   productId: string;
   name: string;
   image: string;
+  cogs: string | null;
+  created: number;
+  manifested: number;
+  inTransit: number;
   delivered: number;
   rto: number;
   ndr: number;
+  cancelled: number;
   lost: number;
   total: number;
   deliveryRate: number;
@@ -393,117 +398,134 @@ export default function Intelligence() {
                   <p>No state performance data available</p>
                 </div>
               ) : (
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
-                    <SortButton field="name" label="State" currentSort={stateSort} onSort={(f) => handleSort(f, stateSort, setStateSort)} />
-                    <div className="flex-1" />
-                    <SortButton field="delivered" label="Delivered" currentSort={stateSort} onSort={(f) => handleSort(f, stateSort, setStateSort)} />
-                    <SortButton field="rto" label="RTO" currentSort={stateSort} onSort={(f) => handleSort(f, stateSort, setStateSort)} />
-                    <SortButton field="deliveryRate" label="Del %" currentSort={stateSort} onSort={(f) => handleSort(f, stateSort, setStateSort)} />
-                    <SortButton field="netProfit" label="Net Profit" currentSort={stateSort} onSort={(f) => handleSort(f, stateSort, setStateSort)} />
-                  </div>
-                  <ScrollArea className="h-[500px]">
-                    <div className="space-y-1">
-                      {sortData(stateData, stateSort).map((state) => (
-                        <div key={state.state}>
-                          <div
-                            className={cn(
-                              "flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
-                              expandedStates.has(state.state) && "bg-muted/30"
-                            )}
-                            onClick={() => {
-                              setExpandedStates(prev => {
-                                const next = new Set(prev);
-                                if (next.has(state.state)) next.delete(state.state);
-                                else next.add(state.state);
-                                return next;
-                              });
-                            }}
-                          >
-                            <div className="w-5 flex items-center justify-center">
-                              <ChevronRight className={cn(
-                                "h-4 w-4 text-muted-foreground transition-transform",
-                                expandedStates.has(state.state) && "rotate-90"
-                              )} />
-                            </div>
-                            <div className="flex items-center gap-2 min-w-[120px]">
-                              <MapPin className="h-4 w-4 text-muted-foreground" />
-                              <span className="font-medium text-sm truncate">{state.state}</span>
-                            </div>
-                            <div className="flex-1" />
-                            <div className="text-sm text-center w-16">
-                              <span className="text-green-600 dark:text-green-400 font-medium">{state.delivered}</span>
-                            </div>
-                            <div className="text-sm text-center w-16">
-                              <span className="text-red-600 dark:text-red-400 font-medium">{state.rto}</span>
-                            </div>
-                            <div className="text-sm text-center w-16">
-                              <span className={cn(
-                                "font-medium",
-                                state.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
-                                state.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
-                                "text-red-600 dark:text-red-400"
-                              )}>
-                                {state.deliveryRate.toFixed(1)}%
-                              </span>
-                            </div>
-                            <div className="text-sm text-right w-24">
-                              <span className={cn(
-                                "font-medium",
-                                state.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
-                              )}>
-                                {formatIndianNumber(state.netProfit)}
-                              </span>
-                            </div>
-                          </div>
-                          {expandedStates.has(state.state) && state.products && state.products.length > 0 && (
-                            <div className="ml-8 mr-3 mb-2 pl-4 border-l-2 border-muted space-y-1">
-                              <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
-                                <span className="min-w-[120px]">Product</span>
-                                <div className="flex-1" />
-                                <span className="w-14 text-center">Del</span>
-                                <span className="w-14 text-center">RTO</span>
-                                <span className="w-16 text-center">Del %</span>
-                                <span className="w-20 text-center">Profit</span>
-                              </div>
-                              {state.products.map((product) => (
-                                <div
-                                  key={product.productId}
-                                  className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm"
-                                >
-                                  <div className="flex items-center gap-2 min-w-[120px]">
-                                    {product.image ? (
-                                      <img src={product.image} alt="" className="h-7 w-7 rounded object-cover" />
-                                    ) : (
-                                      <div className="h-7 w-7 rounded bg-muted flex items-center justify-center">
-                                        <Package className="h-3.5 w-3.5 text-muted-foreground" />
-                                      </div>
-                                    )}
-                                    <span className="truncate text-xs font-medium max-w-[100px]" title={product.name}>{product.name}</span>
-                                  </div>
-                                  <div className="flex-1" />
-                                  <span className="w-14 text-center text-green-600 dark:text-green-400 text-xs font-medium">{product.delivered}</span>
-                                  <span className="w-14 text-center text-red-600 dark:text-red-400 text-xs font-medium">{product.rto}</span>
-                                  <span className={cn(
-                                    "w-16 text-center text-xs font-medium",
-                                    product.deliveryRate >= 70 ? "text-green-600" : product.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
-                                  )}>
-                                    {product.deliveryRate.toFixed(1)}%
-                                  </span>
-                                  <span className={cn(
-                                    "w-20 text-center text-xs font-medium",
-                                    product.netProfit >= 0 ? "text-green-600" : "text-red-600"
-                                  )}>
-                                    {formatIndianNumber(product.netProfit)}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                <div className="space-y-2 overflow-x-auto">
+                  <div className="min-w-[650px]">
+                    <div className="flex items-center gap-1 px-2 py-2 bg-muted/50 rounded-lg text-[10px] sm:text-xs font-medium text-muted-foreground">
+                      <span className="w-5"></span>
+                      <SortButton field="name" label="State" currentSort={stateSort} onSort={(f) => handleSort(f, stateSort, setStateSort)} />
+                      <div className="flex-1" />
+                      <span className="w-11 text-center">Orders</span>
+                      <span className="w-11 text-center text-green-600">Del</span>
+                      <span className="w-11 text-center text-red-600">RTO</span>
+                      <span className="w-11 text-center text-blue-600">Transit</span>
+                      <span className="w-11 text-center text-orange-600">NDR</span>
+                      <span className="w-14 text-center">Del %</span>
+                      <span className="w-16 text-center">Profit</span>
                     </div>
-                  </ScrollArea>
+                    <ScrollArea className="h-[500px]">
+                      <div className="space-y-1">
+                        {sortData(stateData, stateSort).map((state) => (
+                          <div key={state.state}>
+                            <div
+                              className={cn(
+                                "flex items-center gap-1 px-2 py-2.5 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
+                                expandedStates.has(state.state) && "bg-muted/30"
+                              )}
+                              onClick={() => {
+                                setExpandedStates(prev => {
+                                  const next = new Set(prev);
+                                  if (next.has(state.state)) next.delete(state.state);
+                                  else next.add(state.state);
+                                  return next;
+                                });
+                              }}
+                            >
+                              <div className="w-5 flex items-center justify-center">
+                                <ChevronRight className={cn(
+                                  "h-3.5 w-3.5 text-muted-foreground transition-transform",
+                                  expandedStates.has(state.state) && "rotate-90"
+                                )} />
+                              </div>
+                              <div className="flex items-center gap-1.5 min-w-[100px]">
+                                <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
+                                <span className="font-medium text-xs truncate">{state.state}</span>
+                              </div>
+                              <div className="flex-1" />
+                              <div className="w-11 text-xs text-center">
+                                <span className="font-semibold">{state.total || (state.delivered + state.rto + (state.ndr || 0) + (state.lost || 0))}</span>
+                              </div>
+                              <div className="w-11 text-xs text-center">
+                                <span className="text-green-600 dark:text-green-400 font-semibold">{state.delivered}</span>
+                              </div>
+                              <div className="w-11 text-xs text-center">
+                                <span className="text-red-600 dark:text-red-400 font-semibold">{state.rto}</span>
+                              </div>
+                              <div className="w-11 text-xs text-center">
+                                <span className="text-blue-600 dark:text-blue-400 font-semibold">{state.lost || 0}</span>
+                              </div>
+                              <div className="w-11 text-xs text-center">
+                                <span className="text-orange-600 dark:text-orange-400 font-semibold">{state.ndr || 0}</span>
+                              </div>
+                              <div className="w-14 text-xs text-center">
+                                <span className={cn(
+                                  "font-semibold",
+                                  state.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
+                                  state.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
+                                  "text-red-600 dark:text-red-400"
+                                )}>
+                                  {state.deliveryRate.toFixed(1)}%
+                                </span>
+                              </div>
+                              <div className="w-16 text-xs text-center">
+                                <span className={cn(
+                                  "font-semibold",
+                                  state.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
+                                )}>
+                                  {formatIndianNumber(state.netProfit)}
+                                </span>
+                              </div>
+                            </div>
+                            {expandedStates.has(state.state) && state.products && state.products.length > 0 && (
+                              <div className="ml-7 mr-2 mb-2 pl-3 border-l-2 border-muted space-y-1">
+                                <div className="flex items-center gap-1 px-2 py-1.5 text-[10px] text-muted-foreground">
+                                  <span className="min-w-[100px]">Product</span>
+                                  <div className="flex-1" />
+                                  <span className="w-10 text-center">Del</span>
+                                  <span className="w-10 text-center">RTO</span>
+                                  <span className="w-10 text-center">NDR</span>
+                                  <span className="w-14 text-center">Del %</span>
+                                  <span className="w-16 text-center">Profit</span>
+                                </div>
+                                {state.products.map((product) => (
+                                  <div
+                                    key={product.productId}
+                                    className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-muted/30 text-xs"
+                                  >
+                                    <div className="flex items-center gap-1.5 min-w-[100px]">
+                                      {product.image ? (
+                                        <img src={product.image} alt="" className="h-6 w-6 rounded object-cover" />
+                                      ) : (
+                                        <div className="h-6 w-6 rounded bg-muted flex items-center justify-center">
+                                          <Package className="h-3 w-3 text-muted-foreground" />
+                                        </div>
+                                      )}
+                                      <span className="truncate text-[10px] font-medium max-w-[80px]" title={product.name}>{product.name}</span>
+                                    </div>
+                                    <div className="flex-1" />
+                                    <span className="w-10 text-center text-green-600 dark:text-green-400 text-[10px] font-medium">{product.delivered}</span>
+                                    <span className="w-10 text-center text-red-600 dark:text-red-400 text-[10px] font-medium">{product.rto}</span>
+                                    <span className="w-10 text-center text-orange-600 dark:text-orange-400 text-[10px] font-medium">{product.ndr || 0}</span>
+                                    <span className={cn(
+                                      "w-14 text-center text-[10px] font-medium",
+                                      product.deliveryRate >= 70 ? "text-green-600" : product.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
+                                    )}>
+                                      {product.deliveryRate.toFixed(1)}%
+                                    </span>
+                                    <span className={cn(
+                                      "w-16 text-center text-[10px] font-medium",
+                                      product.netProfit >= 0 ? "text-green-600" : "text-red-600"
+                                    )}>
+                                      {formatIndianNumber(product.netProfit)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </ScrollArea>
+                  </div>
                 </div>
               )}
             </CardContent>
@@ -553,123 +575,158 @@ export default function Intelligence() {
                   <p>No product performance data available</p>
                 </div>
               ) : (
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 rounded-lg text-xs font-medium text-muted-foreground">
-                    <SortButton field="name" label="Product" currentSort={productSort} onSort={(f) => handleSort(f, productSort, setProductSort)} />
-                    <div className="flex-1" />
-                    <SortButton field="delivered" label="Delivered" currentSort={productSort} onSort={(f) => handleSort(f, productSort, setProductSort)} />
-                    <SortButton field="rto" label="RTO" currentSort={productSort} onSort={(f) => handleSort(f, productSort, setProductSort)} />
-                    <SortButton field="deliveryRate" label="Del %" currentSort={productSort} onSort={(f) => handleSort(f, productSort, setProductSort)} />
-                    <SortButton field="netProfit" label="Net Profit" currentSort={productSort} onSort={(f) => handleSort(f, productSort, setProductSort)} />
-                  </div>
-                  <ScrollArea className="h-[500px]">
-                    <div className="space-y-1">
-                      {sortData(
-                        productData.filter(p => 
-                          !productSearchQuery || 
-                          p.name.toLowerCase().includes(productSearchQuery.toLowerCase())
-                        ),
-                        productSort
-                      ).map((product) => (
-                        <div key={product.productId}>
-                          <div
-                            className={cn(
-                              "flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
-                              expandedProducts.has(product.productId) && "bg-muted/30"
-                            )}
-                            onClick={() => {
-                              setExpandedProducts(prev => {
-                                const next = new Set(prev);
-                                if (next.has(product.productId)) next.delete(product.productId);
-                                else next.add(product.productId);
-                                return next;
-                              });
-                            }}
-                          >
-                            <div className="w-5 flex items-center justify-center">
-                              <ChevronRight className={cn(
-                                "h-4 w-4 text-muted-foreground transition-transform",
-                                expandedProducts.has(product.productId) && "rotate-90"
-                              )} />
-                            </div>
-                            <div className="flex items-center gap-2 min-w-[180px] max-w-[280px]">
-                              {product.image ? (
-                                <img src={product.image} alt="" className="h-8 w-8 rounded object-cover" />
-                              ) : (
-                                <div className="h-8 w-8 rounded bg-muted flex items-center justify-center">
-                                  <Package className="h-4 w-4 text-muted-foreground" />
-                                </div>
-                              )}
-                              <span className="font-medium text-sm truncate" title={product.name}>{product.name}</span>
-                            </div>
-                            <div className="flex-1" />
-                            <div className="text-sm text-center w-16">
-                              <span className="text-green-600 dark:text-green-400 font-medium">{product.delivered}</span>
-                            </div>
-                            <div className="text-sm text-center w-16">
-                              <span className="text-red-600 dark:text-red-400 font-medium">{product.rto}</span>
-                            </div>
-                            <div className="text-sm text-center w-16">
-                              <span className={cn(
-                                "font-medium",
-                                product.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
-                                product.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
-                                "text-red-600 dark:text-red-400"
-                              )}>
-                                {product.deliveryRate.toFixed(1)}%
-                              </span>
-                            </div>
-                            <div className="text-sm text-right w-24">
-                              <span className={cn(
-                                "font-medium",
-                                product.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
-                              )}>
-                                {formatIndianNumber(product.netProfit)}
-                              </span>
-                            </div>
-                          </div>
-                          {expandedProducts.has(product.productId) && product.states && product.states.length > 0 && (
-                            <div className="ml-8 mr-3 mb-2 pl-4 border-l-2 border-muted space-y-1">
-                              <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
-                                <span className="min-w-[100px]">State</span>
-                                <div className="flex-1" />
-                                <span className="w-14 text-center">Del</span>
-                                <span className="w-14 text-center">RTO</span>
-                                <span className="w-16 text-center">Del %</span>
-                                <span className="w-20 text-center">Profit</span>
-                              </div>
-                              {product.states.map((state) => (
-                                <div
-                                  key={state.state}
-                                  className="flex items-center gap-2 px-3 py-2 rounded-lg bg-muted/30 text-sm"
-                                >
-                                  <div className="flex items-center gap-2 min-w-[100px]">
-                                    <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
-                                    <span className="truncate text-xs font-medium">{state.state}</span>
-                                  </div>
-                                  <div className="flex-1" />
-                                  <span className="w-14 text-center text-green-600 dark:text-green-400 text-xs font-medium">{state.delivered}</span>
-                                  <span className="w-14 text-center text-red-600 dark:text-red-400 text-xs font-medium">{state.rto}</span>
-                                  <span className={cn(
-                                    "w-16 text-center text-xs font-medium",
-                                    state.deliveryRate >= 70 ? "text-green-600" : state.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
-                                  )}>
-                                    {state.deliveryRate.toFixed(1)}%
-                                  </span>
-                                  <span className={cn(
-                                    "w-20 text-center text-xs font-medium",
-                                    state.netProfit >= 0 ? "text-green-600" : "text-red-600"
-                                  )}>
-                                    {formatIndianNumber(state.netProfit)}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                <div className="space-y-2 overflow-x-auto">
+                  <div className="min-w-[750px]">
+                    <div className="flex items-center gap-1 px-2 py-2 bg-muted/50 rounded-lg text-[10px] font-medium text-muted-foreground">
+                      <span className="w-5"></span>
+                      <span className="w-[110px]">Product</span>
+                      <span className="w-14 text-center">COGS</span>
+                      <div className="flex-1" />
+                      <span className="w-9 text-center">Total</span>
+                      <span className="w-9 text-center text-slate-500">New</span>
+                      <span className="w-9 text-center text-purple-600">Manif</span>
+                      <span className="w-9 text-center text-blue-600">Transit</span>
+                      <span className="w-9 text-center text-green-600">Del</span>
+                      <span className="w-8 text-center text-red-600">RTO</span>
+                      <span className="w-8 text-center text-orange-600">NDR</span>
+                      <span className="w-9 text-center text-gray-500">Cancel</span>
+                      <span className="w-10 text-center">Del%</span>
+                      <span className="w-14 text-center">Profit</span>
                     </div>
-                  </ScrollArea>
+                    <ScrollArea className="h-[500px]">
+                      <div className="space-y-1">
+                        {sortData(
+                          productData.filter(p => 
+                            !productSearchQuery || 
+                            p.name.toLowerCase().includes(productSearchQuery.toLowerCase())
+                          ),
+                          productSort
+                        ).map((product) => (
+                          <div key={product.productId}>
+                            <div
+                              className={cn(
+                                "flex items-center gap-1 px-2 py-2 rounded-lg hover:bg-muted/50 transition-colors cursor-pointer",
+                                expandedProducts.has(product.productId) && "bg-muted/30"
+                              )}
+                              onClick={() => {
+                                setExpandedProducts(prev => {
+                                  const next = new Set(prev);
+                                  if (next.has(product.productId)) next.delete(product.productId);
+                                  else next.add(product.productId);
+                                  return next;
+                                });
+                              }}
+                            >
+                              <div className="w-5 flex items-center justify-center">
+                                <ChevronRight className={cn(
+                                  "h-3.5 w-3.5 text-muted-foreground transition-transform",
+                                  expandedProducts.has(product.productId) && "rotate-90"
+                                )} />
+                              </div>
+                              <div className="flex items-center gap-1.5 w-[110px]">
+                                {product.image ? (
+                                  <img src={product.image} alt="" className="h-6 w-6 rounded object-cover flex-shrink-0" />
+                                ) : (
+                                  <div className="h-6 w-6 rounded bg-muted flex items-center justify-center flex-shrink-0">
+                                    <Package className="h-3 w-3 text-muted-foreground" />
+                                  </div>
+                                )}
+                                <span className="font-medium text-[10px] truncate" title={product.name}>{product.name}</span>
+                              </div>
+                              <div className="w-14 text-[10px] text-center">
+                                <span className={product.cogs ? "font-medium" : "text-muted-foreground"}>
+                                  {product.cogs ? `₹${Math.round(parseFloat(product.cogs))}` : '-'}
+                                </span>
+                              </div>
+                              <div className="flex-1" />
+                              <div className="w-9 text-[10px] text-center">
+                                <span className="font-semibold">{product.total}</span>
+                              </div>
+                              <div className="w-9 text-[10px] text-center">
+                                <span className="text-slate-500 font-semibold">{product.created || 0}</span>
+                              </div>
+                              <div className="w-9 text-[10px] text-center">
+                                <span className="text-purple-600 dark:text-purple-400 font-semibold">{product.manifested || 0}</span>
+                              </div>
+                              <div className="w-9 text-[10px] text-center">
+                                <span className="text-blue-600 dark:text-blue-400 font-semibold">{product.inTransit || 0}</span>
+                              </div>
+                              <div className="w-9 text-[10px] text-center">
+                                <span className="text-green-600 dark:text-green-400 font-semibold">{product.delivered}</span>
+                              </div>
+                              <div className="w-8 text-[10px] text-center">
+                                <span className="text-red-600 dark:text-red-400 font-semibold">{product.rto}</span>
+                              </div>
+                              <div className="w-8 text-[10px] text-center">
+                                <span className="text-orange-600 dark:text-orange-400 font-semibold">{product.ndr || 0}</span>
+                              </div>
+                              <div className="w-9 text-[10px] text-center">
+                                <span className="text-gray-500 font-semibold">{product.cancelled || 0}</span>
+                              </div>
+                              <div className="w-10 text-[10px] text-center">
+                                <span className={cn(
+                                  "font-semibold",
+                                  product.deliveryRate >= 70 ? "text-green-600 dark:text-green-400" :
+                                  product.deliveryRate >= 50 ? "text-yellow-600 dark:text-yellow-400" :
+                                  "text-red-600 dark:text-red-400"
+                                )}>
+                                  {product.deliveryRate.toFixed(0)}%
+                                </span>
+                              </div>
+                              <div className="w-14 text-[10px] text-center">
+                                <span className={cn(
+                                  "font-semibold",
+                                  product.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
+                                )}>
+                                  {formatIndianNumber(product.netProfit)}
+                                </span>
+                              </div>
+                            </div>
+                            {expandedProducts.has(product.productId) && product.states && product.states.length > 0 && (
+                              <div className="ml-7 mr-2 mb-2 pl-3 border-l-2 border-muted space-y-1">
+                                <div className="flex items-center gap-1 px-2 py-1.5 text-[10px] text-muted-foreground">
+                                  <span className="min-w-[80px]">State</span>
+                                  <div className="flex-1" />
+                                  <span className="w-10 text-center">Del</span>
+                                  <span className="w-10 text-center">RTO</span>
+                                  <span className="w-10 text-center">NDR</span>
+                                  <span className="w-12 text-center">Del %</span>
+                                  <span className="w-14 text-center">Profit</span>
+                                </div>
+                                {product.states.map((state) => (
+                                  <div
+                                    key={state.state}
+                                    className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-muted/30 text-[10px]"
+                                  >
+                                    <div className="flex items-center gap-1.5 min-w-[80px]">
+                                      <MapPin className="h-3 w-3 text-muted-foreground" />
+                                      <span className="truncate font-medium">{state.state}</span>
+                                    </div>
+                                    <div className="flex-1" />
+                                    <span className="w-10 text-center text-green-600 dark:text-green-400 font-medium">{state.delivered}</span>
+                                    <span className="w-10 text-center text-red-600 dark:text-red-400 font-medium">{state.rto}</span>
+                                    <span className="w-10 text-center text-orange-600 dark:text-orange-400 font-medium">{state.ndr || 0}</span>
+                                    <span className={cn(
+                                      "w-12 text-center font-medium",
+                                      state.deliveryRate >= 70 ? "text-green-600" : state.deliveryRate >= 50 ? "text-yellow-600" : "text-red-600"
+                                    )}>
+                                      {state.deliveryRate.toFixed(1)}%
+                                    </span>
+                                    <span className={cn(
+                                      "w-14 text-center font-medium",
+                                      state.netProfit >= 0 ? "text-green-600" : "text-red-600"
+                                    )}>
+                                      {formatIndianNumber(state.netProfit)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </ScrollArea>
+                  </div>
                 </div>
               )}
             </CardContent>
