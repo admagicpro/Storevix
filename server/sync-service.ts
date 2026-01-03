@@ -1,5 +1,5 @@
 import { storage } from "./storage";
-import { fetchShopifyOrders, fetchShopifyOrdersRESTStreaming, fetchShopifyProducts, transformShopifyOrder, transformShopifyProduct, buildProductImageMap, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, registerShopifyWebhooks, getShopifyWebhooks } from "./shopify";
+import { fetchShopifyOrders, fetchShopifyOrdersRESTStreaming, fetchShopifyProducts, transformShopifyOrder, transformShopifyProduct, buildProductImageMap, fetchFulfillmentEvents, getStatusFromFulfillmentEvents, registerShopifyWebhooks, getShopifyWebhooks, fetchShopifyOrdersByNumbers } from "./shopify";
 import { getDailyAdSpend } from "./meta-ads";
 import { syncOrdersWithShiprocket } from "./shiprocket";
 import { syncOrdersWithDelhivery } from "./delhivery";
@@ -1495,6 +1495,95 @@ export async function syncShopifyForStore(store: any, options?: { fullSync?: boo
     await storage.updateStore(store.id, { shopifyLastSyncedAt: new Date() } as any);
     
     console.log(`[sync:shopify] Sync complete for store ${store.id}: ${processedCount} orders processed (${newOrderCount} new, ${updatedOrderCount} updated, ${skippedCount} priority-skipped, ${finalizedSkipCount} finalized-skipped)`);
+    
+    // GAP FILL: After incremental sync, check for any missing orders in the sequence
+    // This ensures we don't permanently miss orders that were created during gaps
+    if (!forceFullSync && processedCount > 0) {
+      try {
+        const missingOrderNumbers = await storage.getMissingOrderNumbers(store.id, 50);
+        
+        if (missingOrderNumbers.length > 0) {
+          console.log(`[sync:shopify] Gap detection: Found ${missingOrderNumbers.length} missing order numbers in sequence`);
+          
+          let gapFillCount = 0;
+          await fetchShopifyOrdersByNumbers(
+            store.shopifyUrl,
+            store.shopifyAccessToken,
+            missingOrderNumbers,
+            async (shopifyOrder, orderNum, index, total) => {
+              try {
+                const orderId = shopifyOrder.id.toString();
+                
+                // Skip finalized orders
+                if (finalizedOrderIds.has(orderId)) {
+                  return;
+                }
+                
+                const existing = await storage.getOrderByOrderId(store.id, orderId);
+                if (existing) {
+                  return; // Already have this order
+                }
+                
+                const transformed = transformShopifyOrder(shopifyOrder, store.id, imageMap);
+                
+                // Apply cost settings
+                const sellingPrice = parseFloat(transformed.sellingPrice);
+                const calculatedCogs = fallbackCogsType === "fixed" 
+                  ? fallbackCogs 
+                  : (sellingPrice * (fallbackCogs / 100));
+                transformed.cogs = calculatedCogs.toFixed(2);
+                
+                const shippingCost = fixedShippingCost > 0 
+                  ? fixedShippingCost 
+                  : parseFloat(transformed.shippingCost || "0");
+                transformed.shippingCost = shippingCost.toFixed(2);
+                
+                // Get ad cost
+                const orderDate = new Date(transformed.orderDate);
+                const realAdCost = await storage.getAdCostForOrderDate(store.id, orderDate, manualAdSpend);
+                transformed.adCost = realAdCost.toFixed(2);
+                
+                // Calculate profit based on status
+                const status = transformed.status.toLowerCase();
+                if (status === "delivered") {
+                  transformed.profit = (sellingPrice - calculatedCogs - shippingCost - realAdCost).toFixed(2);
+                } else {
+                  transformed.profit = "0";
+                }
+                
+                await storage.createOrder({ ...transformed, storeId: store.id, lastSyncedAt: new Date() } as any);
+                gapFillCount++;
+                
+                // Log progress
+                if ((index + 1) % 10 === 0) {
+                  console.log(`[sync:shopify] Gap fill progress: ${index + 1}/${total} checked, ${gapFillCount} filled`);
+                }
+              } catch (err) {
+                console.error(`[sync:shopify] Error filling gap for order #${orderNum}:`, err);
+              }
+            }
+          );
+          
+          if (gapFillCount > 0) {
+            console.log(`[sync:shopify] Gap fill: Added ${gapFillCount} missing orders`);
+            newOrderCount += gapFillCount;
+            
+            // Broadcast notification for gap-filled orders so UI refreshes
+            broadcastNotification('orders_synced', {
+              storeId: store.id,
+              storeName: store.name,
+              newOrders: gapFillCount,
+              updatedOrders: 0,
+              totalProcessed: gapFillCount,
+              gapFill: true
+            }, store.id);
+          }
+        }
+      } catch (gapError) {
+        console.error(`[sync:shopify] Gap detection error:`, gapError);
+        // Don't fail the sync for gap detection errors
+      }
+    }
     
     // Broadcast notification if any orders were synced (new or updated)
     // This triggers auto-refresh on the Orders page via WebSocket

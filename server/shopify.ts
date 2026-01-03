@@ -580,6 +580,86 @@ export async function fetchShopifyOrders(storeUrl: string, accessToken: string, 
   return fetchShopifyOrdersREST(storeUrl, accessToken);
 }
 
+// Fetch specific orders by order number (name) - used for gap filling
+// Shopify REST API supports searching by order name (e.g., "#1001")
+export async function fetchShopifyOrderByNumber(
+  storeUrl: string,
+  accessToken: string,
+  orderNumber: number
+): Promise<any | null> {
+  const cleanStoreUrl = normalizeStoreUrl(storeUrl);
+  
+  try {
+    // Shopify's name field includes the order prefix (e.g., "#1001")
+    // URL-encode the # symbol as %23 for the API request
+    const orderName = encodeURIComponent(`#${orderNumber}`);
+    const url = `https://${cleanStoreUrl}/admin/api/2024-10/orders.json?status=any&name=${orderName}&limit=5`;
+    
+    const response = await fetchWithRateLimit(url, {
+      headers: {
+        "X-Shopify-Access-Token": accessToken,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      console.log(`[shopify] Failed to fetch order #${orderNumber}: ${response.statusText}`);
+      return null;
+    }
+
+    const data = await response.json();
+    const orders = data.orders || [];
+    
+    // Find the exact match (order name might be "#1001" or just "1001")
+    const matchingOrder = orders.find((o: any) => {
+      const orderName = o.name || o.order_number?.toString() || '';
+      const numericPart = orderName.replace(/[^0-9]/g, '');
+      return parseInt(numericPart, 10) === orderNumber;
+    });
+    
+    return matchingOrder || null;
+  } catch (error) {
+    console.log(`[shopify] Error fetching order #${orderNumber}:`, error);
+    return null;
+  }
+}
+
+// Fetch multiple orders by order numbers (batch gap filling)
+export async function fetchShopifyOrdersByNumbers(
+  storeUrl: string,
+  accessToken: string,
+  orderNumbers: number[],
+  onOrderFetched?: (order: any, orderNum: number, index: number, total: number) => Promise<void>
+): Promise<{ fetched: number; notFound: number }> {
+  let fetched = 0;
+  let notFound = 0;
+  
+  console.log(`[shopify] Gap fill: Fetching ${orderNumbers.length} missing orders...`);
+  
+  for (let i = 0; i < orderNumbers.length; i++) {
+    const orderNum = orderNumbers[i];
+    const order = await fetchShopifyOrderByNumber(storeUrl, accessToken, orderNum);
+    
+    if (order) {
+      fetched++;
+      if (onOrderFetched) {
+        await onOrderFetched(order, orderNum, i, orderNumbers.length);
+      }
+    } else {
+      notFound++;
+      // Order might not exist (deleted, draft, etc.) - this is normal
+    }
+    
+    // Rate limit: small delay between requests
+    if (i < orderNumbers.length - 1) {
+      await delay(100);
+    }
+  }
+  
+  console.log(`[shopify] Gap fill complete: ${fetched} fetched, ${notFound} not found`);
+  return { fetched, notFound };
+}
+
 /**
  * Fetch fulfillment events for an order to get accurate delivery status
  * This provides more detailed tracking info than the basic order API
