@@ -791,6 +791,10 @@ export async function registerRoutes(
     if (!req.session.userId) {
       return res.status(401).json({ error: "Not authenticated" });
     }
+    
+    // Check and reset monthly count if new month
+    await storage.checkAndResetMonthlyCount(req.session.userId);
+    
     const user = await storage.getUser(req.session.userId);
     if (!user) {
       return res.status(401).json({ error: "User not found" });
@@ -835,6 +839,9 @@ export async function registerRoutes(
     if (!req.session.userId) {
       return res.status(401).json({ error: "Not authenticated" });
     }
+
+    // Check and reset monthly count if new month
+    await storage.checkAndResetMonthlyCount(req.session.userId);
 
     const user = await storage.getUser(req.session.userId);
     if (!user) {

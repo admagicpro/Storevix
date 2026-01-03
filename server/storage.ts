@@ -123,7 +123,8 @@ export interface IStorage {
   isUserOnTrial(user: User): boolean;
   getEffectivePlan(user: User): string;
   canCreateOrder(user: User, currentOrderCount: number): { allowed: boolean; reason?: string; warning?: string };
-  getUsageStatus(user: User): { plan: string; orderCount: number; orderLimit: number | null; usagePercent: number; status: 'normal' | 'warning' | 'soft_limit' | 'hard_limit'; resetDate: Date };
+  getUsageStatus(user: User): { plan: string; orderCount: number; orderLimit: number | null; usagePercent: number; status: 'normal' | 'warning' | 'soft_limit' | 'hard_limit'; resetDate: Date; needsReset: boolean };
+  checkAndResetMonthlyCount(userId: string): Promise<void>;
   updateUserPassword(userId: string, hashedPassword: string): Promise<void>;
   updateUserTokenPermission(userId: string, canUseTokenConnection: boolean): Promise<User | undefined>;
   deleteUser(userId: string): Promise<void>;
@@ -483,14 +484,24 @@ export class DatabaseStorage implements IStorage {
     usagePercent: number;
     status: 'normal' | 'warning' | 'soft_limit' | 'hard_limit';
     resetDate: Date;
+    needsReset: boolean;
   } {
     const effectivePlan = this.getEffectivePlan(user);
     const limit = this.getUserOrderLimit(effectivePlan);
-    const orderCount = user.monthlyOrderCount || 0;
-    const resetDate = new Date(user.orderCountResetAt);
+    const now = new Date();
     
-    // Add 30 days for next reset
-    resetDate.setDate(resetDate.getDate() + 30);
+    // Check if we need to reset (new month)
+    const lastResetDate = user.orderCountResetAt ? new Date(user.orderCountResetAt) : null;
+    const needsReset = !lastResetDate || 
+      isNaN(lastResetDate.getTime()) || 
+      now.getMonth() !== lastResetDate.getMonth() || 
+      now.getFullYear() !== lastResetDate.getFullYear();
+    
+    // If new month, count should be 0
+    const orderCount = needsReset ? 0 : (user.monthlyOrderCount || 0);
+    
+    // Calculate next reset date (1st of next month)
+    const resetDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
     
     if (limit === null) {
       return {
@@ -500,6 +511,7 @@ export class DatabaseStorage implements IStorage {
         usagePercent: 0,
         status: 'normal',
         resetDate,
+        needsReset,
       };
     }
     
@@ -521,7 +533,28 @@ export class DatabaseStorage implements IStorage {
       usagePercent,
       status,
       resetDate,
+      needsReset,
     };
+  }
+
+  async checkAndResetMonthlyCount(userId: string): Promise<void> {
+    const user = await this.getUser(userId);
+    if (!user) return;
+    
+    const now = new Date();
+    const lastResetDate = user.orderCountResetAt ? new Date(user.orderCountResetAt) : null;
+    
+    // Check if new month
+    const needsReset = !lastResetDate || 
+      isNaN(lastResetDate.getTime()) || 
+      now.getMonth() !== lastResetDate.getMonth() || 
+      now.getFullYear() !== lastResetDate.getFullYear();
+    
+    if (needsReset) {
+      await db.update(schema.users)
+        .set({ monthlyOrderCount: 0, orderCountResetAt: now })
+        .where(eq(schema.users.id, userId));
+    }
   }
 
   async incrementOrderCount(userId: string): Promise<number> {
