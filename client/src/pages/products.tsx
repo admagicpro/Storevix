@@ -3,12 +3,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Save, RefreshCw, Package, Loader2 } from "lucide-react";
+import { AlertCircle, Save, RefreshCw, Package, Loader2, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fetchProducts, updateProductCogs } from "@/lib/api";
 import { useStoreId } from "@/lib/store";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 
@@ -16,6 +16,18 @@ export default function Products() {
   const { storeId } = useStoreId();
   const queryClient = useQueryClient();
   const [editingCogs, setEditingCogs] = useState<Record<number, string>>({});
+  const [savingId, setSavingId] = useState<number | null>(null);
+  const [savedIds, setSavedIds] = useState<Set<number>>(new Set());
+
+  // Clear saved state after 2 seconds
+  useEffect(() => {
+    if (savedIds.size > 0) {
+      const timer = setTimeout(() => {
+        setSavedIds(new Set());
+      }, 2000);
+      return () => clearTimeout(timer);
+    }
+  }, [savedIds]);
 
   const { data: products = [], isLoading } = useQuery({
     queryKey: ["products", storeId],
@@ -35,20 +47,37 @@ export default function Products() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, cogs }: { id: number; cogs: string }) => updateProductCogs(id, cogs),
-    onSuccess: () => {
+    mutationFn: ({ id, cogs }: { id: number; cogs: string }) => {
+      setSavingId(id);
+      return updateProductCogs(id, cogs);
+    },
+    onSuccess: (_data, variables) => {
+      // Immediately show green checkmark
+      setSavingId(null);
+      setSavedIds(prev => new Set(prev).add(variables.id));
+      
+      // Clear editing state for this product
+      setEditingCogs(prev => {
+        const next = { ...prev };
+        delete next[variables.id];
+        return next;
+      });
+      
       queryClient.invalidateQueries({ queryKey: ["products", storeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/analytics/inventory-planner", storeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-delivery", storeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard", storeId] });
-      toast.success("Product COGS updated");
-      setEditingCogs({});
+      toast.success("COGS saved!");
       
       // Invalidate orders after delay to allow background recalculation
       setTimeout(() => {
         queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
       }, 1500);
+    },
+    onError: () => {
+      setSavingId(null);
+      toast.error("Failed to save COGS");
     },
   });
 
@@ -181,7 +210,10 @@ export default function Products() {
                     </TableCell>
                     <TableCell className="py-1.5 px-2">
                       <Input 
-                        className="w-20 h-6 text-[10px] px-1.5" 
+                        className={cn(
+                          "w-24 h-6 text-[10px] px-1.5 transition-colors",
+                          savedIds.has(product.id) && "border-green-500 bg-green-50 dark:bg-green-950/30"
+                        )}
                         placeholder="COGS" 
                         type="number"
                         value={editingCogs[product.id] ?? (product.cogs || '')} 
@@ -195,16 +227,26 @@ export default function Products() {
                       />
                     </TableCell>
                     <TableCell className="py-1.5 px-2">
-                      <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        className="h-6 w-6"
-                        onClick={() => updateMutation.mutate({ id: product.id, cogs: editingCogs[product.id] || product.cogs })}
-                        disabled={!editingCogs[product.id]}
-                        data-testid={`button-save-cogs-${product.id}`}
-                      >
-                        <Save className="h-3 w-3" />
-                      </Button>
+                      {savedIds.has(product.id) ? (
+                        <div className="h-6 w-6 flex items-center justify-center">
+                          <Check className="h-4 w-4 text-green-600" />
+                        </div>
+                      ) : (
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="h-6 w-6"
+                          onClick={() => updateMutation.mutate({ id: product.id, cogs: editingCogs[product.id] || product.cogs })}
+                          disabled={!editingCogs[product.id] || savingId === product.id}
+                          data-testid={`button-save-cogs-${product.id}`}
+                        >
+                          {savingId === product.id ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Save className="h-3 w-3" />
+                          )}
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))
