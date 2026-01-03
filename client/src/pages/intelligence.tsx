@@ -580,7 +580,7 @@ export default function Intelligence() {
                     <div className="flex items-center gap-1 px-2 py-2 bg-muted/50 rounded-lg text-[10px] font-medium text-muted-foreground">
                       <span className="w-5"></span>
                       <span className="w-[110px]">Product</span>
-                      <span className="w-14 text-center">COGS</span>
+                      <span className="w-20 text-center">COGS</span>
                       <div className="flex-1" />
                       <span className="w-9 text-center">Total</span>
                       <span className="w-9 text-center text-slate-500">New</span>
@@ -633,10 +633,95 @@ export default function Intelligence() {
                                 )}
                                 <span className="font-medium text-[10px] truncate" title={product.name}>{product.name}</span>
                               </div>
-                              <div className="w-14 text-[10px] text-center">
-                                <span className={product.cogs ? "font-medium" : "text-muted-foreground"}>
-                                  {product.cogs ? `₹${Math.round(parseFloat(product.cogs))}` : '-'}
-                                </span>
+                              <div className="w-20 text-[10px]" onClick={(e) => e.stopPropagation()}>
+                                {editingCogs[product.productId] ? (
+                                  <div className={cn(
+                                    "flex items-center gap-1 rounded-lg transition-all duration-300",
+                                    editingCogs[product.productId].showSuccess && "bg-green-100 dark:bg-green-900/30"
+                                  )}>
+                                    {editingCogs[product.productId].showSuccess ? (
+                                      <div className="flex items-center gap-1 px-2 py-1 text-green-600 dark:text-green-400">
+                                        <Check className="h-3 w-3" />
+                                        <span className="text-[10px] font-medium">₹{Math.round(parseFloat(editingCogs[product.productId].value || '0'))}</span>
+                                      </div>
+                                    ) : (
+                                      <>
+                                        <div className="relative flex-1">
+                                          <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-muted-foreground text-[10px]">₹</span>
+                                          <Input
+                                            type="number"
+                                            value={editingCogs[product.productId].value}
+                                            onChange={(e) => setEditingCogs({ ...editingCogs, [product.productId]: { ...editingCogs[product.productId], value: e.target.value } })}
+                                            onKeyDown={(e) => {
+                                              if (e.key === 'Enter') {
+                                                const dbProd = productData?.find(p => p.productId === product.productId);
+                                                if (dbProd) {
+                                                  fetch(`/api/products/by-product-id/${product.productId}?storeId=${storeId}`, {
+                                                    method: "PATCH",
+                                                    headers: { "Content-Type": "application/json" },
+                                                    body: JSON.stringify({ cogs: editingCogs[product.productId].value, name: product.name, image: product.image }),
+                                                  }).then(() => {
+                                                    setEditingCogs(prev => ({ ...prev, [product.productId]: { ...prev[product.productId], isSaving: false, showSuccess: true } }));
+                                                    toast.success("COGS saved!", { duration: 2000 });
+                                                    setTimeout(() => {
+                                                      setEditingCogs(prev => { const newState = { ...prev }; delete newState[product.productId]; return newState; });
+                                                    }, 1200);
+                                                    queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
+                                                    queryClient.invalidateQueries({ queryKey: ["/api/dashboard", storeId] });
+                                                  });
+                                                }
+                                              }
+                                            }}
+                                            className="h-6 w-full text-[10px] pl-4 pr-1"
+                                            placeholder="Cost"
+                                            autoFocus
+                                            disabled={editingCogs[product.productId].isSaving}
+                                          />
+                                        </div>
+                                        {editingCogs[product.productId].isSaving ? (
+                                          <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
+                                        ) : (
+                                          <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            className="h-5 w-5 p-0 hover:bg-green-100 dark:hover:bg-green-900/30"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              fetch(`/api/products/by-product-id/${product.productId}?storeId=${storeId}`, {
+                                                method: "PATCH",
+                                                headers: { "Content-Type": "application/json" },
+                                                body: JSON.stringify({ cogs: editingCogs[product.productId].value, name: product.name, image: product.image }),
+                                              }).then(() => {
+                                                setEditingCogs(prev => ({ ...prev, [product.productId]: { ...prev[product.productId], isSaving: false, showSuccess: true } }));
+                                                toast.success("COGS saved!", { duration: 2000 });
+                                                setTimeout(() => {
+                                                  setEditingCogs(prev => { const newState = { ...prev }; delete newState[product.productId]; return newState; });
+                                                }, 1200);
+                                                queryClient.invalidateQueries({ queryKey: ["/api/analytics/product-performance", storeId] });
+                                                queryClient.invalidateQueries({ queryKey: ["/api/dashboard", storeId] });
+                                              });
+                                            }}
+                                          >
+                                            <Check className="h-3 w-3 text-green-600" />
+                                          </Button>
+                                        )}
+                                      </>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setEditingCogs({ ...editingCogs, [product.productId]: { value: product.cogs || '', isSaving: false, showSuccess: false } });
+                                    }}
+                                    className={cn(
+                                      "text-[10px] hover:bg-muted px-2 py-1 rounded border transition-colors w-full text-center",
+                                      product.cogs ? "border-transparent font-medium bg-muted/50" : "border-dashed border-muted-foreground/40 text-muted-foreground hover:border-primary"
+                                    )}
+                                  >
+                                    {product.cogs ? `₹${Math.round(parseFloat(product.cogs))}` : '+ COGS'}
+                                  </button>
+                                )}
                               </div>
                               <div className="flex-1" />
                               <div className="w-9 text-[10px] text-center">
