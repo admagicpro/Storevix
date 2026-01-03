@@ -172,6 +172,7 @@ export interface IStorage {
   getLatestOrderTimestamp(storeId: number): Promise<Date | null>;
   getEarliestOrderTimestamp(storeId: number): Promise<Date | null>;
   getOrderSequenceStats(storeId: number): Promise<{ minOrderNum: number; maxOrderNum: number; actualCount: number } | null>;
+  getMissingOrderNumbers(storeId: number, limit?: number): Promise<number[]>;
   createOrder(order: InsertOrder): Promise<Order>;
   updateOrder(id: number, order: UpdateOrder): Promise<Order | undefined>;
   bulkUpdateOrderStatus(updates: Array<{ orderId: string; status: string; storeId: number }>): Promise<void>;
@@ -960,6 +961,42 @@ export class DatabaseStorage implements IStorage {
       maxOrderNum: parseInt(row.max_order_num, 10),
       actualCount: parseInt(row.actual_count, 10)
     };
+  }
+
+  async getMissingOrderNumbers(storeId: number, limit: number = 100): Promise<number[]> {
+    // Find gaps in order number sequence
+    // Generate a series of expected order numbers and find which ones are missing
+    const stats = await this.getOrderSequenceStats(storeId);
+    if (!stats || stats.actualCount === 0) return [];
+    
+    // Only check for gaps if there's a reasonable range
+    const expectedCount = stats.maxOrderNum - stats.minOrderNum + 1;
+    const missingCount = expectedCount - stats.actualCount;
+    
+    // If no gaps or too many gaps (>50%), skip - full sync would be more efficient
+    if (missingCount <= 0 || missingCount > expectedCount * 0.5) return [];
+    
+    // Find specific missing order numbers using generate_series
+    const result = await db.execute(drizzleSql`
+      WITH existing_nums AS (
+        SELECT DISTINCT CAST(REGEXP_REPLACE(order_number, '[^0-9]', '', 'g') AS INTEGER) as order_num
+        FROM orders 
+        WHERE store_id = ${storeId}
+          AND order_number IS NOT NULL
+          AND order_number ~ '[0-9]+'
+      ),
+      expected_nums AS (
+        SELECT generate_series(${stats.minOrderNum}, ${stats.maxOrderNum}) as order_num
+      )
+      SELECT e.order_num
+      FROM expected_nums e
+      LEFT JOIN existing_nums x ON x.order_num = e.order_num
+      WHERE x.order_num IS NULL
+      ORDER BY e.order_num DESC
+      LIMIT ${limit}
+    `);
+    
+    return result.rows.map((row: any) => parseInt(row.order_num, 10));
   }
 
   async createOrder(order: InsertOrder): Promise<Order> {
