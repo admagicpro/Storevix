@@ -8869,13 +8869,6 @@ export async function registerRoutes(
     // Average profit per delivered order
     const profitPerDelivered = delivered > 0 ? profit / delivered : 0;
 
-    // Net profit = Delivered Profit - RTO Loss (without pipeline costs)
-    // Pipeline costs are shown separately and only deducted in Conservative Mode on frontend
-    const netProfit = profit - loss;
-
-    // Average net profit per order (total orders)
-    const profitPerOrder = totalOrders > 0 ? netProfit / totalOrders : 0;
-
     // Total COGS from delivered orders only
     const totalCogs = deliveredOrders.reduce(
       (acc, o) => acc + Number(o.cogs),
@@ -8899,6 +8892,20 @@ export async function registerRoutes(
       (acc, o) => acc + Number(o.shippingCost),
       0,
     );
+
+    // Total Ad Cost from all orders (for profit breakdown - money spent regardless of delivery)
+    const totalAdCost = orders.reduce(
+      (acc, o) => acc + Number(o.adCost || 0),
+      0,
+    );
+
+    // Net profit = Total Sales - COGS(Delivered) - Shipping(All) - Ads(All)
+    // COGS only from delivered (products return on RTO)
+    // Shipping and Ads from ALL orders (money spent regardless of delivery outcome)
+    const netProfit = netRevenue - totalCogs - totalShipping - totalAdCost;
+
+    // Average net profit per order (total orders) - now calculated after netProfit is defined
+    const profitPerOrder = totalOrders > 0 ? netProfit / totalOrders : 0;
 
     // Inventory Stuck in Cycle: COGS of shipped but incomplete orders (Manifested, In Transit, NDR)
     const shippedIncompleteOrders = [
@@ -9331,6 +9338,7 @@ export async function registerRoutes(
       profitPerOrder,
       totalCogs,
       totalShipping,
+      totalAdCost,
       deliveredShipping,
       deliveredAdCost,
       totalShippingRevenue,
