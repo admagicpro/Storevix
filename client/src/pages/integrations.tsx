@@ -3566,6 +3566,7 @@ function ShippingWebhookCard({ storeId }: { storeId: number }) {
 // Cost Settings Card Component
 function CostSettingsCard({ storeId }: { storeId: number }) {
   const queryClient = useQueryClient();
+  const [isEditing, setIsEditing] = useState(false);
   const [shippingCost, setShippingCost] = useState("100");
   const [fallbackCogs, setFallbackCogs] = useState("30");
   const [fallbackCogsType, setFallbackCogsType] = useState("percentage");
@@ -3586,11 +3587,23 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
     }
   }, [settings]);
 
+  const handleCancel = () => {
+    // Reset to saved values
+    if (settings) {
+      setShippingCost(settings.fixedShippingCost || "100");
+      setFallbackCogs(settings.fallbackCogs || "30");
+      setFallbackCogsType(settings.fallbackCogsType || "percentage");
+      setManualAdSpend(settings.manualAdSpend || "500");
+    }
+    setIsEditing(false);
+  };
+
   const updateMutation = useMutation({
     mutationFn: (data: any) => updateCostSettings(storeId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["costSettings", storeId] });
       toast.success("Settings saved! Recalculating orders...");
+      setIsEditing(false);
       // Auto-trigger recalculation after saving
       syncMutation.mutate();
     },
@@ -3689,6 +3702,7 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
                   value={shippingCost}
                   onChange={(e) => setShippingCost(e.target.value)}
                   className="h-8 text-sm"
+                  disabled={!isEditing}
                   data-testid="input-shipping-cost"
                 />
                 <p className="text-[10px] text-muted-foreground">Deducted from Delivered/RTO orders</p>
@@ -3701,6 +3715,7 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
                   value={manualAdSpend}
                   onChange={(e) => setManualAdSpend(e.target.value)}
                   className="h-8 text-sm"
+                  disabled={!isEditing}
                   data-testid="input-manual-ad-spend"
                 />
                 <p className="text-[10px] text-muted-foreground">Used when Meta Ads not connected</p>
@@ -3710,7 +3725,7 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
             <div className="p-3 bg-muted/30 rounded-lg space-y-3">
               <div className="flex items-center justify-between">
                 <Label className="text-xs font-medium">Fallback COGS</Label>
-                <Select value={fallbackCogsType} onValueChange={setFallbackCogsType}>
+                <Select value={fallbackCogsType} onValueChange={setFallbackCogsType} disabled={!isEditing}>
                   <SelectTrigger className="h-7 text-xs w-[180px]" data-testid="select-cogs-type">
                     <SelectValue />
                   </SelectTrigger>
@@ -3725,6 +3740,7 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
                 value={fallbackCogs}
                 onChange={(e) => setFallbackCogs(e.target.value)}
                 className="h-8 text-sm"
+                disabled={!isEditing}
                 data-testid="input-fallback-cogs"
               />
               <p className="text-[10px] text-muted-foreground">
@@ -3734,20 +3750,32 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
               </p>
             </div>
 
-            <div className="flex items-center justify-end pt-2">
-              <Button onClick={handleSave} disabled={updateMutation.isPending || syncMutation.isPending} size="sm" className="h-7 text-xs gap-1" data-testid="button-save-cost-settings">
-                {(updateMutation.isPending || syncMutation.isPending) ? (
-                  <>
-                    <RefreshCw className="h-3 w-3 animate-spin" />
-                    {updateMutation.isPending ? "Saving..." : "Recalculating..."}
-                  </>
-                ) : (
-                  <>
-                    <Save className="h-3 w-3" />
-                    Save & Recalculate
-                  </>
-                )}
-              </Button>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              {isEditing ? (
+                <>
+                  <Button onClick={handleCancel} variant="outline" size="sm" className="h-7 text-xs gap-1" data-testid="button-cancel-cost-settings">
+                    Cancel
+                  </Button>
+                  <Button onClick={handleSave} disabled={updateMutation.isPending || syncMutation.isPending} size="sm" className="h-7 text-xs gap-1" data-testid="button-save-cost-settings">
+                    {(updateMutation.isPending || syncMutation.isPending) ? (
+                      <>
+                        <RefreshCw className="h-3 w-3 animate-spin" />
+                        {updateMutation.isPending ? "Saving..." : "Recalculating..."}
+                      </>
+                    ) : (
+                      <>
+                        <Save className="h-3 w-3" />
+                        Save & Recalculate
+                      </>
+                    )}
+                  </Button>
+                </>
+              ) : (
+                <Button onClick={() => setIsEditing(true)} variant="outline" size="sm" className="h-7 text-xs gap-1" data-testid="button-edit-cost-settings">
+                  <Edit className="h-3 w-3" />
+                  Edit Settings
+                </Button>
+              )}
             </div>
           </CardContent>
         </CollapsibleContent>
