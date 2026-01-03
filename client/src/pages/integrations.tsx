@@ -3569,7 +3569,6 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
   const [isEditing, setIsEditing] = useState(false);
   const [shippingCost, setShippingCost] = useState("100");
   const [fallbackCogs, setFallbackCogs] = useState("30");
-  const [fallbackCogsType, setFallbackCogsType] = useState("percentage");
   const [manualAdSpend, setManualAdSpend] = useState("500");
 
   const { data: settings, isLoading } = useQuery({
@@ -3582,7 +3581,6 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
     if (settings) {
       setShippingCost(settings.fixedShippingCost || "100");
       setFallbackCogs(settings.fallbackCogs || "30");
-      setFallbackCogsType(settings.fallbackCogsType || "percentage");
       setManualAdSpend(settings.manualAdSpend || "500");
     }
   }, [settings]);
@@ -3592,7 +3590,6 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
     if (settings) {
       setShippingCost(settings.fixedShippingCost || "100");
       setFallbackCogs(settings.fallbackCogs || "30");
-      setFallbackCogsType(settings.fallbackCogsType || "percentage");
       setManualAdSpend(settings.manualAdSpend || "500");
     }
     setIsEditing(false);
@@ -3634,7 +3631,7 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
     updateMutation.mutate({
       fixedShippingCost: shippingCost,
       fallbackCogs,
-      fallbackCogsType,
+      fallbackCogsType: "fixed",
       manualAdSpend,
     });
   };
@@ -3723,18 +3720,7 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
             </div>
 
             <div className="p-3 bg-muted/30 rounded-lg space-y-3">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-medium">Fallback COGS</Label>
-                <Select value={fallbackCogsType} onValueChange={setFallbackCogsType} disabled={!isEditing}>
-                  <SelectTrigger className="h-7 text-xs w-[180px]" data-testid="select-cogs-type">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="percentage">Percentage of Price</SelectItem>
-                    <SelectItem value="fixed">Average Product Cost (₹)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              <Label className="text-xs font-medium">Average Product Cost / COGS (₹)</Label>
               <Input 
                 type="number" 
                 value={fallbackCogs}
@@ -3744,9 +3730,7 @@ function CostSettingsCard({ storeId }: { storeId: number }) {
                 data-testid="input-fallback-cogs"
               />
               <p className="text-[10px] text-muted-foreground">
-                {fallbackCogsType === "percentage" 
-                  ? `COGS = ${fallbackCogs}% of selling price when product COGS is 0` 
-                  : `Average ₹${fallbackCogs} cost applied when product COGS is 0`}
+                Average ₹{fallbackCogs} cost applied when product COGS is not set
               </p>
             </div>
 
