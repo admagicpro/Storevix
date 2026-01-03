@@ -153,6 +153,7 @@ export interface IStorage {
   getProduct(id: number): Promise<Product | undefined>;
   getProductByProductId(storeId: number, productId: string): Promise<Product | undefined>;
   getProductsWithoutCogs(storeId: number): Promise<Product[]>;
+  getProductOrderCounts(storeId: number, days?: number): Promise<Map<string, number>>;
   createProduct(product: InsertProduct): Promise<Product>;
   updateProduct(id: number, product: Partial<InsertProduct>): Promise<Product | undefined>;
   bulkCreateProducts(products: InsertProduct[]): Promise<Product[]>;
@@ -757,6 +758,35 @@ export class DatabaseStorage implements IStorage {
         eq(schema.products.storeId, storeId),
         eq(schema.products.cogs, null as any)
       ));
+  }
+
+  async getProductOrderCounts(storeId: number, days: number = 90): Promise<Map<string, number>> {
+    const startDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const startDateStr = startDate.toISOString().split('T')[0];
+    
+    const result = await db.execute(drizzleSql`
+      WITH order_items AS (
+        SELECT 
+          jsonb_array_elements(items::jsonb) as item
+        FROM orders
+        WHERE store_id = ${storeId}
+          AND order_date >= ${startDateStr}::date
+      )
+      SELECT 
+        item->>'productId' as product_id,
+        SUM(COALESCE((item->>'quantity')::int, 1)) as order_count
+      FROM order_items
+      WHERE item->>'productId' IS NOT NULL
+      GROUP BY item->>'productId'
+    `);
+    
+    const map = new Map<string, number>();
+    for (const row of result.rows as any[]) {
+      if (row.product_id) {
+        map.set(row.product_id, parseInt(row.order_count || '0'));
+      }
+    }
+    return map;
   }
 
   async createProduct(product: InsertProduct): Promise<Product> {

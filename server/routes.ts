@@ -4,7 +4,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
-import { eq, and, or, isNotNull } from "drizzle-orm";
+import { eq, and, or, isNotNull, sql as drizzleSql } from "drizzle-orm";
 import {
   insertStoreSchema,
   insertProductSchema,
@@ -7036,7 +7036,7 @@ export async function registerRoutes(
     }
   });
 
-  // Products
+  // Products - with pagination to handle large catalogs
   app.get("/api/products", async (req, res) => {
     const storeId = parseInt(req.query.storeId as string);
     if (!storeId) {
@@ -7044,64 +7044,59 @@ export async function registerRoutes(
     }
 
     try {
-      const products = await storage.getProducts(storeId);
+      // Use paginated query with order counts to avoid 64MB limit
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = Math.min(parseInt(req.query.limit as string) || 200, 500);
+      const offset = (page - 1) * limit;
+      
+      // Efficient SQL query: join products with order counts, paginated
+      const result = await db.execute(drizzleSql`
+        WITH order_counts AS (
+          SELECT 
+            item->>'productId' as product_id,
+            SUM(COALESCE((item->>'quantity')::int, 1)) as order_count
+          FROM orders, jsonb_array_elements(items::jsonb) as item
+          WHERE store_id = ${storeId}
+            AND order_date >= NOW() - INTERVAL '90 days'
+          GROUP BY item->>'productId'
+        )
+        SELECT 
+          p.id,
+          p.store_id as "storeId",
+          p.product_id as "productId",
+          p.variant_id as "variantId",
+          p.title,
+          p.sku,
+          p.image_url as "imageUrl",
+          p.price,
+          p.cogs,
+          p.created_at as "createdAt",
+          p.updated_at as "updatedAt",
+          COALESCE(oc.order_count, 0)::int as "orderCount"
+        FROM products p
+        LEFT JOIN order_counts oc ON oc.product_id = p.product_id
+        WHERE p.store_id = ${storeId}
+        ORDER BY COALESCE(oc.order_count, 0) DESC, p.created_at DESC
+        LIMIT ${limit}
+        OFFSET ${offset}
+      `);
 
-      // Get order counts per product - use recent orders only (last 90 days) to avoid 507 errors
-      const endDate = new Date();
-      const startDate = new Date(endDate.getTime() - 90 * 24 * 60 * 60 * 1000);
-      const orders = await storage.getOrdersByDateRange(
-        storeId,
-        startDate,
-        endDate,
-      );
+      // Get total count for pagination
+      const countResult = await db.execute(drizzleSql`
+        SELECT COUNT(*)::int as total FROM products WHERE store_id = ${storeId}
+      `);
+      const total = (countResult.rows[0] as any)?.total || 0;
 
-      const productOrderCounts: Record<string, number> = {};
-      const productTitleCounts: Record<string, number> = {};
-
-      for (const order of orders) {
-        let items = order.items as any;
-        // Handle both string (JSON) and array formats
-        if (typeof items === "string") {
-          try {
-            items = JSON.parse(items);
-          } catch {
-            continue;
-          }
+      res.json({
+        products: result.rows,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+          hasMore: offset + limit < total
         }
-        if (Array.isArray(items)) {
-          for (const item of items) {
-            const productId = item.productId || item.product_id;
-            const title = item.title || item.name;
-            const qty = item.quantity || 1;
-
-            if (productId) {
-              productOrderCounts[String(productId)] =
-                (productOrderCounts[String(productId)] || 0) + qty;
-            }
-            if (title) {
-              productTitleCounts[title.toLowerCase()] =
-                (productTitleCounts[title.toLowerCase()] || 0) + qty;
-            }
-          }
-        }
-      }
-
-      // Add order counts to products and sort by order count (highest first)
-      const productsWithCounts = products.map((product: any) => {
-        // Try matching by shopifyProductId first, then by title
-        const countById =
-          productOrderCounts[String(product.shopifyProductId)] || 0;
-        const countByTitle =
-          productTitleCounts[product.title?.toLowerCase()] || 0;
-        return {
-          ...product,
-          orderCount: Math.max(countById, countByTitle),
-        };
       });
-
-      productsWithCounts.sort((a: any, b: any) => b.orderCount - a.orderCount);
-
-      res.json(productsWithCounts);
     } catch (error) {
       console.error("Products fetch error:", error);
       res.status(500).json({ error: "Failed to fetch products" });

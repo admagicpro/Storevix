@@ -18,10 +18,19 @@ export async function fetchOrderByUniversalScan(storeId: number, searchTerm: str
   return res.json();
 }
 
-export async function fetchProducts(storeId: number) {
-  const res = await fetch(`${API_BASE}/products?storeId=${storeId}`);
+export async function fetchProducts(storeId: number, page?: number, limit?: number) {
+  let url = `${API_BASE}/products?storeId=${storeId}`;
+  if (page) url += `&page=${page}`;
+  if (limit) url += `&limit=${limit}`;
+  const res = await fetch(url);
   if (!res.ok) throw new Error("Failed to fetch products");
-  return res.json();
+  const data = await res.json();
+  // Handle both paginated response and legacy array response
+  if (Array.isArray(data)) {
+    return data;
+  }
+  // Return just the products array for backward compatibility
+  return data.products || [];
 }
 
 export async function updateProductCogs(id: number, cogs: string) {
