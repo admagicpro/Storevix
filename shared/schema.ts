@@ -81,8 +81,8 @@ export const products = pgTable("products", {
   title: text("title").notNull(),
   sku: text("sku"),
   imageUrl: text("image_url"),
-  price: numeric("price", { precision: 10, scale: 2 }),
-  cogs: numeric("cogs", { precision: 10, scale: 2 }),
+  price: numeric("price", { precision: 14, scale: 2 }),
+  cogs: numeric("cogs", { precision: 14, scale: 2 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -105,11 +105,11 @@ export const orders = pgTable("orders", {
     image: string;
     sku: string;
   }>>().notNull(),
-  sellingPrice: numeric("selling_price", { precision: 10, scale: 2 }).notNull(),
-  cogs: numeric("cogs", { precision: 10, scale: 2 }).notNull(),
-  shippingCost: numeric("shipping_cost", { precision: 10, scale: 2 }).notNull(),
-  adCost: numeric("ad_cost", { precision: 10, scale: 2 }).notNull(),
-  profit: numeric("profit", { precision: 10, scale: 2 }).notNull(),
+  sellingPrice: numeric("selling_price", { precision: 14, scale: 2 }).notNull(),
+  cogs: numeric("cogs", { precision: 14, scale: 2 }).notNull(),
+  shippingCost: numeric("shipping_cost", { precision: 14, scale: 2 }).notNull(),
+  adCost: numeric("ad_cost", { precision: 14, scale: 2 }).notNull(),
+  profit: numeric("profit", { precision: 14, scale: 2 }).notNull(),
   paymentMethod: text("payment_method").notNull(),
   // Shopify financial fields for accurate analytics (matching Shopify exactly)
   subtotalPrice: numeric("subtotal_price", { precision: 12, scale: 2 }).default("0"), // Line items total after discounts

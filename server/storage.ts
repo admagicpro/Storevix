@@ -944,21 +944,33 @@ export class DatabaseStorage implements IStorage {
   async getOrderSequenceStats(storeId: number): Promise<{ minOrderNum: number; maxOrderNum: number; actualCount: number } | null> {
     // Get order number range to detect gaps in order sequence
     // Order numbers like #1001, #1002 are stored as strings, extract numeric part
+    // Use BIGINT to handle very large Shopify order IDs that exceed 32-bit integer limit
     const result = await db.execute(drizzleSql`
       SELECT 
-        MIN(CAST(REGEXP_REPLACE(order_number, '[^0-9]', '', 'g') AS INTEGER)) as min_order_num,
-        MAX(CAST(REGEXP_REPLACE(order_number, '[^0-9]', '', 'g') AS INTEGER)) as max_order_num,
+        MIN(CAST(REGEXP_REPLACE(order_number, '[^0-9]', '', 'g') AS BIGINT)) as min_order_num,
+        MAX(CAST(REGEXP_REPLACE(order_number, '[^0-9]', '', 'g') AS BIGINT)) as max_order_num,
         COUNT(*) as actual_count
       FROM orders 
       WHERE store_id = ${storeId}
         AND order_number IS NOT NULL
         AND order_number ~ '[0-9]+'
+        AND LENGTH(REGEXP_REPLACE(order_number, '[^0-9]', '', 'g')) <= 15
     `);
     const row = result.rows[0] as any;
     if (!row?.min_order_num || !row?.max_order_num) return null;
+    
+    // For very large order numbers, use Number.MAX_SAFE_INTEGER bounds
+    const minNum = BigInt(row.min_order_num);
+    const maxNum = BigInt(row.max_order_num);
+    
+    // Skip sequence analysis if order numbers are too large (Shopify IDs vs order numbers)
+    if (maxNum > BigInt(Number.MAX_SAFE_INTEGER) || maxNum - minNum > BigInt(100000)) {
+      return null;
+    }
+    
     return {
-      minOrderNum: parseInt(row.min_order_num, 10),
-      maxOrderNum: parseInt(row.max_order_num, 10),
+      minOrderNum: Number(minNum),
+      maxOrderNum: Number(maxNum),
       actualCount: parseInt(row.actual_count, 10)
     };
   }
@@ -977,16 +989,18 @@ export class DatabaseStorage implements IStorage {
     if (missingCount <= 0 || missingCount > expectedCount * 0.5) return [];
     
     // Find specific missing order numbers using generate_series
+    // Use BIGINT for compatibility with large Shopify order IDs
     const result = await db.execute(drizzleSql`
       WITH existing_nums AS (
-        SELECT DISTINCT CAST(REGEXP_REPLACE(order_number, '[^0-9]', '', 'g') AS INTEGER) as order_num
+        SELECT DISTINCT CAST(REGEXP_REPLACE(order_number, '[^0-9]', '', 'g') AS BIGINT) as order_num
         FROM orders 
         WHERE store_id = ${storeId}
           AND order_number IS NOT NULL
           AND order_number ~ '[0-9]+'
+          AND LENGTH(REGEXP_REPLACE(order_number, '[^0-9]', '', 'g')) <= 15
       ),
       expected_nums AS (
-        SELECT generate_series(${stats.minOrderNum}, ${stats.maxOrderNum}) as order_num
+        SELECT generate_series(${stats.minOrderNum}::BIGINT, ${stats.maxOrderNum}::BIGINT) as order_num
       )
       SELECT e.order_num
       FROM expected_nums e
