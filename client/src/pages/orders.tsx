@@ -293,6 +293,11 @@ export default function Orders() {
       queryClient.invalidateQueries({ queryKey: ["kpis", storeId] });
       queryClient.invalidateQueries({ queryKey: ["syncTimes", storeId] });
       toast.success(data.message || "Synced from all sources");
+      // Always clear syncing state after sync completes
+      setTimeout(() => {
+        setIsSyncing(false);
+        setNewOrderCount(0);
+      }, 1000);
     },
     onError: (error: any) => {
       setIsSyncing(false);
