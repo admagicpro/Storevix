@@ -132,9 +132,11 @@ export default function Orders() {
   const [sortConfig, setSortConfig] = useState<SortConfig>({ field: 'orderDate', direction: 'desc' });
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [syncProgress, setSyncProgress] = useState<{ message: string; percentage: number } | null>(null);
+  const [newOrderCount, setNewOrderCount] = useState(0);
+  const [isSyncing, setIsSyncing] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
 
-  // WebSocket for sync progress
+  // WebSocket for sync progress and real-time order updates
   useEffect(() => {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const wsUrl = `${protocol}//${window.location.host}/ws`;
@@ -145,7 +147,9 @@ export default function Orders() {
       ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
-          if (data.type === 'sync_progress' && data.data.storeId === storeId) {
+          if (data.data?.storeId !== storeId) return;
+          
+          if (data.type === 'sync_progress') {
             if (data.data.phase === 'complete') {
               setSyncProgress(null);
             } else {
@@ -154,6 +158,14 @@ export default function Orders() {
                 percentage: data.data.percentage,
               });
             }
+          } else if (data.type === 'new_order_row') {
+            setNewOrderCount(prev => prev + 1);
+          } else if (data.type === 'orders_synced') {
+            queryClient.invalidateQueries({ queryKey: ["orders", storeId] });
+            setTimeout(() => {
+              setNewOrderCount(0);
+              setIsSyncing(false);
+            }, 1500);
           }
         } catch (e) {
           // ignore parse errors
@@ -174,7 +186,7 @@ export default function Orders() {
         wsRef.current.close();
       }
     };
-  }, [storeId]);
+  }, [storeId, queryClient]);
 
   const { data: orders = [], isLoading, dataUpdatedAt } = useQuery({
     queryKey: ["orders", storeId],
@@ -262,6 +274,8 @@ export default function Orders() {
 
   const syncMutation = useMutation({
     mutationFn: async () => {
+      setNewOrderCount(0);
+      setIsSyncing(true);
       const res = await fetch("/api/sync-all", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -281,6 +295,8 @@ export default function Orders() {
       toast.success(data.message || "Synced from all sources");
     },
     onError: (error: any) => {
+      setIsSyncing(false);
+      setNewOrderCount(0);
       toast.error(error.message || "Failed to sync");
     },
   });
@@ -710,20 +726,25 @@ export default function Orders() {
             <TooltipTrigger asChild>
               <Button
                 onClick={() => syncMutation.mutate()}
-                disabled={syncMutation.isPending}
+                disabled={syncMutation.isPending || isSyncing}
                 variant="outline"
                 size="sm"
                 className="gap-1 h-8 sm:h-7 text-xs px-2"
                 data-testid="button-sync-orders"
               >
-                <RefreshCw className={cn("h-3 w-3", syncMutation.isPending && "animate-spin")} />
+                <RefreshCw className={cn("h-3 w-3", (syncMutation.isPending || isSyncing) && "animate-spin")} />
                 <span className="hidden sm:inline">
-                  {syncMutation.isPending 
-                    ? (syncProgress 
-                        ? `${syncProgress.message} ${syncProgress.percentage}%` 
-                        : "Syncing...") 
+                  {(syncMutation.isPending || isSyncing)
+                    ? (newOrderCount > 0 
+                        ? `+${newOrderCount} new orders`
+                        : (syncProgress 
+                            ? `${syncProgress.message} ${syncProgress.percentage}%` 
+                            : "Syncing..."))
                     : "Sync"}
                 </span>
+                {newOrderCount > 0 && isSyncing && (
+                  <span className="sm:hidden text-[10px] font-bold text-green-600">+{newOrderCount}</span>
+                )}
                 <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" title="Live updates enabled" />
               </Button>
             </TooltipTrigger>
@@ -739,9 +760,21 @@ export default function Orders() {
 
       {/* Status Counts - Compact */}
       <div className="grid grid-cols-4 sm:grid-cols-8 gap-1 sm:gap-1.5 w-full">
-        <div className="bg-gradient-to-br from-indigo-500/10 to-indigo-500/5 border border-indigo-200/50 dark:border-indigo-800/50 rounded p-1 sm:p-1.5">
+        <div className={cn(
+          "bg-gradient-to-br from-indigo-500/10 to-indigo-500/5 border border-indigo-200/50 dark:border-indigo-800/50 rounded p-1 sm:p-1.5",
+          isSyncing && newOrderCount > 0 && "ring-2 ring-green-500/50 animate-pulse"
+        )}>
           <div className="text-[8px] sm:text-[9px] font-medium text-muted-foreground uppercase">Total</div>
-          <div className="text-xs sm:text-sm font-bold text-indigo-600 dark:text-indigo-400" data-testid="total-orders-count">{enrichedOrders.length}</div>
+          <div className="flex items-center gap-1">
+            <span className="text-xs sm:text-sm font-bold text-indigo-600 dark:text-indigo-400" data-testid="total-orders-count">
+              {enrichedOrders.length}
+            </span>
+            {isSyncing && newOrderCount > 0 && (
+              <span className="text-[10px] font-bold text-green-600 dark:text-green-400 animate-pulse">
+                +{newOrderCount}
+              </span>
+            )}
+          </div>
         </div>
         <div className="bg-gradient-to-br from-slate-500/10 to-slate-500/5 border border-slate-200/50 dark:border-slate-800/50 rounded p-1 sm:p-1.5">
           <div className="text-[8px] sm:text-[9px] font-medium text-muted-foreground uppercase">Created</div>
