@@ -890,49 +890,48 @@ export default function Dashboard() {
               </span>
             </div>
 
-            {/* Minus Shipping (All Orders) */}
+            {/* Minus Shipping (Delivered) */}
             <div className="flex items-center justify-between py-1.5 pl-3 border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center gap-2">
                 <span className="text-rose-600 dark:text-rose-400 font-bold text-xs">−</span>
-                <span className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-1">
-                  Shipping
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Info className="h-3 w-3 text-slate-400 hover:text-slate-600 cursor-help" />
-                      </TooltipTrigger>
-                      <TooltipContent side="top" className="max-w-[250px] text-center">
-                        <p className="text-xs">Total shipping cost for all orders. This money is spent regardless of delivery outcome.</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </span>
+                <span className="text-xs text-slate-600 dark:text-slate-400">Shipping (Delivered)</span>
               </div>
               <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-                ₹<AnimatedNumber value={Number(kpiData.totalShipping || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+                ₹<AnimatedNumber value={Number(kpiData.deliveredShipping || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
               </span>
             </div>
 
-            {/* Minus Ads (All Orders) */}
+            {/* Minus Ads (Delivered) */}
+            <div className="flex items-center justify-between py-1.5 pl-3 border-b border-slate-200 dark:border-slate-700">
+              <div className="flex items-center gap-2">
+                <span className="text-rose-600 dark:text-rose-400 font-bold text-xs">−</span>
+                <span className="text-xs text-slate-600 dark:text-slate-400">Ads (Delivered)</span>
+              </div>
+              <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                ₹<AnimatedNumber value={Number(kpiData.deliveredAdCost || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+              </span>
+            </div>
+
+            {/* Minus RTO Loss */}
             <div className="flex items-center justify-between py-1.5 pl-3 border-b border-slate-200 dark:border-slate-700">
               <div className="flex items-center gap-2">
                 <span className="text-rose-600 dark:text-rose-400 font-bold text-xs">−</span>
                 <span className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-1">
-                  Ads
+                  RTO Loss
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Info className="h-3 w-3 text-slate-400 hover:text-slate-600 cursor-help" />
                       </TooltipTrigger>
                       <TooltipContent side="top" className="max-w-[250px] text-center">
-                        <p className="text-xs">Total ad spend for all orders. This money is spent regardless of delivery outcome.</p>
+                        <p className="text-xs">Shipping + Ad costs for returned orders. COGS not lost as products return.</p>
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
                 </span>
               </div>
               <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-                ₹<AnimatedNumber value={Number(kpiData.totalAdCost || kpiData.totalAdSpend || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
+                ₹<AnimatedNumber value={Number(kpiData.loss || 0)} formatter={(n) => formatIndianNumberNoSymbol(n)} />
               </span>
             </div>
 

@@ -8899,12 +8899,11 @@ export async function registerRoutes(
       0,
     );
 
-    // Net profit = Total Sales - COGS(Delivered) - Shipping(All) - Ads(All)
-    // COGS only from delivered (products return on RTO)
-    // Shipping and Ads from ALL orders (money spent regardless of delivery outcome)
-    const netProfit = netRevenue - totalCogs - totalShipping - totalAdCost;
+    // Net profit = Delivered Profit - RTO Loss (aggregated from orders table)
+    // This uses the per-order profit and loss calculations stored in the database
+    const netProfit = profit - loss;
 
-    // Average net profit per order (total orders) - now calculated after netProfit is defined
+    // Average net profit per order (total orders)
     const profitPerOrder = totalOrders > 0 ? netProfit / totalOrders : 0;
 
     // Inventory Stuck in Cycle: COGS of shipped but incomplete orders (Manifested, In Transit, NDR)
