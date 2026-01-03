@@ -7197,6 +7197,19 @@ export async function registerRoutes(
     ) {
       setImmediate(async () => {
         try {
+          // IMPORTANT: Update ALL duplicate products with the same Shopify productId
+          // This ensures COGS lookup works even with product duplicates
+          if (product.productId) {
+            const duplicatesUpdated = await db.execute(drizzleSql`
+              UPDATE products 
+              SET cogs = ${req.body.cogs}, updated_at = NOW()
+              WHERE store_id = ${product.storeId} 
+                AND product_id = ${product.productId}
+                AND id != ${product.id}
+            `);
+            console.log(`[COGS Recalc] Updated COGS for all duplicates of product ${product.productId}`);
+          }
+          
           console.log(
             `[COGS Recalc] Starting background recalculation for product ${product.productId}`,
           );
