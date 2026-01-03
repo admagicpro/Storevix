@@ -1310,10 +1310,20 @@ export async function syncShopifyForStore(store: any, options?: { fullSync?: boo
         }
       }
       
-      // Also check order count - if we have very few orders, might be missing data
-      if (!forceFullSync && orderStats.total < 100) {
-        console.log(`[sync:shopify] LOW ORDER COUNT for store ${store.id}: Only ${orderStats.total} orders. Triggering FULL sync to catch any missed orders.`);
-        forceFullSync = true;
+      // Check order sequence for gaps - smarter than arbitrary count threshold
+      // If order range is 1001-1050 but we only have 30 orders, there are gaps
+      if (!forceFullSync) {
+        const sequenceStats = await storage.getOrderSequenceStats(store.id);
+        if (sequenceStats) {
+          const expectedCount = sequenceStats.maxOrderNum - sequenceStats.minOrderNum + 1;
+          const gapPercentage = ((expectedCount - sequenceStats.actualCount) / expectedCount) * 100;
+          
+          // If more than 20% of orders are missing from the sequence, trigger full sync
+          if (gapPercentage > 20) {
+            console.log(`[sync:shopify] SEQUENCE GAP DETECTED for store ${store.id}: Orders #${sequenceStats.minOrderNum}-#${sequenceStats.maxOrderNum} (expected ~${expectedCount}), but only have ${sequenceStats.actualCount}. Missing ${gapPercentage.toFixed(1)}%. Triggering FULL sync.`);
+            forceFullSync = true;
+          }
+        }
       }
     }
     
