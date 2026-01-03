@@ -1285,13 +1285,40 @@ export async function syncShopifyForStore(store: any, options?: { fullSync?: boo
     let skippedCount = 0;
     let finalizedSkipCount = 0;
 
-    // HYBRID INCREMENTAL SYNC: Use the EARLIER of (lastSyncedAt, latestOrderDate)
-    // This ensures we never miss orders that were created before last sync timestamp
-    // Scenario: If we have order 4080 but are missing 4081-4100, we use 4080's timestamp
+    // SMART SYNC: Detect if we have gaps and need a full sync
+    // Check the earliest order in the database for the last 90 days
+    // If we're missing the beginning of the date range, do a full sync
     let updatedAtMin: Date | undefined = undefined;
+    let forceFullSync = options?.fullSync || false;
     
-    if (!options?.fullSync) {
-      // Get last sync timestamp
+    if (!forceFullSync) {
+      // Get the earliest order date in our database
+      const earliestOrderDate = await storage.getEarliestOrderTimestamp(store.id);
+      const now = new Date();
+      const ninetyDaysAgo = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+      
+      // If we don't have orders from 90 days ago, or earliest is too recent, we might have gaps
+      // Force a full sync to fill in missing orders
+      if (!earliestOrderDate || earliestOrderDate > ninetyDaysAgo) {
+        const daysMissing = earliestOrderDate 
+          ? Math.floor((earliestOrderDate.getTime() - ninetyDaysAgo.getTime()) / (24 * 60 * 60 * 1000))
+          : 90;
+        
+        if (daysMissing > 7) { // More than 7 days of potential gaps
+          console.log(`[sync:shopify] GAP DETECTED for store ${store.id}: Missing ${daysMissing} days of history. Triggering FULL sync.`);
+          forceFullSync = true;
+        }
+      }
+      
+      // Also check order count - if we have very few orders, might be missing data
+      if (!forceFullSync && orderStats.total < 100) {
+        console.log(`[sync:shopify] LOW ORDER COUNT for store ${store.id}: Only ${orderStats.total} orders. Triggering FULL sync to catch any missed orders.`);
+        forceFullSync = true;
+      }
+    }
+    
+    if (!forceFullSync) {
+      // Get last sync timestamp for incremental update
       let lastSyncedAt: Date | null = null;
       if (store.shopifyLastSyncedAt) {
         const parsed = new Date(store.shopifyLastSyncedAt);
@@ -1310,20 +1337,24 @@ export async function syncShopifyForStore(store: any, options?: { fullSync?: boo
       if (lastSyncedAt && latestOrderTimestamp) {
         const earlierTimestamp = lastSyncedAt < latestOrderTimestamp ? lastSyncedAt : latestOrderTimestamp;
         updatedAtMin = new Date(earlierTimestamp.getTime() - SYNC_BUFFER_MS);
-        console.log(`[sync:shopify] HYBRID sync for store ${store.id}: lastSynced=${lastSyncedAt.toISOString()}, latestOrder=${latestOrderTimestamp.toISOString()}, using=${earlierTimestamp.toISOString()} - 5min = ${updatedAtMin.toISOString()}`);
+        console.log(`[sync:shopify] INCREMENTAL sync for store ${store.id}: using earlier of lastSynced/latestOrder = ${updatedAtMin.toISOString()}`);
       } else if (lastSyncedAt) {
         updatedAtMin = new Date(lastSyncedAt.getTime() - SYNC_BUFFER_MS);
-        console.log(`[sync:shopify] INCREMENTAL sync for store ${store.id}: using lastSyncedAt=${lastSyncedAt.toISOString()} - 5min = ${updatedAtMin.toISOString()}`);
+        console.log(`[sync:shopify] INCREMENTAL sync for store ${store.id}: using lastSyncedAt = ${updatedAtMin.toISOString()}`);
       } else if (latestOrderTimestamp) {
         updatedAtMin = new Date(latestOrderTimestamp.getTime() - SYNC_BUFFER_MS);
-        console.log(`[sync:shopify] INCREMENTAL sync for store ${store.id}: using latestOrderTimestamp=${latestOrderTimestamp.toISOString()} - 5min = ${updatedAtMin.toISOString()}`);
+        console.log(`[sync:shopify] INCREMENTAL sync for store ${store.id}: using latestOrderTimestamp = ${updatedAtMin.toISOString()}`);
+      } else {
+        // No reference point, need full sync
+        forceFullSync = true;
       }
     }
     
-    if (updatedAtMin) {
-      console.log(`[sync:shopify] Fetching orders updated since ${updatedAtMin.toISOString()}`);
+    if (forceFullSync || !updatedAtMin) {
+      console.log(`[sync:shopify] FULL sync for store ${store.id}: ${options?.fullSync ? 'forced by user' : 'auto-detected gaps'}`);
+      updatedAtMin = undefined; // Full sync - no date filter
     } else {
-      console.log(`[sync:shopify] FULL sync for store ${store.id}: ${options?.fullSync ? 'forced' : 'first sync'}`);
+      console.log(`[sync:shopify] Fetching orders updated since ${updatedAtMin.toISOString()}`);
     }
 
     await fetchShopifyOrdersRESTStreaming(
